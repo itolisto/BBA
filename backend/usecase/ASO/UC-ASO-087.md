@@ -15,7 +15,7 @@
 
 **Rules:** BR-ASO-032
 
-**Prototype:** V338's "bitácora" (the list, S6; not verified here). **Deliberate:** a paged API instead of V338's whole array, flagged rows marked, no free-text search.
+**Prototype:** V338's "bitácora" (`ASOC338` L41159-41161 `logtable()` and L41168 "Bitácora completa", checked 2026-12-20). **Deliberate:** a paged API instead of V338's whole array, flagged rows marked, no free-text search.
 
 **Counts:** none (hasNext): the log has no counter and a total would scan the tenant's range on every page.
 

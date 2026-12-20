@@ -15,7 +15,7 @@
 
 **Rules:** BR-ASO-034, BR-ASO-030, BR-ASO-032
 
-**Prototype:** V338's association layer, "Consulta móvil del socio" and its downloadable copy (`ASOC338` L40491-40494, L43514 per the list; not verified here). **Deliberate:** no member sign-in and no link (the V338 portal is not ported); the copy is made by staff.
+**Prototype:** V338's association layer, "Consulta móvil del socio" and its downloadable copy (`ASOC338` L40491-40494, L40478-40486 (the copy's body) and L43514 (the 430 px rule; checked 2026-12-20) per the list; not verified here). **Deliberate:** no member sign-in and no link (the V338 portal is not ported); the copy is made by staff.
 
 **Counts:** none (one member's records, read whole).
 

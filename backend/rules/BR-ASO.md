@@ -296,7 +296,7 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Field | Value |
 |---|---|
 | Statement | A member's **statement at a date** (today by default; never after today, never before 2000-01-01) shows: **the member's data** (number, employer's code, name, position, area, status, affiliation and leaving dates; never the bank account, the phone, the e-mail or the address); **the savings by kind**, each `REGISTRADO` record dated on or before the date with the running balances after it (ordinary, extraordinary, employer; own and total); **each loan disbursed on or before the date** (its live disbursement dated on or before it) with its terms, its `REGISTRADO` payments dated on or before it, its standing after the last of them (balance, interest due, arrears, instalments taken; the amount and nothing owed when there is none), what is still owed per instalment, and the instalments still to come in the plan in force at the date (the original, or the revision of the last live extra payment dated on or before it); and **the arrears**, the loan's and the sum. **Excluded:** a simulation (never stored), a quote or any loan not yet disbursed, a voided saving, a voided payment and a voided disbursement ("voided" means voided now, whatever the date). Every figure is read from what the records stored (the payment's balances after it, its carry, the plan's rows and revisions): nothing is recomputed. A member of another company, or none, is a 404. |
-| Source | T-ASOC list, S6 (BR-ASO-030; ASOC338 L41500-41520, not verified here: the prototype is private); V338:Q1; the coordinator's 2026-12-19 rulings (the data-only server, ADR-0024). The reading "voided means voided now" and the narrow member block are the builder's choices, reported |
+| Source | T-ASOC list, S6 (BR-ASO-030; ASOC338 L41456-41486 and L41509-41522, checked 2026-12-20: the list cites L41500-41520); V338:Q1; the coordinator's 2026-12-19 rulings (the data-only server, ADR-0024). The reading "voided means voided now" and the narrow member block are the builder's choices, reported |
 | Status | Draft |
 | Enforced by | UC-ASO-083, UC-ASO-084 |
 | Related / Conflicts | BR-ASO-004 (the account number is never in the statement), BR-ASO-008 (the running balances), BR-ASO-022 and BR-ASO-023 (the payments and their split; the plan in force), BR-ASO-034 (the renderings) |
@@ -326,7 +326,7 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Field | Value |
 |---|---|
 | Statement | The statement's **phone-width view** and its **downloadable copy** (one self-contained HTML file: no script, no external resource, every stored text escaped) are read-only renderings of the statement (BR-ASO-030), **made by staff**: there is **no member sign-in, no link sent to a member, and no member data beyond the statement**. The copy's making is a write to the log and to the audit trail (it takes a member's figures out of the system, as the plan's export does, UC-ASO-057): the actor, the member and the date. |
-| Source | T-ASOC list, S6 (BR-ASO-034; ASOC338 L40491-40494, not verified here); V338:Q1. Logging the copy follows UC-ASO-057's precedent (the builder's choice, reported) |
+| Source | T-ASOC list, S6 (BR-ASO-034; ASOC338 L40491-40494 and L40478-40486, checked 2026-12-20); V338:Q1. Logging the copy follows UC-ASO-057's precedent (the builder's choice, reported) |
 | Status | Draft |
 | Enforced by | UC-ASO-083, UC-ASO-084 |
 | Related / Conflicts | BR-ASO-030, BR-ASO-004, BR-ASO-032 |

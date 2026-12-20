@@ -21,7 +21,7 @@
 
 **Rules:** BR-ASO-030, BR-ASO-034
 
-**Prototype:** V338's association layer, "Estado de cuenta" (`ASOC338` L41500-41520 per the list `docs/decisions/lists/v338/T-ASOC.md`, "S6"; the line range is the list's and was not verified, the prototype being private). **Deliberate:** the server answers data and the browser prints it (ADR-0024); the phone-width view is the same data (BR-ASO-034); the member block is narrow (no bank, phone, e-mail or address).
+**Prototype:** V338's association layer, "Estado de cuenta" (`ASOC338` L41456-41486 (the consolidated statement) and L41509-41522 (its view and file; checked by the prototype-scout 2026-12-20; the list cites L41500-41520, which is the quote print) `docs/decisions/lists/v338/T-ASOC.md`, "S6"; the line range is the list's and was not verified, the prototype being private). **Deliberate:** the server answers data and the browser prints it (ADR-0024); the phone-width view is the same data (BR-ASO-034); the member block is narrow (no bank, phone, e-mail or address).
 
 **Counts:** none (one member's records, read whole: a member holds a few hundred savings records and a handful of loans).
 

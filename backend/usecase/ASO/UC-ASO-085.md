@@ -21,7 +21,7 @@ Nothing is written. Text is in codes; the web translates.
 
 **Rules:** BR-ASO-031, BR-ASO-032
 
-**Prototype:** V338's Board report (`ASOC338` L41162-41168 per the list; not verified here). **Deliberate:** data for the browser's print; "alert" is defined from the log's flag; the log is capped in the report.
+**Prototype:** V338's Board report (`ASOC338` L41162-41168 checked 2026-12-20: `board()` only). **Deliberate:** data for the browser's print; "alert" is defined from the log's flag; the log is capped in the report.
 
 **Counts:** the tiles are `COUNT`/`SUM` (justified: one grouped read of `association_loan` by its tenant and status, and one count each of pending exceptions, open lots and flagged rows of 30 days, on tenant-first tables of a few thousand rows at most; no counter is kept). The lists have no total.
 

@@ -15,7 +15,7 @@
 
 **Rules:** BR-ASO-026
 
-**Prototype:** V338's HR summary inside "Descuentos para RR. HH." (`ASOC338` L41847-41865 per the list; not verified here). **Deliberate:** read from the lot's frozen rows and the stored payments, never recomputed; cancelled lots are out.
+**Prototype:** V338's HR summary inside "Descuentos para RR. HH." (`ASOC338` hrRows L41945-41964, hrFile L41974-41978 and the screen L41658, checked 2026-12-20; the list cites L41847-41865, which is the payroll file's apply). **Deliberate:** read from the lot's frozen rows and the stored payments, never recomputed; cancelled lots are out.
 
 **Counts:** none (a month holds a lot or two; their rows are read whole).
 
