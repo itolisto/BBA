@@ -230,7 +230,11 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               <bba-card [heading]="'association.requests.page.credit' | translate">
                 <bba-key-value data-testid="credit" [items]="creditItems(l)" />
                 @if (l.round; as round) {
-                  <bba-stepper [label]="'association.requests.page.credit' | translate" [steps]="roundSteps('credit', round.steps)" />
+                  <bba-stepper
+                    data-testid="credit-round"
+                    [label]="'association.requests.page.credit' | translate"
+                    [steps]="roundSteps('credit', round.steps)"
+                  />
                 }
               </bba-card>
             }

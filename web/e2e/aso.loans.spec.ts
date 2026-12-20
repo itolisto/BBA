@@ -360,8 +360,9 @@ test.describe('UC-ASO-043 The loan by stage', () => {
       await expect(page.getByTestId('print-solicitud')).toBeVisible();
       await expect(page.getByTestId('print-contrato')).toHaveCount(0);
       await expect(page.getByTestId('progress').locator('li[data-step="2"]')).toHaveAttribute('data-state', 'current');
-      await expect(page.getByTestId('credit')).toContainText('Dictamen enviado a aprobación');
-      await expect(page.getByTestId('credit')).toContainText('Preparó la solicitud');
+      await expect(page.getByTestId('credit')).toContainText('Favorable');
+      await expect(page.getByTestId('credit')).toContainText('Análisis de prueba');
+      await expect(page.getByTestId('credit-round')).toContainText('Dictamen enviado a aprobación');
 
       // Above the Gerencia's limit the Junta decides.
       const big = await inApproval(seats, BIG);

@@ -776,7 +776,8 @@ export class SimulatorPage {
         .open<QuoteDialog, QuoteDialogData, { id: string }>(QuoteDialog, {
           ...dialogSize('md'),
           data: { request: current.request },
-          autoFocus: 'first-tabbable'
+          // The member picker would open its list on focus and cover the actions.
+          autoFocus: 'dialog'
         })
         .afterClosed()
     );
