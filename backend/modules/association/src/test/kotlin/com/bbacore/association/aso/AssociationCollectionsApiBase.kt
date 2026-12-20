@@ -68,6 +68,9 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
         val treasurer by lazy {
             person(AsoPermissions.DISBURSEMENT_CREATE, AsoPermissions.DISBURSEMENT_READ, AsoPermissions.MEMBER_BANK_READ)
         }
+
+        /** Voids a disbursement: another person than the treasurer who recorded it. */
+        val voider by lazy { person(AsoPermissions.DISBURSEMENT_VOID, AsoPermissions.DISBURSEMENT_READ) }
         val s1 by lazy { person(AsoPermissions.RELEASE_SIGN_PRESIDENCY) }
         val s2 by lazy { person(AsoPermissions.RELEASE_SIGN_TREASURY) }
 
@@ -177,7 +180,9 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
 
         /**
          * A loan written as the owner up to `AUTORIZADO`, planned [daysAgo] days ago, with the stored plan of the exact engine for
-         * [amount], [term] instalments and [method]. Answers its id and plan; [live] disburses it.
+         * [amount], [term] instalments and [method]. Answers its id and plan; [live] disburses it. A [stage] before `AUTORIZADO` stops
+         * the statements earlier: `EN_APROBACION` (the credit's round open), `EN_LIBERACION` (the release's round open, no seat signed)
+         * or `EN_LIBERACION_FIRMADA` (the Presidencia's signature and its `VALIDATE` step in).
          */
         private fun authorised(
             amount: Long,
@@ -185,6 +190,7 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
             method: LoanMethod,
             daysAgo: Long,
             member: Member,
+            stage: String = "AUTORIZADO",
         ): Triple<String, String, List<Instalment>> {
             loans++
             val planned = today.minusDays(daysAgo)
@@ -278,8 +284,25 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
                         at = secondAt,
                     ),
                 )
-            exec(*statements.toTypedArray())
+            val cut =
+                when (stage) {
+                    "EN_APROBACION" -> statements.indexOfFirst { it.contains("status = 'EN_APROBACION'") } + 1
+                    "EN_LIBERACION" -> statements.indexOfFirst { it.contains("status = 'EN_LIBERACION'") } + 1
+                    "EN_LIBERACION_FIRMADA" -> statements.indexOfFirst { it.startsWith("INSERT INTO association_release_signature") } + 2
+                    else -> statements.size
+                }
+            exec(*statements.take(cut).toTypedArray())
             return Triple(loan, "PR-$num", plan)
+        }
+
+        /** A loan left at [stage] (see `authorised`), whose round of that stage is open; no disbursement. */
+        fun loanAt(
+            stage: String,
+            amount: Long = 1_200_000,
+        ): Loan {
+            val member = member()
+            val (id, number, plan) = authorised(amount, 12, LoanMethod.CAPITAL_UNIFORME, 40, member, stage)
+            return Loan(id, number, amount, plan, today.minusDays(40), member, "")
         }
 
         /** A loan left `AUTORIZADO` (not disbursed). */
@@ -371,6 +394,35 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
             val response = answer.andReturn().response
             assertEquals(201, response.status, response.contentAsString)
             return Loan(id, number, amount, plan, planned, member, JsonPath.read(response.contentAsString, "$.id"), cheque)
+        }
+
+        /** The loan's disbursement voided by [by] with its current version. */
+        fun voidDisbursement(
+            loan: Loan,
+            by: Person = voider,
+        ): ResultActions {
+            val version =
+                query(
+                    "SELECT version FROM association_disbursement WHERE id = ?::uuid",
+                    loan.disbursement,
+                ).single()["version"] as Long
+            return by.client.post(
+                "$base/disbursements/${loan.disbursement}/void",
+                """{"reason":"Error de captura"}""",
+                mapOf(
+                    "If-Match" to "\"$version\"",
+                ),
+            )
+        }
+
+        /** What a refused void left as it was: the disbursement, the loan and its payments. */
+        fun assertVoidRefused(loan: Loan) {
+            assertEquals(
+                "REGISTRADO",
+                query("SELECT status FROM association_disbursement WHERE id = ?::uuid", loan.disbursement).single()["status"],
+            )
+            assertEquals("VIGENTE", loanRow(loan)["status"])
+            assertEquals(0L, count("SELECT count(*) FROM journal_entry WHERE origin = 'REVERSAL'"))
         }
 
         fun loanRow(loan: Loan): Map<String, Any?> =

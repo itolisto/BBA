@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-077-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). `ASO_EXCEPTION_STATUS_INVALID` carries `action` `REVOKE`; a caller with neither permission is refused `association_exception.approve` before anything is read. Web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-077-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). `ASO_EXCEPTION_STATUS_INVALID` carries `action` `REVOKE`; a caller with neither permission is refused `association_exception.approve` before anything is read. Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -109,6 +109,6 @@
 | TC-ASO-077-03 | Not revocable | A `PENDIENTE`, a `RECHAZADA`, a `REVOCADA` exception; one whose instalment was taken; one whose loan is in an open lot | `POST` on each | `409` each | `ASO_EXCEPTION_STATUS_INVALID` with `params.status` and `params.action` `REVOKE`; `ASO_LOAN_IN_OPEN_LOT` | api |
 | TC-ASO-077-04 | Body, version, permission and tenant | A missing `If-Match`; a stale one; no `reason`; a user without the route's permission; another company's exception | `POST` each | `428`; `412`; `400`; `403`; `404` | `VERSION_REQUIRED`; `VERSION_CONFLICT`; `VALIDATION_FAILED` `REQUIRED`; `AUTH_FORBIDDEN` with `params.permission` the route's code; `RESOURCE_NOT_FOUND` | api |
 | TC-ASO-077-10 | The database lets another person than the requester revoke an authorised exception | An authorised exception | A revocation by the requester; by a person other than the one who updates; of a pending exception; one that rewrites the decision; one that leaves out the reason | Each refused; the correct revocation accepted | The guard's and the checks' messages (`AssociationCollectionsDatabaseTest`) | db |
-| TC-ASO-077-20 | Revoke on screen | An authorised exception | "Revocar" with a reason, as another approver | Screen | The exception is `Revocada` and the loan's payment form is enabled again (`aso.exceptions.spec.ts`) | e2e |
+| TC-ASO-077-20 | Revoke on screen | An authorised exception | "Revocar" with a reason, as another approver | Screen | The exception is `Revocada` and the loan's payment form is enabled again (`aso.payments.spec.ts`) | e2e |
 
 ---

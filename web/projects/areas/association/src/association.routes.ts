@@ -1,5 +1,12 @@
 import { Routes } from '@angular/router';
-import { requirePermission } from '@bba/core';
+import { requireAnyPermission, requirePermission } from '@bba/core';
+import { DECIDING_CODES } from './approvals/approvals-rules';
+import { ExceptionsPage } from './exceptions/exceptions-page';
+import { LotPage } from './lots/lot-page';
+import { LotsPage } from './lots/lots-page';
+import { ApprovalsPage } from './approvals/approvals-page';
+import { DisbursementsPage } from './disbursements/disbursements-page';
+import { OrderPage } from './disbursements/order-page';
 import { MatrixPage } from './matrix/matrix-page';
 import { DocumentPage } from './loans/document-page';
 import { RequestPage } from './loans/request-page';
@@ -22,5 +29,14 @@ export const ASSOCIATION_ROUTES: Routes = [
   { path: 'simulador', component: SimulatorPage, canActivate: [requirePermission('association_member.read')] },
   { path: 'solicitudes', component: RequestsPage, canActivate: [requirePermission('association_loan.read')] },
   { path: 'solicitudes/:id', component: RequestPage, canActivate: [requirePermission('association_loan.read')] },
-  { path: 'solicitudes/:id/documento/:kind', component: DocumentPage, canActivate: [requirePermission('association_loan.read')] }
+  { path: 'solicitudes/:id/documento/:kind', component: DocumentPage, canActivate: [requirePermission('association_loan.read')] },
+  // UC-ASO-055: open to the two credit codes and the three seat codes; the page shows each row what the caller may take.
+  { path: 'autorizaciones', component: ApprovalsPage, canActivate: [requireAnyPermission(...DECIDING_CODES)] },
+  // UC-ASO-052, UC-ASO-056: Treasury's "Desembolso de préstamos" and the printable order.
+  { path: 'desembolsos', component: DisbursementsPage, canActivate: [requirePermission('association_disbursement.read')] },
+  { path: 'desembolsos/:loanId/orden', component: OrderPage, canActivate: [requirePermission('association_disbursement.read')] },
+  // T-ASOC S5: HR's lots of discounts (UC-ASO-060..068, 075, 076) and the instalment exceptions' queue (UC-ASO-073).
+  { path: 'descuentos', component: LotsPage, canActivate: [requirePermission('association_lot.read')] },
+  { path: 'descuentos/:id', component: LotPage, canActivate: [requirePermission('association_lot.read')] },
+  { path: 'excepciones', component: ExceptionsPage, canActivate: [requirePermission('association_loan.read')] }
 ];

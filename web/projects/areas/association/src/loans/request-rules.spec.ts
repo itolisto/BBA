@@ -6,6 +6,7 @@ import {
   detailText,
   documentKindOf,
   documentMatchesLoan,
+  freeSeats,
   loanActions,
   progressOf,
   quotePatch,
@@ -225,5 +226,37 @@ describe('progressOf (the four stages)', () => {
 
   it('gives a discarded quote no progress', () => {
     expect(states({ status: 'DESCARTADO' })).toEqual(['pending', 'pending', 'pending', 'pending']);
+  });
+});
+
+describe('the decision and the signatures on a loan (UC-ASO-045, UC-ASO-050, UC-ASO-051)', () => {
+  it('offers the credit decision by the route: the Junta decides above the limit', () => {
+    const manager = only('association_credit.approve');
+    const board = only('association_credit.approve', 'association_credit.approve_unlimited');
+    const unlimited = only('association_credit.approve_unlimited');
+    expect(loanActions({ status: 'EN_APROBACION', route: 'GERENCIA' }, manager).has('APPROVE_CREDIT')).toBe(true);
+    expect(loanActions({ status: 'EN_APROBACION', route: 'JUNTA' }, manager).has('APPROVE_CREDIT')).toBe(false);
+    expect(loanActions({ status: 'EN_APROBACION', route: 'JUNTA' }, board).has('REJECT_CREDIT')).toBe(true);
+    // The Junta may approve below the limit too (provisional, UC-ASO-045).
+    expect(loanActions({ status: 'EN_APROBACION', route: 'GERENCIA' }, unlimited).has('APPROVE_CREDIT')).toBe(true);
+    expect(loanActions({ status: 'EN_APROBACION', route: 'GERENCIA' }, only('association_loan.read')).has('APPROVE_CREDIT')).toBe(false);
+    expect(loanActions({ status: 'APROBADO' }, everything).has('APPROVE_CREDIT')).toBe(false);
+  });
+
+  it('offers the signature for a seat not signed yet, and the rejection to any seat holder, only in release', () => {
+    const president = only('association_release.sign_presidency');
+    expect(loanActions({ status: 'EN_LIBERACION', signatures: [] }, president).has('SIGN_RELEASE')).toBe(true);
+    expect(loanActions({ status: 'EN_LIBERACION', signatures: [{ seat: 'PRESIDENCIA' }] }, president).has('SIGN_RELEASE')).toBe(false);
+    expect(loanActions({ status: 'EN_LIBERACION', signatures: [{ seat: 'PRESIDENCIA' }] }, president).has('REJECT_RELEASE')).toBe(true);
+    expect(loanActions({ status: 'EN_LIBERACION', signatures: [] }, only('association_loan.read')).has('REJECT_RELEASE')).toBe(false);
+    expect(loanActions({ status: 'AUTORIZADO' }, everything).has('SIGN_RELEASE')).toBe(false);
+  });
+
+  it('lists the seats a person holds that have not signed, in the seats order', () => {
+    const admin = everything;
+    expect(freeSeats([], admin)).toEqual(['PRESIDENCIA', 'VICEPRESIDENCIA', 'TESORERIA']);
+    expect(freeSeats([{ seat: 'PRESIDENCIA' }], admin)).toEqual(['VICEPRESIDENCIA', 'TESORERIA']);
+    expect(freeSeats(null, only('association_release.sign_treasury'))).toEqual(['TESORERIA']);
+    expect(freeSeats([], nothing)).toEqual([]);
   });
 });

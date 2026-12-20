@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-072-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); web pending.
+**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-072-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -119,6 +119,6 @@
 | TC-ASO-072-06 | Body and version | A missing `If-Match`; a stale one; a bad decision; no reference; an unknown field | `POST` each | `428`; `412`; `400`; `400`; `400` | `VERSION_REQUIRED`; `VERSION_CONFLICT`; `VALIDATION_FAILED` with `INVALID_VALUE`, `REQUIRED`, `UNKNOWN_FIELD` | api |
 | TC-ASO-072-07 | Permission, gate and tenant | A user with `association_exception.create` only; a company without settings; another company's exception | `POST` as each | `403`; `409`; `404` | `AUTH_FORBIDDEN` with `params.permission` the route's code; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` | api |
 | TC-ASO-072-10 | The database lets another person than the requester decide, by the credit's route | Exceptions in several shapes | A decision by the requester; by a person other than the one who updates; `APPROVE` for a loan above the limit or with the limit at 0; `APPROVE_UNLIMITED`; a decided exception changed again; a decision that writes revocation columns | Each refused except the correct ones | The guard's messages (`AssociationCollectionsDatabaseTest`) | db |
-| TC-ASO-072-20 | Decide on screen | A pending exception requested by another user | The approver opens the exceptions panel and authorises | Screen | The exception is `Autorizada`; the requester sees the action disabled with the reason (`aso.exceptions.spec.ts`) | e2e |
+| TC-ASO-072-20 | Decide on screen | A pending exception requested by another user | The approver opens the exceptions panel and authorises | Screen | The exception is `Autorizada`; the requester sees the action disabled with the reason (`aso.payments.spec.ts`) | e2e |
 
 ---

@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.void`, `POST /api/v1/association/disbursements/{id}/void`, `AssociationDisbursementApiTest` (TC-ASO-054-01..09); web pending (stage 4). **Revised in S5 stage 1 (2026-12-20):** the void also needs the loan's standing as the disbursement left it and no open lot holding the loan (E7, E10); the database refuses both already (`AssociationCollectionsDatabaseTest`, TC-ASO-070-11), the service's check and its api test cases follow in S5 stage 2. Success Scenario (Basic Flow)
+**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.void`, `POST /api/v1/association/disbursements/{id}/void`, `AssociationDisbursementApiTest` (TC-ASO-054-01..09); web pending (stage 4: the screen is built, 2026-12-20, and its e2e case is written, not yet run). The void's `If-Match` is the `version` the loan's `disbursement` carries (TC-ASO-054-17). **Revised in S5 stage 1 (2026-12-20):** the void also needs the loan's standing as the disbursement left it and no open lot holding the loan (E7, E10); the database refuses both already (`AssociationCollectionsDatabaseTest`, TC-ASO-070-11), the service's check and its api test cases follow in S5 stage 2. Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -131,5 +131,8 @@
 | TC-ASO-054-12 | On screen | The accountant opens a disbursed loan's order | Void with a reason | The order is back in "Desembolso de préstamos" (`aso.disbursements.spec.ts`) | | e2e |
 | TC-ASO-054-13 | The reason is a single line | A disbursement `REGISTRADO` | `POST` void with a reason holding a line feed; a tab; a C1 control character (U+0085) | `400` | `VALIDATION_FAILED` on `reason` with `INVALID_FORMAT`; the disbursement, the entry and the loan unchanged | api |
 | TC-ASO-054-14 | Disburse, void, disburse again | A loan `AUTORIZADO` | Record, void as another person, record again; a third `POST` | `201`; `200`; `201`; `409` | One `REGISTRADO` and one `ANULADO` disbursement, the first entry reversed once, one live `POSTED` entry, the loan `VIGENTE`; the third is `ASO_LOAN_STATUS_INVALID` and posts nothing | api |
+| TC-ASO-054-15 | A manual payment stops the void | A loan `VIGENTE` with a payment recorded through `POST /association/loans/{id}/payments` (UC-ASO-069); the voider is another person than the treasurer | `POST` void | `409` | `ASO_DISBURSEMENT_HAS_PAYMENTS` (not the segregation bar); the disbursement, the loan and the entries unchanged | api |
+| TC-ASO-054-16 | A lot applied stops the void | A loan whose lot was issued, sent, returned and applied through the lot endpoints (UC-ASO-066); the voider is another person than the treasurer | `POST` void | `409` | `ASO_DISBURSEMENT_HAS_PAYMENTS`; the disbursement, the loan and the entries unchanged | api |
+| TC-ASO-054-17 | The version in the loan's detail is the void's `If-Match` | A loan `VIGENTE` | `GET` the loan; `POST` void with a stale version; with the detail's `disbursement.version` | `200`; `412`; `200` | `disbursement.version` equals the stored one; `VERSION_CONFLICT`, nothing written; the void applied | api |
 
 ---

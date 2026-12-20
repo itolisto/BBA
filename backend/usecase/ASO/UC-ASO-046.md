@@ -89,5 +89,6 @@ none.
 | TC-ASO-046-04 | A rejected request ends; a new one is a new quote | A rejected loan | Approve it (UC-ASO-045); change it (UC-ASO-041); a new quote | `409`; `409`; `201` | `ASO_LOAN_STATUS_INVALID`; the new quote has a new folio | api |
 | TC-ASO-046-05 | Permission, gate and tenant | A user holding neither credit code (an operator, an analyst, a holder of a release seat code); a company without settings; another company's loan | Reject as each | `403`; `409`; `404` | `AUTH_FORBIDDEN` with `params.permission` `association_credit.approve`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` | api |
 | TC-ASO-046-06 | The audit event and the log carry no reason text | A rejection with a reason "text-of-reason" | Read the audit event and the log row | Rows | The folio, the route, the amount and the actor are there; the reason is in neither | api |
+| TC-ASO-046-07 | On screen: a credit is rejected with its reason | A loan `EN_APROBACION`; C (`approve`) | C "Rechazar" on its row | The button waits for the reason; the loan is `RECHAZADO` with the reason and leaves the list (`aso.approvals.spec.ts`) | | e2e |
 
 ---

@@ -55,7 +55,7 @@ internal class AsoLoanLiveReader(
         jdbc
             .sql(
                 "SELECT id, number, kind, lot_id, exception_id, paid_on, reference, instalment, planned, requested, amount, interest, " +
-                    "capital, reason, status, voided_at, voided_by, created_by, created_at FROM association_loan_payment " +
+                    "capital, reason, status, voided_at, voided_by, created_by, created_at, version FROM association_loan_payment " +
                     "WHERE tenant_id = :tenant AND loan_id = :loan ORDER BY seq DESC, id DESC",
             ).param("tenant", TenantContext.require())
             .param("loan", loanId)
@@ -80,6 +80,7 @@ internal class AsoLoanLiveReader(
                     rs.getObject("voided_by", UUID::class.java),
                     rs.getObject("created_by", UUID::class.java),
                     checkNotNull(rs.instantOrNull("created_at")),
+                    rs.getLong("version"),
                 )
             }.list()
 

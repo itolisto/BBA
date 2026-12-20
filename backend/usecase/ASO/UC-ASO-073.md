@@ -19,7 +19,7 @@
 
 **Counts:** COUNT (justified: filtered by status and due date on `association_instalment_exception` through its tenant-first queue index; a company has a few hundred exceptions a year; `page.total`).
 
-**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-073-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); web pending.
+**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-073-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -83,6 +83,6 @@
 | TC-ASO-073-03 | Sort, ties, invalid values | Two exceptions with the same due date | `?sort=-amount`; `?sort=name`; `?status=OTRO`; `?loanId=x`; `?dueFrom=2027-13-01`; `?foo=1`; `?size=201`; `?page=2&size=2` | `200`; `400`; `400`; `400`; `400`; `400`; `400`; `200` | Ties break by id; `SORT_FIELD_INVALID` with `params.field`; `QUERY_PARAM_INVALID` with `params.param`; `PAGE_SIZE_INVALID`; `hasNext` true on page 1 of 2 | api |
 | TC-ASO-073-04 | Permission, gate and tenant | Two companies; a user without `association_loan.read`; a company without settings | `GET` as each | `403`; `409`; no foreign rows | `AUTH_FORBIDDEN` with `params.permission` `association_loan.read`; `ASO_NOT_ENABLED`; another company's exceptions absent | api |
 | TC-ASO-073-10 | The database isolates the collections by company and grants the application only its columns | Two companies; the application role | Read and write the lots, returns, payments, exceptions and revisions from the other company; the privileges of the application role on each column | Refused | No row seen; an insert for the other company refused by the policy; no privilege on `entry_id`, on a lot's frozen columns, nor `DELETE` and `TRUNCATE`; `UPDATE` only on the columns each use case changes (`AssociationCollectionsDatabaseTest`) | db |
-| TC-ASO-073-20 | The queue on screen | Exceptions in several states | Open the exceptions panel | Screen | Pending first; each filter narrows the list; the actions its state and the user's route allow (`aso.exceptions.spec.ts`) | e2e |
+| TC-ASO-073-20 | The queue on screen | Exceptions in several states | Open the exceptions panel | Screen | Pending first; each filter narrows the list; the actions its state and the user's route allow (`aso.payments.spec.ts`) | e2e |
 
 ---

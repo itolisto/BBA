@@ -68,29 +68,73 @@ export interface LoanFacts {
   readonly status: string;
   readonly promissory?: unknown;
   readonly signedPromissory?: unknown;
+  /** The credit's route read live while the loan waits for its decision (UC-ASO-043). */
+  readonly route?: string | null;
+  /** The seats that signed the release, in order (UC-ASO-050). */
+  readonly signatures?: readonly { readonly seat: string }[] | null;
 }
 
 /** Every action a loan's page may offer. */
 export type LoanAction =
-  'EDIT' | 'DISCARD' | 'RECEIVE' | 'ISSUE_PROMISSORY' | 'FILE_SIGNED' | 'PLAN_XLSX' | 'PRINT_SOLICITUD' | 'PRINT_CONTRATO' | 'PRINT_PAGARE';
+  | 'EDIT'
+  | 'DISCARD'
+  | 'RECEIVE'
+  | 'ISSUE_PROMISSORY'
+  | 'FILE_SIGNED'
+  | 'APPROVE_CREDIT'
+  | 'REJECT_CREDIT'
+  | 'SIGN_RELEASE'
+  | 'REJECT_RELEASE'
+  | 'PLAN_XLSX'
+  | 'PRINT_SOLICITUD'
+  | 'PRINT_CONTRATO'
+  | 'PRINT_PAGARE';
 
-/** The permission each action needs: the server is the control, the screen only hides what the person cannot do. */
-export const ACTION_PERMISSION: Record<LoanAction, string> = {
-  EDIT: 'association_loan.create',
-  DISCARD: 'association_loan.create',
-  RECEIVE: 'association_loan.analyze',
-  ISSUE_PROMISSORY: 'association_loan.create',
-  FILE_SIGNED: 'association_loan.create',
-  PLAN_XLSX: 'association_loan.read',
-  PRINT_SOLICITUD: 'association_loan.read',
-  PRINT_CONTRATO: 'association_loan.read',
-  PRINT_PAGARE: 'association_loan.read'
+/** The codes of the credit's two deciders (UC-ASO-045) and of the release's three seats (UC-ASO-050). */
+export const CREDIT_APPROVE = 'association_credit.approve';
+export const CREDIT_APPROVE_UNLIMITED = 'association_credit.approve_unlimited';
+export const RELEASE_SEATS = ['PRESIDENCIA', 'VICEPRESIDENCIA', 'TESORERIA'] as const;
+export type ReleaseSeat = (typeof RELEASE_SEATS)[number];
+export const SEAT_CODE: Record<ReleaseSeat, string> = {
+  PRESIDENCIA: 'association_release.sign_presidency',
+  VICEPRESIDENCIA: 'association_release.sign_vice_presidency',
+  TESORERIA: 'association_release.sign_treasury'
 };
 
 /**
- * The actions open to a person on a loan (BR-ASO-015, BR-ASO-018, BR-ASO-019): the status and the loan's own facts say which exist,
- * the permission which of them the person sees. A document is offered only from the status UC-ASO-048 allows it: the request from
- * `EN_APROBACION` on (not once rejected or discarded), the contract from the approval, the pagaré once issued.
+ * The permission each action needs, any one of the codes listed: the server is the control, the screen only hides what the person
+ * cannot do. A credit's decision is offered to a holder of either credit code here and narrowed by the route in [loanActions]; a
+ * release's to a holder of any seat code, narrowed to the seats not yet signed.
+ */
+export const ACTION_PERMISSION: Record<LoanAction, readonly string[]> = {
+  EDIT: ['association_loan.create'],
+  DISCARD: ['association_loan.create'],
+  RECEIVE: ['association_loan.analyze'],
+  ISSUE_PROMISSORY: ['association_loan.create'],
+  FILE_SIGNED: ['association_loan.create'],
+  APPROVE_CREDIT: [CREDIT_APPROVE, CREDIT_APPROVE_UNLIMITED],
+  REJECT_CREDIT: [CREDIT_APPROVE, CREDIT_APPROVE_UNLIMITED],
+  SIGN_RELEASE: Object.values(SEAT_CODE),
+  REJECT_RELEASE: Object.values(SEAT_CODE),
+  PLAN_XLSX: ['association_loan.read'],
+  PRINT_SOLICITUD: ['association_loan.read'],
+  PRINT_CONTRATO: ['association_loan.read'],
+  PRINT_PAGARE: ['association_loan.read']
+};
+
+/** The seats a person holds that have not signed this release yet: the ones they may sign as (UC-ASO-050). */
+export function freeSeats(signed: readonly { readonly seat: string }[] | null | undefined, can: (code: string) => boolean): ReleaseSeat[] {
+  const done = new Set((signed ?? []).map((signature) => signature.seat));
+  return RELEASE_SEATS.filter((seat) => can(SEAT_CODE[seat]) && !done.has(seat));
+}
+
+/**
+ * The actions open to a person on a loan (BR-ASO-015, BR-ASO-016, BR-ASO-018..020): the status and the loan's own facts say which
+ * exist, the permission which of them the person sees. A document is offered only from the status UC-ASO-048 allows it: the
+ * request from `EN_APROBACION` on (not once rejected or discarded), the contract from the approval, the pagaré once issued. The
+ * credit's decision is the route's (the Junta's `approve_unlimited` only above the limit); the release's signature needs a seat
+ * not signed yet, and its rejection any seat code. Who the engine bars (the creator, the analyst, the first signer) is the
+ * server's answer, shown when the action is tried.
  */
 export function loanActions(loan: LoanFacts, can: (code: string) => boolean): ReadonlySet<LoanAction> {
   const status = loan.status;
@@ -100,6 +144,14 @@ export function loanActions(loan: LoanFacts, can: (code: string) => boolean): Re
     exists.add('DISCARD');
     exists.add('RECEIVE');
   }
+  if (status === 'EN_APROBACION') {
+    exists.add('APPROVE_CREDIT');
+    exists.add('REJECT_CREDIT');
+  }
+  if (status === 'EN_LIBERACION') {
+    exists.add('SIGN_RELEASE');
+    exists.add('REJECT_RELEASE');
+  }
   if (status === 'APROBADO' && !loan.promissory) exists.add('ISSUE_PROMISSORY');
   if (status === 'APROBADO' && loan.promissory && !loan.signedPromissory) exists.add('FILE_SIGNED');
   if (status !== 'COTIZACION' && status !== 'RECHAZADO' && status !== 'DESCARTADO') exists.add('PRINT_SOLICITUD');
@@ -107,7 +159,13 @@ export function loanActions(loan: LoanFacts, can: (code: string) => boolean): Re
   const approved = FROM_APPROVAL.includes(status);
   if (approved) exists.add('PRINT_CONTRATO');
   if (approved && loan.promissory) exists.add('PRINT_PAGARE');
-  return new Set([...exists].filter((action) => can(ACTION_PERMISSION[action])));
+  const allowed = (action: LoanAction): boolean => {
+    if (action === 'APPROVE_CREDIT' || action === 'REJECT_CREDIT')
+      return loan.route === 'JUNTA' ? can(CREDIT_APPROVE_UNLIMITED) : can(CREDIT_APPROVE) || can(CREDIT_APPROVE_UNLIMITED);
+    if (action === 'SIGN_RELEASE') return freeSeats(loan.signatures, can).length > 0;
+    return ACTION_PERMISSION[action].some((code) => can(code));
+  };
+  return new Set([...exists].filter(allowed));
 }
 
 /** The route of the decision a loan takes, for the "who decides" line: `GERENCIA` or `JUNTA`, or none yet. */

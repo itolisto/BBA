@@ -19,7 +19,7 @@
 
 **Counts:** none (the standing is stored on the loan, moved in the payment's transaction; the loan's payments are read by their loan index).
 
-**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-069-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); web pending. TC-ASO-069-05's UC-ASO-078 assertion is TC-ASO-078-02 (stage B).
+**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-069-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); TC-ASO-069-05's UC-ASO-078 assertion is TC-ASO-078-02 (stage B). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -175,6 +175,7 @@
 | TC-ASO-069-11 | The database splits a payment by instalment, interest first | Loans with owed instalments | Splits that pay capital before interest, a younger instalment before an older one, more than is owed, or lose a cent | Each refused; the correct split accepted | `association_payment_split_check`'s messages; every cent accounted for per instalment (`AssociationCollectionsDatabaseTest`) | db |
 | TC-ASO-069-12 | The database keeps the standing in agreement with the payments | A loan and its payments | A loan update that moves `payments_applied` by two, or sets a standing the live payments do not imply, or `PAGADO` with a balance, or a payment with no loan update at commit | Each refused; the whole move accepted | The loan guard's and the deferred agreement's messages; `PAGADO` exactly at zero balance and zero interest due (`AssociationCollectionsDatabaseTest`) | db |
 | TC-ASO-069-13 | The database proves the plan after an extra payment | A loan after an extra payment | Revision rows that skip a number, change a date, break the chain of balances, a period's interest, the instalment kept or the end at zero; a payment of another kind with revision rows | Each refused; the correct revision accepted | `association_plan_revision_guard`'s messages; the original rows never change (`AssociationCollectionsDatabaseTest`) | db |
-| TC-ASO-069-20 | Record a payment on screen | A loan `VIGENTE` | "Registrar pago": an instalment, then an extra payment | Screen | The form shows the planned amount and the split's preview; the loan's standing and plan change (`aso.loans.spec.ts`) | e2e |
+| TC-ASO-069-20 | Record a payment on screen | A loan `VIGENTE` | "Registrar pago": an instalment, then an extra payment | Screen | The form shows the planned amount and the split's preview; the loan's standing and plan change (`aso.payments.spec.ts`) | e2e |
+| TC-ASO-069-21 | An instalment below the planned amount asks its reason; a recovery over the arrears is refused | A loan `VIGENTE` | "Registrar pago": 100.00 as an instalment, without then with the reason; a recovery of 999,999.00 | Screen | The reason field appears only below the planned amount; the server refuses the payment without it and the dialog says so; the payment is recorded with it; the recovery is refused with `ASO_PAYMENT_OVER_PLANNED` and nothing is written (`aso.payments.spec.ts`) | e2e |
 
 ---

@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-070-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); web pending. TC-ASO-069-05's UC-ASO-078 assertion waits for stage B.
+**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-070-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); TC-ASO-069-05's UC-ASO-078 assertion waits for stage B. Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate). **Open:** the void's `If-Match` is the payment's `version`, which the loan's `payments` rows (UC-ASO-043) do not carry, so a second person's void from the screen answers `428` until they do; TC-ASO-070-20 waits for it.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -122,6 +122,7 @@
 | TC-ASO-070-08 | Permission and gate | A user with `association_payment.create` only; a company without settings | `POST` as each | `403`; `409` | `AUTH_FORBIDDEN` with `params.permission` `association_payment.void`; `ASO_NOT_ENABLED` | api |
 | TC-ASO-070-10 | The database voids a manual payment only by another person, unposted, its loan's last | Payments in several shapes | A void by the recorder; by a person other than the one who updates; a lot's payment; a posted one; one that is not the last; of a loan `PAGADO`; of a loan in an open lot; a changed column other than the void's; a loan update that does not restore the standing | Each refused; the whole void accepted | The guard's, the checks' and the agreement's messages; the owner role is bound too (`AssociationCollectionsDatabaseTest`) | db |
 | TC-ASO-070-11 | The database keeps a disbursement from being voided once a payment moved the standing | A loan with a payment, voided; a loan in an open lot | A disbursement's void with `payments_applied` 0 but a standing that is not the opening one; with an open lot holding the loan; the whole void of a loan with no payment | The first two refused; the last accepted | The disbursement guard's and the loan guard's messages (`AssociationCollectionsDatabaseTest`) | db |
-| TC-ASO-070-20 | Void on screen | A loan whose last payment was recorded by another user | "Anular" with a reason, as the accountant | Screen | The loan returns to its earlier standing; the action is disabled with the reason for the recorder and on a settled loan (`aso.loans.spec.ts`) | e2e |
+| TC-ASO-070-20 | Void on screen | A loan whose last payment was recorded by another user | "Anular" with a reason, as the accountant | Screen | The loan returns to its earlier standing; the action is disabled with the reason for the recorder and on a settled loan (`aso.payments.spec.ts`) | e2e |
+| TC-ASO-070-21 | The version in the loan's detail is the void's `If-Match` | A loan `VIGENTE` with a payment recorded by another person than the voider | `GET` the loan; `POST` void with a stale version; with the row's `version` | `200`; `412`; `200` | The payment row carries `version`; `VERSION_CONFLICT` and nothing written; the void applied | api |
 
 ---

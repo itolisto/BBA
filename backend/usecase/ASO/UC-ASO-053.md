@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on one loan).
 
-**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.create`, `POST /api/v1/association/disbursements`, `AssociationDisbursementApiTest` (TC-ASO-053-01..11); the database side is the migration `V20261219060200__aso_disbursement`; web pending (stage 4).
+**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.create`, `POST /api/v1/association/disbursements`, `AssociationDisbursementApiTest` (TC-ASO-053-01..11); the database side is the migration `V20261219060200__aso_disbursement`; web pending (stage 4: the screen is built, 2026-12-20, and its e2e cases are written, not yet run).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -181,5 +181,7 @@ Answers `201` with `ETag` (the disbursement's version, the `If-Match` of its voi
 | TC-ASO-053-14 | The database moves a loan to `VIGENTE` only with its live disbursement and the opening standing | An `AUTORIZADO` loan with and without a disbursement | The move by another updater, with a wrong balance, interest or arrears, another column, a version jump; `PAGADO` straight from `AUTORIZADO` (a `VIGENTE` loan reaches it only through a payment, UC-ASO-069); the standing check | Each refused | The loan guard's messages and `association_loan_standing_ck`; every earlier clause of the guard stands | db |
 | TC-ASO-053-15 | The database isolates the disbursements by company and grants the application only its columns | Two companies | Read and write from the other company; the privileges of the application role | Refused | No row seen; insert and update only on the listed columns; from S5 the application's update privilege on the loan also covers `payments_applied` and `instalments_taken` (moved only with a payment, UC-ASO-069), never an insert of them | db |
 | TC-ASO-053-16 | On screen | The treasurer, an order, a member with verified details | Pick the order, the method, the account and the reference; review and confirm; record | The receipt shows the `DS-` number and the order leaves the list (`aso.disbursements.spec.ts`) | | e2e |
+| TC-ASO-053-17 | On screen: a transfer needs verified details | A loan `AUTORIZADO` whose member's bank details are set and not verified | The treasurer opens "Registrar desembolso"; a transfer by the API | Only the cheque is offered and each transfer says another person must verify; the API refuses a transfer with `ASO_BANK_NOT_VERIFIED` and the loan stays `AUTORIZADO` (`aso.disbursements.spec.ts`) | | e2e |
+| TC-ASO-053-18 | On screen: a transfer is recorded to verified details | A loan `AUTORIZADO` whose member has verified details at Banco Industrial | The treasurer picks ACH, the BAC account and a reference; review and confirm; record | The review names the payee's whole account number; the receipt shows the `DS-` number and the loan is `VIGENTE` (`aso.disbursements.spec.ts`) | | e2e |
 
 ---

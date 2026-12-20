@@ -323,18 +323,18 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-042 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-043 | Backend implemented (S4 stages 1 and 2, the release's fields included); the disbursement joined the answer in S4 stage 3 (TC-ASO-043-08); web pending (stage 4) |
 | UC-ASO-044 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-045 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-046 | Backend implemented (S4 stage 1); web pending (stage 4) |
+| UC-ASO-045 | Backend implemented (S4 stage 1); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
+| UC-ASO-046 | Backend implemented (S4 stage 1); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
 | UC-ASO-047 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-048 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-049 | Backend implemented (S4 stage 2); web pending (stage 4) |
-| UC-ASO-050 | Backend implemented (S4 stage 2); web pending (stage 4) |
-| UC-ASO-051 | Backend implemented (S4 stage 2); web pending (stage 4) |
-| UC-ASO-052 | Backend implemented (S4 stage 3); web pending (stage 4) |
-| UC-ASO-053 | Backend implemented (S4 stage 3); web pending (stage 4) |
-| UC-ASO-054 | Backend implemented (S4 stage 3); web pending (stage 4) |
-| UC-ASO-055 | Backend implemented (S4 stages 1 and 2, the releases' rows included); web pending (stage 4) |
-| UC-ASO-056 | Backend implemented (S4 stage 3); web pending (stage 4) |
+| UC-ASO-050 | Backend implemented (S4 stage 2); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
+| UC-ASO-051 | Backend implemented (S4 stage 2); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
+| UC-ASO-052 | Backend implemented (S4 stage 3); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
+| UC-ASO-053 | Backend implemented (S4 stage 3); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
+| UC-ASO-054 | Backend implemented (S4 stage 3); web pending (stage 4: built 2026-12-20, e2e spec written and not yet run) |
+| UC-ASO-055 | Backend implemented (S4 stages 1 and 2, the releases' rows included); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
+| UC-ASO-056 | Backend implemented (S4 stage 3); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
 | UC-ASO-057 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-058 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-059 | Backend implemented (S4 stage 2); web pending (stage 4) |

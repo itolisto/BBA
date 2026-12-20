@@ -19,7 +19,7 @@
 
 **Counts:** none stored: the orders waiting are few (the partial index `association_loan_orders_ix` serves the list), so the total is a measured `COUNT` over it (db/CLAUDE.md, "Counters", the last rule).
 
-**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementOrderService.list`, `GET /api/v1/association/disbursement-orders`, `AssociationDisbursementApiTest` (TC-ASO-052-01..06); web pending (stage 4).
+**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementOrderService.list`, `GET /api/v1/association/disbursement-orders`, `AssociationDisbursementApiTest` (TC-ASO-052-01..06); web pending (stage 4: the screen is built, 2026-12-20, and its e2e cases are written, not yet run).
 
 #### Main Success Scenario (Basic Flow)
 

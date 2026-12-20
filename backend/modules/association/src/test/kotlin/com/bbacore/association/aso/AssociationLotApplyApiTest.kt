@@ -357,4 +357,15 @@ internal class AssociationLotApplyApiTest : AssociationLotApiBase() {
         const val LOANS = 400
         const val LIMIT_MILLIS = 2_000
     }
+
+    @Test
+    fun `TC-ASO-054-16 a lot applied stops the void of the disbursement`() {
+        val org = Org()
+        val loans = org.loans(2)
+        val id = org.sent(monthOf(loans[0]))
+        val (_, total) = org.returned(id)
+        org.apply(id, total).ok()
+        org.voidDisbursement(loans[1]).code(409, "ASO_DISBURSEMENT_HAS_PAYMENTS")
+        org.assertVoidRefused(loans[1])
+    }
 }

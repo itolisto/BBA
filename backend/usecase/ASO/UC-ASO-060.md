@@ -19,7 +19,7 @@
 
 **Counts:** none (the month's rows are read whole, a few hundred at most; the loans `VIGENTE` of the company through the tenant-first status index of `association_loan`, the live plan's next row through the instalment table's loan index; no counter).
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-060-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-060-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 

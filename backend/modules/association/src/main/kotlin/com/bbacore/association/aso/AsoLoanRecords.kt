@@ -223,6 +223,8 @@ internal data class LoanDisbursementResponse(
     val status: String,
     val createdBy: UUID,
     val createdAt: Instant,
+    @field:Schema(description = "The disbursement's version: the `If-Match` of its void (UC-ASO-054)")
+    val version: Long,
     @field:Schema(description = "Cents; from `VIGENTE` on")
     val balance: Long?,
     @field:Schema(description = "Cents; from `VIGENTE` on")
@@ -788,7 +790,7 @@ internal class LoanStore(
         jdbc
             .sql(
                 "SELECT d.id, d.number, d.method, d.bank_account_id, d.reference, d.disbursement_date, d.amount, " +
-                    "d.receivable_account_id, d.entry_id, d.status, d.created_by, d.created_at, " +
+                    "d.receivable_account_id, d.entry_id, d.status, d.created_by, d.created_at, d.version, " +
                     "l.balance, l.interest_due, l.arrears, l.payments_applied " +
                     "FROM association_disbursement d JOIN association_loan l ON l.tenant_id = d.tenant_id AND l.id = d.loan_id " +
                     "WHERE d.tenant_id = :tenant AND d.loan_id = :loan AND d.status = 'REGISTRADO'",
@@ -808,6 +810,7 @@ internal class LoanStore(
                     status = rs.getString("status"),
                     createdBy = rs.getObject("created_by", UUID::class.java),
                     createdAt = checkNotNull(rs.instantOrNull("created_at")),
+                    version = rs.getLong("version"),
                     balance = rs.getObject("balance") as Long?,
                     interestDue = rs.getObject("interest_due") as Long?,
                     arrears = rs.getObject("arrears") as Long?,

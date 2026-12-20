@@ -25,6 +25,8 @@ dependencies {
     implementation(project(":modules:treasury"))
     // T-PRL P3 (UC-REP-004): the staff documents pending, `payroll.api.StaffDocumentsToDecide`, counted with the pay changes' rounds.
     implementation(project(":modules:payroll"))
+    // T-ASOC S5 (UC-REP-004): the association's lines, `association.api.AssociationPendingWork`; the lot cancellations are the engine's.
+    implementation(project(":modules:association"))
 
     testImplementation(project(":modules:test-support"))
     // The reports are tested on entries posted through the API, so the ledger runs in the test application.
