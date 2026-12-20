@@ -289,6 +289,9 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-076 (V338 HR-2): the control is not confirmed or its roster changed; `params.reason`, `params.kinds`. */
     PRL_PERSONNEL_NOT_CONFIRMED(409),
+
+    /** BR-PRL-081 (V338 HR-4): the run's personnel annex is not the one frozen at its submission, or it has none; `params.reason` (`CHANGED`, `NO_ANNEX`), `params.employees`. */
+    PRL_ANNEX_CHANGED(409),
     ;
 
     override val code: String get() = name

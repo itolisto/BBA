@@ -49,7 +49,7 @@ The `R` lines follow `records` and the `C` lines `payChanges`, in the sorted ord
 
 **Prototype:** V338 `staffAnnex` (ASTRA338 L35570-35591), the folio (L35597-35598), `annexView` and its print (L39139-39161); the signature blocks "Preparó", "Revisó · Contabilidad", "Autorizó · Gerencia" and "Junta Directiva".
 
-**Implementation Status:** Designed 2026-12-20 (V338 HR-4 docs). To build: the migration, `PersonnelAnnexBuilder`, `PersonnelAnnexService`, this endpoint, the web page and print.
+**Implementation Status:** Backend built 2026-12-20 (V338 HR-4 stage 1): `V20261219061500__prl_run_annex` (the table, its guard, append-only triggers, RLS, `INSERT`/`SELECT` grants; claimed in `PayrollExportPart`), `prl.hr.PersonnelAnnexBuilder`, `PersonnelAnnexLines` (the fingerprint's lines), `PersonnelAnnexStore`, `PersonnelAnnexService` (the seam; `NoPersonnelAnnexes` removed) and `PersonnelAnnexController`; TC-PRL-126-01..16 (`PersonnelAnnexApiTest`, TC-PRL-126-13 in `PayrollRunApiTest`). The web page and print (TC-PRL-126-17, 126-18) are stage 3.
 
 #### Main Success Scenario (Basic Flow)
 

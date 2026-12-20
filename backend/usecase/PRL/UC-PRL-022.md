@@ -29,6 +29,8 @@
 
 **Implementation Status (V338 HR-1 stage 3):** Built 2026-12-19 (backend; the web shows the authorised movements in stage 5): `prl.hr.MovementAuthorisation` (called by `PayrollRunService.approve` and `PayrollHeldCaseService.release`), `LabourFileService.activate`/`endByBaja`/`terminationFloor`, migration `V20261219060500__prl_baja_by_movement.sql` (an active file ends only with its authorised Baja, on its date; the authorised Baja and its file move together; a post is taken for `ALTA_REGISTRADA` files). TC-PRL-022-55..60 in `PayrollRunApiTest`; TC-PRL-101-08 in `PersonnelMovementGuardsTest`. **V338 HR-1 review (2026-12-20):** the movements' recorders are makers of the run (`prl.hr.MovementPersonnelControl`, BR-PRL-053; TC-PRL-022-61, 62), and the movement's update is conditional on the status and version read (`MovementStore.update`, TC-PRL-022-63); E11 (HR-1's stopgap `PRL_RUN_MOVEMENTS_CHANGED`) is retired by E13, the "Control de personal" gate at the approval (V338 HR-2 stage 2a, 2026-12-20: `PayrollRunService.requireRoster`, `payroll_run.roster_fingerprint`; TC-PRL-022-64, 022-66).
 
+**Implementation Status (V338 HR-4):** Built 2026-12-20 (backend, stage 1): E14, `PersonnelAnnexes.requireUnchanged` right after `requireRoster` and before any other approval work, `PersonnelMovements.authoriseWithRun` included; TC-PRL-126-11, 126-12, 126-13.
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |

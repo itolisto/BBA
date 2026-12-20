@@ -27,7 +27,7 @@
 
 **Implementation Status (V338 HR-2 stage 2a):** Built 2026-12-20 (backend): the gate at the review (E6), `PayrollRunService.requireRoster` and `PersonnelControl.requireConfirmed`; TC-PRL-048-09.
 
-**Implementation Status (V338 HR-4):** Designed 2026-12-20: E7, `PersonnelAnnexes.requireUnchanged` after `requireRoster`; TC-PRL-126-10, 126-12, 126-14 (the annex's cases are all under UC-PRL-126).
+**Implementation Status (V338 HR-4):** Built 2026-12-20 (backend, stage 1): E7, `PersonnelAnnexes.requireUnchanged` after `requireRoster`; TC-PRL-126-10, 126-12, 126-14 (the annex's cases are all under UC-PRL-126).
 
 #### Main Success Scenario (Basic Flow)
 
