@@ -867,6 +867,8 @@ class AssociationCreditApiTest : AbstractApiTest() {
         val id = org.review()
         forbidden(org.approve(id, org.creator), "association_credit.approve")
         forbidden(org.approve(id, org.analyst), "association_credit.approve")
+        // A holder of a release seat code decides no credit either.
+        forbidden(org.approve(id, org.person(READ, "association_release.sign_presidency")), "association_credit.approve")
         off.gerencia.client
             .post("$base/${UUID.randomUUID()}/approve", """{"disbursementDate":"2027-01-15"}""", mapOf("If-Match" to "\"1\""))
             .code(409, "ASO_NOT_ENABLED")
@@ -1040,6 +1042,7 @@ class AssociationCreditApiTest : AbstractApiTest() {
         val off = Org(enabled = false)
         val id = org.review()
         forbidden(org.reject(id, org.creator), "association_credit.approve")
+        forbidden(org.reject(id, org.person(READ, "association_release.sign_presidency")), "association_credit.approve")
         off.gerencia.client
             .post("$base/${UUID.randomUUID()}/reject", """{"reason":"No procede"}""", mapOf("If-Match" to "\"1\""))
             .code(409, "ASO_NOT_ENABLED")

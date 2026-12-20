@@ -1064,6 +1064,22 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         post("""{"actReference":"${"a".repeat(101)}"}""").code(400, "VALIDATION_FAILED")
         post("""{"actReference":"  "}""").code(400, "VALIDATION_FAILED")
         forbidden(org.sign(id, org.readOnly), PRES)
+        // Nor an operator with no seat code, nor a credit approver (the credit's codes are not the release's).
+        forbidden(org.sign(id, org.filer2), PRES)
+        forbidden(org.sign(id, org.creditOnly), PRES)
+        // The approval engine has no route that acts on a round: nothing there bypasses these checks.
+        val round = org.query("SELECT release_round_id::text AS r FROM association_loan WHERE id = ?::uuid", id).single()["r"]
+        for (path in listOf(
+            "/api/v1/approval-plans",
+            "/api/v1/approvals/$round",
+            "/api/v1/approvals/$round/approve",
+            "/api/v1/approval-rounds/$round",
+        )) {
+            for (answer in listOf(org.s1.client.post(path, "{}"), org.s1.client.put(path, "{}"), org.s1.client.delete(path))) {
+                val status = answer.andReturn().response.status
+                assertTrue(status == 404 || status == 405, "$path answered $status")
+            }
+        }
         val bare = Org(enabled = false)
         bare.sign(UUID.randomUUID().toString(), bare.person(PRES), version = 1).code(409, "ASO_NOT_ENABLED")
         val foreign = Org()
@@ -1200,6 +1216,8 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         post("""{"reason":"${"a".repeat(501)}"}""").code(400, "VALIDATION_FAILED")
         post("""{"reason":"x","extra":1}""").code(400, "VALIDATION_FAILED")
         forbidden(org.reject(id, org.readOnly), PRES)
+        forbidden(org.reject(id, org.filer2), PRES)
+        forbidden(org.reject(id, org.creditOnly), PRES)
         val bare = Org(enabled = false)
         bare.reject(UUID.randomUUID().toString(), bare.person(PRES), version = 1).code(409, "ASO_NOT_ENABLED")
         val foreign = Org()
