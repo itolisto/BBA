@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-071-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); web pending.
+**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-071-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -125,6 +125,6 @@
 | TC-ASO-071-07 | Body, key and idempotency | No body; an unknown reason; an empty reference; no key; a repeat; the same key with another amount | `POST` each | `400`; `400`; `400`; `400`; `201`; `422` | `VALIDATION_FAILED` with `REQUIRED`, `INVALID_VALUE`, `TOO_SHORT`; the repeat answers the first exception and writes no second; `IDEMPOTENCY_KEY_REUSED` | api |
 | TC-ASO-071-08 | Permission, gate and tenant | A user with `association_loan.read` only; a company without settings; another company's loan | `POST` as each | `403`; `409`; `404` | `AUTH_FORBIDDEN` with `params.permission` `association_exception.create`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` | api |
 | TC-ASO-071-10 | The database writes an exception for the next instalment, below the planned amount, one open per instalment | Exceptions written in several shapes | An instalment other than the next; an amount not below the planned amount or not the live plan's; an exception on a loan in an open lot; a second open one for the instalment; a reference repeated in other case; a decision written at the insert | Each refused; the whole request accepted | The guard's messages and the unique indexes (`AssociationCollectionsDatabaseTest`) | db |
-| TC-ASO-071-20 | Request on screen | A loan `VIGENTE` | "Solicitar excepción" with a reason and an amount | Screen | The exception appears pending in the loan's detail and in the queue; the loan's payment form is disabled with the reason (`aso.exceptions.spec.ts`) | e2e |
+| TC-ASO-071-20 | Request on screen | A loan `VIGENTE` | "Solicitar excepción" with a reason and an amount | Screen | The exception appears pending in the loan's detail and in the queue; the loan's payment form is disabled with the reason (`aso.payments.spec.ts`) | e2e |
 
 ---

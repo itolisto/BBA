@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.void`, `POST /api/v1/association/disbursements/{id}/void`, `AssociationDisbursementApiTest` (TC-ASO-054-01..09); web pending (stage 4: the screen is built, 2026-12-20, and its e2e case is written, not yet run). **Open:** the void's `If-Match` needs the disbursement's `version`, and `LoanDisbursementResponse` (UC-ASO-043) does not carry it, so a second person's void from the screen answers `428` until it does; the web reads it as soon as it is there. **Revised in S5 stage 1 (2026-12-20):** the void also needs the loan's standing as the disbursement left it and no open lot holding the loan (E7, E10); the database refuses both already (`AssociationCollectionsDatabaseTest`, TC-ASO-070-11), the service's check and its api test cases follow in S5 stage 2. Success Scenario (Basic Flow)
+**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.void`, `POST /api/v1/association/disbursements/{id}/void`, `AssociationDisbursementApiTest` (TC-ASO-054-01..09); web pending (stage 4: the screen is built, 2026-12-20, and its e2e case is written, not yet run). The void's `If-Match` is the `version` the loan's `disbursement` carries (TC-ASO-054-17). **Revised in S5 stage 1 (2026-12-20):** the void also needs the loan's standing as the disbursement left it and no open lot holding the loan (E7, E10); the database refuses both already (`AssociationCollectionsDatabaseTest`, TC-ASO-070-11), the service's check and its api test cases follow in S5 stage 2. Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|

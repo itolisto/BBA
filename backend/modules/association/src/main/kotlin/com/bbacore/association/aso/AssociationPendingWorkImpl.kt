@@ -93,7 +93,8 @@ internal class AssociationPendingWorkImpl(
                 .sql(
                     "SELECT e.created_by, l.amount FROM association_instalment_exception e " +
                         "JOIN association_loan l ON l.tenant_id = e.tenant_id AND l.id = e.loan_id " +
-                        "WHERE e.tenant_id = :tenant AND e.status = 'PENDIENTE' AND l.status = 'VIGENTE'",
+                        "WHERE e.tenant_id = :tenant AND e.status = 'PENDIENTE' AND l.status = 'VIGENTE' " +
+                        "AND e.instalment = l.instalments_taken + 1",
                 ).param("tenant", TenantContext.require())
                 .query { rs, _ -> rs.getObject("created_by", UUID::class.java) to rs.getLong("amount") }
                 .list()

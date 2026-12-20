@@ -332,7 +332,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-051 | Backend implemented (S4 stage 2); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
 | UC-ASO-052 | Backend implemented (S4 stage 3); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
 | UC-ASO-053 | Backend implemented (S4 stage 3); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
-| UC-ASO-054 | Backend implemented (S4 stage 3); web pending (stage 4: built 2026-12-20, e2e spec written and not yet run; the void needs `version` in UC-ASO-043's `disbursement`) |
+| UC-ASO-054 | Backend implemented (S4 stage 3); web pending (stage 4: built 2026-12-20, e2e spec written and not yet run) |
 | UC-ASO-055 | Backend implemented (S4 stages 1 and 2, the releases' rows included); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
 | UC-ASO-056 | Backend implemented (S4 stage 3); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
 | UC-ASO-057 | Backend implemented (S4 stage 1); web pending (stage 4) |

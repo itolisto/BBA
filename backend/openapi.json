@@ -1785,6 +1785,11 @@
             "enum" : [ "REGISTRADO", "ANULADO" ],
             "type" : "string"
           },
+          "version" : {
+            "description" : "The payment's version: the `If-Match` of its void (UC-ASO-070)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "voidedAt" : {
             "format" : "date-time",
             "type" : [ "string", "null" ]
@@ -1794,7 +1799,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "amount", "capital", "createdAt", "createdBy", "id", "interest", "kind", "number", "paidOn", "planned", "reference", "requested", "status" ],
+        "required" : [ "amount", "capital", "createdAt", "createdBy", "id", "interest", "kind", "number", "paidOn", "planned", "reference", "requested", "status", "version" ],
         "type" : "object"
       },
       "AssociationLoanResponse" : {

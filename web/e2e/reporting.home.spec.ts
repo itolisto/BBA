@@ -3,6 +3,7 @@ import { CLOSE_YEAR, type EntryJson, decideReopen, ensureYear, periodsOf, reques
 import { postIncome } from './support/income';
 import { createEmployee, freshEmployeeCode, openFile, proposeFileChange, retire } from './support/payroll';
 import { amount, bands, focusCategory, tableView } from './support/charts';
+import { CREDIT_PEOPLE, creditInApproval, rejectCredit, withPeople } from './support/credit';
 import { openMenuEntry } from './support/menu';
 import { USERS, fillSignIn, signIn } from './support/session';
 import { WEB_URL } from './support/stack';
@@ -446,5 +447,34 @@ test.describe('UC-REP-004 The period lines (slice 13a)', () => {
       await context.close();
       await retire(browser, page, fileId, employeeId);
     }
+  });
+});
+
+test.describe('UC-REP-004 The association lines (T-ASOC S5)', () => {
+  // The Gerencia's approver holds the credit code only: the credit line counts the credits it may decide, links to the approvals page
+  // narrowed to those (`decidir=si`) and carries no line of the codes it lacks (a release's seats, a lot).
+  test('TC-REP-004-31 a credit to decide counts for the Gerencia and opens the approvals page', async ({ browser }) => {
+    await withPeople(browser, CREDIT_PEOPLE, async (people) => {
+      const counted = async (): Promise<number> =>
+        (await pendingOf(people.gerencia)).lines.find((item) => item.kind === 'ASOC_CREDIT_APPROVAL')?.count ?? 0;
+      const before = await counted();
+      const { loan } = await creditInApproval(people);
+      try {
+        expect(await counted()).toBe(before + 1);
+        const kinds = (await pendingOf(people.gerencia)).lines.map((item) => item.kind);
+        expect(kinds).toContain('ASOC_CREDIT_APPROVAL');
+        expect(kinds).not.toContain('ASOC_RELEASE_SIGNATURE');
+        expect(kinds).not.toContain('ASOC_LOT_CANCEL_APPROVAL');
+        await people.gerencia.goto('/por-atender');
+        const line = people.gerencia.getByTestId('pending').locator('li[data-kind="ASOC_CREDIT_APPROVAL"]');
+        await expect(line.getByTestId('pending-link')).toHaveText('Créditos de asociados por decidir');
+        await expect(line.getByTestId('pending-count')).toHaveText(String(before + 1));
+        await line.getByTestId('pending-link').click();
+        await expect(people.gerencia).toHaveURL(/\/asociacion\/autorizaciones\?tipo=CREDIT&decidir=si/);
+        await expect(people.gerencia.getByTestId('approvals').locator(`tr[data-folio="${loan.folio}"]`)).toBeVisible();
+      } finally {
+        await rejectCredit(people.gerencia, loan);
+      }
+    });
   });
 });

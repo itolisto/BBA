@@ -397,6 +397,13 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Association loan request | `APROBADO` | info | Aprobado |
 | Association loan request | `AUTORIZADO` / `VIGENTE` | success | Autorizado / Vigente |
 | Association loan request | `RECHAZADO` | danger | Rechazado |
+| Association disbursement order's payee (T-ASOC S4 stage 4, `PAYEE_TONE`) | `NONE` (no bank details) | neutral | Sin datos bancarios (UC-ASO-052) |
+| Association disbursement order's payee | `UNVERIFIED` (not verified by another person) | warning | Sin verificar |
+| Association disbursement order's payee | `CHANGED` (changed since the release: a transfer needs a new release) | danger | Cambiaron |
+| Association disbursement order's payee | `READY` (verified and still the order's) | success | Verificados |
+| Association deduction lot (T-ASOC S5, `LOT_TONE`) | `EMITIDO` / `ENVIADO` / `APLICADO` / `ANULADO` | info / warning / success / neutral | Emitido / Enviado / Aplicado / Anulado (UC-ASO-062, UC-ASO-075) |
+| Association instalment exception (T-ASOC S5, `EXCEPTION_TONE`) | `PENDIENTE` / `AUTORIZADA` / `RECHAZADA` / `REVOCADA` | warning / success / danger / neutral | Pendiente / Autorizada / Rechazada / Revocada (UC-ASO-073) |
+| Association loan payment (T-ASOC S5, `PAYMENT_TONE`) | `REGISTRADO` / `ANULADO` | success / neutral | Registrado / Anulado (UC-ASO-043, UC-ASO-070) |
 | Job | running | info | En proceso |
 | Job | failed | danger | Falló |
 | Selection | selected | accent | — (the row's own text) |

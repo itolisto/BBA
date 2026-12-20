@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on one lot; the loans' standing is stored on each loan, not counted).
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-066-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Lock order: the lot, the loans in id order, the lot's update, one `PAYMENT` advisory lock, the payments (`CB-` numbered from it). A lot of 400 loans applied in 1.2 s on the shared test database (TC-ASO-066-11). A lot's zero deduction is a payment of zero (`PaymentSplit`). Web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-066-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Lock order: the lot, the loans in id order, the lot's update, one `PAYMENT` advisory lock, the payments (`CB-` numbered from it). A lot of 400 loans applied in 1.2 s on the shared test database (TC-ASO-066-11). A lot's zero deduction is a payment of zero (`PaymentSplit`). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 

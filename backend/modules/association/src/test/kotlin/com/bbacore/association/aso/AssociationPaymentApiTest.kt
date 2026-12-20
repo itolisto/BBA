@@ -513,4 +513,22 @@ internal class AssociationPaymentApiTest : AssociationCollectionsApiBase() {
         org.voidDisbursement(loan).code(409, "ASO_DISBURSEMENT_HAS_PAYMENTS")
         org.assertVoidRefused(loan)
     }
+
+    @Test
+    fun `TC-ASO-070-21 the version in the loan's detail is the void's If-Match`() {
+        val org = Org()
+        val loan = org.live()
+        val id = org.record(loan, org.operator, loan.plan[0].payment)
+        val row =
+            org.operator.client
+                .get("$base/loans/${loan.id}")
+                .ok()
+                .read<List<Map<String, Any>>>("$.payments")
+                .single { it["id"] == id }
+        val version = (row["version"] as Number).toLong()
+        org.voidPayment(id, org.accountant, version = version + 1).code(412, "VERSION_CONFLICT")
+        assertEquals("REGISTRADO", org.text("SELECT status FROM association_loan_payment WHERE id = '$id'"))
+        org.voidPayment(id, org.accountant, version = version).ok()
+        assertEquals("ANULADO", org.text("SELECT status FROM association_loan_payment WHERE id = '$id'"))
+    }
 }

@@ -133,6 +133,16 @@ internal class AssociationPendingWorkApiTest : AssociationLotApiBase() {
         assertEquals(count(0, 1), org.read { exceptionsToDecide(UUID.fromString(org.operator.id), junta) }, "the requester")
         org.settings("approval_limit = 10000000")
         assertEquals(count(1, 1), org.read { exceptionsToDecide(someone, gerencia) })
+        // No endpoint pays the instalment while the exception is open (ASO_EXCEPTION_OPEN), so the loan's counter is moved as the owner:
+        // an exception for an instalment already taken waits for no one.
+        org.exec(
+            "ALTER TABLE association_loan DISABLE TRIGGER association_loan_guard_tg",
+            "ALTER TABLE association_loan DISABLE TRIGGER association_loan_standing_check_tg",
+            "UPDATE association_loan SET instalments_taken = 1 WHERE id = '${loan.id}'",
+            "ALTER TABLE association_loan ENABLE TRIGGER association_loan_standing_check_tg",
+            "ALTER TABLE association_loan ENABLE TRIGGER association_loan_guard_tg",
+        )
+        assertEquals(count(0, 0), org.read { exceptionsToDecide(someone, gerencia) }, "an exception for an instalment already taken")
         assertEquals(count(0, 0), Org().read { exceptionsToDecide(someone, junta) }, "another company's exceptions")
     }
 }

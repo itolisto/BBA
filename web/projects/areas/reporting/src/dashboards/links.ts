@@ -73,6 +73,21 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/nomina/lotes', { estado: 'POR_PAGAR' });
     case 'PAYROLL_HELD_CASE':
       return link('/nomina/casos');
+    // T-ASOC S5 (UC-REP-004's revision): the association's six lines. The credits and the releases the person may decide wait in
+    // "Autorizaciones de crédito" (`decidir=si` leaves out the rows barred to the person); the orders in Treasury; the lots sent and
+    // the cancellations to approve in "Descuentos para RR. HH."; the exceptions in "Excepciones".
+    case 'ASOC_CREDIT_APPROVAL':
+      return link('/asociacion/autorizaciones', { tipo: 'CREDIT', decidir: 'si' });
+    case 'ASOC_RELEASE_SIGNATURE':
+      return link('/asociacion/autorizaciones', { tipo: 'RELEASE', decidir: 'si' });
+    case 'ASOC_DISBURSEMENT_TO_RECORD':
+      return link('/asociacion/desembolsos');
+    case 'ASOC_LOT_TO_APPLY':
+      return link('/asociacion/descuentos', { estado: 'ENVIADO' });
+    case 'ASOC_LOT_CANCEL_APPROVAL':
+      return link('/asociacion/descuentos', { cancelacion: 'si' });
+    case 'ASOC_EXCEPTION_APPROVAL':
+      return link('/asociacion/excepciones', { estado: 'PENDIENTE' });
     case 'CASH_CLOSE_REVIEW':
       return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
     case 'BILLING_TO_REVIEW':
@@ -186,11 +201,14 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
     // V270 build, slice A1: the matrix version in approval, on "Descuentos por planilla" (its tab opens on the version in the works).
     case 'STORE_CREDIT_MATRIX':
       return link('/ventas/descuentos-por-planilla', { vista: 'matriz' });
-    // T-ASOC S4 (BR-ASO-017): a credit's round. Its screen comes with the web stage; until then the association's home opens.
+    // T-ASOC S4 (BR-ASO-017, BR-ASO-020): the credits and the releases wait in "Autorizaciones de crédito", the one list of both kinds.
     case 'ASOC_CREDIT':
+      return link('/asociacion/autorizaciones', { tipo: 'CREDIT' });
     case 'ASOC_RELEASE':
+      return link('/asociacion/autorizaciones', { tipo: 'RELEASE' });
+    // S5: a lot's cancellation waits in "Descuentos para RR. HH.", narrowed to the lots with one asked.
     case 'ASOC_LOT_CANCEL':
-      return link('/asociacion');
+      return link('/asociacion/descuentos', { cancelacion: 'si' });
   }
 }
 

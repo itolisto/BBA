@@ -215,6 +215,8 @@ internal data class AssociationLoanPaymentRow(
     val voidedBy: UUID?,
     val createdBy: UUID,
     val createdAt: Instant,
+    @field:Schema(description = "The payment's version: the `If-Match` of its void (UC-ASO-070)")
+    val version: Long,
 )
 
 /** UC-ASO-078: one instalment of the live plan. */
