@@ -13,9 +13,12 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import software.amazon.awssdk.core.sync.RequestBody
+import software.amazon.awssdk.services.s3.S3Client
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -41,6 +44,11 @@ class AssociationReleaseApiTest : AbstractApiTest() {
     private val today get() = LocalDate.now(clock.withZone(ZoneId.of("America/Guatemala")))
 
     @Autowired private lateinit var storage: FileStorage
+
+    @Autowired private lateinit var s3: S3Client
+
+    @Value("\${bba.storage.bucket}")
+    private lateinit var bucket: String
 
     /** A signed-in person of a company, who signs in again when the test moves the clock. */
     private inner class Person(
@@ -304,7 +312,8 @@ class AssociationReleaseApiTest : AbstractApiTest() {
 
         fun fileRows() =
             query(
-                "SELECT status, purpose, part, owner_id::text AS owner, created_by::text AS creator FROM stored_file ORDER BY created_at, id",
+                "SELECT id::text AS id, status, purpose, part, owner_id::text AS owner, created_by::text AS creator, object_key " +
+                    "FROM stored_file ORDER BY created_at, id",
             )
 
         fun get(
@@ -457,7 +466,7 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         statusInvalid(org.ask(unissued), "APROBADO", "PROMISSORY_UPLOAD")
         val filed = org.releasing()
         org.ask(filed).code(409, "ASO_PROMISSORY_ALREADY_FILED")
-        assertEquals(1, org.fileRows().size, "only the filed loan's file")
+        assertEquals(2, org.fileRows().size, "only the filed loan's upload and its copy")
     }
 
     @Test
@@ -537,7 +546,16 @@ class AssociationReleaseApiTest : AbstractApiTest() {
                 .toSet(),
         )
         assertEquals(4, steps.size, "no other step")
-        assertEquals("ATTACHED", org.fileRows().single()["status"])
+        // The loan's file is the server's own copy, not the client's upload (BR-ASO-019).
+        val rows = org.fileRows()
+        assertEquals(2, rows.size)
+        val copy = rows.single { it["status"] == "ATTACHED" }
+        assertEquals("RELEASED", rows.single { it !== copy }["status"], "the client's upload is released")
+        assertEquals(
+            copy["id"],
+            org.query("SELECT promissory_file_id::text AS f FROM association_loan WHERE id = ?::uuid", id).single()["f"],
+        )
+        assertEquals(id, copy["owner"])
         assertEquals(
             before,
             org.query("SELECT promissory_number, contract_number, amount FROM association_loan WHERE id = ?::uuid", id).single(),
@@ -570,11 +588,20 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         val file = org.sent(b, bytes = bytes)
         org.confirm(b, file.id).code(409, "ASO_PROMISSORY_DUPLICATE").andExpect(jsonPath("$.params.folio").value(org.folio(a)))
         assertEquals("APROBADO", org.statusOf(b))
-        assertEquals("PENDING", org.fileRows().single { it["owner"] == b }["status"])
         assertEquals(0, org.query("SELECT 1 FROM approval_round WHERE subject_id = ?::uuid", b).size - 1, "only the credit's round")
-        // Once A is rejected at the release, the same upload is accepted for B.
+        // The refusal came after the attach and the copy: the upload and the copy are both released, nothing names them.
+        val ofB = org.fileRows().filter { it["owner"] == b }
+        assertEquals(2, ofB.size)
+        assertTrue(ofB.all { it["status"] == "RELEASED" }, ofB.toString())
+        assertEquals(
+            null,
+            org.query("SELECT promissory_file_id FROM association_loan WHERE id = ?::uuid", b).single()["promissory_file_id"],
+        )
+        // The upload is spent (TC-ASO-049-06: confirmed twice).
+        org.confirm(b, file.id).code(422, "FILE_UPLOAD_NOT_FOUND")
+        // Once A is rejected at the release, the same bytes are accepted for B through a new upload.
         org.reject(a, org.s1).ok()
-        org.confirm(b, file.id).ok()
+        org.confirm(b, org.sent(b, bytes = bytes).id).ok()
         assertEquals("EN_LIBERACION", org.statusOf(b))
     }
 
@@ -586,6 +613,7 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         // An upload cannot be asked for a filed loan (UC-ASO-059), so any id shows that the loan is checked first.
         val any = UUID.randomUUID().toString()
         org.confirm(id, any).code(409, "ASO_PROMISSORY_ALREADY_FILED")
+        org.confirm(id, org.fileOf(id).id).code(409, "ASO_PROMISSORY_ALREADY_FILED")
         org.confirm(id, any).code(409, "ASO_PROMISSORY_ALREADY_FILED")
         assertEquals(version, org.version(id))
         org.authorise(id)
@@ -898,21 +926,61 @@ class AssociationReleaseApiTest : AbstractApiTest() {
     fun `TC-ASO-050-06 the stored pagare is rechecked before each signature`() {
         val org = Org()
         val id = org.releasing()
-        val file = org.fileOf(id)
-        val replaced = pdf().copyOf(file.bytes.size)
-        assertEquals(200, put(file.url, PDF, replaced))
+        val copy =
+            org.query(
+                "SELECT f.object_key AS k FROM stored_file f JOIN association_loan l ON l.promissory_file_id = f.id WHERE l.id = ?::uuid",
+                id,
+            )
+        val key = copy.single()["k"] as String
+        val original = org.fileOf(id).bytes
+        val replaced = pdf().copyOf(original.size)
+        // Only the store's own credentials can write the loan's copy: the client holds no link for it.
+        s3.putObject({ it.bucket(bucket).key(key) }, RequestBody.fromBytes(replaced))
         org.sign(id, org.s1).code(409, "ASO_PROMISSORY_HASH_MISMATCH")
         assertEquals(0, org.signatures(id).size)
         assertEquals(4, org.steps(id).size, "no step written")
-        assertEquals(200, put(file.url, PDF, file.bytes))
+        s3.putObject({ it.bucket(bucket).key(key) }, RequestBody.fromBytes(original))
         org.sign(id, org.s1).ok()
-        assertEquals(200, put(file.url, PDF, replaced))
+        s3.putObject({ it.bucket(bucket).key(key) }, RequestBody.fromBytes(replaced))
         org.sign(id, org.s2).code(409, "ASO_PROMISSORY_HASH_MISMATCH")
         assertEquals(1, org.signatures(id).size)
         assertEquals("EN_LIBERACION", org.statusOf(id))
-        assertEquals(200, put(file.url, PDF, file.bytes))
+        s3.putObject({ it.bucket(bucket).key(key) }, RequestBody.fromBytes(original))
         org.sign(id, org.s2).ok()
         assertEquals("AUTORIZADO", org.statusOf(id))
+    }
+
+    @Test
+    fun `TC-ASO-049-12 the filed pagare is the server's copy, out of the client's reach`() {
+        val org = Org()
+        val id = org.approvedLoan()
+        val file = org.sent(id)
+        val answer = org.confirm(id, file.id).ok()
+        val served = answer.read<Map<String, Any?>>("$.signedPromissory")
+        // (c) The hash stored is that of the bytes served from the copy.
+        assertEquals(sha256(file.bytes), served["sha256"])
+        assertEquals(served["sha256"], sha256(fetch(served["url"] as String)))
+        // (a) The client still holds the upload's link: overwriting its object changes nothing of the loan's.
+        val upload = org.fileRows().single { it["status"] == "RELEASED" }
+        val copy = org.fileRows().single { it["status"] == "ATTACHED" }
+        assertTrue(upload["id"] != copy["id"] && upload["object_key"] != copy["object_key"])
+        val other = pdf().copyOf(file.bytes.size)
+        assertEquals(200, put(file.url, PDF, other), "the old link still writes the upload's own object")
+        val again = org.get(id, org.filer).ok()
+        assertEquals(sha256(file.bytes), sha256(fetch(again.read<String>("$.signedPromissory.url"))), "the served file is the copy's")
+        assertEquals(
+            copy["id"],
+            org.query("SELECT promissory_file_id::text AS f FROM association_loan WHERE id = ?::uuid", id).single()["f"],
+        )
+        assertEquals(id, copy["owner"])
+        // The signatures read the copy: the release completes.
+        org.sign(id, org.s1).ok()
+        org.sign(id, org.s2).ok()
+        assertEquals("AUTORIZADO", org.statusOf(id))
+        assertEquals(
+            sha256(file.bytes),
+            org.query("SELECT promissory_sha256 FROM association_loan WHERE id = ?::uuid", id).single()["promissory_sha256"],
+        )
     }
 
     @Test

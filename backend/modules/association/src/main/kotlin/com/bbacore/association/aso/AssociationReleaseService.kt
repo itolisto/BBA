@@ -11,13 +11,17 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.files.DeclaredPart
 import com.bbacore.platform.api.files.FilePolicy
 import com.bbacore.platform.api.files.FileStorage
+import com.bbacore.platform.api.files.StoredFile
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.tenant.TenantTransaction
+import org.slf4j.LoggerFactory
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.nio.file.Files
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -27,7 +31,7 @@ import java.util.UUID
  * signed pagaré, filing it (which opens the release round), the two signatures of the release and a signer's rejection. Plain SQL.
  *
  * Lock order (the one direction of `V20261219060100__aso_release`, `backend/CLAUDE.md`): the loan `FOR NO KEY UPDATE`, the member
- * `FOR SHARE`, the file store's rows (the confirm's attach), the engine's round and step, then, for the second signature only, the
+ * `FOR SHARE`, the file store's rows (the confirm's attach in its first transaction; its copy's row in its last), the engine's round and step, then, for the second signature only, the
  * company's advisory lock `association.loan:<tenant>` (`PR-`, `SD-`) and the loan's own update. A signature row is written BEFORE the
  * engine's step (the second signature's `APPROVE` closes the round, and the database writes a signature only while it is open), so the
  * segregation of duties is decided first from the engine's own read of the round (`Approvals.open`): the database would otherwise
@@ -43,6 +47,7 @@ internal class AssociationReleaseService(
     private val approvals: Approvals,
     private val files: FileStorage,
     private val hasher: PromissoryHasher,
+    private val tenants: TenantTransaction,
     private val clock: Clock,
 ) {
     /** UC-ASO-059: the ticket to send the signed pagaré; nothing changes and nothing is audited. */
@@ -62,10 +67,15 @@ internal class AssociationReleaseService(
     }
 
     /**
-     * UC-ASO-049: the whole of it in one transaction (the attach, the hash, the checks, the round and the loan's move); a refusal after
-     * the attach rolls the attach back, so the upload stays usable until it expires.
+     * UC-ASO-049, in three steps, never one transaction, so that the filed pagaré is a copy the server owns (BR-ASO-019): the client
+     * keeps a presigned `PUT` for its upload (ADR-0019) until it expires and could overwrite that object after the hash was taken.
+     * 1. A short transaction: every check that needs no bytes, and the attach of the client's upload.
+     * 2. No transaction: the upload's bytes are streamed into a temporary file while the SHA-256 is computed, and `FileStorage.put`
+     *    stores that very file as the loan's own copy, under a key no client holds a link for.
+     * 3. A short transaction: the checks again (the loan was free in between), the hash's uniqueness, the round, the loan's move to the
+     *    copy, and the release of the client's upload. A refusal anywhere after the attach releases the upload and the copy: the
+     *    upload is spent, and the client asks for another.
      */
-    @Transactional
     fun confirm(
         id: UUID,
         expectedVersion: Long,
@@ -74,6 +84,39 @@ internal class AssociationReleaseService(
         reference: String,
         session: CurrentSession,
     ): AssociationLoanResponse {
+        val tenant = TenantContext.require()
+        val upload = tenants.execute(tenant) { attachUpload(id, expectedVersion, uploadId, signedOn, reference, session) }
+        var copy: StoredFile? = null
+        try {
+            val temporary = Files.createTempFile("pagare-", ".bin")
+            try {
+                val link =
+                    tenants.execute(tenant) { files.downloadLinks(listOf(upload.id))[upload.id] }
+                        ?: throw ApiException(GenericErrorCode.SERVICE_UNAVAILABLE, headers = mapOf("Retry-After" to "5"))
+                val hash =
+                    hasher.copy(link.url, MAX_SIZE, temporary)
+                        ?: throw ApiException(GenericErrorCode.FILE_TOO_LARGE, mapOf("part" to PART, "max" to MAX_SIZE))
+                copy = files.put(tenant, PURPOSE, id, session.userId, PART, upload.contentType, temporary)
+                val stored = copy
+                return tenants.execute(tenant) { file(id, expectedVersion, upload, stored, hash, signedOn, reference, session) }
+            } finally {
+                Files.deleteIfExists(temporary)
+            }
+        } catch (failure: Exception) {
+            releaseQuietly(tenant, listOfNotNull(upload.id, copy?.id))
+            throw failure
+        }
+    }
+
+    /** Step 1 of UC-ASO-049: the checks that need no bytes, then the attach of the client's upload (spent from here on). */
+    private fun attachUpload(
+        id: UUID,
+        expectedVersion: Long,
+        uploadId: UUID,
+        signedOn: LocalDate,
+        reference: String,
+        session: CurrentSession,
+    ): StoredFile {
         gate.require()
         val row = store.require(id, lock = true)
         checkLoanVersion(row, expectedVersion)
@@ -81,8 +124,28 @@ internal class AssociationReleaseService(
         store.memberShared(row.memberId) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         checkSigningDate(row, signedOn)
         checkContractReference(row, reference, id)
-        val file = checkNotNull(files.attach(uploadId, PURPOSE, id, session.userId, mapOf(PART to POLICY))[PART])
-        val hash = hashOf(file.id) ?: throw ApiException(GenericErrorCode.FILE_TOO_LARGE, mapOf("part" to PART, "max" to MAX_SIZE))
+        return checkNotNull(files.attach(uploadId, PURPOSE, id, session.userId, mapOf(PART to POLICY))[PART])
+    }
+
+    /** Step 3 of UC-ASO-049: the loan is read again, locked, and moves to the server's copy; the client's upload is released. */
+    private fun file(
+        id: UUID,
+        expectedVersion: Long,
+        upload: StoredFile,
+        copy: StoredFile,
+        hash: String,
+        signedOn: LocalDate,
+        reference: String,
+        session: CurrentSession,
+    ): AssociationLoanResponse {
+        gate.require()
+        val row = store.require(id, lock = true)
+        // A loan filed meanwhile by another request is "already filed" before anything else.
+        checkCanTakeFile(row)
+        checkLoanVersion(row, expectedVersion)
+        store.memberShared(row.memberId) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        checkSigningDate(row, signedOn)
+        checkContractReference(row, reference, id)
         otherLoanHolding(hash, id)?.let { throw ApiException(AsoErrorCode.ASO_PROMISSORY_DUPLICATE, mapOf("folio" to it)) }
         val round = approvals.submit(Subject(SubjectType.ASOC_RELEASE, id), session.userId)
         // The people who made the credit are the round's editors, so the engine bars each of them from signing and rejecting; the
@@ -101,7 +164,7 @@ internal class AssociationReleaseService(
                             "contract_signed_reference = :reference, release_round_id = :round, " +
                             "updated_at = :at, updated_by = :by, version = version + 1 " +
                             "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'APROBADO'",
-                    ).param("file", file.id)
+                    ).param("file", copy.id)
                     .param("hash", hash)
                     .param("by", session.userId)
                     .param("at", now)
@@ -117,6 +180,7 @@ internal class AssociationReleaseService(
             // The unique indexes are the backstop of the checks above (a concurrent filing). The transaction is aborted: no more reads.
             throw backstop(duplicate)
         }
+        files.release(listOf(upload.id))
         journal.record(
             session.userId,
             "association_loan.promissory_upload",
@@ -132,6 +196,18 @@ internal class AssociationReleaseService(
             ),
         )
         return answer(id, session)
+    }
+
+    /** Best effort, each in its own transaction: a file left attached is harmless (no loan names it) and is never served. */
+    private fun releaseQuietly(
+        tenant: UUID,
+        fileIds: List<UUID>,
+    ) {
+        try {
+            tenants.execute(tenant) { files.release(fileIds) }
+        } catch (failure: RuntimeException) {
+            log.warn("The filed pagaré's files were not released: {}", failure.javaClass.simpleName)
+        }
     }
 
     /** UC-ASO-050: a seat's signature; the second one authorises the loan. */
@@ -403,6 +479,7 @@ internal class AssociationReleaseService(
                 "TESORERIA" to AsoPermissions.RELEASE_SIGN_TREASURY,
             )
         private const val SUBJECT = "ASSOCIATION_LOAN"
+        private val log = LoggerFactory.getLogger(AssociationReleaseService::class.java)
         private const val FIRST = "FIRST"
         private const val SECOND = "SECOND"
     }

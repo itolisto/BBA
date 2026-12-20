@@ -2,12 +2,14 @@ package com.bbacore.association.aso
 
 import com.bbacore.platform.api.error.ApiException
 import com.sun.net.httpserver.HttpServer
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.nio.file.Files
 import java.security.MessageDigest
 
 /** The pagaré's SHA-256 through a link (BR-ASO-019, BR-ASO-020), against a local server standing in for the store; invented bytes. */
@@ -38,6 +40,21 @@ class PromissoryHasherTest {
         val bytes = "%PDF-1.4 documento de prueba".toByteArray().let { it + ByteArray(30_000) { i -> (i % 251).toByte() } }
         val expected = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         serve(200, bytes) { assertEquals(expected, hasher.hash(it, 8_000_000)) }
+    }
+
+    @Test
+    fun `the copy written is the bytes hashed`() {
+        val bytes = "%PDF-1.4 otro documento de prueba".toByteArray() + ByteArray(20_000) { i -> (i % 199).toByte() }
+        val target = Files.createTempFile("hasher-test-", ".bin")
+        try {
+            serve(200, bytes) {
+                val hash = hasher.copy(it, 8_000_000, target)
+                assertEquals(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { b -> "%02x".format(b) }, hash)
+                assertArrayEquals(bytes, Files.readAllBytes(target))
+            }
+        } finally {
+            Files.deleteIfExists(target)
+        }
     }
 
     @Test

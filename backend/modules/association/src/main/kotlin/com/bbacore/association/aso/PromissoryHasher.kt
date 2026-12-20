@@ -4,10 +4,13 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import org.springframework.stereotype.Component
 import java.io.IOException
+import java.io.OutputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.Path
 import java.security.MessageDigest
 import java.time.Duration
 
@@ -24,6 +27,19 @@ internal class PromissoryHasher {
     fun hash(
         url: String,
         maxBytes: Long,
+    ): String? = read(url, maxBytes, null)
+
+    /** The same read, written to [target] as it goes (the server's own copy of a client's upload); null when it is over [maxBytes]. */
+    fun copy(
+        url: String,
+        maxBytes: Long,
+        target: Path,
+    ): String? = Files.newOutputStream(target).use { read(url, maxBytes, it) }
+
+    private fun read(
+        url: String,
+        maxBytes: Long,
+        sink: OutputStream?,
     ): String? {
         val digest = MessageDigest.getInstance("SHA-256")
         try {
@@ -46,6 +62,7 @@ internal class PromissoryHasher {
                     total += read
                     if (total > maxBytes) return null
                     digest.update(buffer, 0, read)
+                    sink?.write(buffer, 0, read)
                 }
             }
         } catch (_: IOException) {
