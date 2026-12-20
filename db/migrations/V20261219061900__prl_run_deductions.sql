@@ -328,6 +328,17 @@ BEGIN
     RAISE EXCEPTION 'payroll_run %: a salary advance''s line is the whole advance, with its number and account, under a live DESCONTAR decision of the run (BR-PRL-059)',
       r.number USING ERRCODE = 'check_violation';
   END IF;
+  -- ... and the other way: a run past its draft has the line of every DESCONTAR decision it holds (a roster that dropped the employee after a return
+  -- must have released the decision, or the payment would settle an advance nothing recovered).
+  IF r.status IN ('EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA') AND EXISTS (
+       SELECT 1 FROM public.salary_advance_decision d
+        WHERE d.tenant_id = r.tenant_id AND d.payroll_run_id = r.id AND d.decision = 'DESCONTAR' AND d.status <> 'LIBERADA'
+          AND NOT EXISTS (SELECT 1 FROM public.payroll_run_line l
+                           WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id AND l.concept = 'ANTICIPO_EXTRAORDINARIO'
+                             AND l.salary_advance_id = d.advance_id)) THEN
+    RAISE EXCEPTION 'payroll_run %: every DESCONTAR decision of the run has its salary advance line (BR-PRL-059)',
+      r.number USING ERRCODE = 'check_violation';
+  END IF;
   -- A benefit run's provision line is only the shortfall of its employee's payment (BR-PRL-036): never more than it.
   IF r.kind IN ('AGUINALDO', 'BONO14') AND EXISTS (
        SELECT 1 FROM public.payroll_run_line

@@ -1,5 +1,6 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.payroll.api.SalaryAdvanceChoice
 import com.bbacore.payroll.api.SalaryAdvanceDecision
 import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.platform.api.error.ApiException
@@ -90,7 +91,7 @@ internal class RunDeductionChecks(
     }
 
     /** The run's people: the `partners` employee's id and the labour file's code, of every file with a line in it. */
-    private fun peopleOf(run: PayrollRunService.Run): Map<UUID, String> =
+    internal fun peopleOf(run: PayrollRunService.Run): Map<UUID, String> =
         jdbc
             .sql(
                 "SELECT DISTINCT f.employee_id, f.employee_code FROM payroll_run_line l JOIN payroll_employee f ON " +
@@ -101,6 +102,26 @@ internal class RunDeductionChecks(
             .query { rs, _ -> rs.getObject("employee_id", UUID::class.java) to rs.getString("employee_code") }
             .list()
             .toMap()
+
+    /**
+     * BR-PRL-059 (RUN-4): after a recomputation, an employee the run no longer pays (a roster that changed since a return to the draft) keeps no
+     * decision on a salary advance: the run's set is decided again without that employee's, which releases them. [before] is the run's people
+     * before the lines were replaced. Nothing is called when nobody left, or no `SalaryAdvances` is wired.
+     */
+    fun pruneDecisions(
+        run: PayrollRunService.Run,
+        before: Set<UUID>,
+        session: CurrentSession,
+    ) {
+        val seam = salaryAdvances.getIfAvailable() ?: return
+        val after = peopleOf(run).keys
+        val gone = before - after
+        if (gone.isEmpty()) return
+        val held = seam.open(before + after, run.id).filter { it.decision != null }
+        if (held.none { it.employeeId in gone }) return
+        val kept = held.filter { it.employeeId !in gone }.map { SalaryAdvanceChoice(it.advanceId, checkNotNull(it.decision), it.reason) }
+        seam.decide(run.id, run.number, run.periodMonth.atEndOfMonth(), kept, session.userId)
+    }
 
     /** The codes of the employees whose lines `ANTICIPO_EXTRAORDINARIO` are not exactly the `DESCONTAR` decisions T-TRE holds in the run now. */
     private fun advancesMoved(run: PayrollRunService.Run): List<String> {

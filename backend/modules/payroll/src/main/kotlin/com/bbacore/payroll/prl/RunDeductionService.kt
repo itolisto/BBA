@@ -122,6 +122,7 @@ internal class RunDeductionService(
                             if (advancesChanged) mapOf("advances" to decisionsOf(run, file).map { "${it.number}:${it.decision}" }) else emptyMap(),
                 ),
             )
+            recordMaker(run, "DEDUCTION", session.userId)
         }
         val saved = storedDeduction(run.id, file.id)
         return RunDeductionResponse(
@@ -153,6 +154,27 @@ internal class RunDeductionService(
             .query(UUID::class.java)
             .list()
             .filterNotNull()
+
+    /**
+     * BR-PRL-053: whoever saves a deduction, a loan or fee override, a decision on a salary advance or the operator's ISR is a maker of the run,
+     * so that person can neither approve it nor release a held case of it; the submission reads these rows into the run's makers.
+     */
+    private fun recordMaker(
+        run: PayrollRunService.Run,
+        source: String,
+        user: UUID,
+    ) {
+        jdbc
+            .sql(
+                "INSERT INTO payroll_run_maker (tenant_id, run_id, user_id, source, created_at) VALUES (:tenant, :run, :user, :source, :now) " +
+                    "ON CONFLICT DO NOTHING",
+            ).param("tenant", TenantContext.require())
+            .param("run", run.id)
+            .param("user", user)
+            .param("source", source)
+            .param("now", clock.instant().toSqlTimestamp())
+            .update()
+    }
 
     private fun decisionsOf(
         run: PayrollRunService.Run,
@@ -307,6 +329,7 @@ internal class RunDeductionService(
                     after = mapOf("employee" to file.code, "mode" to wanted.mode.name, "amount" to wanted.amount),
                 ),
             )
+            recordMaker(run, "ISR", session.userId)
         }
         val saved = storedIsr(run.id, file.id)
         return RunIsrEntryResponse(

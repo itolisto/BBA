@@ -1125,6 +1125,23 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             state("UPDATE payroll_run_isr_entry SET mode = 'OPERADOR', amount = 1, reference = 'Ref 1', version = version + 1"),
         )
         assertEquals("23514", state("UPDATE payroll_run_isr_entry SET estimated = 6, saved_at = saved_at + interval '1 day', version = version + 1"))
+        // RUN-4 (BR-PRL-059): a salary advance's line names its advance, and no other concept does.
+        fun lineWith(
+            concept: String,
+            advance: String?,
+        ): String? {
+            val values = if (advance == null) "NULL, NULL, NULL" else "'$advance', 'ANT-0001', '${UUID.randomUUID()}'"
+            return runCatching {
+                c.owner(
+                    "INSERT INTO payroll_run_line (tenant_id, run_id, line_no, payroll_employee_id, concept, quantity, amount, branch_id, " +
+                        "cost_centre_id, business_line_id, project_id, salary_changed, salary_advance_id, salary_advance_number, " +
+                        "salary_advance_account_id) SELECT tenant_id, run_id, 9999, payroll_employee_id, '$concept', NULL, 100, branch_id, " +
+                        "cost_centre_id, business_line_id, project_id, false, $values FROM payroll_run_line WHERE run_id = '$run' LIMIT 1",
+                )
+            }.exceptionOrNull()?.message
+        }
+        assertEquals(true, lineWith("ANTICIPO_EXTRAORDINARIO", null)?.contains("payroll_run_line_salary_advance_ck"))
+        assertEquals(true, lineWith("SALARIO", UUID.randomUUID().toString())?.contains("payroll_run_line_salary_advance_ck"))
         // Past its draft the run takes no write.
         c.submit(run).andExpect(status().isOk)
         assertEquals("23514", state("UPDATE payroll_run_deduction SET judicial_amount = 5, court_order = 'Oficio 5', version = version + 1, saved_at = now() + interval '2 day'"))

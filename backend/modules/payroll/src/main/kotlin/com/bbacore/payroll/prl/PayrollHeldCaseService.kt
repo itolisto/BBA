@@ -636,7 +636,13 @@ internal class PayrollHeldCaseService(
                 if (movementOf(run, case.fileId, outcome) == null) {
                     throw ApiException(PrlErrorCode.PRL_CASE_OUTCOME_INVALID, mapOf("outcome" to outcome.name, "reason" to "NO_MOVEMENT"))
                 }
-                if (outcome == CaseOutcome.RETIRAR_ALTA) emptyList() else runLinesOf(run.id, case.fileId)
+                val own = runLinesOf(run.id, case.fileId)
+                // RUN-4 (BR-PRL-059): an employee the case takes off the payroll cannot be left with a salary advance the run discounts: the advance
+                // would stay claimed by a run that never recovers it. The run is voided (and prepared again) instead.
+                if (outcome == CaseOutcome.RETIRAR_ALTA && own.any { it.concept == PayrollCalculator.ANTICIPO_EXTRAORDINARIO }) {
+                    throw ApiException(PrlErrorCode.PRL_CASE_OUTCOME_INVALID, mapOf("outcome" to outcome.name, "reason" to "SALARY_ADVANCE"))
+                }
+                if (outcome == CaseOutcome.RETIRAR_ALTA) emptyList() else own
             }
             CaseOutcome.SUELDO_ANTERIOR -> {
                 val change =
@@ -680,7 +686,7 @@ internal class PayrollHeldCaseService(
         jdbc
             .sql(
                 "SELECT concept, quantity, amount, branch_id, cost_centre_id, business_line_id, project_id, " +
-                    "adjust_reason, salary_changed " +
+                    "adjust_reason, salary_changed, salary_advance_id, salary_advance_number, salary_advance_account_id " +
                     "FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run AND payroll_employee_id = :file ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("run", runId)

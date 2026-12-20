@@ -874,12 +874,14 @@ internal class PayrollRunService(
                     )
             }
         if (computed.lines.isEmpty() && !advance) throw ApiException(PrlErrorCode.PRL_RUN_EMPTY)
+        val paidBefore = if (run.kind == RunKind.ORDINARIA) deductions.peopleOf(run).keys else emptySet()
         jdbc
             .sql("DELETE FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run")
             .param("tenant", TenantContext.require())
             .param("run", id)
             .update()
         if (computed.lines.isNotEmpty()) insertLines(id, computed.lines)
+        if (run.kind == RunKind.ORDINARIA) deductions.pruneDecisions(run, paidBefore, session) // BR-PRL-059: no decision for who is no longer paid
         deductions.writeEstimates(id, computed.isrEstimates, session) // BR-PRL-061: the rule's ISR beside the operator's
         update(
             run,

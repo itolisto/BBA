@@ -278,6 +278,14 @@ internal class PayrollLotService(
             .list()
             .filterNotNull()
             .forEach { found.add(it to "MONTHLY_ENTRY") }
+        // RUN-4 (BR-PRL-053): who saved a deduction, a salary advance decision or the operator's ISR was recorded at the save.
+        jdbc
+            .sql("SELECT user_id, source FROM payroll_run_maker WHERE tenant_id = :tenant AND run_id = :run AND source IN ('DEDUCTION', 'ISR')")
+            .param("tenant", TenantContext.require())
+            .param("run", run.id)
+            .query { rs, _ -> rs.getObject("user_id", UUID::class.java) to rs.getString("source") }
+            .list()
+            .forEach { found.add(it) }
         found.forEach { (user, source) ->
             jdbc
                 .sql(
