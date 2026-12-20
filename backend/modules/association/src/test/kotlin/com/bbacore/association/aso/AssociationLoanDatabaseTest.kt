@@ -842,7 +842,13 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         refused("touches a column it may not", org.update(loan, "${org.pagare}, purpose = 'Otro'", 4, by = org.approver))
         refused("touches a column it may not", org.update(loan, "${org.pagare}, contract_number = 'CT-000002'", 4, by = org.approver))
         refused("touches a column it may not", org.update(loan, "${org.pagare}, approval_route = 'JUNTA'", 4, by = org.approver))
-        assertTrue(org.refused(org.update(loan, "status = 'EN_LIBERACION'", 4, by = org.approver))!!.contains("cannot go EN_LIBERACION"))
+        assertTrue(
+            org
+                .refused(
+                    org.update(loan, "status = 'EN_LIBERACION'", 4, by = org.approver),
+                )!!
+                .contains("EN_LIBERACION needs the pagaré issued"),
+        )
         assertNull(org.refused(org.update(loan, org.pagare, 4, by = org.approver)))
         // Issued once: never again and never changed; the number is unique in the company.
         refused(

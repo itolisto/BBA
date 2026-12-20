@@ -46,7 +46,7 @@ New with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1 and S2; design
 | `association_credit.approve` | Approve or reject a credit up to the Gerencia's limit, inclusive: the seat of the Gerencia administrativa (BR-ASO-016, BR-ASO-017, BR-ASO-033; UC-ASO-045, UC-ASO-046, UC-ASO-055 from slice S4; held and listed in the matrix from S1) |
 | `association_credit.approve_unlimited` | Approve or reject a credit above the Gerencia's limit: the Junta's seat; a holder may decide any amount, below the limit too (provisional; BR-ASO-016, BR-ASO-017, BR-ASO-033; UC-ASO-045, UC-ASO-046, UC-ASO-055 from slice S4) |
 | `association_loan.analyze` | Receive a loan request's signed document and record its analysis; a favourable one submits the credit's approval round (UC-ASO-044; BR-ASO-015, BR-ASO-017). Held by `ASO_OPERACIONES` (V338's Operaciones seat, ASOC338 L42469) and `ADMIN` (provisional: it decides which demo users run the whole flow). Whoever created or changed the quote may not analyse it (`APR_SEGREGATION_OF_DUTIES`, BR-ASO-017), and whoever analyses is barred from deciding the credit (BR-APR-002) |
-| `association_loan.create` | Save, change and discard a loan quote and issue a loan's pagaré (UC-ASO-040, UC-ASO-041, UC-ASO-047, UC-ASO-058; BR-ASO-015, BR-ASO-018). Held by `ASO_OPERACIONES` and `ADMIN`. Whoever creates a request never decides its credit (BR-APR-002) |
+| `association_loan.create` | Save, change and discard a loan quote and issue a loan's pagaré and file the signed one (UC-ASO-040, UC-ASO-041, UC-ASO-047, UC-ASO-049, UC-ASO-058, UC-ASO-059; BR-ASO-015, BR-ASO-018, BR-ASO-019). Held by `ASO_OPERACIONES` and `ADMIN`. Whoever creates a request never decides its credit (BR-APR-002) |
 | `association_loan.read` | Read the loans, their plan and history, print their documents and export their plan (UC-ASO-042, UC-ASO-043, UC-ASO-048, UC-ASO-057; BR-ASO-015, BR-ASO-018). Held by every association profile, `CONTADOR`, `AUDITOR` and `ADMIN` |
 | `association_member.bank_read` | Read a member's whole bank account number; `association_member.read` shows it masked to its last four (UC-ASO-004, BR-ASO-004) |
 | `association_member.create` | Register a member (UC-ASO-005) |
@@ -54,9 +54,9 @@ New with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1 and S2; design
 | `association_member.update` | Change a member, set or clear its bank details and record its payroll instruction (UC-ASO-006, 007, 009) |
 | `association_member.verify` | Verify a member's bank details, as a person other than whoever set them (UC-ASO-008, BR-ASO-004, BR-APR-002) |
 | `association_policy.update` | The Board's decisions: record a rate agreement and change the Gerencia's limit, with an act reference (UC-ASO-012, UC-ASO-014; BR-ASO-033) |
-| `association_release.sign_presidency` | The Presidencia's signature of a release (BR-ASO-033; the release comes with slice S4, the code is a seat of the matrix from S1) |
-| `association_release.sign_treasury` | The Tesorería's signature of a release (BR-ASO-033; with S4) |
-| `association_release.sign_vice_presidency` | The Vicepresidencia's signature of a release (BR-ASO-033; with S4) |
+| `association_release.sign_presidency` | The Presidencia's signature of a release (BR-ASO-033, BR-ASO-020; UC-ASO-050, UC-ASO-051 and UC-ASO-055 from slice S4 stage 2; the code is a seat of the matrix from S1) |
+| `association_release.sign_treasury` | The Tesorería's signature of a release (BR-ASO-033, BR-ASO-020; UC-ASO-050, UC-ASO-051 and UC-ASO-055 from slice S4 stage 2) |
+| `association_release.sign_vice_presidency` | The Vicepresidencia's signature of a release (BR-ASO-033, BR-ASO-020; UC-ASO-050, UC-ASO-051 and UC-ASO-055 from slice S4 stage 2) |
 | `association_saving.create` | Record a member's savings: the month's payroll record, a deposit or a withdrawal, and download the contributions file for HR (UC-ASO-020, UC-ASO-021, UC-ASO-024; BR-ASO-007, BR-ASO-008). Held by `ASO_OPERACIONES` and `ADMIN` |
 | `association_saving.void` | Void an unposted savings record, as a person other than whoever recorded it (UC-ASO-025; BR-ASO-008, BR-APR-007). Held by `ASO_GERENCIA` and `ADMIN`, never by `ASO_OPERACIONES`, so the two steps are two people |
 | `association_settings.update` | Set an operation's default account (UC-ASO-002, BR-ASO-002) |
