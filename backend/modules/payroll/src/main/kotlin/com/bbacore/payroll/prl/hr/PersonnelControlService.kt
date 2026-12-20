@@ -251,7 +251,7 @@ internal class PersonnelControlService(
 
     /** A period of another kind than the frequency runs on is a refused value of the body's `frequency`. */
     private fun requireFits(
-        period: ControlPeriod,
+        period: PersonnelControlPeriod,
         frequency: PayFrequency,
     ) {
         if (!period.fits(frequency)) {

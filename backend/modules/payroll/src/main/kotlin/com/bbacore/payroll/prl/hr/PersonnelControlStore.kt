@@ -16,7 +16,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /** A pay period as the control reads it: `kind` is `Q1`, `Q2` or `MES`. */
-internal class ControlPeriod(
+internal class PersonnelControlPeriod(
     val id: UUID,
     val kind: String,
     val start: LocalDate,
@@ -77,13 +77,13 @@ internal class PersonnelControlStore(
     private val jdbc: JdbcClient,
     private val clock: Clock,
 ) {
-    fun period(id: UUID): ControlPeriod? =
+    fun period(id: UUID): PersonnelControlPeriod? =
         jdbc
             .sql("SELECT id, kind, start_date, end_date FROM payroll_period WHERE tenant_id = :tenant AND id = :id")
             .param("tenant", TenantContext.require())
             .param("id", id)
             .query { rs, _ ->
-                ControlPeriod(
+                PersonnelControlPeriod(
                     rs.getObject("id", UUID::class.java),
                     rs.getString("kind"),
                     rs.getObject("start_date", LocalDate::class.java),

@@ -73,7 +73,7 @@ internal class PersonnelRosterReader(
 
     /** The roster of [period] and [frequency]; [live] are the control's movements that take effect (they are part of the fingerprint). */
     fun read(
-        period: ControlPeriod,
+        period: PersonnelControlPeriod,
         frequency: PayFrequency,
         live: List<ListedMovement>,
     ): PersonnelRoster {
@@ -106,7 +106,7 @@ internal class PersonnelRosterReader(
     }
 
     private fun candidates(
-        period: ControlPeriod,
+        period: PersonnelControlPeriod,
         frequency: PayFrequency,
     ): List<Candidate> =
         jdbc
@@ -150,7 +150,7 @@ internal class PersonnelRosterReader(
      * with no adjustment gives nothing here (its days are the novedades' path, BR-PRL-005).
      */
     private fun adjustments(
-        period: ControlPeriod,
+        period: PersonnelControlPeriod,
         frequency: PayFrequency,
         candidates: List<Candidate>,
     ): Map<UUID, Long> {
@@ -189,7 +189,7 @@ internal class PersonnelRosterReader(
 
     /** A guard's live suspensions that touch the period, by file: the days inside them are paid no attendance (BR-PRL-073, V338:Q11). */
     private fun suspensionSpans(
-        period: ControlPeriod,
+        period: PersonnelControlPeriod,
         frequency: PayFrequency,
     ): Map<UUID, List<DateSpan>> =
         jdbc
@@ -211,7 +211,7 @@ internal class PersonnelRosterReader(
 
     /** The staff documents (not the contract) of the frequency's files that overlap the control's window, by id. */
     private fun documents(
-        period: ControlPeriod,
+        period: PersonnelControlPeriod,
         frequency: PayFrequency,
     ): List<String> =
         jdbc
@@ -236,7 +236,7 @@ internal class PersonnelRosterReader(
 
     /** The live suspensions of the frequency's files that overlap the window, whatever their period, by id. */
     private fun suspensions(
-        period: ControlPeriod,
+        period: PersonnelControlPeriod,
         frequency: PayFrequency,
     ): List<String> =
         jdbc

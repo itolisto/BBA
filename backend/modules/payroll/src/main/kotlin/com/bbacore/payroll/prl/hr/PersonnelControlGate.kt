@@ -18,7 +18,7 @@ internal class Refusal(
  * answers, the drafts and pending changes, the roster. Standing and refusals are computed here from those facts and never stored.
  */
 internal class ControlSnapshot(
-    val period: ControlPeriod,
+    val period: PersonnelControlPeriod,
     val frequency: PayFrequency,
     val control: ControlRow?,
     val movements: List<ListedMovement>,
@@ -67,7 +67,7 @@ internal class PersonnelControlReader(
     private val rosters: PersonnelRosterReader,
 ) {
     fun snapshot(
-        period: ControlPeriod,
+        period: PersonnelControlPeriod,
         frequency: PayFrequency,
         control: ControlRow?,
     ): ControlSnapshot {
