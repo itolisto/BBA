@@ -40,17 +40,19 @@ internal class MovementWindow(
      * date the movement may not precede (a Baja's hire date). `PRL_MOVEMENT_DATE_INVALID` (422) when the date is before [notBefore] or no
      * open period contains it, with `min` and `max` the earliest start and the latest end of the open periods; `PRL_MOVEMENT_PERIOD_CLOSED`
      * (409) with `reason` `RUN_PAST_DRAFT` when a period contains the date but its run has left `BORRADOR`, `NO_PERIOD` when no period of
-     * the frequency is open at all.
+     * the frequency is open at all. A suspension (UC-PRL-103) passes its last day as [until]: the periods that overlap `date..until` are the
+     * candidates, so it may start before the fortnight and run on into later months (BR-PRL-073).
      */
     fun resolve(
         date: LocalDate,
         frequency: PayFrequency,
         notBefore: LocalDate? = null,
+        until: LocalDate = date,
     ): Fortnight {
-        val containing = candidates(frequency, date)
+        val containing = candidates(frequency, date, until)
         // The periods are locked first, in id order, then their runs read.
         containing.map { it.id }.sorted().forEach { lock(it) }
-        val fresh = candidates(frequency, date)
+        val fresh = candidates(frequency, date, until)
         if (notBefore != null && date < notBefore) throw dateInvalid(notBefore, openRange(frequency)?.second ?: notBefore)
         fresh.filter { it.open }.minWithOrNull(compareBy({ it.start }, { it.end }))?.let { return Fortnight(it.id, it.start, it.end) }
         if (fresh.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_MOVEMENT_PERIOD_CLOSED, mapOf("reason" to RUN_PAST_DRAFT))
@@ -94,15 +96,16 @@ internal class MovementWindow(
 
     /** The earliest start and the latest end of the open periods of [frequency], or null when none is open. */
     private fun openRange(frequency: PayFrequency): Pair<LocalDate, LocalDate>? {
-        val open = candidates(frequency, null).filter { it.open }
+        val open = candidates(frequency, null, null).filter { it.open }
         if (open.isEmpty()) return null
         return open.minOf { it.start } to open.maxOf { it.end }
     }
 
-    /** The periods [frequency] runs on, those containing [date] when given, each with whether it is open. */
+    /** The periods [frequency] runs on, those overlapping [date]..[until] when given, each with whether it is open. */
     private fun candidates(
         frequency: PayFrequency,
         date: LocalDate?,
+        until: LocalDate?,
     ): List<Candidate> =
         jdbc
             .sql(
@@ -111,12 +114,13 @@ internal class MovementWindow(
                     "AND r.frequency = :frequency AND r.kind IN ('ORDINARIA', 'ANTICIPO') " +
                     "AND r.status NOT IN ('ANULADA', 'DESCARTADA', 'BORRADOR')) AS open " +
                     "FROM payroll_period p WHERE p.tenant_id = :tenant AND p.kind = ANY(:kinds) " +
-                    "AND (CAST(:date AS date) IS NULL OR CAST(:date AS date) BETWEEN p.start_date AND p.end_date) " +
+                    "AND (CAST(:date AS date) IS NULL OR (CAST(:until AS date) >= p.start_date AND CAST(:date AS date) <= p.end_date)) " +
                     "ORDER BY p.start_date, p.end_date, p.id",
             ).param("tenant", TenantContext.require())
             .param("frequency", frequency.name)
             .param("kinds", SqlArrayValue("text", *kindsOf(frequency).toTypedArray()))
             .param("date", date)
+            .param("until", until)
             .query { rs, _ ->
                 Candidate(
                     rs.getObject("id", UUID::class.java),

@@ -226,7 +226,7 @@ internal class StaffDocumentController(
 
     /**
      * UC-PRL-056 and UC-PRL-123: with [withKind] the kind is read (a `SUSPENSION` is refused: V338 registers it with the run, BR-PRL-047);
-     * without it the document's own [fixed] kind rules and `salaryAdjustment` is read for an `AUSENCIA_SIN_GOCE`.
+     * without it the document's own [fixed] kind rules. `salaryAdjustment` (BR-PRL-073) is read for an `AUSENCIA_SIN_GOCE` only.
      */
     private fun readSpan(
         body: JsonNode?,
@@ -235,13 +235,7 @@ internal class StaffDocumentController(
     ): StaffDocumentInput {
         val fields =
             if (withKind) {
-                JsonBody.of(
-                    body,
-                    KIND,
-                    DATE_FROM,
-                    DATE_TO,
-                    REFERENCE,
-                )
+                JsonBody.of(body, KIND, DATE_FROM, DATE_TO, REFERENCE, SALARY_ADJUSTMENT)
             } else {
                 JsonBody.of(body, DATE_FROM, DATE_TO, REFERENCE, SALARY_ADJUSTMENT)
             }
@@ -272,7 +266,7 @@ internal class StaffDocumentController(
                 extra += FieldError(DATE_TO, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to from.toString()))
             }
         }
-        val given = !withKind && body?.get(SALARY_ADJUSTMENT)?.isNull == false
+        val given = body?.get(SALARY_ADJUSTMENT)?.isNull == false
         val adjustment = if (given && kind == DocumentKind.AUSENCIA_SIN_GOCE) fields.integer(SALARY_ADJUSTMENT, 0, MAX_ADJUSTMENT) else null
         if (given && kind != DocumentKind.AUSENCIA_SIN_GOCE) extra += FieldError(SALARY_ADJUSTMENT, FieldErrorCode.UNKNOWN_FIELD)
         val errors =

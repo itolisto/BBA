@@ -11,9 +11,10 @@
 | `reference` | the IGSS document, 3 to 100 characters, one line (required unless a draft) |
 | `uploadId` | the proof's upload (UC-PRL-102), attached here (required unless a draft) |
 | `salaryAdjustment` | the backed salary adjustment, integer cents from 0 up to the monthly salary in force on the business date; absent is 0 ("Ajuste salarial respaldado", ASTRA338 L37360, L38582) |
+| `proofName` | the proof's file name, 1 to 100 characters, one line; absent gives `respaldo-<number>` and the type's extension (`.pdf`, `.jpg`, `.png`) (a choice of stage 2: the upload carries no name) |
 | `draft` | boolean, default `false` |
 
-The open fortnight is UC-PRL-100's (`MovementWindow`): the movement belongs to the earliest open period of the file's frequency that the suspension overlaps (`dateTo` on or after the period's start and `dateFrom` on or before its end); `effective_from` is `dateFrom` and `effective_to` is `dateTo`. A **draft** saves the typed values in `draft_data`, holds no proof (the file is attached when the draft is completed, so the upload is asked again then) and counts as the employee's live movement. The proof is attached through `FileStorage.attach` in this transaction, with its type read from the stored bytes (BR-PRL-073).
+The open fortnight is UC-PRL-100's (`MovementWindow`): the movement belongs to the earliest open period of the file's frequency that the suspension overlaps (`dateTo` on or after the period's start and `dateFrom` on or before its end); `effective_from` is `dateFrom` and `effective_to` is `dateTo`. A **draft** saves the typed values in `draft_data`, holds no proof (the file is attached when the draft is completed, so the upload is asked again then) and counts as the employee's live movement. The proof is attached through `FileStorage.attach` in this transaction, with its type read from the stored bytes (BR-PRL-073). The movement keeps the proof's object key in `proof_key` (the register's `t/<tenant>/payroll-suspension-proof/<user>/<fileId>`); no endpoint, audit event, export or log carries it. A draft with an `uploadId` is `NOT_ALLOWED_VALUE` on `uploadId`. The adjustment's bound is the monthly salary in force on the day of recording (the opening salary when none has started yet).
 
 | Field | Value |
 |---|---|
@@ -32,7 +33,7 @@ The open fortnight is UC-PRL-100's (`MovementWindow`): the movement belongs to t
 
 **Prototype:** V338's suspension form with its dates, reference, proof and backed adjustment (ASTRA338 L37257-37440, L37360, L37365-37373, L38577-38582). The drop from the fortnight (L35604-35605) and the prorated deduction (L34866-34871) are the run's (BR-PRL-073, Open conflict #48).
 
-**Implementation Status:** Designed 2026-12-19; built in stage 2.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 2); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController.suspension`, `SuspensionService`, `SuspensionProof`, `MovementWindow.resolve` (the overlap form), `LabourFileService.salaryInForce`; `SuspensionApiTest` TC-PRL-103-01 to -06. What the run does with a registered suspension (the drop of a `SALARIO_FIJO` person, a guard paid to the start, the prorated adjustment) is not built here: it waits for HR-2's roster and T-PRL-RUN (BR-PRL-073).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -82,7 +83,7 @@ The open fortnight is UC-PRL-100's (`MovementWindow`): the movement belongs to t
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The upload is not the person's, expired or already used (`FILE_UPLOAD_NOT_FOUND`), or the bytes were never sent (`FILE_NOT_UPLOADED`): `422`; the stored object over 1 048 576 bytes (`FILE_TOO_LARGE`), or its bytes are not a PDF, a JPEG or a PNG whatever was declared (`FILE_TYPE_NOT_ALLOWED`): `422`. Nothing is attached; the movement is not written |
+| 1 | System | The upload is not the person's, expired or already used (`FILE_UPLOAD_NOT_FOUND`), or the bytes were never sent (`FILE_NOT_UPLOADED`): `422`; the stored object over 1 048 576 bytes (`FILE_TOO_LARGE`; the store signs the declared length into the link, so this answers only a file that went around it and UC-PRL-102 already refuses a declared size over the limit), or its bytes are not a PDF, a JPEG or a PNG whatever was declared (`FILE_TYPE_NOT_ALLOWED`): `422`. Nothing is attached; the movement is not written |
 
 **E7: Idempotency** (at Step 1) `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
 
@@ -102,10 +103,10 @@ The open fortnight is UC-PRL-100's (`MovementWindow`): the movement belongs to t
 
 ```json
 { "employeeId": "0193…", "dateFrom": "2026-12-10", "dateTo": "2027-01-20", "reference": "Constancia IGSS 55-2026",
-  "uploadId": "0193…", "salaryAdjustment": 120000, "draft": false }
+  "uploadId": "0193…", "salaryAdjustment": 120000, "proofName": "constancia-igss-55.pdf", "draft": false }
 ```
 
-The answer is UC-PRL-100's movement with `kind` `SUSPENSION`, `effectiveFrom`, `effectiveTo`, `reference`, `salaryAdjustment` and `proof` `{ "name", "contentType", "size" }`, and `values`.
+The answer is UC-PRL-100's movement with `kind` `SUSPENSION`, `effectiveFrom`, `effectiveTo`, `reference`, `salaryAdjustment` and `proof` `{ "name", "mime", "size" }` (never the key), and `values` (`dateFrom`, `dateTo`, `reference`, `salaryAdjustment`, `proofName`).
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `PRL_MOVEMENT_PENDING` (409), `PRL_MOVEMENT_DATE_INVALID` (422), `PRL_MOVEMENT_PERIOD_CLOSED` (409), `FILE_UPLOAD_NOT_FOUND` (422), `FILE_NOT_UPLOADED` (422), `FILE_TOO_LARGE` (422), `FILE_TYPE_NOT_ALLOWED` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
 
@@ -115,5 +116,7 @@ The answer is UC-PRL-100's movement with `kind` `SUSPENSION`, `effectiveFrom`, `
 |---|---|---|---|---|---|---|
 | TC-PRL-103-01 | Record a suspension with its proof | An `ACTIVO` file; an open fortnight; an upload of a PDF (UC-PRL-102) | A suspension from before the fortnight to the next month, with an adjustment | `201` | `REGISTRADA`, revision 1, a `MOV` number, `effectiveFrom`, `effectiveTo`, the proof's name, type and size, the adjustment; the file unchanged and `ACTIVO`; the stored file `ATTACHED`; `audit_event` `payroll_movement.create` | api |
 | TC-PRL-103-02 | A draft | An `ACTIVO` file | `draft: true` with the employee only | `201` | `BORRADOR`, a number, no proof, no period; the draft is the employee's live movement (`PRL_MOVEMENT_PENDING` on a Baja) | api |
-| TC-PRL-103-03 | The proof is refused | An upload of a text file declared as a PDF; one of 1 048 577 bytes; an upload never sent; another user's upload | Record with each | `422` four times | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `FILE_NOT_UPLOADED`, `FILE_UPLOAD_NOT_FOUND`; no movement, no number taken | api |
+| TC-PRL-103-03 | The proof is refused | An upload of a text file declared as a PDF; an upload never sent; another user's upload; an unknown upload id; a file of exactly 1 048 576 bytes | Record with each | `422` four times, then `201` | `FILE_TYPE_NOT_ALLOWED`, `FILE_NOT_UPLOADED`, `FILE_UPLOAD_NOT_FOUND` twice; no movement, no number taken, nothing attached; the limit is inclusive (a longer file is refused at the ask, TC-PRL-102-02) | api |
 | TC-PRL-103-04 | The dates and the adjustment bound | A file with a salary of 380 000; an open fortnight | `dateTo` before `dateFrom`; both before every open period; an adjustment of 380 001; of 380 000; of -1; a run past draft | `400`; `422`; `400`; `201`; `400`; `409` | `OUT_OF_RANGE` on `dateTo`; `PRL_MOVEMENT_DATE_INVALID` with `params.min`, `params.max`; `OUT_OF_RANGE` on `salaryAdjustment`; the bound is the salary in force, inclusive; `PRL_MOVEMENT_PERIOD_CLOSED` `RUN_PAST_DRAFT` | api |
+| TC-PRL-103-05 | Body, permission, replay | A holder of `payroll.employee`; a reader | An empty body with unknown field; a reader; the same key twice; an ended file; a file of another company | `400`; `403`; `201` twice; `409`; `400` | the field errors listed in E2; the same movement; `PRL_EMPLOYEE_NOT_ACTIVE`; `REFERENCE_NOT_FOUND` | api |
+| TC-PRL-103-06 | The database | The owner role | An insert of a registered suspension with no end date, proof or adjustment | refused | `payroll_movement_suspension_ck` | api |

@@ -21,7 +21,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Designed 2026-12-19; built in stage 2.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 2); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController.proof`, `SuspensionService.proof`; `SuspensionApiTest` TC-PRL-108-01, -02. The file's id is read from the stored key's last segment; the answer carries `mime`, not `contentType`.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -54,7 +54,7 @@ None.
 `GET /api/v1/payroll/movements/{id}/proof`: synchronous.
 
 ```json
-{ "url": "https://…", "expiresAt": "2026-12-19T16:15:00Z", "name": "constancia-igss-55.pdf", "contentType": "application/pdf", "size": 182044 }
+{ "url": "https://…", "expiresAt": "2026-12-19T16:15:00Z", "name": "constancia-igss-55.pdf", "mime": "application/pdf", "size": 182044 }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).

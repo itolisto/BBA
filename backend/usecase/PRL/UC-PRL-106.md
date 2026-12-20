@@ -19,7 +19,7 @@
 
 **Prototype:** V338's lists of the fortnight's hires, terminations and suspensions (ASTRA338 L37257-37440).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-106-01 to -04.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-106-01 to -04. Stage 2: the `SUSPENSION` kind shows `effectiveTo`, `salaryAdjustment` and `proof` (name, mime, size; never the key); `SuspensionApiTest` TC-PRL-106-10.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -72,3 +72,4 @@ None.
 | TC-PRL-106-02 | Filters | An Alta, a Baja and a suspension in two periods and three statuses, of two employees | `periodId`; `frequency`; `kind=ALTA,BAJA`; `status=REGISTRADA,BORRADOR`; `employeeId`; the combination of two; `sort=number`; `sort=-effectiveFrom` | `200` each | Only the matching rows, the totals matching; the sorts ordered with `id` as the last key | api |
 | TC-PRL-106-03 | An invalid sort or filter | None | `sort=version`; `kind=HIRE`; `status=` unknown; `employeeId=x`; `periodId=x`; an unknown parameter | `400` each | `SORT_FIELD_INVALID`; `QUERY_PARAM_INVALID` | api |
 | TC-PRL-106-04 | Permission and tenant isolation | A movement of company B; a user with no payroll permission | `GET` as a reader of company A; `GET` as the user without permission | `200`; `403` | Only company A's rows; `params.permission` `payroll.read` | api |
+| TC-PRL-106-10 | The suspension in the list | A suspension and a Baja | `GET ?kind=SUSPENSION` as a reader; as a user with no payroll permission | `200`; `403` | one row with `effectiveTo` and `proof` (name, mime, size); no key anywhere | api |

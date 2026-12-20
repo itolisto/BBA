@@ -30,6 +30,14 @@ internal class MovementViews(
                 row.kind == MovementKind.BAJA ->
                     mapOf("terminationDate" to row.effectiveFrom?.toString(), "reference" to row.reference, "reason" to row.reason)
                 row.kind == MovementKind.ALTA -> altaValues(row)
+                row.kind == MovementKind.SUSPENSION ->
+                    mapOf(
+                        "dateFrom" to row.effectiveFrom?.toString(),
+                        "dateTo" to row.effectiveTo?.toString(),
+                        "reference" to row.reference,
+                        "salaryAdjustment" to row.salaryAdjustment,
+                        "proofName" to row.proof?.name,
+                    )
                 else -> emptyMap()
             }
         return if (seeBank) values else values + maskedNumber(values)

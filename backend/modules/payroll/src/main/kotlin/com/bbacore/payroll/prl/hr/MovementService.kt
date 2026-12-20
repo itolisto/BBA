@@ -30,7 +30,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * UC-PRL-101, UC-PRL-104 (the Baja), UC-PRL-105, UC-PRL-106, UC-PRL-107 (V338 HR-1 stage 1): a termination is recorded in the open
+ * UC-PRL-101, UC-PRL-104 (the Baja), UC-PRL-105, UC-PRL-106, UC-PRL-107 (V338 HR-1 stage 1; a suspension's own are `SuspensionService`'s): a termination is recorded in the open
  * fortnight, corrected, withdrawn or discarded; movements are listed and seen (BR-PRL-071, BR-PRL-074, BR-PRL-078). It is also the
  * `PersonnelMovements` seam that the payroll run reads (`registered`); the run's authorisation of a movement is built with HR-1's
  * stage 3, so the other three methods of the seam do nothing yet.
@@ -41,6 +41,7 @@ internal class MovementService(
     private val views: MovementViews,
     private val files: LabourFileService,
     private val hire: HireService,
+    private val suspensions: SuspensionService,
     private val window: MovementWindow,
     private val numbers: NumberSequences,
     private val audit: AuditWriter,
@@ -281,7 +282,7 @@ internal class MovementService(
 
     // ---- UC-PRL-104 (the dispatch) ------------------------------------------------------------------------------------------
 
-    /** The `PUT`: an Alta goes to [HireService], a Baja is corrected here; any other kind is not found yet (stage 2). */
+    /** The `PUT`: an Alta goes to [HireService], a suspension to [SuspensionService], a Baja is corrected here. */
     @Transactional
     fun update(
         id: UUID,
@@ -305,7 +306,12 @@ internal class MovementService(
                 MovementChecks.version(seen, expected)
                 updateBaja(seen, expected, body, session)
             }
-            MovementKind.SUSPENSION -> throw MovementChecks.notFound()
+            MovementKind.SUSPENSION -> {
+                MovementChecks.recorder(seen, session)
+                MovementChecks.editable(seen)
+                MovementChecks.version(seen, expected)
+                suspensions.update(seen, expected, body, session)
+            }
         }
     }
 

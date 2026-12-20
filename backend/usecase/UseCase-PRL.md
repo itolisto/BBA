@@ -107,7 +107,7 @@ V231's "Nómina y Operación de Guardias" (`btPayrollView` L12709, tabs `btTabs`
 | The employee's code one more than the highest (L35677-35681) | `EM-NNNNNN` among the files, under an advisory lock (BR-PRL-072) | same, with the lock |
 | The DPI and IGSS check against every file, terminated ones included (L38610-38612, L37409-37414) | `PRL_HIRE_IDENTITY_TAKEN`; a terminated person is not hired again (backlog) | same |
 | The employer's IGSS number carried by every pending hire (L37238-37243, L37423-37426) | `PRL_EMPLOYER_IGSS_MISMATCH` (BR-PRL-072); written to the settings by the first authorised Alta (stage 3) | same |
-| A suspension's proof, PDF or image up to 1 MB (L37365-37373) | UC-PRL-102, UC-PRL-103, UC-PRL-108 (ADR-0019, designed, stage 2) | same |
+| A suspension's proof, PDF or image up to 1 MB (L37365-37373) | UC-PRL-102, UC-PRL-103, UC-PRL-108 (ADR-0019, built 2026-12-19, stage 2) | same |
 | "Ajuste salarial respaldado" (L37360, L38577-38582) | `salaryAdjustment` of a suspension (BR-PRL-073, provisional, Open conflict #48; stage 2) | same, provisional |
 | "Retirar" with a reason of three characters or more (L39751-39762) | UC-PRL-105 (BR-PRL-079's stock phrases refused) | same, plus the stock phrases |
 | The roster projects the hire at once and the run's approval installs it (L36424-36459) | The file is created `ALTA_REGISTRADA` at once, so the run pays it; the run's approval authorises it (stage 3, UC-PRL-022) | deliberate: a file must exist for the run's lines |
@@ -453,7 +453,7 @@ File-change requests in five scopes, with drafts, return for correction and "No 
 
 ## Use cases of V338 HR-1 (stage 1 backend built 2026-12-19; stage 2 designed)
 
-Alta, Baja and IGSS suspension as personnel movements authorised with the run (V338:Q6, BR-PRL-071..074; the suspension labour items provisional on V338:Q7, Open conflict #48); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-1". Stage 1 is the backend of the Alta and the Baja (UC-PRL-100, 101, 104..107); the suspension's proof and its record (UC-PRL-102, 103, 108) are stage 2; the authorisation with the run's approval and the retirement of UC-PRL-009 are stage 3; the web is stage 5.
+Alta, Baja and IGSS suspension as personnel movements authorised with the run (V338:Q6, BR-PRL-071..074; the suspension labour items provisional on V338:Q7, Open conflict #48); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-1". Stage 1 is the backend of the Alta and the Baja (UC-PRL-100, 101, 104..107); the suspension's proof and its record (UC-PRL-102, 103, 108, and 104..107 for a suspension) are stage 2, built 2026-12-19, and UC-PRL-056 takes the backed adjustment of an `AUSENCIA_SIN_GOCE`; the authorisation with the run's approval and the retirement of UC-PRL-009 are stage 3; the web is stage 5.
 
 - [UC-PRL-100: Record an Alta (or save its draft)](PRL/UC-PRL-100.md)
 
@@ -581,6 +581,6 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-105 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
 | UC-PRL-106 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
 | UC-PRL-107 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
-| UC-PRL-102 | Designed 2026-12-19; built in stage 2 |
-| UC-PRL-103 | Designed 2026-12-19; built in stage 2 |
-| UC-PRL-108 | Designed 2026-12-19; built in stage 2 |
+| UC-PRL-102 | Backend implemented 2026-12-19 (V338 HR-1 stage 2; web in stage 5) |
+| UC-PRL-103 | Backend implemented 2026-12-19 (V338 HR-1 stage 2; web in stage 5) |
+| UC-PRL-108 | Backend implemented 2026-12-19 (V338 HR-1 stage 2; web in stage 5) |

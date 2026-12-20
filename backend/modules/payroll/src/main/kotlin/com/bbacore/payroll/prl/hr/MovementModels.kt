@@ -179,3 +179,57 @@ internal data class MovementWithdrawRequest(
     @field:Schema(description = "3 to 300 characters, not a stock phrase; required for a registered movement, none for a draft")
     val reason: String?,
 )
+
+/** UC-PRL-103's body; UC-PRL-104 takes the same without `employeeId`. */
+internal data class SuspensionMovementRequest(
+    val draft: Boolean?,
+    @field:Schema(description = "The labour file (`ACTIVO`); required also on a draft; not sent by UC-PRL-104")
+    val employeeId: UUID?,
+    @field:Schema(description = "First day; on or after the hire; may be before the open fortnight")
+    val dateFrom: LocalDate?,
+    @field:Schema(description = "Last day, on or after `dateFrom` and on or after the open fortnight's start; may fall months later")
+    val dateTo: LocalDate?,
+    @field:Schema(description = "3 to 100 characters: the IGSS document")
+    val reference: String?,
+    @field:Schema(description = "The proof's upload (UC-PRL-102); required unless a draft; a correction keeps the proof when absent")
+    val uploadId: UUID?,
+    @field:Schema(description = "Cents, 0 to the monthly salary in force; absent is 0 (the backed salary adjustment)")
+    val salaryAdjustment: Long?,
+    @field:Schema(
+        description = "The proof's file name, 1 to 100 characters, one line; absent gives `respaldo-<number>` and the type's extension",
+    )
+    val proofName: String?,
+)
+
+@Schema(description = "A file the client is about to send: its type and its size in bytes (UC-PRL-102)")
+internal data class SuspensionProofFile(
+    @field:Schema(example = "application/pdf") val contentType: String,
+    val size: Long,
+)
+
+@Schema(description = "UC-PRL-102: the suspension's proof as picked")
+internal data class SuspensionProofUploadRequest(
+    @field:Schema(description = "PDF, JPEG or PNG, at most 1 048 576 bytes (BR-PRL-073)") val file: SuspensionProofFile,
+)
+
+@Schema(description = "A presigned `PUT`: send the file's bytes to `url` with exactly `headers` (ADR-0019)")
+internal data class SuspensionProofUploadLink(
+    val url: String,
+    val headers: Map<String, String>,
+)
+
+@Schema(description = "UC-PRL-102: the upload id, which UC-PRL-103 and UC-PRL-104 cite as `uploadId`, and the file's link")
+internal data class SuspensionProofUploadResponse(
+    val uploadId: UUID,
+    @field:Schema(description = "After this the link and the upload id no longer work") val expiresAt: Instant,
+    val file: SuspensionProofUploadLink,
+)
+
+@Schema(description = "UC-PRL-108: a presigned `GET` of a suspension's proof; a PDF's saves the file, an image's opens it (ADR-0019)")
+internal data class MovementProofDownload(
+    val url: String,
+    val expiresAt: Instant,
+    val name: String,
+    val mime: String,
+    val size: Long,
+)

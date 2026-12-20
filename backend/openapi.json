@@ -23669,6 +23669,30 @@
         "required" : [ "mime", "name", "size" ],
         "type" : "object"
       },
+      "MovementProofDownload" : {
+        "description" : "UC-PRL-108: a presigned `GET` of a suspension's proof; a PDF's saves the file, an image's opens it (ADR-0019)",
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "mime" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "size" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "mime", "name", "size", "url" ],
+        "type" : "object"
+      },
       "MovementRequest" : {
         "properties" : {
           "channel" : {
@@ -40276,6 +40300,108 @@
           }
         },
         "required" : [ "charges", "credits" ],
+        "type" : "object"
+      },
+      "SuspensionMovementRequest" : {
+        "properties" : {
+          "dateFrom" : {
+            "description" : "First day; on or after the hire; may be before the open fortnight",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "dateTo" : {
+            "description" : "Last day, on or after `dateFrom` and on or after the open fortnight's start; may fall months later",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "draft" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "employeeId" : {
+            "description" : "The labour file (`ACTIVO`); required also on a draft; not sent by UC-PRL-104",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "proofName" : {
+            "description" : "The proof's file name, 1 to 100 characters, one line; absent gives `respaldo-<number>` and the type's extension",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "description" : "3 to 100 characters: the IGSS document",
+            "type" : [ "string", "null" ]
+          },
+          "salaryAdjustment" : {
+            "description" : "Cents, 0 to the monthly salary in force; absent is 0 (the backed salary adjustment)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "uploadId" : {
+            "description" : "The proof's upload (UC-PRL-102); required unless a draft; a correction keeps the proof when absent",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "SuspensionProofFile" : {
+        "description" : "A file the client is about to send: its type and its size in bytes (UC-PRL-102)",
+        "properties" : {
+          "contentType" : {
+            "example" : "application/pdf",
+            "type" : "string"
+          },
+          "size" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contentType", "size" ],
+        "type" : "object"
+      },
+      "SuspensionProofUploadLink" : {
+        "description" : "A presigned `PUT`: send the file's bytes to `url` with exactly `headers` (ADR-0019)",
+        "properties" : {
+          "headers" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "headers", "url" ],
+        "type" : "object"
+      },
+      "SuspensionProofUploadRequest" : {
+        "description" : "UC-PRL-102: the suspension's proof as picked",
+        "properties" : {
+          "file" : {
+            "$ref" : "#/components/schemas/SuspensionProofFile",
+            "description" : "PDF, JPEG or PNG, at most 1 048 576 bytes (BR-PRL-073)"
+          }
+        },
+        "required" : [ "file" ],
+        "type" : "object"
+      },
+      "SuspensionProofUploadResponse" : {
+        "description" : "UC-PRL-102: the upload id, which UC-PRL-103 and UC-PRL-104 cite as `uploadId`, and the file's link",
+        "properties" : {
+          "expiresAt" : {
+            "description" : "After this the link and the upload id no longer work",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "file" : {
+            "$ref" : "#/components/schemas/SuspensionProofUploadLink"
+          },
+          "uploadId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "file", "uploadId" ],
         "type" : "object"
       },
       "SwitchRequest" : {
@@ -57623,6 +57749,81 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/movements/suspension-proofs/uploads" : {
+      "post" : {
+        "operationId" : "askSuspensionProofUpload",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SuspensionProofUploadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SuspensionProofUploadResponse"
+                }
+              }
+            },
+            "description" : "The upload id and a presigned PUT"
+          }
+        },
+        "summary" : "UC-PRL-102: Ask to upload an IGSS suspension's proof",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/movements/suspensions" : {
+      "post" : {
+        "operationId" : "recordSuspension",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SuspensionMovementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MovementResponse"
+                }
+              }
+            },
+            "description" : "The movement, REGISTRADA with its proof attached, or BORRADOR",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-103: Record an IGSS suspension with its proof in the open fortnight (or save its draft)",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/movements/terminations" : {
       "post" : {
         "operationId" : "recordTermination",
@@ -57723,6 +57924,8 @@
                   "$ref" : "#/components/schemas/HireRequest"
                 }, {
                   "$ref" : "#/components/schemas/TerminationMovementRequest"
+                }, {
+                  "$ref" : "#/components/schemas/SuspensionMovementRequest"
                 } ]
               }
             }
@@ -57742,6 +57945,34 @@
           }
         },
         "summary" : "UC-PRL-104: Save, complete or correct a draft or registered movement",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/movements/{id}/proof" : {
+      "get" : {
+        "operationId" : "getSuspensionProof",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MovementProofDownload"
+                }
+              }
+            },
+            "description" : "A presigned GET and the proof's name, type and size"
+          }
+        },
+        "summary" : "UC-PRL-108: Download an IGSS suspension's proof (a short-lived link)",
         "tags" : [ "PRL" ]
       }
     },

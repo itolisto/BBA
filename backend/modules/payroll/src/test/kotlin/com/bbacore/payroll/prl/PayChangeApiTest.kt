@@ -1589,6 +1589,44 @@ class PayChangeApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-056-07 an absence carries the backed adjustment up to the salary in force`() {
+        val c = Company()
+        val file = c.file("PC-102", hire = "2026-02-01")
+
+        fun send(
+            kind: String,
+            from: String,
+            adjustment: String,
+        ) = c.hr.post(
+            "$files/$file/staff-documents",
+            """{"kind":"$kind","dateFrom":"$from","dateTo":"$from","reference":"Acta 70","salaryAdjustment":$adjustment}""",
+            key(),
+        )
+        val recorded = send("AUSENCIA_SIN_GOCE", "2026-12-08", "400228").andExpect(status().isCreated)
+        assertEquals(400_228, recorded.read<Int>("$.salaryAdjustment"))
+        val stored = c.query("SELECT salary_adjustment FROM payroll_staff_document WHERE id = ?", UUID.fromString(recorded.read("$.id")))
+        assertEquals(400_228L, stored.single()["salary_adjustment"])
+        send("AUSENCIA_SIN_GOCE", "2026-12-15", "400229")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[?(@.field == 'salaryAdjustment' && @.code == 'OUT_OF_RANGE')]").isNotEmpty)
+        send("AUSENCIA_SIN_GOCE", "2026-12-16", "-1").expectError(400, "VALIDATION_FAILED")
+        send("AUSENCIA_SIN_GOCE", "2026-12-17", "1.5").expectError(400, "VALIDATION_FAILED")
+        send("PERMISO_CON_GOCE", "2026-12-20", "1")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[?(@.code == 'UNKNOWN_FIELD')]").isNotEmpty)
+        val without = c.record(file, "AUSENCIA_SIN_GOCE", "2026-12-21", "2026-12-21").andExpect(status().isCreated)
+        assertNull(without.read<String?>("$.salaryAdjustment"))
+        val none = without.read<String>("$.id")
+        c.decide(none, "reject", body = """{"reason":"Las fechas no coinciden con el acta"}""").andExpect(status().isOk)
+        c
+            .correct(
+                none,
+                """{"dateFrom":"2026-12-21","dateTo":"2026-12-21","reference":"Acta 71","salaryAdjustment":400229}""",
+                version = 2,
+            ).expectError(400, "VALIDATION_FAILED")
+    }
+
+    @Test
     fun `TC-PRL-059-06 a note that says nothing`() {
         val c = Company()
         val file = c.file("PC-101")

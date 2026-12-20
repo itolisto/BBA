@@ -34,7 +34,7 @@ internal class StaffDocumentInput(
     val dateFrom: LocalDate,
     val dateTo: LocalDate?,
     val reference: String,
-    /** UC-PRL-123 only: the backed adjustment of an `AUSENCIA_SIN_GOCE`, cents (HR-1). */
+    /** The backed adjustment of an `AUSENCIA_SIN_GOCE`, cents, 0 to the salary in force (BR-PRL-073; UC-PRL-056, UC-PRL-123). */
     val salaryAdjustment: Long? = null,
 )
 
@@ -87,6 +87,7 @@ internal class StaffDocumentService(
         if (input.kind.isAbsence && overlapsLive(fileId, input.kind, input.dateFrom, to, null)) {
             errors += FieldError(DATE_FROM, FieldErrorCode.NOT_UNIQUE)
         }
+        adjustmentErrors(fileId, input)?.let { errors += it }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
         val days = (to.toEpochDay() - input.dateFrom.toEpochDay() + 1) * THOUSAND
         val id = UuidV7.generate(clock.instant())
@@ -94,9 +95,9 @@ internal class StaffDocumentService(
         jdbc
             .sql(
                 "INSERT INTO payroll_staff_document (id, tenant_id, payroll_employee_id, kind, date_from, date_to, days, reference, " +
-                    "status, recorded_by, created_at, created_by, updated_at, updated_by) VALUES (:id, " +
+                    "salary_adjustment, status, recorded_by, created_at, created_by, updated_at, updated_by) VALUES (:id, " +
                     ":tenant, :file, :kind, :from, :to, " +
-                    ":days, :reference, 'PENDIENTE', :user, :now, :user, :now, :user)",
+                    ":days, :reference, :adjustment, 'PENDIENTE', :user, :now, :user, :now, :user)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("file", fileId)
@@ -105,6 +106,7 @@ internal class StaffDocumentService(
             .param("to", to)
             .param("days", days)
             .param("reference", input.reference)
+            .param("adjustment", input.salaryAdjustment)
             .param("user", session.userId)
             .param("now", now)
             .update()
@@ -121,10 +123,41 @@ internal class StaffDocumentService(
                         "dateFrom" to input.dateFrom.toString(),
                         "dateTo" to to.toString(),
                         "days" to days,
+                        "salaryAdjustment" to input.salaryAdjustment,
                     ),
             ),
         )
         return checkNotNull(read(id))
+    }
+
+    /**
+     * BR-PRL-073: the backed adjustment of an `AUSENCIA_SIN_GOCE` is 0 to the monthly salary in force today (`OUT_OF_RANGE`, `max`);
+     * any other kind carries none (`UNKNOWN_FIELD`).
+     */
+    private fun adjustmentErrors(
+        fileId: UUID,
+        input: StaffDocumentInput,
+    ): FieldError? {
+        val adjustment = input.salaryAdjustment ?: return null
+        if (input.kind != DocumentKind.AUSENCIA_SIN_GOCE) return FieldError(SALARY_ADJUSTMENT, FieldErrorCode.UNKNOWN_FIELD)
+        val salary =
+            jdbc
+                .sql(
+                    "SELECT monthly_salary FROM payroll_salary WHERE tenant_id = :tenant AND payroll_employee_id = :file " +
+                        "AND kind <> 'CASO' ORDER BY (valid_from <= :today) DESC, valid_from DESC LIMIT 1",
+                ).param("tenant", TenantContext.require())
+                .param("file", fileId)
+                .param("today", LocalDate.now(clock.withZone(LabourFileService.GUATEMALA)))
+                .query(Long::class.java)
+                .optional()
+                .orElse(0L)
+        return if (adjustment >
+            salary
+        ) {
+            FieldError(SALARY_ADJUSTMENT, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to salary))
+        } else {
+            null
+        }
     }
 
     private fun overlapsLive(
@@ -265,9 +298,7 @@ internal class StaffDocumentService(
         if (doc.kind.isAbsence && overlapsLive(doc.employeeId, doc.kind, input.dateFrom, to, doc.id)) {
             errors += FieldError(DATE_FROM, FieldErrorCode.NOT_UNIQUE)
         }
-        if (input.salaryAdjustment != null && doc.kind != DocumentKind.AUSENCIA_SIN_GOCE) {
-            errors += FieldError(SALARY_ADJUSTMENT, FieldErrorCode.UNKNOWN_FIELD)
-        }
+        adjustmentErrors(doc.employeeId, input)?.let { errors += it }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
         val days = (to.toEpochDay() - input.dateFrom.toEpochDay() + 1) * THOUSAND
         val now = clock.instant().toSqlTimestamp()

@@ -21,7 +21,7 @@
 
 **Prototype:** V338's "Retirar" with a reason of three characters or more, and the draft's discard (ASTRA338 L39751-39762, L37257-37267).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-105-01 to -04.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-105-01 to -04. Stage 2: a suspension is withdrawn and discarded the same way and its proof stays attached; `SuspensionApiTest` TC-PRL-105-10.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -92,3 +92,4 @@ The answer is UC-PRL-100's movement with `status` `RETIRADA` (`withdrawnBy`, `wi
 | TC-PRL-105-02 | Withdraw a registered Alta | A `REGISTRADA` Alta | Withdraw it; record a new Alta for the same CUI and IGSS number | `200`; `201` | The file `ALTA_RETIRADA` with its salary row and bonus kept; the partner kept; the new Alta accepted, reusing the partner (no second `EMP-` number), a new file with the next `EM-` code; the withdrawn file takes no line in a run | api |
 | TC-PRL-105-03 | Discard a draft | An Alta draft; a Baja draft | Discard each with no body; then a Baja for the employee of the second | `200`; `201` | `DESCARTADA`, the number kept, version + 1; `audit_event` `payroll_movement.discard`; the employee's slot is free; a second discard answers `409` | api |
 | TC-PRL-105-04 | Refusals | A `REGISTRADA` movement; a draft of another user; an `AUTORIZADA`, a `RETIRADA` and a `DESCARTADA` one; a registered one whose run is `EN_REVISION`; a movement of company B | No reason; "ab"; "No procede"; a reason of 301 characters; as the other user; each of the three; the run one; a stale version; no `If-Match`; the company B movement | `400`; `422`; `422`; `400`; `403`; `409`; `409`; `412`; `428`; `404` | `REQUIRED`; `PRL_DECISION_NOTE_INVALID`; `PRL_DECISION_NOTE_INVALID`; `TOO_LONG`; `NOT_RECORDER`; `PRL_MOVEMENT_STATUS_INVALID` with `params.status`; `PRL_MOVEMENT_PERIOD_CLOSED` `RUN_PAST_DRAFT`; `VERSION_CONFLICT`; `VERSION_REQUIRED`; nothing changed | api |
+| TC-PRL-105-10 | Withdraw and discard a suspension | A `REGISTRADA` suspension; a suspension draft | Withdraw as another user; as the recorder; download the proof; discard the draft | `403`; `200`; `200`; `200` | `RETIRADA`; the proof still `ATTACHED` and downloadable; `DESCARTADA`; the audit events carry no key | api |

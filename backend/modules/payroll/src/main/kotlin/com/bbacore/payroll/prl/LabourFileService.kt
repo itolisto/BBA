@@ -637,6 +637,15 @@ internal class LabourFileService(
         check(updated == 1) { "an Alta's file holds one opening salary" }
     }
 
+    /**
+     * The monthly salary of [fileId] in force on [date] (the latest start on or before it), or its opening salary when none has
+     * started yet (a hire dated after [date]): the bound of a suspension's backed adjustment (BR-PRL-073).
+     */
+    internal fun salaryInForce(
+        fileId: UUID,
+        date: LocalDate,
+    ): Long = salariesInForce(listOf(fileId), date)[fileId] ?: openingSalary(fileId).second
+
     /** The opening salary of [fileId]: its date and amount. */
     internal fun openingSalary(fileId: UUID): Pair<LocalDate, Long> =
         jdbc

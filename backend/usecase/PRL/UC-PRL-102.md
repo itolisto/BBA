@@ -2,7 +2,7 @@
 
 **Goal:** The person recording an IGSS suspension sends its proof, a PDF or an image, before the suspension is recorded.
 
-**Description:** V338 HR-1 stage 2 (designed 2026-12-19; V338:Q7, BR-PRL-073, ADR-0019; ASTRA338 L37365-37373). A suspension is recorded with its proof (UC-PRL-103), so the proof is uploaded first: the platform's file store prepares one part `file` of purpose `payroll-suspension-proof`, owned by `payroll`, under the key `t/<tenant>/payroll-suspension-proof/<ownerId>/<fileId>`, and answers a presigned `PUT` valid 15 minutes. The upload belongs to the person who asked until UC-PRL-103 attaches it to a movement (`ownerId` is that person's user id, as the supplier owns an invoice's support until an invoice cites it, UC-PAY-035; a choice of stage 2). The policy: PDF, JPEG or PNG, at most 1 048 576 bytes, the type read from the stored bytes at the attach (UC-PRL-103), never the declared one.
+**Description:** V338 HR-1 stage 2 (designed 2026-12-19; V338:Q7, BR-PRL-073, ADR-0019; ASTRA338 L37365-37373). A suspension is recorded with its proof (UC-PRL-103), so the proof is uploaded first: the platform's file store prepares one part `file` of purpose `payroll-suspension-proof`, owned by `payroll`, under the key `t/<tenant>/payroll-suspension-proof/<ownerId>/<fileId>`, and answers a presigned `PUT` valid 15 minutes. The upload belongs to the person who asked until UC-PRL-103 attaches it to a movement (`ownerId` is that person's user id, as the supplier owns an invoice's support until an invoice cites it, UC-PAY-035; a choice of stage 2; the key is `t/<tenant>/payroll-suspension-proof/<user>/<fileId>`, the file's own id last). The policy: PDF, JPEG or PNG, at most 1 048 576 bytes, the type read from the stored bytes at the attach (UC-PRL-103), never the declared one.
 
 | Field | Value |
 |---|---|
@@ -23,7 +23,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Designed 2026-12-19; built in stage 2.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 2); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController.askProofUpload`, `SuspensionService.askUpload`; `SuspensionApiTest` TC-PRL-102-01, -02. The part is `file` of the purpose `payroll-suspension-proof` (ADR-0019, `FileStorage.prepare`); the store signs the file's length into the link, so a file that differs from the declared size is refused by the store itself (403 on the `PUT`).
 
 #### Main Success Scenario (Basic Flow)
 

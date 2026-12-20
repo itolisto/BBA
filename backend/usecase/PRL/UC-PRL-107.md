@@ -19,7 +19,7 @@
 
 **Prototype:** V338's movement record (ASTRA338 L37257-37440).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-107-01 to -03.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-107-01 to -03. Stage 2: a suspension's `values` are `dateFrom`, `dateTo`, `reference`, `salaryAdjustment`, `proofName`; `SuspensionApiTest` TC-PRL-107-10.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -71,3 +71,4 @@ None.
 | TC-PRL-107-01 | A movement with its revisions and values | An Alta corrected once (UC-PRL-104); a Baja; a draft | `GET` each as a holder of `employee.update`; the Alta as a holder of `payroll.read` only | `200` | `revision` 2 with one revision holding the first values (the first salary and hire date); the Alta's values read from the file, the bonus and the partner; the Baja's `terminationDate`, `reference`, `reason`; the draft's typed values; the account number whole for `employee.update` and `****` and its last four characters for the reader (and for a holder of `employee.verify` whole); `ETag` the version | api |
 | TC-PRL-107-02 | Not found | A movement of company B | `GET` it; a text id; an unknown id | `404` each | `RESOURCE_NOT_FOUND` | api |
 | TC-PRL-107-03 | No permission | A user with no payroll permission | `GET` a movement | `403` | `params.permission` `payroll.read` | api |
+| TC-PRL-107-10 | A suspension seen | A `REGISTRADA` suspension | `GET` it as a reader | `200` | `ETag`, `values` (`dateFrom`, `dateTo`, `reference`, `salaryAdjustment`, `proofName`), no revisions | api |

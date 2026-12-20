@@ -23,6 +23,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -37,14 +38,15 @@ import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
 /**
- * UC-PRL-100, 101, 104, 105, 106, 107 (V338 HR-1 stage 1): the Alta and the Baja recorded in the open fortnight, corrected, withdrawn,
- * listed and seen (BR-PRL-071, BR-PRL-072, BR-PRL-074, BR-PRL-078). The suspension's endpoints are built with stage 2.
+ * UC-PRL-100 to 108 (V338 HR-1): the Alta, the Baja and the IGSS suspension recorded in the open fortnight, corrected, withdrawn,
+ * listed and seen, and the suspension's proof uploaded and downloaded (BR-PRL-071 to BR-PRL-074, BR-PRL-078).
  */
 @RestController
 @RequestMapping(MovementController.PATH)
 @Tag(name = "PRL")
 internal class MovementController(
     private val hires: HireService,
+    private val suspensions: SuspensionService,
     private val movements: MovementService,
     private val idempotency: Idempotency,
 ) {
@@ -115,6 +117,67 @@ internal class MovementController(
                 Created(201, mapOf(HttpHeaders.ETAG to IfMatch.etag(created.version)), created)
             }.toResponseEntity()
 
+    // ---- UC-PRL-102 ---------------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(PrlPermissions.EMPLOYEE)
+    @PostMapping("/suspension-proofs/uploads")
+    @Operation(
+        operationId = "askSuspensionProofUpload",
+        summary = "UC-PRL-102: Ask to upload an IGSS suspension's proof",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The upload id and a presigned PUT",
+                content = [Content(schema = Schema(implementation = SuspensionProofUploadResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SuspensionProofUploadRequest::class))])
+    fun askProofUpload(
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SuspensionProofUploadResponse> {
+        val fields = JsonBody.of(body, FILE)
+        val file =
+            fields.nested(FILE, CONTENT_TYPE, SIZE)?.let { nested ->
+                val type = nested.string(CONTENT_TYPE, required = true, maxLength = 100, singleLine = true)
+                val size = nested.integer(SIZE, min = 1, max = Long.MAX_VALUE)
+                if (type != null && size != null) SuspensionProofFile(type, size) else null
+            }
+        fields.validate()
+        return ResponseEntity.status(HttpStatus.CREATED).body(suspensions.askUpload(checkNotNull(file), session))
+    }
+
+    // ---- UC-PRL-103 ---------------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(PrlPermissions.EMPLOYEE)
+    @PostMapping("/suspensions")
+    @Operation(
+        operationId = "recordSuspension",
+        summary = "UC-PRL-103: Record an IGSS suspension with its proof in the open fortnight (or save its draft)",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The movement, REGISTRADA with its proof attached, or BORRADOR",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = MovementResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SuspensionMovementRequest::class))])
+    fun suspension(
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> =
+        idempotency
+            .run(key, "POST", "$PATH/suspensions", body, session.userId) {
+                val row = suspensions.record(body, session)
+                val created = movements.answer(row, session)
+                Created(201, mapOf(HttpHeaders.ETAG to IfMatch.etag(created.version)), created)
+            }.toResponseEntity()
+
     // ---- UC-PRL-104 ---------------------------------------------------------------------------------------------------------
 
     @RequiresPermission(PrlPermissions.EMPLOYEE)
@@ -125,7 +188,11 @@ internal class MovementController(
     )
     @OpenApiBody(
         required = true,
-        content = [Content(schema = Schema(oneOf = [HireRequest::class, TerminationMovementRequest::class]))],
+        content = [
+            Content(
+                schema = Schema(oneOf = [HireRequest::class, TerminationMovementRequest::class, SuspensionMovementRequest::class]),
+            ),
+        ],
     )
     fun update(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
@@ -215,6 +282,25 @@ internal class MovementController(
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(response.version)).body(response)
     }
 
+    // ---- UC-PRL-108 ---------------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(PrlPermissions.READ)
+    @GetMapping("/{id}/proof")
+    @Operation(
+        operationId = "getSuspensionProof",
+        summary = "UC-PRL-108: Download an IGSS suspension's proof (a short-lived link)",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "A presigned GET and the proof's name, type and size",
+                content = [Content(schema = Schema(implementation = MovementProofDownload::class))],
+            ),
+        ],
+    )
+    fun proof(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+    ): MovementProofDownload = suspensions.proof(uuid(id))
+
     // ---- reading ------------------------------------------------------------------------------------------------------------
 
     private fun answer(response: MovementResponse): ResponseEntity<MovementResponse> =
@@ -247,6 +333,9 @@ internal class MovementController(
         private const val KIND = "kind"
         private const val STATUS = "status"
         private const val EMPLOYEE_ID = "employeeId"
+        private const val FILE = "file"
+        private const val CONTENT_TYPE = "contentType"
+        private const val SIZE = "size"
         private const val IF_MATCH_TEXT = "The movement's version as the client read it, quoted: `\"1\"`"
     }
 }
