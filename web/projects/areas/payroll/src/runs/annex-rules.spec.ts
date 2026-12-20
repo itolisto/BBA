@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorName, annexRefusalDetail, annexRefusalOf, answerKey, recordName, showsAnnex, signatureBlocks } from './annex-rules';
+import { actorName, annexRefusalOf, answerKey, recordName, showsAnnex, signatureBlocks } from './annex-rules';
 
 describe('which runs show the annex', () => {
   it('shows it for an ordinary run or an advance past its draft', () => {
@@ -55,15 +55,7 @@ describe('the signature blocks', () => {
 });
 
 describe('the refusal when the annex is not the one frozen', () => {
-  const t = (key: string, params?: Record<string, unknown>) => `${key}${params ? JSON.stringify(params) : ''}`;
-
-  it('names the employees that differ, or says none was frozen, or that only a declaration moved', () => {
-    expect(annexRefusalDetail({ reason: 'CHANGED', employees: ['EM-1', 'EM-2'] }, t)).toBe('payroll.annex.refusal.employees{"employees":"EM-1, EM-2"}');
-    expect(annexRefusalDetail({ reason: 'NO_ANNEX', employees: [] }, t)).toBe('payroll.annex.refusal.noAnnex');
-    expect(annexRefusalDetail({ reason: 'CHANGED', employees: [] }, t)).toBe('payroll.annex.refusal.declaration');
-  });
-
-  it('keeps the reason and employees only for that error code', () => {
+  it('keeps the reason and the employees only for that error code', () => {
     expect(annexRefusalOf('PRL_ANNEX_CHANGED', { reason: 'CHANGED', employees: ['EM-1'] })).toEqual({
       reason: 'CHANGED',
       employees: 'EM-1',

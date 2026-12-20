@@ -253,51 +253,49 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
                         }
                       </dl>
                     </td>
-                    <td class="decision">
-                      @if (row.decidable) {
-                        @let draft = draftOf(row);
-                        <bba-button-toggle-group
-                          data-testid="board-choice"
-                          [label]="'payroll.decisions.choiceFor' | translate: { request: requestText(row) }"
-                          [multiple]="false"
-                          [options]="choiceOptions(row)"
-                          [selected]="selected(draft)"
-                          (selectedChange)="choose(row, $event)"
-                        />
-                        @if (draft.decision(); as decision) {
-                          @if (decision === 'AUTORIZAR' && row.salaryTypedBack) {
-                            <bba-money-input
-                              data-testid="board-salary"
-                              name="salary"
-                              [label]="'payroll.decisions.salary' | translate"
-                              [hint]="'payroll.decisions.salaryHint' | translate"
-                              [control]="draft.salary"
-                            />
+                    <td>
+                      <div class="decision">
+                        @if (row.decidable) {
+                          @let draft = draftOf(row);
+                          <bba-button-toggle-group
+                            data-testid="board-choice"
+                            [label]="'payroll.decisions.choiceFor' | translate: { request: requestText(row) }"
+                            [multiple]="false"
+                            [options]="choiceOptions(row)"
+                            [selected]="selected(draft)"
+                            (selectedChange)="choose(row, $event)"
+                          />
+                          @if (draft.decision(); as decision) {
+                            @if (decision === 'AUTORIZAR' && row.salaryTypedBack) {
+                              <bba-money-input
+                                data-testid="board-salary"
+                                name="salary"
+                                [label]="'payroll.decisions.salary' | translate"
+                                [hint]="'payroll.decisions.salaryHint' | translate"
+                                [control]="draft.salary"
+                              />
+                            }
+                            @if (noteAllowed(row.type, decision)) {
+                              <bba-field
+                                data-testid="board-note"
+                                name="note"
+                                [label]="(required(decision) ? 'payroll.decisions.note' : 'payroll.decisions.noteOptional') | translate"
+                                [control]="draft.note"
+                                [maxLength]="300"
+                              />
+                            }
+                            @if (problemText(row, draft); as problem) {
+                              <p class="problem" data-testid="board-problem" role="status">{{ problem }}</p>
+                            }
+                            <p class="text-secondary preview" data-testid="board-preview">
+                              {{ 'payroll.decisions.preview.' + decision | translate }}
+                            </p>
                           }
-                          @if (noteAllowed(row.type, decision)) {
-                            <bba-field
-                              data-testid="board-note"
-                              name="note"
-                              [label]="(required(decision) ? 'payroll.decisions.note' : 'payroll.decisions.noteOptional') | translate"
-                              [control]="draft.note"
-                              [maxLength]="300"
-                            />
-                          }
-                          @if (problemText(row, draft); as problem) {
-                            <p class="problem" data-testid="board-problem" role="status">{{ problem }}</p>
-                          }
-                          <p class="text-secondary preview" data-testid="board-preview">
-                            {{ 'payroll.decisions.preview.' + decision | translate }}
-                          </p>
+                        } @else {
+                          <bba-status-tag data-testid="board-waiting" tone="warning" [label]="'payroll.decisions.waiting' | translate" />
+                          <p class="text-secondary preview" data-testid="board-own">{{ 'payroll.decisions.own' | translate }}</p>
                         }
-                      } @else {
-                        <bba-status-tag
-                          data-testid="board-waiting"
-                          tone="warning"
-                          [label]="'payroll.decisions.waiting' | translate"
-                        />
-                        <p class="text-secondary preview" data-testid="board-own">{{ 'payroll.decisions.own' | translate }}</p>
-                      }
+                      </div>
                     </td>
                   </tr>
                 }
@@ -338,7 +336,9 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
                 data-testid="board-save"
                 [loading]="saving()"
                 [disabled]="!canSave()"
-                [label]="(standing().count > 0 ? 'payroll.decisions.saveCount' : 'payroll.decisions.save') | translate: { n: standing().count }"
+                [label]="
+                  (standing().count > 0 ? 'payroll.decisions.saveCount' : 'payroll.decisions.save') | translate: { n: standing().count }
+                "
                 (clicked)="save()"
               />
               @if (saveHint(); as hint) {
@@ -448,6 +448,7 @@ export class DecisionBoard implements OnInit {
   /** The batch as last sent, so a refusal's index names the draft it came from. */
   private sent: readonly DecisionBoardRow[] = [];
   private searching = 0;
+  private reading = 0;
 
   protected readonly rows = computed(() => {
     const load = this.load();
@@ -525,6 +526,7 @@ export class DecisionBoard implements OnInit {
    */
   protected async reload(dropKey: string | null = null): Promise<void> {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
+    const generation = ++this.reading;
     try {
       const answer = await firstValueFrom(
         this.api.listPayrollDecisions({
@@ -537,10 +539,12 @@ export class DecisionBoard implements OnInit {
           }
         })
       );
+      // A slower answer to an older request never replaces a newer one.
+      if (generation !== this.reading) return;
       this.ingest(answer.items, dropKey, !this.filtersActive() && this.page() === 1 && !answer.page.hasNext);
       this.load.set({ state: 'ready', rows: answer.items, total: answer.page.total ?? null, hasNext: answer.page.hasNext });
     } catch (error) {
-      this.load.set({ state: 'error', error: toApiError(error) });
+      if (generation === this.reading) this.load.set({ state: 'error', error: toApiError(error) });
     }
   }
 
@@ -585,7 +589,7 @@ export class DecisionBoard implements OnInit {
 
   protected clearFilters(): void {
     this.types.set([]);
-    this.employeeControl.setValue(null);
+    this.employeeControl.setValue(null, { emitEvent: false });
     this.employeeId.set(null);
     this.page.set(1);
     void this.reload();
@@ -655,12 +659,10 @@ export class DecisionBoard implements OnInit {
     this.refusal.set(null);
     this.receipt.set([]);
     try {
-      const answer = await firstValueFrom(
-        this.api.savePayrollDecisions({ header: { 'Idempotency-Key': this.key.current() } }, { items })
-      );
+      const answer = await firstValueFrom(this.api.savePayrollDecisions({ header: { 'Idempotency-Key': this.key.current() } }, { items }));
       this.key.renew();
       this.lastBody = '';
-      this.afterSaved(decidedOf(answer));
+      await this.afterSaved(decidedOf(answer));
     } catch (error) {
       await this.refused(toApiError(error));
     } finally {
@@ -718,5 +720,4 @@ export class DecisionBoard implements OnInit {
     });
     if (staleRefusal(failure.code)) await this.reload(failed ? rowKey(failed) : null);
   }
-
 }

@@ -2219,11 +2219,6 @@
         "approved": "Autorizó · Gerencia",
         "board": "Junta Directiva"
       },
-      "refusal": {
-        "employees": "Cambió el personal o el pago de {{employees}}.",
-        "declaration": "Cambió una declaración del control de personal.",
-        "noAnnex": "La planilla no tiene anexo."
-      },
       "changed": {
         "CHANGED": "El anexo de personal cambió desde que se envió la planilla. Devuélvala a preparación y envíela de nuevo.",
         "CHANGED_EMPLOYEES": "El anexo de personal cambió desde que se envió la planilla (expedientes: {{employees}}). Devuélvala a preparación y envíela de nuevo.",

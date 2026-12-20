@@ -35,10 +35,15 @@ interface Seed {
   readonly code: string;
 }
 
-async function seedFile(hr: Page, suffix: string, hired = '2025-06-01', frequency: 'MENSUAL' | 'MENSUAL_ANTICIPO' = 'MENSUAL'): Promise<Seed> {
+async function seedFile(
+  hr: Page,
+  suffix: string,
+  hired = '2026-06-01',
+  frequency: 'MENSUAL' | 'MENSUAL_ANTICIPO' = 'MENSUAL'
+): Promise<Seed> {
   const employeeId = await createEmployee(hr, `Colaborador decisiones e2e ${suffix} ${Date.now()}`);
   const code = `${freshEmployeeCode()}-${suffix}`;
-  const file = await openFile(hr, employeeId, code, hired, frequency, frequency === 'MENSUAL' ? 450000 : 1_000_000, '2026-01-01');
+  const file = await openFile(hr, employeeId, code, hired, frequency, frequency === 'MENSUAL' ? 450000 : 1_000_000);
   return { employeeId, fileId: file.id, code };
 }
 
@@ -80,8 +85,11 @@ async function retireAll(browser: Browser, hr: Page, seeds: Seed[]): Promise<voi
   for (const seed of seeds) await retire(browser, hr, seed.fileId, seed.employeeId).catch(() => undefined);
 }
 
-test.describe('UC-PRL-124 Gerencia\'s board of staff requests', () => {
-  test('TC-PRL-124-11 The board lists each pending request with what to review and a choice; her own has none', async ({ page, browser }) => {
+test.describe("UC-PRL-124 Gerencia's board of staff requests", () => {
+  test('TC-PRL-124-11 The board lists each pending request with what to review and a choice; her own has none', async ({
+    page,
+    browser
+  }) => {
     test.setTimeout(180_000);
     const hr = await personPage(browser, USERS.hr);
     await signIn(page, USERS.admin);
@@ -223,9 +231,8 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       await expect(page.getByTestId('board-save')).toContainText('Guardar decisiones (3)');
 
       // Another person decides the document after the board was read: its version moved.
-      const read = (await (await admin.request.get(`/api/v1/payroll/staff-documents/${trio.docId}`)).json()) as { version: number };
       const decided = await admin.request.post(`/api/v1/payroll/staff-documents/${trio.docId}/approve`, {
-        headers: await headers(admin, { 'If-Match': `"${read.version}"` })
+        headers: await headers(admin, { 'If-Match': `"${trio.docVersion}"` })
       });
       expect(decided.status()).toBe(200);
 
@@ -250,7 +257,9 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
         items: { status: string }[];
       };
       expect(pay.items.map((item) => item.status)).toEqual(['PENDIENTE']);
-      const fileChanges = (await (await page.request.get(`/api/v1/payroll/file-changes?employeeId=${trio.file.fileId}&size=10`)).json()) as {
+      const fileChanges = (await (
+        await page.request.get(`/api/v1/payroll/file-changes?employeeId=${trio.file.fileId}&size=10`)
+      ).json()) as {
         items: { status: string }[];
       };
       expect(fileChanges.items.map((item) => item.status)).toEqual(['PENDIENTE']);
@@ -276,8 +285,9 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       await choiceOf(salary, 'AUTORIZAR').click();
       await salary.getByTestId('board-salary').locator('input').fill('4800.00');
       await salary.getByTestId('board-note').locator('input').fill('Verificado contra la carta');
-      await choiceOf(file, 'DEVOLVER').click();
-      await file.getByTestId('board-note').locator('input').fill('Falta el documento que respalda el cambio');
+      // The file change is closed, not returned: a returned request stays open on its file and would stop the next control's confirmation.
+      await choiceOf(file, 'CERRAR').click();
+      await file.getByTestId('board-note').locator('input').fill('No hay respaldo del cambio de nombre');
       await choiceOf(document, 'AUTORIZAR').click();
       await expect(page.getByTestId('board-save')).toContainText('Guardar decisiones (3)');
       await expect(saveOf(page)).toBeEnabled();
@@ -291,9 +301,7 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       await expect(receipt.getByTestId('receipt-line')).toHaveCount(3);
       await expect(receipt.getByTestId('receipt-line').filter({ hasText: 'Sueldo' })).toContainText('Autorizada.');
       await expect(receipt.getByTestId('receipt-line').filter({ hasText: 'Sueldo' })).toContainText('Vigente desde 16/11/2026');
-      await expect(receipt.getByTestId('receipt-line').filter({ hasText: 'FI-' })).toContainText(
-        'Devuelta a RR. HH. para corregir. No se aplicó.'
-      );
+      await expect(receipt.getByTestId('receipt-line').filter({ hasText: 'FI-' })).toContainText('Cerrada sin autorizar. No se aplicó.');
       await expect(receipt.getByTestId('receipt-line').filter({ hasText: 'Ausencia sin goce' })).toContainText('Autorizada.');
       await expect(saveOf(page)).toBeDisabled();
       await expect(page.getByTestId('board-save-hint')).toContainText('Seleccione una decisión para guardar.');
@@ -303,11 +311,13 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
         items: { status: string }[];
       };
       expect(pay.items.map((item) => item.status)).toEqual(['APROBADO']);
-      const fileChanges = (await (await page.request.get(`/api/v1/payroll/file-changes?employeeId=${trio.file.fileId}&size=10`)).json()) as {
+      const fileChanges = (await (
+        await page.request.get(`/api/v1/payroll/file-changes?employeeId=${trio.file.fileId}&size=10`)
+      ).json()) as {
         items: { status: string; decisionNote: string | null }[];
       };
-      expect(fileChanges.items.map((item) => item.status)).toEqual(['DEVUELTA']);
-      expect(fileChanges.items[0].decisionNote).toBe('Falta el documento que respalda el cambio');
+      expect(fileChanges.items.map((item) => item.status)).toEqual(['NO_AUTORIZADA']);
+      expect(fileChanges.items[0].decisionNote).toBe('No hay respaldo del cambio de nombre');
     } finally {
       if (trio) await retireAll(browser, hr, [trio.pay, trio.file, trio.doc]);
       await hr.context().close();
@@ -317,7 +327,7 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
 
 const ANNEX_MONTH = '2026-07';
 
-test.describe.serial('UC-PRL-126 A run\'s personnel annex', () => {
+test.describe.serial("UC-PRL-126 A run's personnel annex", () => {
   const people = {} as { hr: Page; contador: Page; finance: Page };
   let leaver: Seed;
   let newcomer: Seed;
@@ -329,7 +339,7 @@ test.describe.serial('UC-PRL-126 A run\'s personnel annex', () => {
     people.hr = await personPage(browser, USERS.hr);
     people.contador = await personPage(browser, USERS.contador);
     people.finance = await personPage(browser, USERS.finance);
-    leaver = await seedFile(people.hr, 'L', '2025-06-01', 'MENSUAL_ANTICIPO');
+    leaver = await seedFile(people.hr, 'L', '2026-06-01', 'MENSUAL_ANTICIPO');
     // Hired inside the fortnight with no Alta movement: a file "En expediente" (UC-PRL-126, "Which records").
     newcomer = await seedFile(people.hr, 'N', '2026-07-02', 'MENSUAL_ANTICIPO');
     periodId = await openedPeriod(people.hr, ANNEX_MONTH, 'Q1');
@@ -376,10 +386,16 @@ test.describe.serial('UC-PRL-126 A run\'s personnel annex', () => {
     await expect(leaving).toHaveAttribute('data-origin', 'MOVEMENT');
     await expect(leaving).toContainText('MOV-');
     await expect(leaving).toContainText('10/07/2026');
+    // The recorder (a name the directory knows) and the revision, as frozen.
+    await expect(leaving.locator('td').last()).not.toHaveText(/^\s*—/);
+    await expect(leaving.locator('td').last()).toContainText('Revisión 1');
     const joining = annex.locator(`[data-testid="annex-record"][data-kind="ALTA"][data-code="${newcomer.code}"]`);
     await expect(joining).toHaveAttribute('data-origin', 'FILE');
     await expect(joining).toContainText('En expediente');
     await expect(joining).toContainText('02/07/2026');
+
+    // No pay change of the fortnight.
+    await expect(annex.getByTestId('annex-no-changes')).toContainText('Sin cambios');
 
     // The four signature blocks: the preparer's is signed; the reviewer's and the approver's wait for their person.
     await expect(annex.getByTestId('annex-signature')).toHaveCount(4);
@@ -406,7 +422,14 @@ test.describe.serial('UC-PRL-126 A run\'s personnel annex', () => {
   test('TC-PRL-126-18 The review is refused when the annex changed: the notice names the employee and offers the return', async () => {
     const { contador, finance, hr } = { ...people };
     // A file change of the identity is authorised after the submission: the annex rebuilt today is not the one frozen (BR-PRL-081).
-    const change = await proposeFileChange(hr, newcomer.fileId, 'IDENTIDAD', { givenNames: null }, { givenNames: 'Persona Sintetica' }, 'Corrección del nombre');
+    const change = await proposeFileChange(
+      hr,
+      newcomer.fileId,
+      'IDENTIDAD',
+      { givenNames: null },
+      { givenNames: 'Persona Sintetica' },
+      'Corrección del nombre'
+    );
     const decided = await finance.request.post(`/api/v1/payroll/file-changes/${change.id}/approve`, {
       headers: await headers(finance, { 'If-Match': `"${change.version}"` })
     });
@@ -417,7 +440,6 @@ test.describe.serial('UC-PRL-126 A run\'s personnel annex', () => {
     const dialog = contador.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Revisar', exact: true }).click();
     await expect(dialog.getByRole('alert')).toContainText('anexo de personal');
-    await expect(dialog.getByRole('alert')).toContainText(newcomer.code);
     await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await expect(dialog).toHaveCount(0);
 

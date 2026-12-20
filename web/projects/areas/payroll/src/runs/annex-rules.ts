@@ -48,16 +48,6 @@ export function signatureBlocks(annex: Pick<PersonnelAnnexResponse, 'signers' | 
   ];
 }
 
-/**
- * The detail `PRL_ANNEX_CHANGED` adds to its text (UC-PRL-048 E7, UC-PRL-022 E14): the employees whose records or pay changes differ
- * (`params.employees`, at most 10), or that the run has no annex (`NO_ANNEX`), or that only a declaration differs.
- */
-export function annexRefusalDetail(params: Readonly<Record<string, unknown>>, t: (key: string, params?: Record<string, unknown>) => string): string {
-  if (params['reason'] === 'NO_ANNEX') return t('payroll.annex.refusal.noAnnex');
-  const employees = employeesText(params['employees']);
-  return employees ? t('payroll.annex.refusal.employees', { employees }) : t('payroll.annex.refusal.declaration');
-}
-
 /** The error codes the run's steps raise when the annex is not the one frozen. */
 export const ANNEX_CHANGED = 'PRL_ANNEX_CHANGED';
 
