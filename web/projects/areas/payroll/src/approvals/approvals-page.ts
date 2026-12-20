@@ -27,6 +27,7 @@ import { PayChangeActions } from '../changes/change-actions';
 import { changeValueText, ownPaper } from '../changes/changes-rules';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { stagesFor } from '../cases/cases-rules';
+import { DecisionBoard } from './decision-board';
 import { RUN_STATUS_TONE, type RunStatus, type RunStep, STEP_STATUSES, barredFrom, stepsOf } from '../runs/runs-rules';
 
 /** One tray: the step, and the runs waiting for the person to take it. */
@@ -69,6 +70,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
     EmptyStateComponent,
     StatusTagComponent,
     HeldCasesPanel,
+    DecisionBoard,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -83,7 +85,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
         <bba-error-state [error]="$any(load()).error" (retry)="fetch()" />
       }
       @default {
-        @if (trays().length === 0 && caseStages.length === 0 && changes() === null && documents() === null && openings() === null) {
+        @if (
+          trays().length === 0 &&
+          caseStages.length === 0 &&
+          !decides &&
+          changes() === null &&
+          documents() === null &&
+          openings() === null
+        ) {
           <bba-empty-state
             icon="inbox"
             data-testid="approvals-none"
@@ -136,6 +145,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
             <h2 class="heading">{{ 'payroll.approvals.trays.cases' | translate }}</h2>
             <bba-held-cases-panel [stages]="caseStages" [compact]="true" />
           </section>
+        }
+        @if (decides) {
+          <bba-decision-board (saved)="fetch()" />
         }
         @if (changes(); as rows) {
           <section class="tray" data-testid="tray-changes">
@@ -444,6 +456,8 @@ export class PayrollApprovalsPage implements OnInit {
   private readonly userId = computed(() => this.session.me()?.user?.id);
   /** The stages of held cases that wait for the person: the accountant's and Gerencia's (UC-REP-004). */
   protected readonly caseStages = stagesFor((code) => this.session.can(code));
+  /** Gerencia's board of staff requests (V338 HR-4, UC-PRL-124) is for the holder of `payroll_change.approve`; the server decides. */
+  protected readonly decides = this.session.can('payroll_change.approve');
 
   ngOnInit(): void {
     void this.fetch();
