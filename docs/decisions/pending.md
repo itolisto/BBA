@@ -8,10 +8,10 @@ Last reviewed 2026-12-14.
 |---|---|
 | The user | 16 |
 | The accountant | 47 (28 headed items and 19 rows of the card table) |
-| The labour reviewer | 8 |
+| The labour reviewer | 9 |
 | The client | 7 |
 
-Total 78. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 79. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -343,6 +343,13 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Provisional, as built.** Existing files: both on; new files: both off; ISR automatic (PRL-0, 2026-12-19; V338:Q7).
 - **Blocks / if answered otherwise.** A data fix on the files; RUN-3's monthly entries read the flags.
 - **Links.** BR-PRL-070, BR-PRL-019; `docs/decisions/lists/v338/T-PRL-HR.md` "PRL-0".
+
+### Conflict 48: the run's effect of an IGSS suspension and of an unpaid absence (V338:Q7, provisional)
+- **Question.** BR-PRL-005 (Confirmed) deducts an absence at the monthly salary / 30 for each day. V338 (ASTRA338 L35604-35605, L34866-34871, L38582) does two other things, built provisional in HR-2 (BR-PRL-073, 2026-12-20): (1) a person on a `SALARIO_FIJO` file whose IGSS suspension, registered or authorised, is in force on the fortnight's cut-off date is left out of that fortnight's run altogether, with no line, so he is not paid even the days before the suspension began; a guard (`TURNOS`) stays and loses only the attendance inside the suspension; (2) for a suspension, and for an approved unpaid absence whose record carries one, a typed, backed money adjustment replaces salary / 30 x days: the line is `min(salary / 30 x days + adjustment, the pay of the days paid)`, the adjustment being prorated, half up, by the days of the span inside the days the file is paid (a day after a Baja is not cut twice). May the employer leave such a person out of the fortnight, and may a typed adjustment replace salary / 30 x days, under the labour law and the IGSS rules?
+- **Options.** (a) Both as built (V338's behaviour). (b) Keep the drop but pay the days before the suspension began (salary / 30 x days worked). (c) No drop and no typed adjustment: BR-PRL-005 only, the suspension's days as absence days. No recommendation recorded.
+- **Provisional, as built.** (a) (V338:Q7, V338:Q11; Open conflict #48 in `backend/rules/README.md`; BR-PRL-005's text unchanged).
+- **Blocks / if answered otherwise.** The roster's exclusion (`PersonnelRosterReader`) and the adjustment in `PayrollCalculator.ordinary`; option (b) or (c) changes both and the figures of UC-PRL-017.
+- **Links.** BR-PRL-005, BR-PRL-073, BR-PRL-075, UC-PRL-017, `docs/decisions/lists/v338/T-PRL-HR.md` "The labour reviewer's questions".
 
 ### c-15: who is the labour reviewer
 - **Question.** (Blank on the page: no option, no note.) Who reviews payroll and labour rules? `BR-PRL.md` line 5 says "a labour lawyer"; `docs/domain/guatemala.md` says "to be named by the user; until named, every rule in this column stays Draft"; the review of 2026-12-02 (4i) records the user saying a labour reviewer had reviewed the Laboral cards while c-15 stayed blank.

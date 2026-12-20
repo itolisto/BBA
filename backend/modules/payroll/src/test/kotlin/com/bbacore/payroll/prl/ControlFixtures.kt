@@ -35,16 +35,17 @@ internal object ControlFixtures {
         return response.contentAsString
     }
 
-    /** The control of [periodId] and [frequency] declared kind by kind and confirmed, as [client]. */
+    /** The control of [periodId] and [frequency] declared kind by kind as [client] and confirmed as [confirmer] (a second person, to test the makers). */
     fun confirm(
         client: TestClient,
         periodId: String,
         frequency: String,
+        confirmer: TestClient = client,
     ) {
         val path = "$PERIODS/$periodId/personnel-control"
         if (!declare(client, periodId, frequency)) return
-        val roster = JsonPath.read<String>(ok(client.get(path, "frequency" to frequency), "the control's view"), "$.rosterFingerprint")
-        ok(client.post("$path/confirm", """{"frequency":"$frequency","seen":"$roster"}"""), "the confirmation")
+        val roster = JsonPath.read<String>(ok(confirmer.get(path, "frequency" to frequency), "the control's view"), "$.rosterFingerprint")
+        ok(confirmer.post("$path/confirm", """{"frequency":"$frequency","seen":"$roster"}"""), "the confirmation")
     }
 
     /** The three kinds declared, each truthfully, without confirming; false (nothing done) when the fortnight cannot be read. */

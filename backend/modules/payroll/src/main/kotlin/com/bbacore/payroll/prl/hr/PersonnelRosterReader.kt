@@ -79,7 +79,7 @@ internal class PersonnelRosterReader(
     ): PersonnelRoster {
         val cutoff = period.end
         val candidates = candidates(period, frequency)
-        val adjustments = adjustments(period, frequency)
+        val adjustments = adjustments(period, frequency, candidates)
         val spans = suspensionSpans(period, frequency)
         val included = mutableListOf<RosterEntry>()
         val excluded = mutableListOf<RosterExclusion>()
@@ -144,14 +144,18 @@ internal class PersonnelRosterReader(
     /**
      * BR-PRL-073: what each `SALARIO_FIJO` file's backed adjustments deduct from the period's pay, in cents. Every live suspension (`REGISTRADA`
      * or `AUTORIZADA`) and every approved `AUSENCIA_SIN_GOCE` that carries a `salary_adjustment` and overlaps the period gives
-     * `round_half_up(adjustment x days of its span inside the period / days of its span)`; a file's amounts are summed. A document with no
-     * adjustment gives nothing here (its days are the novedades' path, BR-PRL-005).
+     * `round_half_up(adjustment x days of its span inside the days the file is paid / days of its span)`; a file's amounts are summed. The days
+     * the file is paid are the period's from the later of its start and the file's hire date, to the earlier of its end and the file's projected
+     * termination (a Baja's date, as the run pays them): a day after a Baja is not paid, so no adjustment deducts it a second time. A document
+     * with no adjustment gives nothing here (its days are the novedades' path, BR-PRL-005).
      */
     private fun adjustments(
         period: ControlPeriod,
         frequency: PayFrequency,
-    ): Map<UUID, Long> =
-        jdbc
+        candidates: List<Candidate>,
+    ): Map<UUID, Long> {
+        val files = candidates.associateBy { it.id }
+        return jdbc
             .sql(
                 "SELECT m.payroll_employee_id AS file_id, m.effective_from AS span_from, m.effective_to AS span_to, " +
                     "m.salary_adjustment AS adjustment FROM payroll_personnel_movement m JOIN payroll_employee f " +
@@ -171,12 +175,17 @@ internal class PersonnelRosterReader(
             .query { rs, _ ->
                 val from = rs.getObject("span_from", LocalDate::class.java)
                 val to = rs.getObject("span_to", LocalDate::class.java)
-                val inside = minOf(to, period.end).toEpochDay() - maxOf(from, period.start).toEpochDay() + 1
+                val id = rs.getObject("file_id", UUID::class.java)
+                val file = files[id]
+                val last = listOfNotNull(to, period.end, file?.projected).min()
+                val first = listOfNotNull(from, period.start, file?.hire).max()
+                val inside = maxOf(0L, last.toEpochDay() - first.toEpochDay() + 1)
                 val total = to.toEpochDay() - from.toEpochDay() + 1
-                rs.getObject("file_id", UUID::class.java) to PayrollMath.mulDiv(rs.getLong("adjustment"), inside, total)
+                id to PayrollMath.mulDiv(rs.getLong("adjustment"), inside, total)
             }.list()
             .groupBy({ it.first }, { it.second })
             .mapValues { it.value.sum() }
+    }
 
     /** A guard's live suspensions that touch the period, by file: the days inside them are paid no attendance (BR-PRL-073, V338:Q11). */
     private fun suspensionSpans(

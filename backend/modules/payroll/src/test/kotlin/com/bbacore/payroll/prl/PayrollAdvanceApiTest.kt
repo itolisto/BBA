@@ -210,11 +210,15 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         /** BR-PRL-076: the fortnight's control is confirmed before a preparation, unless a test is about the gate. */
         var confirmControl = true
 
+        /** Who declares and who confirms the control before an advance, when not human resources (they become makers, BR-PRL-053). */
+        var declarant: TestClient? = null
+        var confirmer: TestClient? = null
+
         fun advance(
             period: String,
             client: TestClient = hr,
         ): ResultActions {
-            if (confirmControl) ControlFixtures.confirm(hr, period, "MENSUAL_ANTICIPO")
+            if (confirmControl) ControlFixtures.confirm(declarant ?: hr, period, "MENSUAL_ANTICIPO", confirmer ?: declarant ?: hr)
             return client.post(runs, """{"periodId":"$period","kind":"ANTICIPO","frequency":"MENSUAL_ANTICIPO"}""", key())
         }
 
@@ -1703,6 +1707,46 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         }
         saved.first.join(30_000)
         assertTrue(saved.second.get().startsWith("200 "), saved.second.get())
+    }
+
+    @Test
+    fun `TC-PRL-083-06 the control's declarant and confirmer stay makers of the resubmitted round after a recall and cannot approve it`() {
+        val c = Company()
+        c.declarant = signedIn(c.tenant, PrlPermissions.EMPLOYEE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+        c.confirmer = signedIn(c.tenant, PrlPermissions.EMPLOYEE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+        val (run, _) = draft(c, "AD-1" to 500_001)
+
+        fun roundOf() = c.query("SELECT round_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+
+        fun editors(round: String) =
+            c.query("SELECT actor_id::text FROM approval_step WHERE round_id = '$round' AND kind = 'EDIT' ORDER BY 1") { it.getString(1) }
+        c.setCut(run, rate = 4_000).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val first = roundOf()
+        val makers =
+            c
+                .query("SELECT user_id::text FROM payroll_run_maker WHERE run_id = '$run' AND source = 'DECLARATION' ORDER BY 1") {
+                    it.getString(1)
+                }
+        // The makers are noted at the submission: the two people who declared and confirmed the control (and the preparer, by his own source).
+        assertEquals(2, makers.size)
+        assertTrue(editors(first).containsAll(makers))
+        c.hr
+            .post("$runs/$run/recall", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("BORRADOR"))
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val second = roundOf()
+        assertTrue(first != second)
+        assertTrue(editors(second).containsAll(makers), "the makers are kept by the resubmitted round")
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        // The engine bars each of them from the approval (the role is the editor's), as it bars a movement's recorder (TC-PRL-083-05).
+        for (maker in listOfNotNull(c.declarant, c.confirmer)) {
+            c.act(run, "approve", maker).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        }
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
     }
 
     @Test
