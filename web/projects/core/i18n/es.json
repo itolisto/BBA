@@ -581,6 +581,7 @@
       "PRL_EMPLOYER_IGSS_MISMATCH": "El número patronal del IGSS no coincide con el de la empresa ni con el que proponen las demás altas pendientes.",
       "PRL_DECLARATION_INVALID": "La respuesta no coincide con los movimientos de la quincena: un \"Sí\" necesita al menos un movimiento, y un \"No\" no admite movimientos ni borradores del mismo tipo.",
       "PRL_CONTROL_CHANGED": "El control de personal cambió desde que lo vio: ábralo de nuevo y revise las respuestas.",
+      "PRL_ANNEX_CHANGED": "El anexo de personal cambió desde que se envió la planilla, o la planilla no tiene anexo: devuélvala a preparación y envíela de nuevo.",
       "PRL_PERSONNEL_NOT_CONFIRMED": "El personal de la quincena no está confirmado o cambió después de confirmarlo: complete las declaraciones y confirme el personal en el control de personal.",
       "PRL_SYSTEM_ACCOUNT_MISSING": "Falta la cuenta de un rol de sistema de nómina ({{role}}): nómbrela en el plan de cuentas.",
       "PRL_ENTRY_TOO_LARGE": "La partida de la planilla tendría {{lines}} líneas y el máximo es {{maximum}}: hay demasiados proyectos en una sola planilla; consulte a contabilidad.",
