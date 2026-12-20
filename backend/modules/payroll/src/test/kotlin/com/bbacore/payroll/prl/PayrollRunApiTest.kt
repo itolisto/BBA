@@ -4629,47 +4629,31 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-100-17 the approver verifies the hire's bank details only when he may, and the audit holds no whole account`() {
-        for (mayVerify in listOf(false, true)) {
-            val c = Company()
-            val run = c.mixedRun(approve = false)
-            c.verifyBanks()
-            c.verifyOnSubmit = false
-            val account = "00" + (cuis++).toString().takeLast(8)
-            val alta = c.recordHire(c.hireBody(bank = account)).andExpect(status().isCreated).read<String>("$.id")
-            // A recomputation would put the hire into the run's snapshot, and a transfer recipient's details must be verified before the
-            // submission (BR-PRL-051), which is not what this test is about: the run is marked computed after the hire (the owner role),
-            // as the stopgap check (UC-PRL-021 E7) would otherwise ask for that recomputation.
-            c.owner(
-                "UPDATE payroll_run SET computed_at = '${clock.instant()}', updated_by = prepared_by, version = version + 1 WHERE id = '$run'",
-            )
-            c.act(run, "submit", c.hr).andExpect(status().isOk)
-            c.act(run, "review", c.reviewer).andExpect(status().isOk)
-            val approver =
-                if (mayVerify) {
-                    signedIn(
-                        c.tenant,
-                        PrlPermissions.APPROVE,
-                        PrlPermissions.READ,
-                        "employee.verify",
-                        "employee.read",
-                    )
-                } else {
-                    c.approver
-                }
-            c.act(run, "approve", approver).andExpect(status().isOk)
-            assertEquals("AUTORIZADA", c.movementStatus(alta))
-            val verified =
-                c
-                    .query(
-                        "SELECT bank_verified FROM employee WHERE bank_account_number = '$account'",
-                    ) { it.getBoolean(1) }
-                    .single()
-            assertEquals(mayVerify, verified)
-            val event = auditEvents(c.tenant, "payroll_movement.authorise").single()
-            assertTrue(JsonPath.read<Boolean>(checkNotNull(event.after), "$.bankVerified") == mayVerify)
-            assertFalse(checkNotNull(event.after).contains(account), "no whole account number in the audit")
-        }
+    fun `TC-PRL-100-17 a transfer hire's bank details are verified by another user before the submission, the approval authorises it`() {
+        val c = Company()
+        val run = c.mixedRun(approve = false)
+        c.verifyBanks()
+        c.verifyOnSubmit = false
+        val account = "00" + (cuis++).toString().takeLast(8)
+        val alta = c.recordHire(c.hireBody(bank = account)).andExpect(status().isCreated).read<String>("$.id")
+        // The hire is registered after the preparation: the recomputation puts it into the run (BR-PRL-071), and a transfer recipient's
+        // details must be verified before the submission (BR-PRL-051): refused until a holder of `employee.verify` who did not set them
+        // verifies them through the employee's own endpoint (BR-SUP-023); the stopgap check (UC-PRL-021 E7) deadlocks nothing.
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        c.act(run, "submit", c.hr).expectError(422, "PRL_BANK_NOT_VERIFIED")
+        c.verifyBanks()
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertEquals("AUTORIZADA", c.movementStatus(alta))
+        val verified =
+            c
+                .query("SELECT bank_verified FROM employee WHERE bank_account_number = '$account'") { it.getBoolean(1) }
+                .single()
+        assertTrue(verified)
+        val event = auditEvents(c.tenant, "payroll_movement.authorise").single()
+        assertTrue(JsonPath.read<Boolean>(checkNotNull(event.after), "$.bankVerified"))
+        assertFalse(checkNotNull(event.after).contains(account), "no whole account number in the audit")
     }
 
     @Test
