@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.sql.SQLException
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * T-PRL P2 (R-44, R-45; BR-PRL-021, BR-PRL-026, BR-PRL-041): the fortnight advance of the `MENSUAL_ANTICIPO` files (UC-PRL-017 on `Q1`,
@@ -222,6 +223,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             body: String? = null,
         ): ResultActions {
             if (action == "submit" && verifyOnSubmit) verifyBanks()
+            if (action == "submit") cutReady(run, client)
             val lot =
                 if (action == "payment/void") {
                     query("SELECT id::text FROM payroll_lot WHERE run_id = '$run' AND status = 'PAGADO' ORDER BY sequence LIMIT 1") {
@@ -232,6 +234,56 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
                 }
             return client.post("$runs/$run/$action$lot", body, version(run))
         }
+
+        /**
+         * RUN-2 (BR-PRL-054, BR-PRL-055): an advance in draft whose load is not sealed gets the default cut (the role's account, [defaultBank],
+         * the month confirmed) when it has no bank yet, and its load sealed by [client], who submits it. Any other run is left alone.
+         */
+        fun cutReady(
+            run: String,
+            client: TestClient,
+        ) {
+            val json =
+                hr
+                    .get("$runs/$run")
+                    .andReturn()
+                    .response.contentAsString
+            if (JsonPath.read<String>(json, "$.kind") != "ANTICIPO" || JsonPath.read<String>(json, "$.status") != "BORRADOR") return
+            if (JsonPath.read<Any?>(json, "$.advance.loadConfirmedBy") != null) return
+            if (JsonPath.read<Any?>(json, "$.advance.advanceAccountId") == null || JsonPath.read<Any?>(json, "$.bankAccountId") == null) {
+                setCut(run, excess = true, client = client).andExpect(status().isOk)
+            }
+            client.post("$runs/$run/load-confirmation", null, version(run)).andExpect(status().isOk)
+        }
+
+        /** A submission by the preparer with nothing done for it: the cut as the test left it (the seal and the bank are the test's business). */
+        fun rawSubmit(run: String): ResultActions {
+            verifyBanks()
+            return hr.post("$runs/$run/submit", null, version(run))
+        }
+
+        /** UC-PRL-082: the preparer seals the load of [run] as it stands. */
+        fun cutReadyLoad(run: String) {
+            hr.post("$runs/$run/load-confirmation", null, version(run)).andExpect(status().isOk)
+        }
+
+        /** UC-PRL-081: the cut of [run] as the preparer sets it: the default rate, [rules], the role's account, [bank], the month confirmed. */
+        fun setCut(
+            run: String,
+            rate: Int = 5_000,
+            rules: String = "",
+            bank: UUID? = defaultBank,
+            excess: Boolean = false,
+            zero: Boolean = false,
+            client: TestClient = hr,
+            account: UUID = chart.getValue("112040102"),
+        ): ResultActions =
+            client.put(
+                "$runs/$run/advance-rules",
+                """{"generalRateBp":$rate,"rules":[$rules],"advanceAccountId":"$account",""" +
+                    """"bankAccountId":${bank?.let { "\"$it\"" }},"excessConfirmed":$excess,"zeroConfirmed":$zero,"monthConfirmed":true}""",
+                version(run)["If-Match"],
+            )
 
         /** [run]'s first lot paid in full (the flow has no close since V338:Q5); answers the run. */
         fun close(run: String): ResultActions {
@@ -339,12 +391,13 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         assertEquals("BORRADOR", run.read<String>("$.status"))
         assertEquals(null, run.read<String?>("$.validatedBy"))
         assertEquals(listOf("AD-1", "AD-4"), run.read<List<String>>("$.employees[*].employeeCode"))
-        // ⌊500 001 ÷ 2⌋ and the old salary's half: nothing but the one line, no deduction, bonus, provision or contribution.
-        assertEquals(mapOf("ANTICIPO" to 250_000L), c.concepts(id, "AD-1"))
+        // Half of 500 001 rounded half up to the cent (BR-PRL-054) and the old salary's half: nothing but the one line, no deduction, bonus,
+        // provision or contribution.
+        assertEquals(mapOf("ANTICIPO" to 250_001L), c.concepts(id, "AD-1"))
         assertEquals(mapOf("ANTICIPO" to 200_114L), c.concepts(id, "AD-4"))
-        assertEquals(450_114, run.read<Int>("$.gross"))
+        assertEquals(450_115, run.read<Int>("$.gross"))
         assertEquals(0, run.read<Int>("$.deductions"))
-        assertEquals(450_114, run.read<Int>("$.net"))
+        assertEquals(450_115, run.read<Int>("$.net"))
         assertEquals(0, run.read<Int>("$.employerCost"))
         assertEquals(0, run.read<Int>("$.provisions"))
         assertEquals(emptyList<Any>(), run.read<List<Any>>("$.entryPreview"))
@@ -407,7 +460,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         assertEquals("MENSUAL_ANTICIPO", run.read<String>("$.frequency"))
         val first = c.concepts(id, "AD-1")
         assertEquals(500_001L, first["SALARIO"])
-        assertEquals(250_000L, first["ANTICIPO_APLICADO"])
+        assertEquals(250_001L, first["ANTICIPO_APLICADO"])
         assertEquals(null, first["ANTICIPO"])
         assertEquals(200_114L, c.concepts(id, "AD-2")["ANTICIPO_APLICADO"])
         assertEquals(null, c.concepts(id, "AD-3")["ANTICIPO_APLICADO"])
@@ -426,7 +479,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         assertEquals(24_150L, first.getValue("IGSS_LABORAL"))
         // The preview credits the advance role with the sum netted, and the entry nets to nothing.
         val advances = JsonPath.read<List<Number>>(body, "$.entryPreview[?(@.role == 'PAYROLL_ADVANCES')].credit").sumOf { it.toLong() }
-        assertEquals(250_000L + 200_114L, advances)
+        assertEquals(250_001L + 200_114L, advances)
     }
 
     @Test
@@ -465,19 +518,29 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-017-14 a negative net refuses the settlement, naming the employee`() {
+    fun `TC-PRL-017-14 an advance above the month's pay is netted up to the pay and the rest is carried (RUN-2)`() {
         val c = Company()
         val low = c.file("AD-1", salary = 1_000_000)
         c.file("AD-2", salary = 400_228)
         c.raise(low, "2026-11-20", 400_228) // the month is paid at the salary of its end: the advance was of the old one
         c.paidAdvance()
         val month = c.month()
-        c
-            .prepare(month)
-            .expectError(422, "PRL_NET_NEGATIVE")
-            .andExpect(jsonPath("$.params.employees[0]").value("AD-1"))
-            .andExpect(jsonPath("$.params.employees.length()").value(1))
-        assertEquals(0L, c.query("SELECT count(*) FROM payroll_run WHERE kind = 'ORDINARIA'") { it.getLong(1) }.single())
+        val run = c.prepare(month).andExpect(status().isCreated)
+        val id = run.read<String>("$.id")
+        val first = c.concepts(id, "AD-1")
+        // The advance was 500 000; what the file earned in the month is 400 228 (its salary), and the settlement nets no more than that.
+        val applied = first.getValue("ANTICIPO_APLICADO")
+        assertEquals(400_228L, applied, first.toString())
+        assertEquals(400_228L, first.getValue("SALARIO"))
+        // The other file is netted in full, as before.
+        assertEquals(200_114L, c.concepts(id, "AD-2")["ANTICIPO_APLICADO"])
+        // The rest is carried: the database refuses a line above the advance and the carried balance (none yet) together.
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE payroll_run_line SET amount = 500001 WHERE run_id = '$id' AND concept = 'ANTICIPO_APLICADO' AND amount = $applied",
+                ).isNotBlank(),
+        )
     }
 
     @Test
@@ -772,13 +835,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.act(run, "submit", preparer).andExpect(status().isOk)
         c.act(run, "review", reviewer).andExpect(status().isOk)
         c.act(run, "approve", approver).andExpect(status().isOk)
-        c.owner("DELETE FROM system_account WHERE tenant_id = '${c.tenant}' AND role = 'PAYROLL_ADVANCES'")
-        c.pay(run, bank).expectError(422, "PRL_SYSTEM_ACCOUNT_MISSING").andExpect(jsonPath("$.params.role").value("PAYROLL_ADVANCES"))
-        c.owner(
-            "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${c.tenant}', 'PAYROLL_ADVANCES', '${c.chart.getValue(
-                "112040102",
-            )}')",
-        )
+        // RUN-2 (BR-PRL-055): the EG debits the account the cut chose, so a role left unnamed afterwards does not stop the payment.
         c
             .pay(
                 run,
@@ -1008,5 +1065,1091 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.close(settlement).andExpect(status().isOk)
         assertEquals(0, count("PRL_PERIODS_UNPAID"))
         assertEquals(0, count("PRL_RUNS_UNPAID")) // the settlement's first lot is paid
+    }
+
+    // ---- the cut of the advance (T-PRL-RUN RUN-2; BR-PRL-054, BR-PRL-055) -----------------------------------------------------
+
+    private fun rule(
+        file: String,
+        mode: String,
+        extra: String = "",
+    ) = """{"employeeId":"$file","mode":"$mode"$extra}"""
+
+    private fun draft(
+        c: Company,
+        vararg codes: Pair<String, Long>,
+    ): Pair<String, Map<String, String>> {
+        val made = codes.associate { (code, salary) -> code to c.file(code, salary = salary) }
+        val run = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
+        return run to made
+    }
+
+    @Test
+    fun `TC-PRL-081-01 the four modes are the general rate, a percentage, an amount and no advance with its note`() {
+        val c = Company()
+        val (run, f) = draft(c, "AD-1" to 400_228, "AD-2" to 400_228, "AD-3" to 400_228, "AD-4" to 400_228)
+        c
+            .setCut(
+                run,
+                rate = 3_000,
+                rules =
+                    listOf(
+                        rule(f.getValue("AD-2"), "PORCENTAJE", ""","rateBp":2000"""),
+                        rule(f.getValue("AD-3"), "MONTO", ""","amount":150000"""),
+                        rule(f.getValue("AD-4"), "OMITIR", ""","note":"Sin anticipo este mes""""),
+                    ).joinToString(","),
+            ).andExpect(status().isOk)
+        // AD-1 takes the general 30 %: 120 068.4 rounds to 120 068; AD-2 20 % is 80 045.6, to 80 046; AD-3 the amount; AD-4 nothing (no line).
+        assertEquals(mapOf("ANTICIPO" to 120_068L), c.concepts(run, "AD-1"))
+        assertEquals(mapOf("ANTICIPO" to 80_046L), c.concepts(run, "AD-2"))
+        assertEquals(mapOf("ANTICIPO" to 150_000L), c.concepts(run, "AD-3"))
+        assertEquals(emptyMap<String, Long>(), c.concepts(run, "AD-4"))
+        val cut = c.hr.get("$runs/$run")
+        cut.andExpect(jsonPath("$.net").value(120_068 + 80_046 + 150_000)).andExpect(jsonPath("$.advance.generalRateBp").value(3_000))
+        assertEquals("OMITIR", cut.read<List<String>>("$.advance.employees[?(@.employeeCode == 'AD-4')].mode").single())
+        assertEquals(400_228, cut.read<List<Int>>("$.advance.employees[?(@.employeeCode == 'AD-4')].ceiling").single())
+        // The rules are the replacement of the last call: a call with none puts every file back on the general rate.
+        c.setCut(run, rate = 5_000).andExpect(status().isOk)
+        assertEquals(mapOf("ANTICIPO" to 200_114L), c.concepts(run, "AD-4"))
+        assertEquals(0, c.query("SELECT count(*) FROM payroll_advance_rule WHERE run_id = '$run'") { it.getLong(1) }.single().toInt())
+        c
+            .query(
+                "SELECT action FROM audit_event WHERE entity_id = '$run' AND action = 'payroll_run.advance_rules'",
+            ) { it.getString(1) }
+            .let {
+                assertEquals(2, it.size)
+            }
+    }
+
+    @Test
+    fun `TC-PRL-081-02 a rule that does not fit its mode, a repeated file or a file outside the cut is refused`() {
+        val c = Company()
+        val (run, f) = draft(c, "AD-1" to 400_228)
+        val outsider = c.file("QU-1", frequency = "QUINCENAL")
+        val one = f.getValue("AD-1")
+
+        fun refused(rules: String) = c.setCut(run, rules = rules).expectError(422, "PRL_ADVANCE_RULE_INVALID")
+        refused(rule(one, "OMITIR")) // no note
+        refused(rule(one, "OMITIR", ""","note":"ab"""")) // a note under 3
+        refused(rule(one, "OMITIR", ""","note":"Sin anticipo","amount":10"""))
+        refused(rule(one, "PORCENTAJE")) // no rate
+        refused(rule(one, "PORCENTAJE", ""","rateBp":1000,"amount":10"""))
+        refused(rule(one, "MONTO")) // no amount
+        refused(rule(one, "GENERAL", ""","rateBp":1000"""))
+        refused(rule(one, "MONTO", ""","amount":5""") + "," + rule(one, "MONTO", ""","amount":6""")) // the same file twice
+        refused(rule(outsider, "MONTO", ""","amount":5""")) // a file of another frequency
+        c.setCut(run, rate = 10_001).expectError(400, "VALIDATION_FAILED")
+        c.setCut(run, rules = rule(one, "PORCENTAJE", ""","rateBp":10001""")).expectError(400, "VALIDATION_FAILED")
+        c.setCut(run, rules = rule(one, "BONO")).expectError(400, "VALIDATION_FAILED")
+        // Nothing of the refused calls was kept.
+        assertEquals(0, c.query("SELECT count(*) FROM payroll_advance_rule WHERE run_id = '$run'") { it.getLong(1) }.single().toInt())
+        assertEquals(mapOf("ANTICIPO" to 200_114L), c.concepts(run, "AD-1"))
+    }
+
+    @Test
+    fun `TC-PRL-081-03 an amount above what is earned to the month's end is refused, one above the 15th needs the confirmation`() {
+        val c = Company()
+        val (run, f) = draft(c, "AD-1" to 400_228)
+        val one = f.getValue("AD-1")
+        c
+            .setCut(run, rules = rule(one, "MONTO", ""","amount":400229"""))
+            .expectError(422, "PRL_ADVANCE_OVER_CEILING")
+            .andExpect(jsonPath("$.params.employees[0]").value("AD-1"))
+        // The whole earned month is allowed, but it is over the 15th's: confirmation needed at the submission.
+        c.setCut(run, rules = rule(one, "MONTO", ""","amount":400228""")).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).expectError(422, "PRL_ADVANCE_EXCESS_UNCONFIRMED").andExpect(jsonPath("$.params.employees[0]").value("AD-1"))
+        c.setCut(run, rules = rule(one, "MONTO", ""","amount":400228"""), excess = true).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-082-01 the load must be confirmed by who submits, current, and any change of the cut takes the confirmation away`() {
+        val c = Company()
+        val (run, _) = draft(c, "AD-1" to 400_228)
+        c.setCut(run).andExpect(status().isOk)
+        c.rawSubmit(run).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+        // Another operator seals it: the confirmation is theirs, and the preparer who submits is not the one who confirmed.
+        val operator = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.READ)
+        operator
+            .post("$runs/$run/load-confirmation", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.advance.loadCurrent").value(true))
+        c.rawSubmit(run).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+        // A change of the cut clears it; the preparer seals it again and submits.
+        c.setCut(run, rate = 4_000).andExpect(status().isOk).andExpect(jsonPath("$.advance.loadConfirmedBy").doesNotExist())
+        c.rawSubmit(run).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+        c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).andExpect(status().isOk)
+        // A salary moved after the seal: the load is no longer current, so the submission and a new seal refuse until it is recomputed.
+        val file = c.query("SELECT id::text FROM payroll_employee WHERE tenant_id = '${c.tenant}'") { it.getString(1) }.single()
+        c.raise(file, "2026-11-10", 500_000)
+        c.rawSubmit(run).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+        c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).andExpect(status().isOk)
+        c.rawSubmit(run).andExpect(status().isOk)
+        // Past the draft the seal is not asked again.
+        c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).expectError(409, "PRL_RUN_STATUS_INVALID")
+    }
+
+    @Test
+    fun `TC-PRL-081-04 only the preparer sets the cut, and only a draft takes it`() {
+        val c = Company()
+        val (run, _) = draft(c, "AD-1" to 400_228)
+        val other = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.READ)
+        c.setCut(run, client = other).expectError(403, "AUTH_FORBIDDEN")
+        val reader = signedIn(c.tenant, PrlPermissions.READ)
+        c.setCut(run, client = reader).expectError(403, "AUTH_FORBIDDEN")
+        c.hr
+            .put(
+                "$runs/$run/advance-rules",
+                """{"generalRateBp":5000,"rules":[],"excessConfirmed":false,"zeroConfirmed":false,"monthConfirmed":false}""",
+                "\"999\"",
+            ).expectError(412, "VERSION_CONFLICT")
+        c.approve(run)
+        c.setCut(run).expectError(409, "PRL_RUN_STATUS_INVALID")
+        // A run that is not an advance has no cut.
+        val c2 = Company()
+        c2.file("AD-1")
+        val ordinary = c2.prepare(c2.month()).andExpect(status().isCreated).read<String>("$.id")
+        c2.setCut(ordinary).expectError(409, "PRL_RUN_STATUS_INVALID")
+    }
+
+    @Test
+    fun `TC-PRL-081-05 the month, the accounts and the bank are checked at the submission, and the cut's account is the entry's debit`() {
+        val c = Company()
+        val (run, _) = draft(c, "AD-1" to 400_228)
+        c.verifyBanks()
+        val bank = c.bank()
+        val advances = c.chart.getValue("112040102")
+
+        fun cut(
+            account: UUID? = advances,
+            bankAccount: UUID? = bank,
+            month: Boolean = true,
+        ) = c.hr.put(
+            "$runs/$run/advance-rules",
+            """{"generalRateBp":5000,"rules":[],"advanceAccountId":${account?.let {
+                "\"$it\""
+            }},"bankAccountId":${bankAccount?.let { "\"$it\"" }},""" +
+                """"excessConfirmed":false,"zeroConfirmed":false,"monthConfirmed":$month}""",
+            c.version(run).getValue("If-Match"),
+        )
+        // An account outside 11204, an inactive one and a bank whose ledger account is the asset one are refused when chosen.
+        cut(
+            account = c.chart.getValue("111020101"),
+        ).expectError(422, "PRL_ADVANCE_ACCOUNT_INVALID").andExpect(jsonPath("$.params.field").value("advanceAccountId"))
+        cut(
+            bankAccount = UUID.randomUUID(),
+        ).expectError(422, "PRL_ADVANCE_ACCOUNT_INVALID").andExpect(jsonPath("$.params.field").value("bankAccountId"))
+        // Unfinished cuts are kept, and the submission names what is missing, in order: the month, then the account and bank.
+        cut(month = false, account = null, bankAccount = null).andExpect(status().isOk)
+        c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).andExpect(status().isOk)
+        c.rawSubmit(run).expectError(422, "PRL_ADVANCE_MONTH_UNCONFIRMED")
+        cut(account = null, bankAccount = null).andExpect(status().isOk)
+        c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).andExpect(status().isOk)
+        c.rawSubmit(run).expectError(422, "PRL_ADVANCE_ACCOUNT_INVALID")
+        // A cut of its own account: a second 11204 account of the company takes the debit, the bank the credit.
+        val own = UUID.randomUUID()
+        c.owner(
+            "INSERT INTO account (id, tenant_id, code, name, parent_id, role, status) " +
+                "SELECT '$own', tenant_id, '112040199', 'Anticipos de prueba', parent_id, role, status FROM account WHERE id = '$advances'",
+        )
+        cut(account = own).andExpect(status().isOk)
+        c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).andExpect(status().isOk)
+        c.rawSubmit(run).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        // BR-PRL-055: the payment is by the cut's bank only, and its entry debits the cut's account, not the role's.
+        val otherBank = c.bank("111020102")
+        c.pay(run, otherBank).expectError(422, "PRL_LOT_BANK_MISMATCH")
+        c.pay(run, bank).andExpect(status().isCreated)
+        val debit =
+            c.query(
+                "SELECT a.code FROM journal_entry_line l JOIN account a ON a.id = l.account_id WHERE l.entry_id = '${c.nomEntry(
+                    run,
+                )}' AND l.debit > 0",
+            ) {
+                it.getString(1)
+            }
+        assertEquals(listOf("112040199"), debit)
+        // BR-PRL-055: the month's settlement credits the same account (the cut's), not the role's.
+        val settlement = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(settlement)
+        c.close(settlement).andExpect(status().isOk)
+        val credits =
+            c
+                .query(
+                    "SELECT a.code, sum(l.credit) FROM journal_entry_line l JOIN account a ON a.id = l.account_id " +
+                        "WHERE l.entry_id = '${c.nomEntry(settlement)}' AND l.credit > 0 GROUP BY a.code",
+                ) { it.getString(1) to it.getLong(2) }
+                .toMap()
+        assertEquals(200_114L, credits["112040199"], credits.toString())
+        assertNull(credits["112040102"])
+    }
+
+    @Test
+    fun `TC-PRL-081-06 a cut that pays nothing is confirmed, is approved with no payment and keeps no line`() {
+        val c = Company()
+        val (run, f) = draft(c, "AD-1" to 400_228)
+        val omit = rule(f.getValue("AD-1"), "OMITIR", ""","note":"Sin anticipo este mes"""")
+        c.setCut(run, rules = omit, bank = null).andExpect(status().isOk).andExpect(jsonPath("$.net").value(0))
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).expectError(422, "PRL_ADVANCE_ZERO_UNCONFIRMED")
+        c.setCut(run, rules = omit, bank = null, zero = true).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk).andExpect(jsonPath("$.status").value("PAGADA"))
+        assertEquals(0, c.query("SELECT count(*) FROM payroll_payment WHERE run_id = '$run'") { it.getLong(1) }.single().toInt())
+        assertEquals(0, c.query("SELECT count(*) FROM payroll_run_line WHERE run_id = '$run'") { it.getLong(1) }.single().toInt())
+    }
+
+    @Test
+    fun `TC-PRL-083-01 the preparer takes a submitted advance back, its round is withdrawn and its revision kept and its seal cleared`() {
+        val c = Company()
+        val (run, _) = draft(c, "AD-1" to 400_228)
+        c.setCut(run).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk).andExpect(jsonPath("$.status").value("EN_REVISION"))
+        val round = c.query("SELECT round_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+        // Not the preparer (who also holds prepare): refused, and a run not in review is not recalled.
+        val other = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.READ)
+        other.post("$runs/$run/recall", null, c.version(run)).expectError(422, "PRL_RECALL_NOT_PREPARER")
+        c.hr.post("$runs/$run/recall", null, mapOf("If-Match" to "\"1\"")).expectError(412, "VERSION_CONFLICT")
+        c.hr
+            .post("$runs/$run/recall", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("BORRADOR"))
+            .andExpect(jsonPath("$.advance.loadConfirmedBy").doesNotExist())
+            .andExpect(jsonPath("$.advance.revisions").value(1))
+        assertEquals("WITHDRAWN", c.query("SELECT status FROM approval_round WHERE id = '$round'") { it.getString(1) }.single())
+        assertEquals(1, c.query("SELECT count(*) FROM payroll_run_revision WHERE run_id = '$run'") { it.getLong(1) }.single().toInt())
+        // The cut is editable again, and a second recall of a draft is refused.
+        c.hr.post("$runs/$run/recall", null, c.version(run)).expectError(409, "PRL_RUN_STATUS_INVALID")
+        c.setCut(run, rate = 4_000).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        // A reviewed advance is recalled too, but one approved is not.
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.hr
+            .post("$runs/$run/recall", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.advance.revisions").value(2))
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.hr.post("$runs/$run/recall", null, c.version(run)).expectError(409, "PRL_RUN_STATUS_INVALID")
+        // The history is append-only.
+        assertTrue(c.refusedWith("DELETE FROM payroll_run_revision WHERE run_id = '$run'").isNotBlank())
+        assertTrue(c.refusedWith("UPDATE payroll_run_revision SET recalled_by = prepared_by WHERE run_id = '$run'").isNotBlank())
+    }
+
+    @Test
+    fun `TC-PRL-083-04 a recall clears the reviewer's validation and the resubmitted round records its editors again`() {
+        val c = Company()
+        val files = mapOf("AD-1" to c.file("AD-1", salary = 400_228))
+        val run = c.advance(c.open("Q1", "2026-12")).andExpect(status().isCreated).read<String>("$.id")
+        // A maker: who proposed a pay change of the period is barred from the round's steps (BR-PRL-053).
+        val maker = signedIn(c.tenant, PrlPermissions.EMPLOYEE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+        val decider = signedIn(c.tenant, PrlPermissions.CHANGE_APPROVE, PrlPermissions.READ)
+        val change =
+            maker
+                .post(
+                    "/api/v1/payroll/employees/${files.getValue("AD-1")}/pay-changes",
+                    """{"kind":"BONO_EXTRA","effectiveFrom":"2026-12-01","support":"Acta 2026-001","amount":30000}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        decider.post("/api/v1/payroll/pay-changes/$change/approve", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        val makerId = c.query("SELECT proposed_by::text FROM payroll_pay_change WHERE id = '$change'") { it.getString(1) }.single()
+
+        fun roundOf() = c.query("SELECT round_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+
+        fun editors(round: String) =
+            c.query("SELECT actor_id::text FROM approval_step WHERE round_id = '$round' AND kind = 'EDIT' ORDER BY 1") { it.getString(1) }
+
+        c.setCut(run).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val first = roundOf()
+        assertEquals(listOf(makerId), editors(first))
+        // The reviewer validates; the preparer takes the advance back: the validation is cleared with the seal, the round withdrawn.
+        val both = signedIn(c.tenant, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+        c.act(run, "review", both).andExpect(status().isOk).andExpect(jsonPath("$.status").value("VALIDADA"))
+        c.hr
+            .post("$runs/$run/recall", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("BORRADOR"))
+        assertEquals(
+            listOf(true),
+            c.query("SELECT reviewed_by IS NULL AND reviewed_at IS NULL FROM payroll_run WHERE id = '$run'") { it.getBoolean(1) },
+        )
+        assertEquals("WITHDRAWN", c.query("SELECT status FROM approval_round WHERE id = '$first'") { it.getString(1) }.single())
+        c.act(run, "review", both).expectError(409, "PRL_RUN_STATUS_INVALID")
+        // Sent again: a round of its own, with the same editors recorded; the maker is still barred, the reviewer of the first round is not.
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val second = roundOf()
+        assertTrue(first != second)
+        assertEquals(listOf(makerId), editors(second))
+        maker
+            .post("$runs/$run/review", null, c.version(run))
+            .expectError(422, "APR_SEGREGATION_OF_DUTIES")
+            .andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.act(run, "review", both).andExpect(status().isOk)
+        // Whoever validated the second round cannot approve it; another person does.
+        c.act(run, "approve", both).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("VALIDATOR"))
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-081-07 the database refuses what the service refuses, a rule on a run past the draft, a stamp that is not a hash`() {
+        val c = Company()
+        val (run, f) = draft(c, "AD-1" to 400_228)
+        c.setCut(run, rules = rule(f.getValue("AD-1"), "PORCENTAJE", ""","rateBp":1000""")).andExpect(status().isOk)
+        // A rule that does not fit its mode is refused by the table, not only by the service.
+        assertTrue(
+            c
+                .refusedWith(
+                    "INSERT INTO payroll_advance_rule (tenant_id, run_id, payroll_employee_id, mode, rate_bp, created_by) " +
+                        "SELECT tenant_id, '$run', '${f.getValue("AD-1")}', 'MONTO', 5, created_by FROM payroll_run WHERE id = '$run'",
+                ).isNotBlank(),
+        )
+        // A load stamp that is not a SHA-256 hex is refused.
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE payroll_run SET load_confirmed_by = prepared_by, load_confirmed_at = now(), load_stamp = 'x' WHERE id = '$run'",
+                ).isNotBlank(),
+        )
+        c.cutReadyLoad(run)
+        // While the load is sealed the rules are fixed too: the seal's stamp covers them.
+        assertTrue(c.refusedWith("DELETE FROM payroll_advance_rule WHERE run_id = '$run'").isNotBlank())
+        c.rawSubmit(run).andExpect(status().isOk)
+        // Past the draft the rules are fixed: no insert, no delete.
+        assertTrue(c.refusedWith("DELETE FROM payroll_advance_rule WHERE run_id = '$run'").isNotBlank())
+        // The cut's columns are fixed outside the draft.
+        assertTrue(c.refusedWith("UPDATE payroll_run SET general_rate_bp = 1000 WHERE id = '$run'").isNotBlank())
+        assertTrue(c.refusedWith("UPDATE payroll_run SET month_confirmed = false WHERE id = '$run'").isNotBlank())
+    }
+
+    @Test
+    fun `TC-PRL-017-33 the default cut advances half the salary rounded half up and carries its ceilings`() {
+        val c = Company()
+        val (run, _) = draft(c, "AD-1" to 500_001, "AD-4" to 400_228)
+        val cut = c.hr.get("$runs/$run")
+        assertEquals(mapOf("ANTICIPO" to 250_001L), c.concepts(run, "AD-1"))
+        cut.andExpect(jsonPath("$.advance.generalRateBp").value(5_000)).andExpect(jsonPath("$.advance.monthConfirmed").value(false))
+        assertEquals(500_001, cut.read<List<Int>>("$.advance.employees[?(@.employeeCode == 'AD-1')].ceiling").single())
+        assertEquals(250_000, cut.read<List<Int>>("$.advance.employees[?(@.employeeCode == 'AD-1')].earnedTo15").single())
+        assertEquals(chartAdvances(c), cut.read<String>("$.advance.advanceAccountId"))
+    }
+
+    private fun chartAdvances(c: Company) = c.chart.getValue("112040102").toString()
+
+    @Test
+    fun `TC-PRL-019-07 the cut's response says whether the load's seal is current`() {
+        val c = Company()
+        val (run, _) = draft(c, "AD-1" to 400_228)
+        c.hr.get("$runs/$run").andExpect(jsonPath("$.advance.loadCurrent").value(false))
+        c.cutReadyLoad(run)
+        c.hr
+            .get(
+                "$runs/$run",
+            ).andExpect(jsonPath("$.advance.loadCurrent").value(true))
+            .andExpect(jsonPath("$.advance.loadConfirmedByName").exists())
+        c.raise(
+            c
+                .query("SELECT id::text FROM payroll_employee WHERE tenant_id = '${c.tenant}'") {
+                    it.getString(1)
+                }.single(),
+            "2026-11-10",
+            450_000,
+        )
+        c.hr.get("$runs/$run").andExpect(jsonPath("$.advance.loadCurrent").value(false))
+        val ordinary = Company()
+        ordinary.file("AD-1")
+        val settlement = ordinary.prepare(ordinary.month()).andExpect(status().isCreated)
+        assertNull(settlement.read<Any?>("$.advance"))
+    }
+
+    @Test
+    fun `TC-PRL-021-16 the submission of an advance names what its cut lacks, in order`() {
+        val c = Company()
+        val (run, f) = draft(c, "AD-1" to 400_228)
+        c.rawSubmit(run).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+        c.setCut(run, rules = rule(f.getValue("AD-1"), "MONTO", ""","amount":300000""")).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).expectError(422, "PRL_ADVANCE_EXCESS_UNCONFIRMED")
+        c.setCut(run, rules = rule(f.getValue("AD-1"), "MONTO", ""","amount":300000"""), excess = true).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk).andExpect(jsonPath("$.status").value("EN_REVISION"))
+    }
+
+    @Test
+    fun `TC-PRL-022-48 an approved advance whose cut pays nothing is paid at once and a moved salary stops the approval`() {
+        val c = Company()
+        val (run, f) = draft(c, "AD-1" to 400_228)
+        val omit = rule(f.getValue("AD-1"), "OMITIR", ""","note":"Sin anticipo este mes"""")
+        c.setCut(run, rules = omit, bank = null, zero = true).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk).andExpect(jsonPath("$.status").value("PAGADA"))
+        // Another advance, sent and then its file's salary moves: the approval checks the seal again and refuses.
+        val c2 = Company()
+        val (run2, _) = draft(c2, "AD-1" to 400_228)
+        c2.setCut(run2).andExpect(status().isOk)
+        c2.cutReadyLoad(run2)
+        c2.rawSubmit(run2).andExpect(status().isOk)
+        c2.act(run2, "review", c2.reviewer).andExpect(status().isOk)
+        c2.raise(
+            c2
+                .query("SELECT id::text FROM payroll_employee WHERE tenant_id = '${c2.tenant}'") {
+                    it.getString(1)
+                }.single(),
+            "2026-11-10",
+            450_000,
+        )
+        c2.act(run2, "approve", c2.approver).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+    }
+
+    @Test
+    fun `TC-PRL-026-34 the advance is paid from the cut's bank and debits the cut's account`() {
+        val c = Company()
+        val (run, _) = draft(c, "AD-1" to 400_228)
+        c.setCut(run).andExpect(status().isOk)
+        c.approve(run)
+        c.pay(run, c.bank("111020102")).expectError(422, "PRL_LOT_BANK_MISMATCH")
+        c.pay(run, c.defaultBank).andExpect(status().isCreated)
+        val debit =
+            c.query(
+                "SELECT a.code FROM journal_entry_line l JOIN account a ON a.id = l.account_id WHERE l.entry_id = '${c.nomEntry(
+                    run,
+                )}' AND l.debit > 0",
+            ) {
+                it.getString(1)
+            }
+        assertEquals(listOf("112040102"), debit)
+    }
+
+    @Test
+    fun `TC-PRL-083-02 a recall takes back the marks not yet sent, as a return does`() {
+        val c = Company()
+        val (run, f) = draft(c, "AD-1" to 400_228, "AD-2" to 400_228)
+        c.setCut(run).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.approver
+            .post("$runs/$run/held-cases", """{"employeeId":"${f.getValue("AD-2")}","note":"Pendiente de revisar"}""", c.version(run))
+            .andExpect(status().isCreated)
+        assertEquals(
+            1,
+            c
+                .query("SELECT count(*) FROM payroll_held_case WHERE run_id = '$run' AND removed_at IS NULL") {
+                    it.getLong(1)
+                }.single()
+                .toInt(),
+        )
+        c.hr
+            .post("$runs/$run/recall", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("BORRADOR"))
+        assertEquals(
+            0,
+            c
+                .query("SELECT count(*) FROM payroll_held_case WHERE run_id = '$run' AND removed_at IS NULL") {
+                    it.getLong(1)
+                }.single()
+                .toInt(),
+        )
+        // The file can now be omitted and the advance sent again.
+        c.setCut(run, rules = rule(f.getValue("AD-2"), "OMITIR", ""","note":"Sin anticipo este mes"""")).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-081-10 a Baja registered after the draft takes its person out of the cut, and the new figures are sendable`() {
+        val c = Company()
+        val (run, files) = draft(c, "AD-1" to 500_001, "AD-2" to 400_228)
+        c.setCut(run).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        // A Baja of the 10th is registered for the second file after the preparation: the cut is out of date (HR-1) and refused.
+        c.hr
+            .post(
+                "/api/v1/payroll/movements/terminations",
+                """{"employeeId":"${files.getValue("AD-2")}","terminationDate":"2026-11-10","reference":"Carta 33"}""",
+                key(),
+            ).andExpect(status().isCreated)
+        c.rawSubmit(run).expectError(409, "PRL_RUN_MOVEMENTS_CHANGED")
+        // The rule of a person the Baja took out is refused; the cut itself, saved again, is computed anew and leaves him out.
+        c.setCut(run, rules = rule(files.getValue("AD-2"), "MONTO", ""","amount":100000""")).expectError(422, "PRL_ADVANCE_RULE_INVALID")
+        // AD-1's half is a cent over what it earned to the 15th: the excess is confirmed.
+        c.setCut(run, excess = true).andExpect(status().isOk).andExpect(jsonPath("$.advance.loadConfirmedBy").doesNotExist())
+        assertEquals(listOf("AD-1"), c.hr.get("$runs/$run").read<List<String>>("$.advance.employees[*].employeeCode"))
+        assertEquals(setOf("ANTICIPO"), c.concepts(run, "AD-1").keys)
+        assertTrue(c.concepts(run, "AD-2").isEmpty())
+        // Its figures are current again (computed_at moved with the cut): sealed, the advance is sent.
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk).andExpect(jsonPath("$.status").value("EN_REVISION"))
+    }
+
+    @Test
+    fun `TC-PRL-081-11 saving the cut waits for a movement write holding the period, so the two are ordered`() {
+        val c = Company()
+        val (run, _) = draft(c, "AD-1" to 500_001)
+        val period = c.query("SELECT period_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+        // A movement write holds the period `FOR SHARE` from its window check to its commit: saving the cut moves `computed_at`, so it takes the
+        // period `FOR NO KEY UPDATE` as a recomputation does (TC-PRL-020-04) and answers only after the holder commits.
+        lateinit var saved: Pair<Thread, AtomicReference<String>>
+        holding(c, "SELECT 1 FROM payroll_period WHERE id = '$period' FOR SHARE") {
+            saved = inThread { c.setCut(run).summary() }
+            Thread.sleep(1_500)
+            assertTrue(saved.first.isAlive, "saving the cut waits for the movement write's period lock")
+        }
+        saved.first.join(30_000)
+        assertTrue(saved.second.get().startsWith("200 "), saved.second.get())
+    }
+
+    @Test
+    fun `TC-PRL-083-05 a movement's recorder stays a maker of the resubmitted round after a recall and cannot approve it`() {
+        val c = Company()
+        val (run, files) = draft(c, "AD-1" to 500_001)
+        val recorder = signedIn(c.tenant, PrlPermissions.EMPLOYEE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+        // A Baja of the 15th keeps the person in the advance; its recorder is a maker of the run (BR-PRL-053), the cut saved after it.
+        recorder
+            .post(
+                "/api/v1/payroll/movements/terminations",
+                """{"employeeId":"${files.getValue("AD-1")}","terminationDate":"2026-11-15","reference":"Carta 83"}""",
+                key(),
+            ).andExpect(status().isCreated)
+        val recorderId =
+            c.query("SELECT recorded_by::text FROM payroll_personnel_movement WHERE reference = 'Carta 83'") { it.getString(1) }.single()
+
+        fun roundOf() = c.query("SELECT round_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+
+        fun editors(round: String) =
+            c.query("SELECT actor_id::text FROM approval_step WHERE round_id = '$round' AND kind = 'EDIT' ORDER BY 1") { it.getString(1) }
+        c.setCut(run, rate = 4_000).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val first = roundOf()
+        assertEquals(listOf(recorderId), editors(first))
+        c.hr
+            .post("$runs/$run/recall", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("BORRADOR"))
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val second = roundOf()
+        assertTrue(first != second)
+        assertEquals(listOf(recorderId), editors(second))
+        val reviewer = signedIn(c.tenant, PrlPermissions.REVIEW, PrlPermissions.READ)
+        c.act(run, "review", reviewer).andExpect(status().isOk)
+        c.act(run, "approve", recorder).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-081-09 a file whose absences leave it less than the default advance still gets a draft that a rule mends`() {
+        val c = Company()
+        val file = c.file("AD-1", salary = 400_228)
+        val c0 =
+            c.hr
+                .post(
+                    "$files/$file/staff-documents",
+                    """{"kind":"AUSENCIA_SIN_GOCE","dateFrom":"2026-11-01","dateTo":"2026-11-20","reference":"Acta 1"}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        val boss = signedIn(c.tenant, PrlPermissions.CHANGE_APPROVE, PrlPermissions.READ)
+        boss.post("/api/v1/payroll/staff-documents/$c0/approve", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        // 20 days of 30 are lost: the ceiling is a third of the salary, under the default half.
+        val run = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
+        val cut = c.hr.get("$runs/$run")
+        assertEquals(133_410, cut.read<Int>("$.advance.employees[0].ceiling"))
+        // The default advance is over it: the draft exists, but it is not sealed, and a rule under the ceiling mends it.
+        c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).expectError(422, "PRL_ADVANCE_OVER_CEILING")
+        c.setCut(run, rules = rule(file, "MONTO", ""","amount":100000""")).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.act(run, "recompute", c.hr).andExpect(status().isOk).andExpect(jsonPath("$.advance.loadConfirmedBy").doesNotExist())
+    }
+
+    private fun settleNovember(c: Company): String {
+        val low = c.file("AD-1", salary = 1_000_000)
+        c.file("AD-2", salary = 400_228)
+        c.raise(low, "2026-11-20", 400_228) // the month is paid at the salary of its end: the advance was of the old one
+        c.paidAdvance()
+        val run = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        return run
+    }
+
+    @Test
+    fun `TC-PRL-084-01 the advance ledger shows the balance carried and reconciles with the books`() {
+        val c = Company()
+        val november = settleNovember(c)
+        c.close(november).andExpect(status().isOk)
+        val ledger = signedIn(c.tenant, PrlPermissions.READ)
+        val nov = ledger.get("/api/v1/payroll/advances", "month" to "2026-11")
+        nov.andExpect(status().isOk).andExpect(jsonPath("$.month").value("2026-11"))
+        assertEquals(500_000, nov.read<List<Int>>("$.employees[?(@.employeeCode == 'AD-1')].advanced").single())
+        assertEquals(400_228, nov.read<List<Int>>("$.employees[?(@.employeeCode == 'AD-1')].applied").single())
+        assertEquals(99_772, nov.read<List<Int>>("$.employees[?(@.employeeCode == 'AD-1')].carriedOut").single())
+        assertEquals(0, nov.read<List<Int>>("$.employees[?(@.employeeCode == 'AD-2')].carriedOut").single())
+        assertEquals(99_772, nov.read<Int>("$.accounts[0].books"))
+        nov.andExpect(jsonPath("$.accounts[0].reconciled").value(true)).andExpect(jsonPath("$.accounts[0].accountCode").value("112040102"))
+        // Another month shows the balance carried in; a reader with no payroll permission, a bad month and another parameter are refused.
+        assertEquals(
+            99_772,
+            ledger
+                .get(
+                    "/api/v1/payroll/advances",
+                    "month" to "2026-12",
+                ).read<List<Int>>("$.employees[?(@.employeeCode == 'AD-1')].carriedIn")
+                .single(),
+        )
+        signedIn(c.tenant, "employee.read").get("/api/v1/payroll/advances", "month" to "2026-11").andExpect(status().isForbidden)
+        ledger.get("/api/v1/payroll/advances", "month" to "2026-13").expectError(400, "QUERY_PARAM_INVALID")
+        ledger.get("/api/v1/payroll/advances").expectError(400, "QUERY_PARAM_INVALID")
+    }
+
+    @Test
+    fun `TC-PRL-084-02 the next month's settlement nets the carried balance first`() {
+        val c = Company()
+        val november = settleNovember(c)
+        c.close(november).andExpect(status().isOk)
+        // December: its advance paid, then its settlement.
+        val q1 = c.open("Q1", "2026-12")
+        val advance = c.advance(q1).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(advance)
+        c.pay(advance, c.defaultBank, reference = "TRF-DIC-1").andExpect(status().isCreated)
+        val dec = c.open("MES", "2026-12").also { c.validate(it).andExpect(status().isOk) }
+        val settlement = c.prepare(dec).andExpect(status().isCreated).read<String>("$.id")
+        // AD-1: the December advance (200 114) and the 99 772 carried; AD-2 only its own.
+        assertEquals(200_114L + 99_772L, c.concepts(settlement, "AD-1")["ANTICIPO_APLICADO"])
+        assertEquals(200_114L, c.concepts(settlement, "AD-2")["ANTICIPO_APLICADO"])
+        // The database holds a line to the advance and the balance carried, and to what was ever advanced.
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE payroll_run_line SET amount = 400000 WHERE run_id = '$settlement' AND concept = 'ANTICIPO_APLICADO' AND amount = 299886",
+                ).isNotBlank(),
+        )
+        // The December advance is not voided while its own settlement is live.
+        c.act(advance, "payment/void", c.payerVoider, """{"reason":"Error de banco"}""").expectError(409, "PRL_ADVANCE_SETTLED")
+        // November's settlement is voided, and November's advance still is not voided: December's settlement nets part of it as a carried balance.
+        c.act(november, "payment/void", c.payerVoider, """{"reason":"Error de banco"}""").andExpect(status().isOk)
+        c.act(november, "void", c.voider, """{"reason":"Error de banco"}""").andExpect(status().isOk)
+        val novAdvance =
+            c
+                .query("SELECT id::text FROM payroll_run WHERE kind = 'ANTICIPO' ORDER BY created_at LIMIT 1") {
+                    it.getString(1)
+                }.single()
+        c
+            .act(novAdvance, "payment/void", c.payerVoider, """{"reason":"Error de banco"}""")
+            .expectError(409, "PRL_ADVANCE_SETTLED")
+            .andExpect(jsonPath("$.params.run").value(settlement))
+    }
+
+    @Test
+    fun `TC-PRL-084-03 a difference between the books and the advances stops the settlement's payment`() {
+        val c = Company()
+        val november = settleNovember(c)
+        // A line of the advance's own entry moves by a cent, as a fix by hand outside the application would.
+        c.owner("ALTER TABLE journal_entry_line DISABLE TRIGGER USER")
+        try {
+            c.owner(
+                "UPDATE journal_entry_line SET debit = debit + 1 WHERE tenant_id = '${c.tenant}' AND debit > 0 " +
+                    "AND account_id = '${c.chart.getValue("112040102")}'",
+            )
+        } finally {
+            c.owner("ALTER TABLE journal_entry_line ENABLE TRIGGER USER")
+        }
+        c.pay(november, c.defaultBank).expectError(409, "PRL_ADVANCE_UNRECONCILED")
+    }
+
+    @Test
+    fun `TC-PRL-084-05 a settlement whose every net is zero is posted only when the advances agree with the books`() {
+        val c = Company()
+        c.file("AD-1", salary = 400_228)
+        c.paidAdvance()
+        // The advance's entry moves by a cent, as a fix by hand outside the application would.
+        c.owner("ALTER TABLE journal_entry_line DISABLE TRIGGER USER")
+        try {
+            c.owner(
+                "UPDATE journal_entry_line SET debit = debit + 1 WHERE tenant_id = '${c.tenant}' AND debit > 0 " +
+                    "AND account_id = '${c.chart.getValue("112040102")}'",
+            )
+        } finally {
+            c.owner("ALTER TABLE journal_entry_line ENABLE TRIGGER USER")
+        }
+        val run = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+        val net = c.hr.get("$runs/$run").read<Int>("$.net")
+        // The owner raises the IGSS line by the whole net while the run is a draft: the zero-net run (BR-PRL-031).
+        c.owner(
+            "ALTER TABLE payroll_run_line DISABLE TRIGGER payroll_run_line_guard_tg; " +
+                "UPDATE payroll_run_line SET amount = amount + $net WHERE run_id = '$run' AND concept = 'IGSS_LABORAL'; " +
+                "ALTER TABLE payroll_run_line ENABLE TRIGGER payroll_run_line_guard_tg; " +
+                "UPDATE payroll_run SET deductions = deductions + $net, net = 0, version = version + 1 WHERE id = '$run'",
+        )
+        c.rawSubmit(run).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).expectError(409, "PRL_ADVANCE_UNRECONCILED")
+    }
+
+    /** The owner raises a file's IGSS line of the draft [run] by his whole net while it is a draft: his net is 0 (BR-PRL-031). */
+    private fun Company.zeroNetOf(
+        run: String,
+        file: String,
+        net: Long,
+    ) = owner(
+        "ALTER TABLE payroll_run_line DISABLE TRIGGER payroll_run_line_guard_tg; " +
+            "UPDATE payroll_run_line SET amount = amount + $net WHERE run_id = '$run' AND payroll_employee_id = '$file' " +
+            "AND concept = 'IGSS_LABORAL'; " +
+            "ALTER TABLE payroll_run_line ENABLE TRIGGER payroll_run_line_guard_tg; " +
+            "UPDATE payroll_run SET deductions = deductions + $net, net = net - $net, version = version + 1 WHERE id = '$run'",
+    )
+
+    @Test
+    fun `TC-PRL-084-06 a month with no advance nets the carried balance and its payment reconciles`() {
+        val c = Company()
+        val november = settleNovember(c)
+        c.close(november).andExpect(status().isOk)
+        val dec = c.open("MES", "2026-12").also { c.validate(it).andExpect(status().isOk) }
+        val run =
+            c
+                .prepare(
+                    dec,
+                ).andExpect(status().isCreated)
+                .also { assertEquals(null, it.read<String?>("$.advanceRunId")) }
+                .read<String>("$.id")
+        assertEquals(99_772L, c.concepts(run, "AD-1")["ANTICIPO_APLICADO"])
+        c.approve(run)
+        c.close(run).andExpect(status().isOk)
+        val ledger = signedIn(c.tenant, PrlPermissions.READ).get("/api/v1/payroll/advances", "month" to "2026-12")
+        assertEquals(0, ledger.read<Int>("$.accounts[0].books"))
+        ledger.andExpect(jsonPath("$.accounts[0].reconciled").value(true))
+        assertEquals(0, ledger.read<List<Int>>("$.employees[?(@.employeeCode == 'AD-1')].carriedOut").single())
+        assertEquals(99_772, ledger.read<List<Int>>("$.employees[?(@.employeeCode == 'AD-1')].applied").single())
+    }
+
+    @Test
+    fun `TC-PRL-084-07 a zero-net settlement posts at its approval and the ledger holds what it applied`() {
+        val c = Company()
+        c.file("AD-1", salary = 400_228)
+        c.paidAdvance()
+        val run = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+        c.zeroNetOf(
+            run,
+            c
+                .query("SELECT id::text FROM payroll_employee WHERE tenant_id = '${c.tenant}'") {
+                    it.getString(1)
+                }.single(),
+            c.hr
+                .get("$runs/$run")
+                .read<Int>("$.net")
+                .toLong(),
+        )
+        c.rawSubmit(run).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk).andExpect(jsonPath("$.status").value("CERRADA"))
+        val ledger = signedIn(c.tenant, PrlPermissions.READ).get("/api/v1/payroll/advances", "month" to "2026-11")
+        ledger.andExpect(jsonPath("$.accounts[0].reconciled").value(true))
+        assertEquals(200_114, ledger.read<Int>("$.accounts[0].applied"))
+        assertEquals(0, ledger.read<Int>("$.accounts[0].balance"))
+    }
+
+    @Test
+    fun `TC-PRL-084-08 a zero lot posts its one entry and the ledger holds what it applied`() {
+        val c = Company()
+        val f1 = c.file("AD-1", salary = 400_228)
+        val f2 = c.file("AD-2", salary = 400_228)
+        c.paidAdvance()
+        val run = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+        c.zeroNetOf(
+            run,
+            f1,
+            c.concepts(run, "AD-1").let {
+                c.hr
+                    .get("$runs/$run")
+                    .read<List<Int>>("$.employees[?(@.employeeCode == 'AD-1')].net")
+                    .single()
+                    .toLong()
+            },
+        )
+        c.rawSubmit(run).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.approver
+            .post(
+                "$runs/$run/held-cases",
+                """{"employeeId":"$f2","note":"Pendiente de revisar"}""",
+                c.version(run),
+            ).andExpect(status().isCreated)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertEquals("PAGADO", c.query("SELECT status FROM payroll_lot WHERE run_id = '$run'") { it.getString(1) }.single())
+        assertEquals(0L, c.query("SELECT amount FROM payroll_lot WHERE run_id = '$run'") { it.getLong(1) }.single())
+        val ledger = signedIn(c.tenant, PrlPermissions.READ).get("/api/v1/payroll/advances", "month" to "2026-11")
+        ledger.andExpect(jsonPath("$.accounts[0].reconciled").value(true))
+        assertEquals(200_114, ledger.read<Int>("$.accounts[0].applied"))
+    }
+
+    @Test
+    fun `TC-PRL-029-13 the database refuses the void of an advance whose carried balance a later settlement nets, for every writer`() {
+        val c = Company()
+        val november = settleNovember(c)
+        c.close(november).andExpect(status().isOk)
+        val dec = c.open("MES", "2026-12").also { c.validate(it).andExpect(status().isOk) }
+        val december = c.prepare(dec).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(99_772L, c.concepts(december, "AD-1")["ANTICIPO_APLICADO"])
+        // November's settlement no longer names the advance: its payment and the run are voided; December's still nets 99 772 of the advance.
+        c.act(november, "payment/void", c.payerVoider, """{"reason":"Error de banco"}""").andExpect(status().isOk)
+        c.act(november, "void", c.voider, """{"reason":"Error de banco"}""").andExpect(status().isOk)
+        val advance =
+            c
+                .query(
+                    "SELECT id::text FROM payroll_run WHERE kind = 'ANTICIPO' ORDER BY created_at LIMIT 1",
+                ) { it.getString(1) }
+                .single()
+        val refused =
+            c.refusedWith(
+                "UPDATE payroll_payment SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = " +
+                    "'${UUID.randomUUID()}', version = version + 1 WHERE run_id = '$advance'; " +
+                    "UPDATE payroll_lot SET status = 'POR_PAGAR', bank_account_id = NULL, version = version + 1 " +
+                    "WHERE run_id = '$advance'; " +
+                    "UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$advance'",
+            )
+        assertTrue(refused.contains("a live settlement of a later month nets part of the advance"), refused)
+        // Once December's settlement is discarded the advance is free to be voided at the table.
+        c.act(december, "discard", c.hr).andExpect(status().isOk)
+        c.act(advance, "payment/void", c.payerVoider, """{"reason":"Error de banco"}""").andExpect(status().isOk)
+    }
+
+    // ---- RUN-2 review: the race, the void that must pass, a shared account --------------------------------------------------------
+
+    /** Holds [sql] (a `SELECT ... FOR UPDATE`) as the owner until [during] returns, as a request in flight would. */
+    private fun holding(
+        c: Company,
+        sql: String,
+        during: () -> Unit,
+    ) = TestTenants.asOwner(c.tenant) { connection ->
+        connection.createStatement().use { it.executeQuery(sql).use { rs -> assertTrue(rs.next(), "the row to hold exists: $sql") } }
+        during()
+    }
+
+    private fun inThread(work: () -> String): Pair<Thread, AtomicReference<String>> {
+        val result = AtomicReference("")
+        return Thread { result.set(work()) }.also { it.start() } to result
+    }
+
+    private fun ResultActions.summary() = andReturn().response.let { "${it.status} ${it.contentAsString}" }
+
+    @Test
+    fun `TC-PRL-029-14 a void waits for the settlement being prepared and is refused, in the other order the preparation nets nothing`() {
+        val c = Company()
+        c.file("AD-1", salary = 1_000_000)
+        val advance = c.paidAdvance()
+        val december = c.open("MES", "2026-12").also { c.validate(it).andExpect(status().isOk) }
+        val reason = """{"reason":"Error de banco"}"""
+        val sequence = "SELECT 1 FROM number_sequence WHERE tenant_id = '${c.tenant}' AND type = 'NOM' FOR UPDATE"
+        // The preparation holds the advance FOR SHARE (it reads the carried balance), then waits for the run number: the void asks for the
+        // advance meanwhile, waits for the preparation, and is refused once the settlement is committed (UC-PRL-029 E8).
+        lateinit var prepared: Pair<Thread, AtomicReference<String>>
+        lateinit var voided: Pair<Thread, AtomicReference<String>>
+        holding(c, sequence) {
+            prepared = inThread { c.prepare(december).summary() }
+            Thread.sleep(1_500)
+            voided = inThread { c.act(advance, "payment/void", c.payerVoider, reason).summary() }
+            Thread.sleep(1_500)
+        }
+        prepared.first.join(60_000)
+        voided.first.join(60_000)
+        assertTrue(prepared.second.get().startsWith("201"), prepared.second.get())
+        assertTrue(voided.second.get().startsWith("409") && voided.second.get().contains("PRL_ADVANCE_SETTLED"), voided.second.get())
+        assertEquals("PAGADA", c.hr.get("$runs/$advance").read<String>("$.status"))
+        val settlement = JsonPath.read<String>(prepared.second.get().substringAfter(' '), "$.id")
+        assertEquals(500_000L, c.concepts(settlement, "AD-1")["ANTICIPO_APLICADO"])
+        // The other order: the void holds the advance and waits for its lot; the preparation waits for the advance, then reads it voided.
+        c.act(settlement, "discard", c.hr).andExpect(status().isOk)
+        val lot = "SELECT 1 FROM payroll_lot WHERE tenant_id = '${c.tenant}' AND run_id = '$advance' FOR UPDATE"
+        holding(c, lot) {
+            voided = inThread { c.act(advance, "payment/void", c.payerVoider, reason).summary() }
+            Thread.sleep(1_500)
+            prepared = inThread { c.prepare(december).summary() }
+            Thread.sleep(1_500)
+        }
+        prepared.first.join(60_000)
+        voided.first.join(60_000)
+        assertTrue(voided.second.get().startsWith("200"), voided.second.get())
+        assertTrue(prepared.second.get().startsWith("201"), prepared.second.get())
+        val second = JsonPath.read<String>(prepared.second.get().substringAfter(' '), "$.id")
+        assertNull(c.concepts(second, "AD-1")["ANTICIPO_APLICADO"], "the voided advance is no carried balance")
+        assertEquals("APROBADA", c.hr.get("$runs/$advance").read<String>("$.status"))
+    }
+
+    /**
+     * The statements a payment's void and its run's return to approved run as, at the table (TC-PRL-029-04). The payment's own check of its
+     * entry is deferred to the commit, so a run that passes is rolled back: only the guards of the statements are in question.
+     */
+    private fun voidAtTheTable(advance: String) =
+        listOf(
+            "UPDATE payroll_payment SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE run_id = '$advance'",
+            "UPDATE payroll_lot SET status = 'POR_PAGAR', bank_account_id = NULL, version = version + 1 WHERE run_id = '$advance'",
+            "UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$advance'",
+        )
+
+    private fun passesAtTheTable(
+        c: Company,
+        advance: String,
+    ) = assertNull(TestTenants.ownerAttempt(c.tenant, *voidAtTheTable(advance).toTypedArray()), "the guards let the void of $advance pass")
+
+    private fun refusedAtTheTable(
+        c: Company,
+        advance: String,
+    ): String = TestTenants.ownerAttempt(c.tenant, *voidAtTheTable(advance).toTypedArray()) ?: error("not refused: $advance")
+
+    @Test
+    fun `TC-PRL-029-15 the database lets the void of an advance pass when no live settlement nets it, for every writer`() {
+        // (a) A later settlement made before the advance was paid holds no ANTICIPO_APLICADO line.
+        run {
+            val c = Company()
+            c.file("AD-1", salary = 1_000_000)
+            val advance = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
+            c.approve(advance)
+            val december = c.open("MES", "2026-12").also { c.validate(it).andExpect(status().isOk) }
+            val settlement = c.prepare(december).andExpect(status().isCreated).read<String>("$.id")
+            assertNull(c.concepts(settlement, "AD-1")["ANTICIPO_APLICADO"])
+            c.pay(advance, c.bank()).andExpect(status().isCreated)
+            passesAtTheTable(c, advance)
+        }
+        // (b) An employee outside the advance: the settlement nets another file's balance, and the voided advance holds no line of it.
+        run {
+            val c = Company()
+            val first = c.file("AD-1", salary = 1_000_000)
+            val second = c.file("AD-2", salary = 400_228)
+            val october = c.advance(c.open("Q1", "2026-10")).andExpect(status().isCreated).read<String>("$.id")
+            c.setCut(october, rules = rule(second, "OMITIR", ""","note":"Sin anticipo""""), zero = true).andExpect(status().isOk)
+            c.cutReadyLoad(october)
+            c.approve(october)
+            c.verifyBanks()
+            c.pay(october, c.bank()).andExpect(status().isCreated)
+            val november = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
+            c.setCut(november, rules = rule(first, "OMITIR", ""","note":"Sin anticipo""""), zero = true).andExpect(status().isOk)
+            c.cutReadyLoad(november)
+            c.approve(november)
+            c.pay(november, c.bank(), reference = "TRF-NOV").andExpect(status().isCreated)
+            c.terminate(second, "2026-11-30")
+            val december = c.open("MES", "2026-12").also { c.validate(it).andExpect(status().isOk) }
+            val settlement = c.prepare(december).andExpect(status().isCreated).read<String>("$.id")
+            assertEquals(500_000L, c.concepts(settlement, "AD-1")["ANTICIPO_APLICADO"], "the October balance of AD-1 is netted")
+            assertNull(c.concepts(settlement, "AD-2")["ANTICIPO_APLICADO"])
+            passesAtTheTable(c, november)
+            // The October advance is still netted by the live settlement, and the guard refuses it.
+            assertTrue(refusedAtTheTable(c, october).contains("a live settlement of a later month nets part of the advance"))
+        }
+        // (c) A settlement of the advance's own month that is no longer live: the guard's clause for later months does not read it, and the
+        // one for the month's own settlement (TC-PRL-029-04, which refuses while that settlement is live) lets the void through.
+        run {
+            val c = Company()
+            c.file("AD-1", salary = 500_000)
+            val advance = c.paidAdvance()
+            val settlement = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+            c.act(settlement, "discard", c.hr).andExpect(status().isOk)
+            passesAtTheTable(c, advance)
+        }
+    }
+
+    @Test
+    fun `TC-PRL-084-09 an entry of another module on the cut's account does not disturb the book check`() {
+        val c = Company()
+        // The cut's account carries the ADVANCES role as well (a payables employee advance posts there): a second 11204 account of the company.
+        val shared = UUID.randomUUID()
+        val role = c.chart.getValue("112040102")
+        c.owner(
+            "INSERT INTO account (id, tenant_id, code, name, parent_id, role, status) " +
+                "SELECT '$shared', tenant_id, '112040198', 'Anticipos a empleados', parent_id, role, status FROM account WHERE id = '$role'",
+        )
+        c.owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${c.tenant}', 'ADVANCES', '$shared')")
+        val accountant = signedIn(c.tenant, "journal.post", "journal.read")
+        accountant
+            .post(
+                "/api/v1/journal-entries",
+                """{"date":"2026-11-10","concept":"Anticipo a un empleado (cuentas por pagar)","lines":[""" +
+                    """{"accountId":"$shared","debit":75000,"credit":0},""" +
+                    """{"accountId":"${c.chart.getValue("111020101")}","debit":0,"credit":75000}]}""",
+                key(),
+            ).andExpect(status().isCreated)
+        c.file("AD-1", salary = 1_000_000)
+        c.file("AD-2", salary = 400_228)
+        val advance = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
+        c.setCut(advance, account = shared).andExpect(status().isOk)
+        c.cutReadyLoad(advance)
+        c.approve(advance)
+        c.verifyBanks()
+        c.pay(advance, c.bank()).andExpect(status().isCreated)
+        val settlement = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(settlement)
+        // The book check reads payroll's own entries on the account, not its whole balance: the settlement is paid, and credits the cut's account.
+        c.close(settlement).andExpect(status().isOk)
+        val credit =
+            c
+                .query(
+                    "SELECT sum(l.credit) FROM journal_entry_line l WHERE l.entry_id = '${c.nomEntry(
+                        settlement,
+                    )}' AND l.account_id = '$shared'",
+                ) { it.getLong(1) }
+                .single()
+        assertEquals(700_114L, credit)
+    }
+
+    @Test
+    fun `TC-PRL-085-01 the preparer lists the accounts and banks a cut may name without the account or bank permissions`() {
+        val c = Company()
+        val bank = UUID.randomUUID()
+        val quetzal = c.chart.getValue("111020101")
+        c.owner(
+            "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, active, " +
+                "currency) " +
+                "VALUES ('$bank', '${c.tenant}', 'Cuenta de nómina', 'Banco Uno', 'MONETARIA', '12345678901234', '$quetzal', true, " +
+                "'GTQ'), " +
+                "('${UUID.randomUUID()}', '${c.tenant}', 'Cuenta apagada', 'Banco Dos', 'MONETARIA', '99999999999999', '$quetzal', false, 'GTQ')",
+        )
+        val prepare = signedIn(c.tenant, PrlPermissions.PREPARE)
+        val options = prepare.get("/api/v1/payroll/advance-options")
+        options.andExpect(status().isOk)
+        // The default account is the role's; every account is under 11204; no cash or bank account is offered.
+        assertEquals(1, options.read<List<Any>>("$.accounts[?(@.isDefault == true)]").size)
+        assertEquals("112040102", options.read<List<String>>("$.accounts[?(@.isDefault == true)].code").single())
+        assertTrue(options.read<List<String>>("$.accounts[*].code").all { it.startsWith("11204") })
+        // The active bank is listed with its number masked but the last four, the inactive one is not, and nothing shows a balance.
+        options.andExpect(jsonPath("$.banks[?(@.id == '$bank')].maskedNumber").value("**********1234"))
+        assertTrue(options.read<List<String>>("$.banks[*].name").none { it == "Cuenta apagada" })
+        assertTrue(
+            !options
+                .andReturn()
+                .response.contentAsString
+                .contains("12345678901234"),
+        )
+        assertTrue(
+            !options
+                .andReturn()
+                .response.contentAsString
+                .contains("balance"),
+        )
+        // Another permission is refused, and a run's cut names its bank for a reader without `bank.read`.
+        signedIn(c.tenant, PrlPermissions.READ).get("/api/v1/payroll/advance-options").expectError(403, "AUTH_FORBIDDEN")
+        c.file("AD-1")
+        val run = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
+        c.setCut(run, bank = bank).andExpect(status().isOk)
+        signedIn(c.tenant, PrlPermissions.READ)
+            .get("$runs/$run")
+            .andExpect(jsonPath("$.advance.bankAccountId").value(bank.toString()))
+            .andExpect(jsonPath("$.advance.bankAccountName").value("Cuenta de nómina · Banco Uno"))
     }
 }

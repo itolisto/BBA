@@ -509,6 +509,26 @@
         "required" : [ "at", "by", "kind" ],
         "type" : "object"
       },
+      "AdvanceAccountOption" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "isDefault" : {
+            "description" : "The account of the role `PAYROLL_ADVANCES`, the one a cut takes when none is chosen",
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "isDefault", "name" ],
+        "type" : "object"
+      },
       "AdvanceApplicationRequest" : {
         "properties" : {
           "advanceSaleId" : {
@@ -525,6 +545,31 @@
         "required" : [ "advanceSaleId", "amount" ],
         "type" : "object"
       },
+      "AdvanceBankOption" : {
+        "properties" : {
+          "bankName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ledgerAccountId" : {
+            "description" : "The ledger account the bank books on; a cut's asset account is never the same",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "maskedNumber" : {
+            "description" : "The account's number with all but its last four characters masked",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankName", "id", "ledgerAccountId", "maskedNumber", "name" ],
+        "type" : "object"
+      },
       "AdvanceCancelRequest" : {
         "description" : "The body of UC-PAY-040",
         "properties" : {
@@ -534,6 +579,69 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "AdvanceCutResponse" : {
+        "properties" : {
+          "advanceAccountCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "advanceAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "advanceAccountName" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountId" : {
+            "description" : "The cut's bank account; its name needs no `bank.read` to show",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountName" : {
+            "type" : [ "string", "null" ]
+          },
+          "employees" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceLineResponse"
+            },
+            "type" : "array"
+          },
+          "excessConfirmed" : {
+            "type" : "boolean"
+          },
+          "generalRateBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "loadConfirmedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "loadConfirmedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "loadConfirmedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "loadCurrent" : {
+            "description" : "The seal still holds: the rules, salaries, dimensions and ceilings are those it was given on",
+            "type" : "boolean"
+          },
+          "monthConfirmed" : {
+            "type" : "boolean"
+          },
+          "revisions" : {
+            "description" : "How many times the preparer recalled the run",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "zeroConfirmed" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "employees", "excessConfirmed", "generalRateBp", "loadCurrent", "monthConfirmed", "revisions", "zeroConfirmed" ],
         "type" : "object"
       },
       "AdvanceInvoiceRef" : {
@@ -572,6 +680,174 @@
           }
         },
         "required" : [ "applied", "id", "invoiceDate", "isr", "number", "status", "total" ],
+        "type" : "object"
+      },
+      "AdvanceLedgerAccount" : {
+        "properties" : {
+          "accountCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : [ "string", "null" ]
+          },
+          "advanced" : {
+            "description" : "The advances paid on the account up to the month (cents)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "applied" : {
+            "description" : "What the settlements paid up to the month took from it (cents)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "advanced - applied (cents)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "books" : {
+            "description" : "What the entries of those payments hold on the account, debit less credit (cents)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reconciled" : {
+            "description" : "balance equals books",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "accountId", "advanced", "applied", "balance", "books", "reconciled" ],
+        "type" : "object"
+      },
+      "AdvanceLedgerEmployee" : {
+        "properties" : {
+          "advanced" : {
+            "description" : "The advance paid for the month (cents)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "applied" : {
+            "description" : "What the month's settlement took, paid (cents)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "carriedIn" : {
+            "description" : "The balance carried into the month: the advances paid before, less what their settlements took (cents)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "carriedOut" : {
+            "description" : "The balance carried out of the month: carriedIn + advanced - applied (cents)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "advanced", "applied", "carriedIn", "carriedOut", "employeeCode", "employeeId" ],
+        "type" : "object"
+      },
+      "AdvanceLedgerResponse" : {
+        "properties" : {
+          "accounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceLedgerAccount"
+            },
+            "type" : "array"
+          },
+          "employees" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceLedgerEmployee"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "accounts", "employees", "month" ],
+        "type" : "object"
+      },
+      "AdvanceLineResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "The advance this file gets, cents; 0 when omitted",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "amountSet" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "ceiling" : {
+            "description" : "What the file earns to the month's end, cents: the ceiling of the advance",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "earnedTo15" : {
+            "description" : "What the file has earned to the 15th, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "mode" : {
+            "enum" : [ "GENERAL", "PORCENTAJE", "MONTO", "OMITIR" ],
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "note" : {
+            "type" : [ "string", "null" ]
+          },
+          "rateBp" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "salary" : {
+            "description" : "The monthly salary in force on the 15th, cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "ceiling", "earnedTo15", "employeeCode", "employeeId", "mode", "salary" ],
+        "type" : "object"
+      },
+      "AdvanceOptionsResponse" : {
+        "properties" : {
+          "accounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceAccountOption"
+            },
+            "type" : "array"
+          },
+          "banks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceBankOption"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "accounts", "banks" ],
         "type" : "object"
       },
       "AdvanceOrderRef" : {
@@ -976,6 +1252,75 @@
           }
         },
         "required" : [ "advanceDate", "amount", "applied", "balance", "branch", "createdAt", "createdBy", "currency", "id", "isrToRecover", "kind", "number", "purpose", "recordedBy", "refunded", "status", "supplier", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "AdvanceRuleRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "`MONTO` only: cents, above 0",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "mode" : {
+            "enum" : [ "GENERAL", "PORCENTAJE", "MONTO", "OMITIR" ],
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "`OMITIR` only, required: why the file takes none, 3 to 160 characters",
+            "type" : [ "string", "null" ]
+          },
+          "rateBp" : {
+            "description" : "`PORCENTAJE` only: basis points of the monthly salary, 0 to 10 000",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "employeeId", "mode" ],
+        "type" : "object"
+      },
+      "AdvanceRulesRequest" : {
+        "properties" : {
+          "advanceAccountId" : {
+            "description" : "The asset account the advance debits (BR-PRL-055); null while not chosen",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountId" : {
+            "description" : "The bank the advance is paid from; null while not chosen",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "excessConfirmed" : {
+            "description" : "An amount above what is earned to the 15th is confirmed",
+            "type" : "boolean"
+          },
+          "generalRateBp" : {
+            "description" : "The general rate of the cut, basis points of the monthly salary, 0 to 10 000 (default 5 000)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "monthConfirmed" : {
+            "description" : "The month's periodicity and earned salary are confirmed",
+            "type" : "boolean"
+          },
+          "rules" : {
+            "description" : "The files that depart from the general rate; a file not listed takes it",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceRuleRequest"
+            },
+            "type" : "array"
+          },
+          "zeroConfirmed" : {
+            "description" : "A cut that pays nothing is confirmed",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "excessConfirmed", "generalRateBp", "monthConfirmed", "rules", "zeroConfirmed" ],
         "type" : "object"
       },
       "ApiErrorBody" : {
@@ -26817,6 +27162,13 @@
       },
       "PayrollRunResponse" : {
         "properties" : {
+          "advance" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AdvanceCutResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "advanceRunId" : {
             "description" : "The advance a month's settlement nets (BR-PRL-021); null for every other run",
             "format" : "uuid",
@@ -55508,6 +55860,54 @@
         "tags" : [ "PAY" ]
       }
     },
+    "/api/v1/payroll/advance-options" : {
+      "get" : {
+        "operationId" : "getPayrollAdvanceOptions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceOptionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-085: The accounts and banks an advance's cut may name",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/advances" : {
+      "get" : {
+        "operationId" : "getPayrollAdvanceLedger",
+        "parameters" : [ {
+          "description" : "`YYYY-MM`",
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "pattern" : "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceLedgerResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-084: The advance ledger of a month, with its reconciliation with the books",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/batches" : {
       "get" : {
         "operationId" : "listPayrollBatches",
@@ -59253,6 +59653,52 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/runs/{id}/advance-rules" : {
+      "put" : {
+        "operationId" : "setPayrollAdvanceRules",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvanceRulesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-081: Set the advance of a cut: rates, rules, account, bank, confirmations",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/runs/{id}/approve" : {
       "post" : {
         "operationId" : "approvePayrollRun",
@@ -59382,6 +59828,42 @@
           }
         },
         "summary" : "UC-PRL-075: Hold an employee out of a reviewed payroll run",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/load-confirmation" : {
+      "post" : {
+        "operationId" : "confirmPayrollAdvanceLoad",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-082: Confirm the load of an advance (the operator's seal)",
         "tags" : [ "PRL" ]
       }
     },
@@ -59577,6 +60059,42 @@
           }
         },
         "summary" : "UC-PRL-028: The payslips of a payroll run, to print and sign",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/recall" : {
+      "post" : {
+        "operationId" : "recallPayrollAdvance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-083: Recall a submitted advance to edit it (its preparer)",
         "tags" : [ "PRL" ]
       }
     },

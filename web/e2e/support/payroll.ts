@@ -215,6 +215,28 @@ export interface RunJson {
   version: number;
   periodMonth: string;
   entryNumber: string | null;
+  /** The bank of the advance's cut (RUN-2, UC-PRL-081); null until chosen. */
+  bankAccountId?: string | null;
+  /** The cut of an advance (RUN-2); null on every other run. */
+  advance?: {
+    generalRateBp: number;
+    advanceAccountId: string | null;
+    excessConfirmed: boolean;
+    zeroConfirmed: boolean;
+    monthConfirmed: boolean;
+    loadConfirmedBy: string | null;
+    loadCurrent: boolean;
+    revisions: number;
+    employees: {
+      employeeId: string;
+      employeeCode: string;
+      mode: string;
+      amount: number;
+      salary: number;
+      earnedTo15: number;
+      ceiling: number;
+    }[];
+  } | null;
   /** The payment lots (RUN-1, BR-PRL-051), oldest first; empty before the approval. */
   lots: { id: string; number: string; status: string; amount: number; sequence: number }[];
   heldCases: { id: string; employeeCode: string; stage: string }[];
@@ -406,11 +428,54 @@ export async function resolvePending(decider: Page, fileId: string): Promise<voi
 }
 
 /**
- * The advance of the fortnight [periodId] through its flow up to `APROBADA` over the API (T-PRL P2, UC-PRL-017): submitted by human
- * resources, reviewed by the accountant, authorized by the finance manager. An advance is never closed.
+ * The id of the demo's BAC account in quetzales as [page]'s user reads it (`bank.read`: human resources does not hold it): the bank an
+ * advance's cut names in the specs, the one treasury pays it from on screen (`PRL_LOT_BANK_MISMATCH` for another).
+ */
+export async function advanceBankId(page: Page): Promise<string> {
+  const banks = (await (await page.request.get('/api/v1/bank-accounts?active=true&size=200')).json()) as {
+    items: { id: string; name: string }[];
+  };
+  const bank = banks.items.find((item) => item.name.includes('BAC Monetaria quetzales'));
+  if (!bank) throw new Error('no BAC account');
+  return bank.id;
+}
+
+/**
+ * Sets the cut of the draft advance [run] as its preparer [page] over the API and seals its load (RUN-2, UC-PRL-081, UC-PRL-082): the
+ * general rate and the account the run was prepared with (the role `PAYROLL_ADVANCES`), the bank [bankAccountId], the month and the
+ * excess confirmed, and the load confirmed by the same person who sends it. The answer of each call feeds the next (the versions).
+ */
+export async function sealedAdvance(page: Page, run: RunJson, bankAccountId: string): Promise<RunJson> {
+  if (!run.advance?.advanceAccountId) throw new Error('the advance has no account');
+  const cut = await page.request.put(`/api/v1/payroll/runs/${run.id}/advance-rules`, {
+    headers: await headers(page, { 'If-Match': `"${run.version}"` }),
+    data: {
+      generalRateBp: run.advance.generalRateBp,
+      rules: [],
+      advanceAccountId: run.advance.advanceAccountId,
+      bankAccountId,
+      excessConfirmed: true,
+      zeroConfirmed: false,
+      monthConfirmed: true
+    }
+  });
+  if (cut.status() !== 200) throw new Error(`advance cut answered ${cut.status()}: ${await cut.text()}`);
+  const saved = (await cut.json()) as RunJson;
+  const seal = await page.request.post(`/api/v1/payroll/runs/${run.id}/load-confirmation`, {
+    headers: await headers(page, { 'If-Match': `"${saved.version}"` })
+  });
+  if (seal.status() !== 200) throw new Error(`load confirmation answered ${seal.status()}: ${await seal.text()}`);
+  return (await seal.json()) as RunJson;
+}
+
+/**
+ * The advance of the fortnight [periodId] through its flow up to `APROBADA` over the API (T-PRL P2, UC-PRL-017): its cut set and its load
+ * sealed by human resources (RUN-2) before the same person submits it, reviewed by the accountant, authorized by the finance manager. An
+ * advance is never closed.
  */
 export async function approvedAdvance(people: { hr: Page; contador: Page; finance: Page }, periodId: string): Promise<RunJson> {
   let run = await prepareRun(people.hr, periodId, 'MENSUAL_ANTICIPO', 'ANTICIPO');
+  run = await sealedAdvance(people.hr, run, await advanceBankId(people.finance));
   run = await runStep(people.hr, run, 'submit');
   run = await runStep(people.contador, run, 'review');
   return runStep(people.finance, run, 'approve');

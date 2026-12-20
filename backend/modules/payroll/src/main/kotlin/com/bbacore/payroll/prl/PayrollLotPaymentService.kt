@@ -63,6 +63,7 @@ internal class PayrollLotPaymentService(
     private val loans: PayLoanService,
     private val benefitReads: BenefitRunReads,
     private val advances: ObjectProvider<SalaryAdvances>,
+    private val advanceLedger: PayrollAdvanceLedger,
 ) {
     private class Cheque(
         val fileId: UUID,
@@ -147,6 +148,8 @@ internal class PayrollLotPaymentService(
         if (changed.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, mapOf("employees" to changed))
         val netted = benefitReads.lockForLot(run, lot.id)
         runs.refuseOverCeiling(run, period)
+        // BR-PRL-056 (E12): a settlement posts only when the account of its advance agrees with the entries already posted on it.
+        if (!advance) advanceLedger.requireReconciled(run)
 
         val entryGroups = if (advance) emptyList() else nomGroups(run, lot)
         val advanceNets = if (advance) dimensionNets(lot.id) else emptyList()
@@ -187,7 +190,8 @@ internal class PayrollLotPaymentService(
                 }
         val entry =
             if (advance) {
-                val role = lots.accountOf(PAYROLL_ADVANCES)
+                // BR-PRL-055: the cut's asset account; a cut approved before RUN-2 has none and takes the role's.
+                val role = run.advanceAccountId ?: lots.accountOf(PAYROLL_ADVANCES)
                 postings.post(
                     PostingCommand(
                         document = document,
@@ -516,7 +520,10 @@ internal class PayrollLotPaymentService(
             current = checkNotNull(runs.read(run.id, lock = false))
         }
         // The run's bank is cleared once no lot payment of it stands (BR-PRL-051).
-        if (current.bankAccountId != null && !hasLivePayment(run.id)) runs.update(current, "bank_account_id = NULL", emptyMap(), session)
+        // An advance keeps the bank its cut chose (BR-PRL-055).
+        if (current.bankAccountId != null && !hasLivePayment(run.id) && !(advance && current.advanceAccountId != null)) {
+            runs.update(current, "bank_account_id = NULL", emptyMap(), session)
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),

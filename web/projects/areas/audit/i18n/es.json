@@ -370,7 +370,10 @@
         "return": "Planilla devuelta a borrador",
         "reject": "Planilla rechazada",
         "discard": "Planilla descartada",
-        "void": "Planilla anulada"
+        "void": "Planilla anulada",
+        "advance_rules": "Corte del anticipo guardado",
+        "load_confirm": "Carga del anticipo confirmada",
+        "recall": "Anticipo retirado para editarlo"
       },
       "attendance_import": {
         "create": "Asistencia importada"
@@ -896,7 +899,12 @@
       "reasonKind": "Motivo de la nota",
       "refundForm": "Forma de reintegro",
       "saleLine": "Línea de la factura",
-      "type": "Tipo"
+      "type": "Tipo",
+      "net": "Líquido",
+      "generalRateBp": "Tasa general (puntos base)",
+      "rules": "Reglas del corte",
+      "employees": "Expedientes",
+      "revision": "Revisión"
     },
     "detail": {
       "after": "Después",

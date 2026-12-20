@@ -6,6 +6,8 @@
 
 **Revision, T-PRL P4 (built 2026-12-15).** A recompute of an `AGUINALDO` or `BONO14` draft reads the employees' paid applications again, as UC-PRL-017 does at preparation, so that an application paid or voided since is netted or freed; the close still compares them once more (UC-PRL-049).
 
+**T-PRL-RUN RUN-2 (2026-12-19; BR-PRL-026, BR-PRL-056).** A recomputed settlement nets again by BR-PRL-026's revision: the least of the month's advance and the balance carried, what the file earned in the month and the pay available; the rest stays carried, so a settlement is no longer refused with `PRL_NET_NEGATIVE` because of the advance. An advance's recomputation reads its stored rules and clears the load's confirmation (UC-PRL-081, UC-PRL-082).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Human resources (`payroll.prepare`) |
@@ -15,7 +17,7 @@
 
 **Postconditions (Success):** The run's lines replaced, one version up; an `audit_event` `payroll_run.recompute` with the totals before and after.
 
-**Rules:** BR-PRL-030, BR-PRL-036, BR-PRL-050
+**Rules:** BR-PRL-030, BR-PRL-036, BR-PRL-050, BR-PRL-026, BR-PRL-056, BR-PRL-054
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the recompute reads the paid applications again (`PayrollRunComputation`; TC-PRL-020-03 in `PayrollRunApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)).
 

@@ -131,8 +131,19 @@ class SalaryAdvanceWindowTest : AbstractApiTest() {
                         "VALUES ('$tenant', '$round', 'SUBMIT', '$preparer', now())",
                     // A run past its draft holds lines; the deferred check that says so is off for this one transaction.
                     "ALTER TABLE payroll_run DISABLE TRIGGER payroll_run_check_tg",
+                    // An advance past its draft was submitted by who confirmed its load (RUN-2, BR-PRL-054): the fixture sets that directly.
+                    "ALTER TABLE payroll_run DISABLE TRIGGER payroll_run_guard_tg",
                     "UPDATE payroll_run SET status = '$status', submitted_by = '$preparer', round_id = '$round', " +
+                        (
+                            if (runKind == "ANTICIPO") {
+                                "month_confirmed = true, zero_confirmed = true, load_confirmed_by = '$preparer', " +
+                                    "load_confirmed_at = TIMESTAMPTZ '2026-12-01T00:00:00Z', load_stamp = repeat('a', 64), "
+                            } else {
+                                ""
+                            }
+                        ) +
                         "version = version + 1 WHERE id = '$run'",
+                    "ALTER TABLE payroll_run ENABLE TRIGGER payroll_run_guard_tg",
                     "ALTER TABLE payroll_run ENABLE TRIGGER payroll_run_check_tg",
                 )
             } else if (status != "BORRADOR") {

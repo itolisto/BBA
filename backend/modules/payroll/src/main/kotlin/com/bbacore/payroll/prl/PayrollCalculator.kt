@@ -292,8 +292,44 @@ internal object PayrollCalculator {
             PROVISION_VACATION to PayrollMath.mulDiv(wage, 1, 24),
         )
 
-    /** BR-PRL-021: the fortnight advance of a `MENSUAL_ANTICIPO` file, half the monthly salary in force on the 15th, floored to the cent. */
-    fun advance(monthlySalary: Long): Long = monthlySalary / 2
+    /**
+     * BR-PRL-054 (RUN-2): the advance a rule sets for a file of the cut, in cents: the cut's rate or the file's own (basis points of the
+     * monthly salary in force on the 15th, rounded half up to the cent), a fixed amount, or none.
+     */
+    fun advance(
+        monthlySalary: Long,
+        rule: AdvanceRule,
+        generalRateBp: Int,
+    ): Long =
+        when (rule.mode) {
+            AdvanceMode.GENERAL -> PayrollMath.mulDiv(monthlySalary, generalRateBp.toLong(), BP)
+            AdvanceMode.PORCENTAJE -> PayrollMath.mulDiv(monthlySalary, checkNotNull(rule.rateBp).toLong(), BP)
+            AdvanceMode.MONTO -> checkNotNull(rule.amount)
+            AdvanceMode.OMITIR -> 0
+        }
+
+    /**
+     * BR-PRL-054: what the employee has earned in the month up to [upTo] (the 15th, or the month's end): the salary for the days in service
+     * on the labour month of 30 days (a whole span is the whole 15 or 30 days), floored to the cent, less the absence losses of the approved
+     * documents ([absenceMilliDays], thousandths of a day, at salary / 30 each), never below 0.
+     */
+    fun earnedTo(
+        monthlySalary: Long,
+        hireDate: LocalDate,
+        terminationDate: LocalDate?,
+        monthStart: LocalDate,
+        upTo: LocalDate,
+        absenceMilliDays: Long,
+    ): Long {
+        val from = maxOf(monthStart, hireDate)
+        val to = minOf(upTo, terminationDate ?: upTo)
+        if (to < from) return 0
+        val full = if (upTo.dayOfMonth == upTo.lengthOfMonth()) MONTH_DAYS else upTo.dayOfMonth.toLong()
+        val days = if (from == monthStart && to == upTo) full else minOf(to.toEpochDay() - from.toEpochDay() + 1, full)
+        val base = monthlySalary * days / MONTH_DAYS
+        val loss = minOf(monthlySalary * absenceMilliDays / (MONTH_DAYS * THOUSAND), base)
+        return base - loss
+    }
 
     private class Hours(
         val relief: Long,

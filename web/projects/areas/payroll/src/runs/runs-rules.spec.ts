@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   PREPARABLE_KINDS,
+  advanceAmount,
+  advanceMarks,
+  advanceSendable,
+  bpToPercent,
+  canEditCut,
+  cutBankLabel,
+  cutBanksFor,
+  cutDefaultAccount,
+  canRecall,
+  cutRules,
+  percentToBp,
+  ruleFits,
+  sealState,
   RUN_STATUSES,
   RUN_STATUS_TONE,
   STEP_PERMISSION,
@@ -205,5 +218,107 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
     ]);
     expect(groups[0].lines).toHaveLength(2);
     expect(groupByPair([])).toEqual([]);
+  });
+
+  // RUN-2 (BR-PRL-054): the figures of TC-PRL-081-01 and -03.
+  it('computes an advance by its mode, a rate rounded half up to the cent', () => {
+    const salary = 400_228;
+    expect(advanceAmount(salary, 'GENERAL', 3000, null, null)).toBe(120_068);
+    expect(advanceAmount(salary, 'PORCENTAJE', 3000, 2000, null)).toBe(80_046);
+    expect(advanceAmount(salary, 'MONTO', 3000, null, 150_000)).toBe(150_000);
+    expect(advanceAmount(salary, 'OMITIR', 3000, null, null)).toBe(0);
+    expect(advanceAmount(1_000_000, 'GENERAL', 5000, null, null)).toBe(500_000);
+    expect(advanceAmount(1, 'GENERAL', 5000, null, null)).toBe(1);
+    expect(advanceAmount(1_000_000, 'GENERAL', 0, null, null)).toBe(0);
+  });
+
+  it('marks an amount above what is earned to the 15th and above the ceiling', () => {
+    expect(advanceMarks(100, 100, 200)).toEqual({ excess: false, overCeiling: false });
+    expect(advanceMarks(101, 100, 200)).toEqual({ excess: true, overCeiling: false });
+    expect(advanceMarks(201, 100, 200)).toEqual({ excess: true, overCeiling: true });
+  });
+
+  it('reads a percentage into basis points and back', () => {
+    expect(percentToBp('50')).toBe(5000);
+    expect(percentToBp('12.5')).toBe(1250);
+    expect(percentToBp('12,25')).toBe(1225);
+    expect(percentToBp('100')).toBe(10_000);
+    expect(percentToBp('0')).toBe(0);
+    for (const bad of ['', 'x', '100.01', '101', '-5', '1.234', '5%']) expect(percentToBp(bad)).toBeNull();
+    expect(bpToPercent(5000)).toBe('50');
+    expect(bpToPercent(1250)).toBe('12.5');
+    expect(bpToPercent(1205)).toBe('12.05');
+    expect(bpToPercent(0)).toBe('0');
+    expect(bpToPercent(10_000)).toBe('100');
+  });
+
+  it('sends only the files that depart from the general rate, each with the one field its mode takes', () => {
+    const rows = [
+      { employeeId: 'a', mode: 'GENERAL' as const, rateBp: 100, amount: 5, note: 'x' },
+      { employeeId: 'b', mode: 'PORCENTAJE' as const, rateBp: 2000, amount: 5, note: 'x' },
+      { employeeId: 'c', mode: 'MONTO' as const, rateBp: 100, amount: 150_000, note: 'x' },
+      { employeeId: 'd', mode: 'OMITIR' as const, rateBp: 100, amount: 5, note: '  Con licencia  ' }
+    ];
+    expect(cutRules(rows)).toEqual([
+      { employeeId: 'b', mode: 'PORCENTAJE', rateBp: 2000 },
+      { employeeId: 'c', mode: 'MONTO', amount: 150_000 },
+      { employeeId: 'd', mode: 'OMITIR', note: 'Con licencia' }
+    ]);
+    expect(cutRules([])).toEqual([]);
+  });
+
+  it('checks a rule against its mode', () => {
+    const base = { employeeId: 'a', rateBp: null, amount: null, note: '' };
+    expect(ruleFits({ ...base, mode: 'GENERAL' })).toBe(true);
+    expect(ruleFits({ ...base, mode: 'PORCENTAJE' })).toBe(false);
+    expect(ruleFits({ ...base, mode: 'PORCENTAJE', rateBp: 0 })).toBe(true);
+    expect(ruleFits({ ...base, mode: 'MONTO', amount: 0 })).toBe(false);
+    expect(ruleFits({ ...base, mode: 'MONTO', amount: 1 })).toBe(true);
+    expect(ruleFits({ ...base, mode: 'OMITIR', note: 'ab' })).toBe(false);
+    expect(ruleFits({ ...base, mode: 'OMITIR', note: ' Baja ' })).toBe(true);
+    expect(ruleFits({ ...base, mode: 'OMITIR', note: 'x'.repeat(161) })).toBe(false);
+  });
+
+  it('lets only the preparer edit a draft advance and recall a submitted one', () => {
+    const can = true;
+    const draft = { kind: 'ANTICIPO', status: 'BORRADOR', preparedBy: 'u1' };
+    expect(canEditCut(draft, 'u1', can)).toBe(true);
+    expect(canEditCut(draft, 'u2', can)).toBe(false);
+    expect(canEditCut(draft, 'u1', false)).toBe(false);
+    expect(canEditCut({ ...draft, kind: 'ORDINARIA' }, 'u1', can)).toBe(false);
+    expect(canEditCut({ ...draft, status: 'EN_REVISION' }, 'u1', can)).toBe(false);
+    expect(canRecall({ ...draft, status: 'EN_REVISION' }, 'u1', can)).toBe(true);
+    expect(canRecall({ ...draft, status: 'VALIDADA' }, 'u1', can)).toBe(true);
+    expect(canRecall({ ...draft, status: 'VALIDADA' }, 'u2', can)).toBe(false);
+    expect(canRecall(draft, 'u1', can)).toBe(false);
+    expect(canRecall({ ...draft, status: 'APROBADA' }, 'u1', can)).toBe(false);
+    expect(canRecall({ ...draft, kind: 'ORDINARIA', status: 'EN_REVISION' }, 'u1', can)).toBe(false);
+  });
+
+  it('sends an advance only with its load sealed by the sender and still current', () => {
+    expect(sealState({ loadConfirmedBy: null, loadCurrent: false }, 'u1')).toBe('NONE');
+    expect(sealState({ loadConfirmedBy: 'u1', loadCurrent: true }, 'u1')).toBe('MINE');
+    expect(sealState({ loadConfirmedBy: 'u2', loadCurrent: true }, 'u1')).toBe('OTHER');
+    expect(sealState({ loadConfirmedBy: 'u1', loadCurrent: false }, 'u1')).toBe('STALE');
+    expect(advanceSendable({ advance: { loadConfirmedBy: 'u1', loadCurrent: true } }, 'u1')).toBe(true);
+    expect(advanceSendable({ advance: { loadConfirmedBy: 'u2', loadCurrent: true } }, 'u1')).toBe(false);
+    expect(advanceSendable({ advance: { loadConfirmedBy: 'u1', loadCurrent: false } }, 'u1')).toBe(false);
+    expect(advanceSendable({ advance: null }, 'u1')).toBe(false);
+  });
+
+  it('shows a bank as name, bank and the last four of its number, and offers no bank that books on the chosen account', () => {
+    const bank = { id: 'b1', name: 'BAC Monetaria quetzales', bankName: 'BAC', maskedNumber: '*****1234', ledgerAccountId: 'l1' };
+    expect(cutBankLabel(bank)).toBe('BAC Monetaria quetzales · BAC · ****1234');
+    const other = { ...bank, id: 'b2', ledgerAccountId: 'l2' };
+    expect(cutBanksFor([bank, other], 'l1').map((item) => item.id)).toEqual(['b2']);
+    expect(cutBanksFor([bank, other], null)).toHaveLength(2);
+    expect(cutBanksFor([bank, other], 'l9')).toHaveLength(2);
+    expect(
+      cutDefaultAccount([
+        { id: 'a1', isDefault: false },
+        { id: 'a2', isDefault: true }
+      ])
+    ).toBe('a2');
+    expect(cutDefaultAccount([{ id: 'a1', isDefault: false }])).toBeNull();
   });
 });

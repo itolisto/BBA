@@ -2,18 +2,24 @@ import { expect, test } from '@playwright/test';
 import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
 import {
+  advanceBankId,
   approveApplication,
   approveChange,
   approveOpening,
+  approvedAdvance,
   clearBenefits,
   createEmployee,
+  createVerifiedEmployee,
   freshEmployeeCode,
   openFile,
+  openedPeriod,
   payApplication,
+  payLot,
   proposeChange,
   recordOpening,
   requestApplication,
-  retire
+  retire,
+  undoRun
 } from './support/payroll';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
@@ -147,6 +153,70 @@ test.describe('UC-PRL-055 The loans report', () => {
     } finally {
       await finance.context().close();
       await retire(browser, page, fileId, employeeId);
+    }
+  });
+});
+
+// UC-PRL-084 (RUN-2): the advance ledger of a month. January 2026 is a month no other spec runs a payroll for, and the ledger counts the
+// advances paid up to the month, so what other specs leave in later months does not reach it. The spec opens its own file (Q10,000.00 a
+// month), prepares and pays the month's advance as the people of the flow do over the API, and puts the run back in `finally`.
+test.describe('UC-PRL-084 The advance ledger of a month', () => {
+  test('TC-PRL-084-04 the accountant opens the ledger of the month: the employee with the advance and the account reconciled', async ({
+    page,
+    browser
+  }) => {
+    test.setTimeout(240_000);
+    const hr = await personPage(browser, USERS.hr);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    const people = { hr, contador: page, finance };
+    await signIn(page, USERS.contador);
+    const employeeId = await createVerifiedEmployee(browser, `Colaborador libro anticipos e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    let runId: string | null = null;
+    try {
+      const code = freshEmployeeCode();
+      const file = await openFile(hr, employeeId, code, '2025-06-01', 'MENSUAL_ANTICIPO', 1_000_000, '2026-01-01');
+      fileId = file.id;
+      const run = await approvedAdvance(people, await openedPeriod(hr, '2026-01', 'Q1'));
+      runId = run.id;
+      await payLot(treasury, run.id, run.lots[0].id, await advanceBankId(finance), { reference: `AN-${Date.now()}` });
+      const paid = await (await page.request.get(`/api/v1/payroll/runs/${run.id}`)).json();
+      const advance = paid.employees
+        .find((employee: { employeeCode: string }) => employee.employeeCode === code)
+        .lines.find((line: { concept: string }) => line.concept === 'ANTICIPO').amount as number;
+      expect(advance).toBeGreaterThan(0);
+      const text = (cents: number): string => (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+      await page.goto('/nomina/reportes?informe=ADVANCES');
+      await expect(page.getByTestId('advances-month')).toBeVisible();
+      await choose(page, page.getByTestId('advances-month'), '01/2026');
+      await expect(page.getByTestId('advances-employees')).toBeVisible();
+      const row = page.locator(`tr[data-testid="advance-row"][data-code="${code}"]`);
+      await expect(row).toHaveCount(1);
+      await expect(row.getByTestId('advance-advanced')).toHaveText(text(advance));
+      await expect(row.getByTestId('advance-applied')).toHaveText('0.00');
+      await expect(row.getByTestId('advance-carried-out')).toHaveText(text(advance));
+
+      // The accounts' table: payroll's balance beside the books', every account the advances use agreeing.
+      await expect(page.getByTestId('advances-accounts')).toBeVisible();
+      const accounts = page.getByTestId('advance-account');
+      expect(await accounts.count()).toBeGreaterThan(0);
+      for (const account of await accounts.all()) {
+        await expect(account).toHaveAttribute('data-reconciled', 'true');
+        await expect(account.getByTestId('advance-reconciliation')).toContainText('Conciliada');
+        await expect(account.getByTestId('advance-books')).toHaveText(await account.getByTestId('advance-payroll').innerText());
+      }
+      await expect(page).toHaveURL(/informe=ADVANCES/);
+    } finally {
+      try {
+        if (runId) await undoRun(people, runId);
+      } finally {
+        await retire(browser, hr, fileId, employeeId);
+        await treasury.context().close();
+        await finance.context().close();
+        await hr.context().close();
+      }
     }
   });
 });

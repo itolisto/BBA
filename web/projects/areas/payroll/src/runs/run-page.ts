@@ -30,13 +30,16 @@ import { firstValueFrom } from 'rxjs';
 import { HeldCaseActions } from '../cases/case-actions';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
+import { AdvanceCutPanel } from './advance-cut';
 import { PayRunDialog } from './pay-dialog';
 import {
   LOT_STATUS_TONE,
   type LotStatus,
   RUN_STATUS_TONE,
   type RunStatus,
+  advanceSendable,
   canHold,
+  canRecall,
   groupByPair,
   hasTransfer,
   isAdvance,
@@ -77,6 +80,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     ErrorStateComponent,
     StatusTagComponent,
     HeldCasesPanel,
+    AdvanceCutPanel,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -152,7 +156,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 variant="filled"
                 icon="send"
                 data-testid="submit-run"
-                [disabled]="r.stale"
+                [disabled]="r.stale || !sendable(r)"
                 [label]="'payroll.runs.actions.submit' | translate"
                 (clicked)="submit(r)"
               />
@@ -163,6 +167,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 data-testid="discard-run"
                 [label]="'payroll.runs.actions.discard' | translate"
                 (clicked)="discard(r)"
+              />
+            }
+            @if (canRecall(r, session.me()?.user?.id, session.can('payroll.prepare'))) {
+              <bba-button
+                variant="outlined"
+                icon="edit"
+                data-testid="recall-run"
+                [label]="'payroll.runs.actions.recall' | translate"
+                (clicked)="recall(r)"
               />
             }
             @if (r.status === 'EN_REVISION' && session.can('payroll.review')) {
@@ -247,6 +260,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             }
           </div>
 
+          @if (submitHint(r); as hint) {
+            <p class="text-secondary" data-testid="submit-hint">{{ hint | translate }}</p>
+          }
+
           <div class="sections">
             <bba-card [heading]="'payroll.runs.totals' | translate">
               <bba-key-value data-testid="run-totals" [items]="totals()" />
@@ -255,6 +272,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <bba-key-value data-testid="run-approval" [items]="approval()" />
             </bba-card>
           </div>
+
+          @if (r.advance) {
+            <bba-advance-cut-panel [run]="r" (changed)="reload()" (dirtyChange)="cutDirty.set($event)" />
+          }
 
           @if (liveLots(r).length > 0) {
             <section class="section" data-testid="run-lots-section">
@@ -622,6 +643,9 @@ export class PayrollRunPage {
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly downloading = signal(false);
+  /** The cut's form differs from what the server holds (RUN-2): an advance is not sent until it is saved and sealed. */
+  protected readonly cutDirty = signal(false);
+  protected readonly canRecall = canRecall;
   private readonly opened = signal<ReadonlySet<string>>(new Set());
   protected readonly isDraft = isDraft;
   protected readonly isAdvance = isAdvance;
@@ -777,6 +801,34 @@ export class PayrollRunPage {
       });
   }
 
+  /** Whether an advance may be sent: its load sealed by the person sending it, still current, with no unsaved edit; other runs always. */
+  protected sendable(run: PayrollRunResponse): boolean {
+    if (!isAdvance(run.kind)) return true;
+    return !this.cutDirty() && advanceSendable(run, this.session.me()?.user?.id);
+  }
+
+  /** The text under the actions telling why "Enviar" is shut (RUN-2, UC-PRL-082): the key of the hint, or null. */
+  protected submitHint(run: PayrollRunResponse): string | null {
+    if (!isAdvance(run.kind) || !isDraft(run.status) || this.sendable(run)) return null;
+    return this.cutDirty() ? 'payroll.runs.cut.hint.dirty' : 'payroll.runs.cut.hint.unsealed';
+  }
+
+  /** UC-PRL-083: the preparer takes a submitted advance back to its draft to correct the cut; the review and the seal are cleared. */
+  protected recall(run: PayrollRunResponse): void {
+    this.confirm
+      .confirm({
+        title: 'payroll.runs.recall.title',
+        message: 'payroll.runs.recall.message',
+        params: { number: run.number },
+        confirmLabel: 'payroll.runs.recall.confirm',
+        icon: 'edit',
+        action: () => this.api.recallPayrollAdvance({ path: { id: run.id }, header: this.headers(run) })
+      })
+      .subscribe((done) => {
+        if (done) this.done('payroll.runs.recalled');
+      });
+  }
+
   /** UC-PRL-021. */
   protected submit(run: PayrollRunResponse): void {
     this.confirm
@@ -820,6 +872,8 @@ export class PayrollRunPage {
         params: { number: run.number },
         confirmLabel: 'payroll.runs.approve.confirm',
         icon: 'task_alt',
+        // PRL_ADVANCE_OVER_CEILING (UC-PRL-022 E10) names the files over their ceiling (a list of codes).
+        errorParams: (error) => ({ ...error.params, employees: employeesText(error.params['employees']) }),
         action: () => this.api.approvePayrollRun({ path: { id: run.id }, header: this.headers(run) })
       })
       .subscribe((done) => {

@@ -1,6 +1,8 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import {
+  advanceBankId,
+  sealedAdvance,
   applicationsOf,
   approveApplication,
   approveChange,
@@ -577,7 +579,8 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
     await row.getByTestId('toggle-lines').click();
     await expect(hr.locator('tr[data-testid="run-line"][data-concept="ANTICIPO"]')).toContainText('5,000.00');
 
-    let run = await readRun(hr, advanceId);
+    // RUN-2: the cut names the bank treasury pays from (BAC, below) and the preparer seals the load before sending it.
+    let run = await sealedAdvance(hr, await readRun(hr, advanceId), await advanceBankId(finance));
     run = await runStep(hr, run, 'submit');
     run = await runStep(contador, run, 'review');
     await runStep(finance, run, 'approve');
