@@ -107,6 +107,11 @@ internal data class EmployeeFacts(
      * summed, in cents). It is deducted inside the `AUSENCIA` line, in place of the salary ÷ 30 × days of the documents it replaces.
      */
     val absenceAdjustmentCents: Long = 0,
+    /**
+     * T-PRL-RUN RUN-4 (BR-PRL-061): the ISR the operator typed for the month, which the run withholds instead of the rule's figure (0 allowed);
+     * null: the rule's. It binds only a run that closes the month.
+     */
+    val isrOverride: Long? = null,
 )
 
 internal data class PeriodFacts(
@@ -128,6 +133,8 @@ internal data class ComputedLine(
 
 internal data class EmployeeResult(
     val lines: List<ComputedLine>,
+    /** BR-PRL-061: the ISR the rule gives, whatever the line holds (the operator's amount replaces it), kept as the entry's `estimated`. */
+    val ruleIsr: Long = 0,
 ) {
     fun amount(concept: String): Long = lines.filter { it.concept == concept }.sumOf { it.amount }
 }
@@ -178,6 +185,15 @@ internal object PayrollCalculator {
      * payment line S, so that gross and net are S - A.
      */
     const val APLICACION_NETEADA = "APLICACION_NETEADA"
+
+    /** T-PRL-RUN RUN-4 (BR-PRL-058): a court-ordered withholding, a positive deduction taken after the advance. */
+    const val RETENCION_JUDICIAL = "RETENCION_JUDICIAL"
+
+    /** BR-PRL-060 (V338 L35213): the association fee's `TASA` mode, 3 % in basis points. */
+    const val FEE_RATE_BP = 300L
+
+    /** BR-PRL-060: the fee of the `TASA` mode, [FEE_RATE_BP] of [base] (the month's salary after absences), rounded half up. */
+    fun rateFee(base: Long): Long = PayrollMath.mulDiv(maxOf(0, base), FEE_RATE_BP, BP)
 
     private const val MONTH_DAYS = 30L
     private const val QUINCENA_DAYS = 15L
@@ -264,20 +280,20 @@ internal object PayrollCalculator {
         val base = wage + if (facts.optIn) bonus + facts.productivity else 0
         val igss = PayrollMath.mulDiv(base, parameters.igssLaboralBp, BP)
         add(IGSS_LABORAL, igss)
-        val isr =
+        val ruleIsr =
             if (period.closesMonth && parameters.isr != null) {
                 minOf(isrOf(period, facts, parameters, parameters.isr), maxOf(0, wage + bonus + facts.productivity - igss))
             } else {
                 0
             }
-        add(ISR, isr)
+        add(ISR, if (period.closesMonth) facts.isrOverride ?: ruleIsr else 0)
         add(IGSS_PATRONAL, PayrollMath.mulDiv(base, parameters.igssPatronalBp, BP))
         add(INTECAP, PayrollMath.mulDiv(base, parameters.intecapBp, BP))
         add(IRTRA, PayrollMath.mulDiv(base, parameters.irtraBp, BP))
         add(PRESTAMO_ABONO, facts.loanInstalment)
         add(CUOTA_ASOCIACION, facts.fee)
         provisions(ordinaryPay, wage).forEach { (concept, amount) -> add(concept, amount) }
-        return EmployeeResult(lines)
+        return EmployeeResult(lines, ruleIsr)
     }
 
     /**

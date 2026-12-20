@@ -176,7 +176,7 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
 
   it('sorts the standing concepts, the loan and the fee on their sides of the pay slip (T-PRL P3)', () => {
     for (const concept of ['COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD']) expect(sideOf(concept)).toBe('earning');
-    for (const concept of ['PRESTAMO_ABONO', 'CUOTA_ASOCIACION']) expect(sideOf(concept)).toBe('deduction');
+    for (const concept of ['PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'RETENCION_JUDICIAL']) expect(sideOf(concept)).toBe('deduction');
   });
 
   it("pays an advance whole by transfer, whatever the file's method", () => {

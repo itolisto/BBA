@@ -111,13 +111,25 @@ The entry's errors of slice 20d (`PRL_SYSTEM_ACCOUNT_MISSING`, `PRL_ENTRY_TOO_LA
 |---|---|---|
 | 1 | System | As UC-PRL-021 E10 and E11 at the approval: an entry saved or discarded after the last computation, or a line the file's permissions no longer allow: `409` or `422`; the run stays as it was |
 
+**E15: A deduction or an ISR entry changed after the run was computed** (at Step 3) `PRL_DEDUCTION_CHANGED` (BR-PRL-058, BR-PRL-060, BR-PRL-061)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-PRL-021 E12 at the approval: a deduction row or an ISR entry saved after the last computation: `409`, `params.employees`; the run stays as it was |
+
+**E16: An `OPERADOR` file with no ISR entry** (at Step 3) `PRL_ISR_ENTRY_MISSING` (BR-PRL-061)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-PRL-021 E13 at the approval: `422`, `params.employees` |
+
 **A-entries: The approval integrates the entries** (at Step 4): the entries `EN_PLANILLA` of the run become `INTEGRADA`; a return of the run (UC-PRL-023) sets them `BORRADOR` again; the void of an approved run (UC-PRL-025) thaws them the same way, so the next run's submission freezes them again and their savers are its makers.
 
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/approve`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `PRL_RECIPIENT_CHANGED` (409), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_ENTRY_TOO_LARGE` (422), `PRL_EMPLOYEE_DIMENSION_MISSING` (422), `PRL_MOVEMENT_DATE_INVALID` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), and the ledger's posting codes, `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_RUN_ENTRIES_CHANGED` (409), `PRL_CONCEPT_NOT_ALLOWED` (422).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `PRL_RECIPIENT_CHANGED` (409), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_ENTRY_TOO_LARGE` (422), `PRL_EMPLOYEE_DIMENSION_MISSING` (422), `PRL_MOVEMENT_DATE_INVALID` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), and the ledger's posting codes, `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_RUN_ENTRIES_CHANGED` (409), `PRL_CONCEPT_NOT_ALLOWED` (422), `PRL_DEDUCTION_CHANGED` (409), `PRL_ISR_ENTRY_MISSING` (422).
 
 #### Test Cases
 
@@ -172,5 +184,6 @@ The entry's errors of slice 20d (`PRL_SYSTEM_ACCOUNT_MISSING`, `PRL_ENTRY_TOO_LA
 | TC-PRL-022-69 | A run past its draft with no fingerprint is refused, and a return and a recomputation clear it | A submitted run whose stored fingerprint the owner erased (as a run computed before the migration has none); the same again after the review | Review (then approve); return; recompute; submit; review; approve | `409` `PRL_PERSONNEL_NOT_CONFIRMED` (`ROSTER_CHANGED`) each time; after the return and the recomputation the fingerprint is written and the steps pass | E13 step 2 | api |
 | TC-PRL-022-70 | The approval integrates the entries | A submitted and reviewed run with an entry | Approve | `200` and the entry `INTEGRADA` with the run | The run's lines paid the entry's values | api |
 | TC-PRL-022-71 | A permission withdrawn between the submission and the approval | A reviewed run with an entry of hours; the file's overtime permission set off by the owner | Approve | `422` `PRL_CONCEPT_NOT_ALLOWED` | The run stays `VALIDADA`; the entry `EN_PLANILLA` | api |
+| TC-PRL-022-72 | A deduction saved after the computation | A reviewed run whose deduction row is newer than its computation | Approve | `409` `PRL_DEDUCTION_CHANGED` with `params.employees` | The run stays `VALIDADA` | api |
 
 ---

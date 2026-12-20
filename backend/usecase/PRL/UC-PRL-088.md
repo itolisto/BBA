@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35152, L35198-L35219, L35255-L35259 (judicial, loan, fee, advance).
 
-**Implementation Status:** Not built (designed 2026-12-20, T-PRL-RUN RUN-4).
+**Implementation Status:** Stage 1 built (T-PRL-RUN RUN-4, 2026-12-20, backend only): the judicial deduction, the fee and loan overrides: `RunDeductionService.saveDeductions`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219061900__prl_run_deductions` (`payroll_run_deduction`, its guard); TC-PRL-088-01..07, 088-11, 088-13. The advances (`advances`, `PRL_SALARY_ADVANCE_REFUSED`), TC-PRL-088-08..10 and the screen (088-12) are not built: they wait for T-TRE's `SalaryAdvances` seam.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -80,7 +80,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A row with no judicial amount, no override and no advance is not stored (it removes the employee's row): the standing loan and fee and the due advances' absent decisions apply |
+| 1 | System | A row with no judicial amount, no override and no advance is kept as a tombstone of defaults, never deleted (its `saved_at` is what the staleness check compares, so a removal after the computation is a change, `PRL_DEDUCTION_CHANGED`): the standing loan and fee and the due advances' absent decisions apply. A save that changes nothing (a first save of the defaults, or the same values) writes nothing and no audit event |
 
 **A2: Without the salary-advance seam** (at Step 5)
 
@@ -112,3 +112,4 @@
 | TC-PRL-088-12 | On screen | A draft settlement | "Descuentos" of an employee: a judicial amount and its order, a fee override | The row shows the deductions; the totals change after "Recalcular" | | e2e |
 
 ---
+| TC-PRL-088-13 | The database proves the row | A draft settlement; a file with a line and one without | Direct writes by the owner: a row for the file with no line; a second row of one file; a court order with no amount; a `saved_at` that does not move forward; any write once the run is submitted | `23514` (a duplicate `23505`) | The guard `payroll_run_deduction_guard` and the checks refuse each | api |

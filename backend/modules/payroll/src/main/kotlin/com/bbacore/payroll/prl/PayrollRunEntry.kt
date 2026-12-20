@@ -75,6 +75,8 @@ internal object PayrollRunEntry {
             // T-PRL P3 (BR-PRL-031, BR-PRL-046): the loan's instalment and the association fee, each on the file's own dimensions.
             PayrollCalculator.PRESTAMO_ABONO to "EMPLOYEE_LOANS",
             PayrollCalculator.CUOTA_ASOCIACION to "ASSOCIATION_FEES_PAYABLE",
+            // T-PRL-RUN RUN-4 (BR-PRL-058): a court-ordered withholding has its own payable.
+            PayrollCalculator.RETENCION_JUDICIAL to "JUDICIAL_WITHHOLDINGS_PAYABLE",
         )
 
     /** The roles in the order their lines are written: debits first, then credits. */
@@ -100,6 +102,7 @@ internal object PayrollRunEntry {
             "PAYROLL_ADVANCES",
             "EMPLOYEE_LOANS",
             "ASSOCIATION_FEES_PAYABLE",
+            "JUDICIAL_WITHHOLDINGS_PAYABLE",
         )
 
     /** The most lines a journal entry holds (BR-JRN-001). */

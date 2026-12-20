@@ -28473,7 +28473,7 @@
             "type" : "integer"
           },
           "deductions" : {
-            "description" : "The IGSS, the ISR, the loan and the fee; the advance netted is `advanceApplied`",
+            "description" : "The IGSS, the ISR, the loan, the fee and the judicial withholding; the advance netted is `advanceApplied`",
             "format" : "int64",
             "type" : "integer"
           },
@@ -28497,6 +28497,11 @@
             "type" : "integer"
           },
           "isr" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "judicial" : {
+            "description" : "A court-ordered withholding of the settlement (RETENCION_JUDICIAL, BR-PRL-058)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -28538,7 +28543,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "absence", "adjustment", "advance", "advanceApplied", "aguinaldo", "associationFee", "bono14", "bonus", "commission", "deductions", "doubleTime", "extraBonus", "gross", "igss", "isr", "loan", "net", "nettedApplication", "overtime", "productivityIncentive", "relief", "salary", "vacation" ],
+        "required" : [ "absence", "adjustment", "advance", "advanceApplied", "aguinaldo", "associationFee", "bono14", "bonus", "commission", "deductions", "doubleTime", "extraBonus", "gross", "igss", "isr", "judicial", "loan", "net", "nettedApplication", "overtime", "productivityIncentive", "relief", "salary", "vacation" ],
         "type" : "object"
       },
       "PayrollLotResponse" : {
@@ -34778,6 +34783,92 @@
         "required" : [ "employeeCode", "employeeId", "id", "note", "stage" ],
         "type" : "object"
       },
+      "RunDeductionRequest" : {
+        "properties" : {
+          "courtOrder" : {
+            "description" : "3 to 120 characters; with a judicial amount above 0 and only then",
+            "type" : [ "string", "null" ]
+          },
+          "feeAmount" : {
+            "description" : "Cents, 0 to 100 000 000; with `MONTO` and only then",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "feeMode" : {
+            "description" : "Null: the standing fee",
+            "enum" : [ "TASA", "MONTO", "NINGUNA" ],
+            "type" : [ "string", "null" ]
+          },
+          "feeReference" : {
+            "description" : "3 to 120 characters; with a fee mode and only then",
+            "type" : [ "string", "null" ]
+          },
+          "judicialAmount" : {
+            "description" : "Cents, 0 to 100 000 000; above 0 needs the court order",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "loanAmount" : {
+            "description" : "Cents, 0 up to the loan's balance now; null: the standing instalment",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "loanReference" : {
+            "description" : "3 to 120 characters; with the loan amount and only then",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "judicialAmount" ],
+        "type" : "object"
+      },
+      "RunDeductionResponse" : {
+        "properties" : {
+          "courtOrder" : {
+            "type" : [ "string", "null" ]
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "feeAmount" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "feeMode" : {
+            "enum" : [ "TASA", "MONTO", "NINGUNA" ],
+            "type" : [ "string", "null" ]
+          },
+          "feeReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "judicialAmount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "loanAmount" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "loanReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "runVersion" : {
+            "description" : "The run's version, which a following change sends as If-Match",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "savedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "savedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "employeeId", "judicialAmount", "runVersion" ],
+        "type" : "object"
+      },
       "RunEmployeeChoice" : {
         "properties" : {
           "employeeId" : {
@@ -34843,6 +34934,63 @@
           }
         },
         "required" : [ "deductions", "employeeCode", "fileId", "gross", "lines", "net", "paymentMethod", "position", "salaryChanged" ],
+        "type" : "object"
+      },
+      "RunIsrEntryRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, 0 to 100 000 000; required with `OPERADOR`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "mode" : {
+            "enum" : [ "AUTOMATICO", "OPERADOR" ],
+            "type" : "string"
+          },
+          "reference" : {
+            "description" : "3 to 160 characters; required with `OPERADOR`",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "mode" ],
+        "type" : "object"
+      },
+      "RunIsrEntryResponse" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "estimated" : {
+            "description" : "The rule's ISR at the last computation of the run with this entry; null before it",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "mode" : {
+            "enum" : [ "AUTOMATICO", "OPERADOR" ],
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "runVersion" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "savedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "savedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "employeeId", "mode", "runVersion" ],
         "type" : "object"
       },
       "RunLineResponse" : {
@@ -35173,7 +35321,7 @@
             "type" : "integer"
           },
           "otherDeductions" : {
-            "description" : "The loan's instalment and the association fee",
+            "description" : "The loan's instalment, the association fee and the judicial withholding",
             "format" : "int64",
             "type" : "integer"
           },
@@ -42702,7 +42850,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -62750,6 +62898,61 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/runs/{id}/deductions/{employeeId}" : {
+      "put" : {
+        "operationId" : "saveRunDeductions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The labour file's id",
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RunDeductionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunDeductionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-088: Record an employee's deductions in a settlement",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/runs/{id}/discard" : {
       "post" : {
         "operationId" : "discardPayrollRun",
@@ -62843,6 +63046,61 @@
           }
         },
         "summary" : "UC-PRL-075: Hold an employee out of a reviewed payroll run",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/isr/{employeeId}" : {
+      "put" : {
+        "operationId" : "saveRunIsrEntry",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The labour file's id",
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RunIsrEntryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunIsrEntryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-089: Record an employee's ISR for the month",
         "tags" : [ "PRL" ]
       }
     },
@@ -73329,7 +73587,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE" ],
             "type" : "string"
           }
         } ],

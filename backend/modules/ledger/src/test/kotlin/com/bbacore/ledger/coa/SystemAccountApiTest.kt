@@ -70,6 +70,7 @@ class SystemAccountApiTest : CoaApiTest() {
             "PAYROLL_COMMISSIONS",
             "EMPLOYEE_LOANS",
             "ASSOCIATION_FEES_PAYABLE",
+            "JUDICIAL_WITHHOLDINGS_PAYABLE",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""

@@ -641,6 +641,10 @@
         "ASSOCIATION_FEES_PAYABLE": {
           "name": "Cuotas de asociación por pagar",
           "use": "Cuotas de la asociación solidarista que la planilla descuenta y entrega a la asociación (provisional)"
+        },
+        "JUDICIAL_WITHHOLDINGS_PAYABLE": {
+          "name": "Retenciones judiciales por pagar",
+          "use": "Lo que un juzgado ordena retener del pago de un empleado; la planilla lo acredita y se entrega al juzgado (provisional)"
         }
       }
     },

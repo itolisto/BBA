@@ -187,6 +187,12 @@ internal enum class PrlErrorCode(
     /** BR-PRL-046 (T-PRL P3): the instalment of a loan is outside the principal's 24th to 5th; `params.minimum`, `params.maximum` (cents). */
     PRL_LOAN_INSTALMENT_INVALID(422),
 
+    /** BR-PRL-060 (RUN-4): the month's override of a loan's instalment is above the loan's balance; `params.balance` (cents), or `params.employees` at a recomputation. */
+    PRL_LOAN_OVERRIDE_INVALID(422),
+
+    /** BR-PRL-061 (RUN-4): a file whose ISR method is `OPERADOR` has no entry for the month; `params.employees` (their codes). */
+    PRL_ISR_ENTRY_MISSING(422),
+
     /** BR-PRL-048 (T-PRL P4): a live (`PENDIENTE` or `APROBADO`) opening exists for the benefit and cycle; `params.opening` (its id). */
     PRL_OPENING_EXISTS(409),
 

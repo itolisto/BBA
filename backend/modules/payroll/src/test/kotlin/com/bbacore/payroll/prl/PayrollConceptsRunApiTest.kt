@@ -58,6 +58,8 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             "PAYROLL_COMMISSIONS" to "612010102",
             "EMPLOYEE_LOANS" to "112040101",
             "ASSOCIATION_FEES_PAYABLE" to "211020301",
+            // T-PRL-RUN RUN-4 (BR-PRL-058): V41's 211020108 stands for the demo's provisional 211020113 (the test chart has V41 only).
+            "JUDICIAL_WITHHOLDINGS_PAYABLE" to "211020108",
         )
 
     private inner class Company {
@@ -839,5 +841,311 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             "2026-12-01",
             c.query("SELECT valid_from::text FROM payroll_pay_concept WHERE payroll_employee_id = '$late'") { it.getString(1) }.single(),
         )
+    }
+
+    // ---- RUN-4 (UC-PRL-088 without the advances, UC-PRL-089; BR-PRL-058, BR-PRL-060, BR-PRL-061) -----------------------------------
+
+    /** The clock a minute later: a save moves `saved_at` forward, and the clock of the tests stands still. */
+    private fun later(seconds: Long = 60) = clock.setTo(clock.instant().plusSeconds(seconds))
+
+    private fun Company.deduct(
+        run: String,
+        file: String,
+        body: String,
+        client: TestClient = hr,
+    ): ResultActions =
+        client.put("$runs/$run/deductions/$file", body, "\"${hr.get("$runs/$run").read<Int>("$.version")}\"").also { later() }
+
+    private fun Company.isr(
+        run: String,
+        file: String,
+        body: String,
+        client: TestClient = hr,
+    ): ResultActions = client.put("$runs/$run/isr/$file", body, "\"${hr.get("$runs/$run").read<Int>("$.version")}\"").also { later() }
+
+    private fun Company.net(
+        run: String,
+        code: String,
+    ): Long =
+        JsonPath
+            .read<List<Number>>(hr.get("$runs/$run").body(), "$.employees[?(@.employeeCode == '$code')].net")
+            .single()
+            .toLong()
+
+    private fun Company.operator(file: String) = owner("UPDATE payroll_employee SET isr_method = 'OPERADOR', version = version + 1 WHERE id = '$file'")
+
+    private fun Company.rows(table: String): Long = query("SELECT count(*) FROM $table") { it.getLong(1) }.single()
+
+    private fun Company.recomputed(run: String) = act(run, "recompute", hr).andExpect(status().isOk)
+
+    @Test
+    fun `TC-PRL-088-01 a judicial deduction on its own role, after the advance, stale until recomputed`() {
+        val c = Company()
+        val file = c.file("RD-1")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val before = c.net(run, "RD-1")
+        later()
+        c.deduct(run, file, """{"judicialAmount":50000,"courtOrder":"Oficio 123-2026"}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.judicialAmount").value(50_000))
+            .andExpect(jsonPath("$.courtOrder").value("Oficio 123-2026"))
+        c.submit(run).expectError(409, "PRL_DEDUCTION_CHANGED").andExpect(jsonPath("$.params.employees[0]").value("RD-1"))
+        c.recomputed(run)
+        assertEquals(50_000L, c.lines(run, "RD-1")["RETENCION_JUDICIAL"])
+        assertEquals(before - 50_000, c.net(run, "RD-1"), "the net is lowered by it")
+        c.approve(run)
+        c.close(run).andExpect(status().isOk)
+        val sides =
+            c
+                .query(
+                    "SELECT a.code, sum(l.debit), sum(l.credit) FROM journal_entry_line l JOIN account a ON a.id = l.account_id " +
+                        "WHERE l.entry_id = '${c.nomEntry(run)}' GROUP BY a.code",
+                ) { Triple(it.getString(1), it.getLong(2), it.getLong(3)) }
+                .associateBy { it.first }
+        assertEquals(50_000L, sides["211020108"]?.third, "JUDICIAL_WITHHOLDINGS_PAYABLE credit")
+        assertTrue((sides["211020203"]?.third ?: 0L) < 50_000L, "not the ISR's account")
+        assertEquals(sides.values.sumOf { it.second }, sides.values.sumOf { it.third }, "the entry nets to 0")
+        assertEquals(1, c.query("SELECT 1 FROM audit_event WHERE action = 'payroll_run.deductions'") { 1 }.size)
+    }
+
+    @Test
+    fun `TC-PRL-088-02 the fee at 3 percent, as an amount, none, and the standing one`() {
+        val c = Company()
+        val file = c.file("RD-2")
+        c.change(file, "CUOTA_ASOCIACION", "2026-11-01", """"amount":5000""")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(5_000L, c.lines(run, "RD-2")["CUOTA_ASOCIACION"])
+        later()
+        c.deduct(run, file, """{"feeMode":"TASA","feeReference":"Autorización 1"}""").andExpect(status().isOk)
+        c.recomputed(run)
+        assertEquals(15_000L, c.lines(run, "RD-2")["CUOTA_ASOCIACION"], "3 % of Q5,000.00")
+        c.deduct(run, file, """{"feeMode":"MONTO","feeAmount":7500,"feeReference":"Autorización 2"}""").andExpect(status().isOk)
+        c.recomputed(run)
+        assertEquals(7_500L, c.lines(run, "RD-2")["CUOTA_ASOCIACION"])
+        c.deduct(run, file, """{"feeMode":"NINGUNA","feeReference":"Autorización 3"}""").andExpect(status().isOk)
+        c.recomputed(run)
+        assertNull(c.lines(run, "RD-2")["CUOTA_ASOCIACION"])
+        c.deduct(run, file, "{}").andExpect(status().isOk).andExpect(jsonPath("$.feeMode").doesNotExist())
+        c.recomputed(run)
+        assertEquals(5_000L, c.lines(run, "RD-2")["CUOTA_ASOCIACION"], "the standing fee again")
+        assertEquals(1L, c.rows("payroll_run_deduction"), "one row, kept as a tombstone of defaults")
+    }
+
+    @Test
+    fun `TC-PRL-088-03 a loan override of the whole balance, of 0, and above the balance`() {
+        val c = Company()
+        val file = c.file("RD-3")
+        c.change(file, "PRESTAMO", "2026-11-01", """"principal":100000,"amount":10000""")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(10_000L, c.lines(run, "RD-3")["PRESTAMO_ABONO"])
+        c.deduct(run, file, """{"loanAmount":0,"loanReference":"Autorización 7"}""").andExpect(status().isOk)
+        c.recomputed(run)
+        assertNull(c.lines(run, "RD-3")["PRESTAMO_ABONO"], "an instalment of 0 is no line")
+        c.deduct(run, file, """{"loanAmount":100001,"loanReference":"Autorización 8"}""")
+            .expectError(422, "PRL_LOAN_OVERRIDE_INVALID")
+            .andExpect(jsonPath("$.params.balance").value(100_000))
+        c.deduct(run, file, """{"loanAmount":100000,"loanReference":"Autorización 8"}""").andExpect(status().isOk)
+        c.recomputed(run)
+        assertEquals(100_000L, c.lines(run, "RD-3")["PRESTAMO_ABONO"])
+        assertEquals(100_000L, c.loan(file).first, "the preparation moves no balance")
+        c.approve(run)
+        c.close(run).andExpect(status().isOk)
+        assertEquals(0L to "SALDADO", c.loan(file), "the lot's payment lowered the loan by the override")
+    }
+
+    @Test
+    fun `TC-PRL-088-04 the body`() {
+        val c = Company()
+        val file = c.file("RD-4")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        listOf(
+            """{"judicialAmount":50000}""",
+            """{"judicialAmount":50000,"courtOrder":"ab"}""",
+            """{"judicialAmount":-1}""",
+            """{"judicialAmount":0,"courtOrder":"Oficio 1"}""",
+            """{"loanReference":"Autorización 1"}""",
+            """{"feeMode":"OTRA","feeReference":"Autorización 1"}""",
+            """{"feeMode":"TASA"}""",
+            """{"feeMode":"TASA","feeAmount":100,"feeReference":"Autorización 1"}""",
+            """{"feeMode":"MONTO","feeReference":"Autorización 1"}""",
+            """{"advances":[]}""",
+        ).forEach { body -> c.deduct(run, file, body).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED")) }
+        assertEquals(0L, c.rows("payroll_run_deduction"), "nothing is written")
+    }
+
+    @Test
+    fun `TC-PRL-088-05 a run past its draft, TC-PRL-088-06 a change after the computation, a removal too`() {
+        val c = Company()
+        val file = c.file("RD-5")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        c.deduct(run, file, """{"judicialAmount":20000,"courtOrder":"Oficio 5"}""").andExpect(status().isOk)
+        c.recomputed(run)
+        c.submit(run).andExpect(status().isOk) // computed after the save: current
+        c.deduct(run, file, """{"judicialAmount":30000,"courtOrder":"Oficio 6"}""").expectError(409, "PRL_RUN_STATUS_INVALID")
+        assertEquals(20_000L, c.query("SELECT judicial_amount FROM payroll_run_deduction") { it.getLong(1) }.single(), "the row is unchanged")
+        c.act(run, "reject", c.reviewer, """{"reason":"Revisar"}""").andExpect(status().isOk)
+        // A removal after the computation is a change too: the row stays as a tombstone, so the run is stale.
+        c.deduct(run, file, "{}").andExpect(status().isOk)
+        c.submit(run).expectError(409, "PRL_DEDUCTION_CHANGED").andExpect(jsonPath("$.params.employees[0]").value("RD-5"))
+        assertEquals(0L, c.query("SELECT judicial_amount FROM payroll_run_deduction") { it.getLong(1) }.single(), "the tombstone")
+        c.recomputed(run)
+        assertNull(c.lines(run, "RD-5")["RETENCION_JUDICIAL"])
+        c.submit(run).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-088-07 a net that goes negative, TC-PRL-088-11 another company, no permission`() {
+        val c = Company()
+        val file = c.file("RD-7")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val lines = c.rows("payroll_run_line")
+        c.deduct(run, file, """{"judicialAmount":600000,"courtOrder":"Oficio 7"}""").andExpect(status().isOk)
+        act(c, run).expectError(422, "PRL_NET_NEGATIVE").andExpect(jsonPath("$.params.employees[0]").value("RD-7"))
+        assertEquals(lines, c.rows("payroll_run_line"), "nothing is written by the recomputation")
+        val other = Company()
+        c.deduct(run, file, "{}", other.hr).andExpect(status().isNotFound)
+        c.deduct(run, file, "{}", c.reviewer).andExpect(status().isForbidden)
+        c.deduct(run, UUID.randomUUID().toString(), "{}").andExpect(status().isNotFound)
+        c.hr.put("$runs/$run/deductions/$file", "{}", "\"999\"").andExpect(status().isPreconditionFailed)
+    }
+
+    private fun act(
+        c: Company,
+        run: String,
+    ): ResultActions = c.act(run, "recompute", c.hr)
+
+    @Test
+    fun `TC-PRL-089-01 the operator's ISR with the rule's figure beside it, TC-PRL-089-02 an ISR of 0`() {
+        val c = Company()
+        val file = c.file("RD-9", salary = 5_000_000)
+        c.operator(file)
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val rule = c.lines(run, "RD-9")["ISR"] ?: error("the rule withholds an ISR on Q50,000.00")
+        assertTrue(rule > 12_000L)
+        // TC-PRL-089-03: an `OPERADOR` file with no entry is not submitted.
+        c.submit(run).expectError(422, "PRL_ISR_ENTRY_MISSING").andExpect(jsonPath("$.params.employees[0]").value("RD-9"))
+        c.isr(run, file, """{"mode":"OPERADOR","amount":12000,"reference":"Constancia 9"}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.mode").value("OPERADOR"))
+            .andExpect(jsonPath("$.amount").value(12_000))
+        c.submit(run).expectError(409, "PRL_DEDUCTION_CHANGED")
+        c.recomputed(run)
+        assertEquals(12_000L, c.lines(run, "RD-9")["ISR"])
+        assertEquals(rule, c.query("SELECT estimated FROM payroll_run_isr_entry") { it.getLong(1) }.single(), "the rule's figure, kept")
+        c.isr(run, file, """{"mode":"OPERADOR","amount":0,"reference":"Constancia 10"}""").andExpect(status().isOk)
+        c.recomputed(run)
+        assertNull(c.lines(run, "RD-9")["ISR"], "an ISR of 0 is no line")
+        assertEquals(rule, c.query("SELECT estimated FROM payroll_run_isr_entry") { it.getLong(1) }.single())
+        c.submit(run).andExpect(status().isOk)
+        assertEquals(2, c.query("SELECT 1 FROM audit_event WHERE action = 'payroll_run.isr_entry'") { 1 }.size)
+    }
+
+    @Test
+    fun `TC-PRL-089-01 an automatic file takes the operator's ISR for one month, and AUTOMATICO removes it`() {
+        val c = Company()
+        val file = c.file("RD-10", salary = 5_000_000)
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val rule = c.lines(run, "RD-10")["ISR"] ?: error("the rule withholds an ISR")
+        c.isr(run, file, """{"mode":"OPERADOR","amount":5000,"reference":"Constancia 11"}""").andExpect(status().isOk)
+        c.recomputed(run)
+        assertEquals(5_000L, c.lines(run, "RD-10")["ISR"])
+        c.isr(run, file, """{"mode":"AUTOMATICO"}""").andExpect(status().isOk).andExpect(jsonPath("$.amount").doesNotExist())
+        c.submit(run).expectError(409, "PRL_DEDUCTION_CHANGED") // the removal after the computation leaves the run stale
+        c.recomputed(run)
+        assertEquals(rule, c.lines(run, "RD-10")["ISR"], "the rule's figure again")
+        c.submit(run).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-089-04 the body, TC-PRL-089-05 a run past its draft or a stale version, TC-PRL-089-06 another company, no permission`() {
+        val c = Company()
+        val file = c.file("RD-11", salary = 5_000_000)
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        listOf(
+            """{}""",
+            """{"mode":"OTRO"}""",
+            """{"mode":"OPERADOR","reference":"Constancia 12"}""",
+            """{"mode":"OPERADOR","amount":100}""",
+            """{"mode":"OPERADOR","amount":100,"reference":"ab"}""",
+            """{"mode":"OPERADOR","amount":100000001,"reference":"Constancia 12"}""",
+            """{"mode":"OPERADOR","amount":-1,"reference":"Constancia 12"}""",
+        ).forEach { body -> c.isr(run, file, body).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED")) }
+        assertEquals(0L, c.rows("payroll_run_isr_entry"), "nothing is written")
+        val ok = """{"mode":"OPERADOR","amount":100,"reference":"Constancia 12"}"""
+        c.hr.put("$runs/$run/isr/$file", ok, "\"999\"").andExpect(status().isPreconditionFailed)
+        c.isr(run, file, ok, Company().hr).andExpect(status().isNotFound)
+        c.isr(run, file, ok, c.reviewer).andExpect(status().isForbidden)
+        c.submit(run).andExpect(status().isOk)
+        c.isr(run, file, ok).expectError(409, "PRL_RUN_STATUS_INVALID")
+        assertEquals(0L, c.rows("payroll_run_isr_entry"))
+    }
+
+    @Test
+    fun `TC-PRL-088-13 the database proves a deduction is for a draft settlement and a file of it, saved forward`() {
+        val c = Company()
+        val file = c.file("RD-13")
+        val absent = c.file("RD-14", frequency = "QUINCENAL") // a file with no line in the monthly run
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        fun state(sql: String): String? = (runCatching { c.owner(sql) }.exceptionOrNull() as java.sql.SQLException?)?.sqlState
+        fun insert(
+            table: String,
+            employee: String,
+            extra: String,
+            values: String,
+        ) = "INSERT INTO $table (id, tenant_id, run_id, payroll_employee_id$extra, saved_by, saved_at, created_by) VALUES " +
+            "('${UUID.randomUUID()}', '${c.tenant}', '$run', '$employee'$values, '${UUID.randomUUID()}', '2020-01-01', '${UUID.randomUUID()}')"
+        assertEquals("23514", state(insert("payroll_run_deduction", absent, ", judicial_amount", ", 0")), "a file with no line of the run")
+        assertEquals("23514", state(insert("payroll_run_isr_entry", absent, ", mode", ", 'AUTOMATICO'")))
+        assertEquals(null, state(insert("payroll_run_deduction", file, ", judicial_amount", ", 0")))
+        // A second row of the pair, a court order without an amount, a loan reference without a loan amount.
+        assertEquals("23505", state(insert("payroll_run_deduction", file, ", judicial_amount", ", 0")))
+        assertEquals("23514", state("UPDATE payroll_run_deduction SET court_order = 'Oficio 99', version = version + 1, saved_at = now() + interval '1 day'"))
+        assertEquals("23514", state("UPDATE payroll_run_deduction SET loan_reference = 'Ref 99', version = version + 1, saved_at = now() + interval '1 day'"))
+        // A save moves saved_at forward.
+        assertEquals("23514", state("UPDATE payroll_run_deduction SET judicial_amount = 0, version = version + 1, saved_at = saved_at"))
+        assertEquals(null, state(insert("payroll_run_isr_entry", file, ", mode", ", 'AUTOMATICO'")))
+        // The ISR entry's `estimated` moves nothing else; a change of its content without a later saved_at is refused.
+        assertEquals(null, state("UPDATE payroll_run_isr_entry SET estimated = 5, version = version + 1"))
+        assertEquals(
+            "23514",
+            state("UPDATE payroll_run_isr_entry SET mode = 'OPERADOR', amount = 1, reference = 'Ref 1', version = version + 1"),
+        )
+        assertEquals("23514", state("UPDATE payroll_run_isr_entry SET estimated = 6, saved_at = saved_at + interval '1 day', version = version + 1"))
+        // Past its draft the run takes no write.
+        c.submit(run).andExpect(status().isOk)
+        assertEquals("23514", state("UPDATE payroll_run_deduction SET judicial_amount = 5, court_order = 'Oficio 5', version = version + 1, saved_at = now() + interval '2 day'"))
+        assertEquals("23514", state("UPDATE payroll_run_isr_entry SET estimated = 7, version = version + 1"))
+    }
+
+    @Test
+    fun `TC-PRL-021-29 a deduction changed after the computation, and an OPERADOR file with no entry, refuse the submission`() {
+        val c = Company()
+        val file = c.file("RD-15", salary = 5_000_000)
+        c.operator(file)
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        c.submit(run).expectError(422, "PRL_ISR_ENTRY_MISSING")
+        c.isr(run, file, """{"mode":"OPERADOR","amount":0,"reference":"Constancia 15"}""").andExpect(status().isOk)
+        c.deduct(run, file, """{"judicialAmount":10000,"courtOrder":"Oficio 15"}""").andExpect(status().isOk)
+        c.submit(run).expectError(409, "PRL_DEDUCTION_CHANGED")
+        c.recomputed(run)
+        c.submit(run).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-022-72 a deduction saved after the computation refuses the approval too`() {
+        val c = Company()
+        val file = c.file("RD-16")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        c.deduct(run, file, """{"judicialAmount":10000,"courtOrder":"Oficio 16"}""").andExpect(status().isOk)
+        c.recomputed(run)
+        c.submit(run).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        // A save past the computation (a state the API cannot reach: the draft is the only status that takes a save), written by the owner
+        // with the guard off for the one statement.
+        c.owner("ALTER TABLE payroll_run_deduction DISABLE TRIGGER payroll_run_deduction_guard_tg")
+        c.owner("UPDATE payroll_run_deduction SET saved_at = saved_at + interval '1 day', version = version + 1")
+        c.owner("ALTER TABLE payroll_run_deduction ENABLE TRIGGER payroll_run_deduction_guard_tg")
+        c.act(run, "approve", c.approver).expectError(409, "PRL_DEDUCTION_CHANGED").andExpect(jsonPath("$.params.employees[0]").value("RD-16"))
+        assertEquals("VALIDADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 }

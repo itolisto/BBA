@@ -98,13 +98,25 @@
 |---|---|---|
 | 1 | System | Only for an `ORDINARIA` run: a run line `HORAS_EXTRA` of a `SALARIO_FIJO` file with the overtime permission off, or `INCENTIVO_PRODUCTIVIDAD` of a file with the productivity permission off (the permission was withdrawn after the entry or the standing concept): `422`, `params.concept`, `params.employees`. Nothing is written |
 
+**E12: A deduction or an ISR entry changed after the run was computed** (at Step 2) `PRL_DEDUCTION_CHANGED` (BR-PRL-058, BR-PRL-060, BR-PRL-061)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run of a `Q2` or `MES` period: a deduction row (UC-PRL-088) or an ISR entry (UC-PRL-089) of the run was saved after the run's last computation (`saved_at` against `payroll_run.computed_at`; a removal is a save, the row stays as a tombstone of defaults; the ISR's `estimated`, written by a recomputation, never moves `saved_at`): `409`, `params.employees` (the codes, at most 100); the run is recomputed first. Nothing is written |
+
+**E13: An `OPERADOR` file with no ISR entry** (at Step 2) `PRL_ISR_ENTRY_MISSING` (BR-PRL-061)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run of a `Q2` or `MES` period (the month's close): a file of the run whose `isr_method` is `OPERADOR` has no entry of mode `OPERADOR` (UC-PRL-089): `422`, `params.employees` (the codes, at most 100). Nothing is written |
+
 **A-entries: The submission freezes the entries** (at Step 5): the monthly entries of the run's period and frequency that are `BORRADOR` and whose file the run pays (it has a line) become `EN_PLANILLA` with the run's id; an entry of a file the roster leaves out stays a draft, and the database refuses to freeze one into a run with no line of its file; their savers are makers of the run (`payroll_run_maker.source` `MONTHLY_ENTRY`, BR-PRL-053).
 
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/submit`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ENTRY_TOO_LARGE` (422), `PRL_CHANGES_PENDING` (409), `PRL_BANK_NOT_VERIFIED` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_EXCESS_UNCONFIRMED` (422), `PRL_ADVANCE_MONTH_UNCONFIRMED` (422), `PRL_ADVANCE_ZERO_UNCONFIRMED` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_RUN_ENTRIES_CHANGED` (409), `PRL_CONCEPT_NOT_ALLOWED` (422).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ENTRY_TOO_LARGE` (422), `PRL_CHANGES_PENDING` (409), `PRL_BANK_NOT_VERIFIED` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_EXCESS_UNCONFIRMED` (422), `PRL_ADVANCE_MONTH_UNCONFIRMED` (422), `PRL_ADVANCE_ZERO_UNCONFIRMED` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_RUN_ENTRIES_CHANGED` (409), `PRL_CONCEPT_NOT_ALLOWED` (422), `PRL_DEDUCTION_CHANGED` (409), `PRL_ISR_ENTRY_MISSING` (422).
 
 #### Test Cases
 
@@ -140,3 +152,4 @@
 | TC-PRL-021-28 | An entry of a file the roster leaves out is not frozen or integrated while unpaid | Two fortnightly fixed-salary files with an entry each, saved by two people; the second file's hire moved after the cut-off (the owner's correction) | Prepare; submit and approve; the owner freezes the second entry into the run | The run has one employee; `23514` for the owner's freeze | The paid file's entry is `INTEGRADA`, the other's stays `BORRADOR` with no run; the second saver is no maker; the paid total is 10 000 and 0 (BR-PRL-057) | api |
 
 ---
+| TC-PRL-021-29 | A deduction or an ISR entry changed after the computation trips the check; an `OPERADOR` file with no entry is refused | A prepared monthly draft | Save a deduction; submit; recompute; submit; (an `OPERADOR` file) submit with no entry | `409` `PRL_DEDUCTION_CHANGED` with `params.employees`; `200`; `422` `PRL_ISR_ENTRY_MISSING` | A reset to the defaults after the computation is a change too | api |

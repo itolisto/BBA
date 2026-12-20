@@ -50,13 +50,15 @@ internal data class PayrollFigures(
     val loan: Long,
     @field:Schema(description = "The association fee (CUOTA_ASOCIACION)")
     val associationFee: Long,
+    @field:Schema(description = "A court-ordered withholding of the settlement (RETENCION_JUDICIAL, BR-PRL-058)")
+    val judicial: Long,
     @field:Schema(
         description =
             "The advance a month's settlement nets (ANTICIPO_APLICADO); it is in neither `gross` nor `deductions`, " +
                 "so that the year's totals count the advance once (it is subtracted from `net`)",
     )
     val advanceApplied: Long,
-    @field:Schema(description = "The IGSS, the ISR, the loan and the fee; the advance netted is `advanceApplied`")
+    @field:Schema(description = "The IGSS, the ISR, the loan, the fee and the judicial withholding; the advance netted is `advanceApplied`")
     val deductions: Long,
     @field:Schema(description = "`gross - deductions + advance - advanceApplied`: the run line's own net, and across a year what is paid")
     val net: Long,
@@ -129,7 +131,7 @@ internal data class SalaryBookMonth(
     val totalIncome: Long,
     val igss: Long,
     val isr: Long,
-    @field:Schema(description = "The loan's instalment and the association fee")
+    @field:Schema(description = "The loan's instalment, the association fee and the judicial withholding")
     val otherDeductions: Long,
     val totalDeductions: Long,
     val net: Long,

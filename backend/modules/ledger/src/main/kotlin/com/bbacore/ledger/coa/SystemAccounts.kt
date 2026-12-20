@@ -240,6 +240,13 @@ internal enum class SystemRole {
 
     /** What a payroll run credits with the association fees it deducts (BR-PRL-046, BR-PRL-031, T-PRL P3; admitted by V20261214000000). */
     ASSOCIATION_FEES_PAYABLE,
+
+    /**
+     * What a payroll run credits with a court-ordered withholding of an employee's pay (BR-PRL-058, T-PRL-RUN RUN-4; V338:Q7: V338 credits it
+     * to the ISR's account, which a safety fix of ours refuses; admitted by V20261219000000; the demo names 211020113 "Retenciones judiciales
+     * por pagar (provisional)", under 2110201).
+     */
+    JUDICIAL_WITHHOLDINGS_PAYABLE,
 }
 
 /** The account a role names, as the list shows it. */

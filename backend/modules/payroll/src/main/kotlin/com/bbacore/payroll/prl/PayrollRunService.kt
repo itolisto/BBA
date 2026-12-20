@@ -88,6 +88,7 @@ internal class PayrollRunService(
     private val advanceCut: PayrollAdvanceCut,
     private val advanceLedger: PayrollAdvanceLedger,
     private val monthlyEntries: MonthlyEntryService,
+    private val deductions: RunDeductionChecks,
 ) {
     internal class Run(
         val id: UUID,
@@ -879,6 +880,7 @@ internal class PayrollRunService(
             .param("run", id)
             .update()
         if (computed.lines.isNotEmpty()) insertLines(id, computed.lines)
+        deductions.writeEstimates(id, computed.isrEstimates, session) // BR-PRL-061: the rule's ISR beside the operator's
         update(
             run,
             "validated_by = :validatedBy, validated_at = :validatedAt, gross = :gross, deductions = :deductions, net = :net, " +
@@ -977,6 +979,7 @@ internal class PayrollRunService(
         // E9, E10 (RUN-3, BR-PRL-057): a monthly entry saved after the computation, or a line the file's permissions no longer allow.
         monthlyEntries.requireCurrent(run)
         monthlyEntries.requireAllowed(run)
+        deductions.requireCurrent(run) // E12, E13 (RUN-4, BR-PRL-058..061): the settlement's deductions and ISR entries
         // E4: an advance has no entry to size; E8 (RUN-2): its load confirmed by the submitter, its month, account, bank and confirmations.
         if (run.kind ==
             RunKind.ANTICIPO
@@ -1069,6 +1072,7 @@ internal class PayrollRunService(
         requireRoster(run) // E13: before the authorisation below, so this approval's own movements never change the roster it checks
         monthlyEntries.requireCurrent(run) // E13 (RUN-3)
         monthlyEntries.requireAllowed(run)
+        deductions.requireCurrent(run) // E13, E14 (RUN-4)
         // E12: the ceilings and the accounts again (BR-PRL-054)
         if (run.kind == RunKind.ANTICIPO) advanceCut.requireReady(run, period, null)
         contributionHolds.refuse(run.id) // BR-PRL-035 (TC-PRL-032-03): a month whose contributions are paid takes no run with them

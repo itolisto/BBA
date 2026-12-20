@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35124-L35139 (the ISR method and the operator's amount).
 
-**Implementation Status:** Not built (designed 2026-12-20, T-PRL-RUN RUN-4).
+**Implementation Status:** Built (T-PRL-RUN RUN-4 stage 1, 2026-12-20, backend only): `RunDeductionService.saveIsr`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219061900__prl_run_deductions` (`payroll_run_isr_entry`, its guard); TC-PRL-089-01..06 (the screen, 089-07, is stage 3).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -25,7 +25,7 @@
 |---|---|---|
 | 1 | Web | `PUT /api/v1/payroll/runs/{id}/isr/{employeeId}` with `{mode, amount?, reference?}` and the run's `If-Match` |
 | 2 | System | Holds the period and the run `FOR NO KEY UPDATE`; checks the run is a `BORRADOR` settlement and the version (E2, E3) |
-| 3 | System | `OPERADOR`: the amount (0 to Q1,000,000.00) and the reference (3 to 160 characters) are required (E4); `AUTOMATICO`: the entry is removed |
+| 3 | System | `OPERADOR`: the amount (0 to Q1,000,000.00) and the reference (3 to 160 characters) are required (E4); `AUTOMATICO`: the entry stays as a tombstone with no amount (never deleted: its `saved_at` is what the staleness check compares, so a removal after the computation is a change, `PRL_DEDUCTION_CHANGED`) |
 | 4 | System | Replaces the employee's entry, keeping the rule's figure of the last computation as `estimated`; moves its `saved_at` after the lock |
 | 5 | System | Writes the audit event; `200` with the entry and the run's version |
 
