@@ -134,7 +134,7 @@ internal class PayrollRunComputation(
         val costCentreId: UUID?,
         val businessLineId: UUID?,
         val projectId: UUID?,
-        val salary: Long?,
+        var salary: Long?,
         val changed: Boolean,
     )
 
@@ -149,6 +149,8 @@ internal class PayrollRunComputation(
         frequency: PayFrequency,
         selfRun: UUID?,
         advanceRunId: UUID? = null,
+        onlyFile: UUID? = null,
+        salaryOverride: Long? = null,
     ): Computation {
         val facts =
             PeriodFacts(
@@ -160,7 +162,11 @@ internal class PayrollRunComputation(
         val used = mutableListOf<LegalParameter>()
         val parameters = parameters(period, facts.closesMonth, used)
         val advances = advanceRunId?.let { advancePaid(it) }.orEmpty()
-        val files = files(period, frequency, selfRun, period.startDate, advances.keys)
+        // T-PRL-RUN RUN-1 (UC-PRL-077): a held case's lines are one employee's, at the previous salary when the outcome says so.
+        val files =
+            files(period, frequency, selfRun, period.startDate, advances.keys)
+                .filter { onlyFile == null || it.id == onlyFile }
+                .onEach { if (salaryOverride != null) it.salary = salaryOverride }
         requireDimensions(files.filter { it.salary != null })
         val attendance = attendance(period.id)
         val novelties = novelties(period.id)
@@ -504,15 +510,18 @@ internal class PayrollRunComputation(
         if (ids.isEmpty()) return emptyMap()
         val aguinaldo = kind == RunKind.AGUINALDO
         val live = "('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA')"
-        val settled = "('CERRADA', 'PAGADA')"
         return jdbc
             .sql(
                 "SELECT l.payroll_employee_id, " +
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = :pay AND r.kind = :kind AND r.status IN $live " +
                     "AND r.period_end BETWEEN :yearStart AND :yearEnd), 0) AS paid, " +
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = :pay AND r.kind = :kind AND r.aguinaldo_part = 'FIRST_HALF' " +
-                    "AND r.status IN $settled AND r.period_end BETWEEN :yearStart AND :yearEnd), 0) AS first_half, " +
-                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = :provision AND r.status IN $settled AND r.period_end <= :end), 0) " +
+                    "AND EXISTS (SELECT 1 FROM payroll_posted_line q WHERE q.tenant_id = l.tenant_id AND q.run_id = l.run_id " +
+                    "AND q.payroll_employee_id = l.payroll_employee_id AND q.line_no = l.line_no) AND r.period_end " +
+                    "BETWEEN :yearStart AND :yearEnd), 0) AS first_half, " +
+                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = :provision AND EXISTS (SELECT 1 FROM " +
+                    "payroll_posted_line q WHERE q.tenant_id = l.tenant_id AND q.run_id = l.run_id " +
+                    "AND q.payroll_employee_id = l.payroll_employee_id AND q.line_no = l.line_no) AND r.period_end <= :end), 0) " +
                     "AS accrued, " +
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = :pay AND r.status IN $live), 0) AS drawn " +
                     "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
@@ -542,7 +551,7 @@ internal class PayrollRunComputation(
             jdbc
                 .sql(
                     "SELECT payroll_employee_id, valid_from, monthly_salary FROM payroll_salary " +
-                        "WHERE tenant_id = :tenant AND payroll_employee_id = ANY(:ids) ORDER BY payroll_employee_id, valid_from",
+                        "WHERE tenant_id = :tenant AND payroll_employee_id = ANY(:ids) AND kind <> 'CASO' ORDER BY payroll_employee_id, valid_from",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
                 .query { rs, _ ->
@@ -610,9 +619,9 @@ internal class PayrollRunComputation(
                 "SELECT f.id, f.employee_code, f.scheme, f.hire_date, f.termination_date, f.branch_id, f.cost_centre_id, " +
                     "f.business_line_id, f.project_id, " +
                     "(SELECT s.monthly_salary FROM payroll_salary s WHERE s.tenant_id = f.tenant_id AND s.payroll_employee_id = f.id " +
-                    "AND s.valid_from <= :end ORDER BY s.valid_from DESC LIMIT 1) AS salary, " +
+                    "AND s.kind <> 'CASO' AND s.valid_from <= :end ORDER BY s.valid_from DESC LIMIT 1) AS salary, " +
                     "(l.at IS NOT NULL AND (f.updated_at > l.at OR EXISTS (SELECT 1 FROM payroll_salary s WHERE " +
-                    "s.tenant_id = f.tenant_id " +
+                    "s.tenant_id = f.tenant_id AND s.kind <> 'CASO' " +
                     "AND s.payroll_employee_id = f.id AND s.created_at > l.at))) AS changed " +
                     "FROM payroll_employee f " +
                     "CROSS JOIN (SELECT max(r.approved_at) AS at FROM payroll_run r WHERE r.tenant_id = :tenant " +
@@ -705,8 +714,8 @@ internal class PayrollRunComputation(
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'ISR'), 0) AS isr, " +
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'AGUINALDO_PAGO'), 0) AS aguinaldo, " +
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'BONO14_PAGO'), 0) AS bono14 " +
-                    "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
-                    "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND r.period_end >= :year " +
+                    "FROM payroll_posted_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
+                    "WHERE l.tenant_id = :tenant AND r.period_end >= :year " +
                     "AND r.period_end <= :end AND r.id IS DISTINCT FROM CAST(:self AS uuid) " +
                     "GROUP BY l.payroll_employee_id ORDER BY l.payroll_employee_id",
             ).param("tenant", TenantContext.require())

@@ -5,12 +5,15 @@ import {
   RUN_STATUS_TONE,
   STEP_PERMISSION,
   STEP_STATUS,
+  STEP_STATUSES,
+  canHold,
+  isPaidLot,
+  isPayableLot,
   barredFrom,
   hasEntry,
   groupByPair,
   hasTransfer,
   isAdvance,
-  isClosable,
   isPayable,
   payMethods,
   periodTakes,
@@ -71,10 +74,12 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
     expect([isHalf('FULL'), isHalf(null), isHalf(undefined)]).toEqual([false, false, false]);
   });
 
-  it('has the flow of T-PRL P1: review, authorization, close and payment, EN_APROBACION gone', () => {
+  it('has the flow of RUN-1: review, authorization and payment by lots, the close gone', () => {
     expect([...RUN_STATUSES]).toEqual(['BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA', 'ANULADA', 'DESCARTADA']);
-    expect(STEP_STATUS).toEqual({ review: 'EN_REVISION', approve: 'VALIDADA', close: 'APROBADA', pay: 'CERRADA' });
-    expect(STEP_PERMISSION.close).toBe('payroll.close');
+    expect(STEP_STATUS).toEqual({ review: 'EN_REVISION', approve: 'VALIDADA', pay: 'APROBADA' });
+    expect(STEP_STATUSES.pay).toEqual(['APROBADA', 'CERRADA']);
+    expect(STEP_PERMISSION.pay).toBe('payroll.pay');
+    expect(Object.keys(STEP_PERMISSION)).not.toContain('close');
   });
 
   it('opens a tray for each step the permissions allow, in the order of the flow', () => {
@@ -82,7 +87,7 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
       (...codes: string[]) =>
       (code: string) =>
         codes.includes(code);
-    expect(stepsOf(holds('payroll.review', 'payroll.close'))).toEqual(['review', 'close']);
+    expect(stepsOf(holds('payroll.review', 'payroll.pay'))).toEqual(['review', 'pay']);
     expect(stepsOf(holds('payroll.approve'))).toEqual(['approve']);
     expect(stepsOf(holds('payroll.read'))).toEqual([]);
   });
@@ -90,7 +95,8 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
   it('returns a run with the reviewer from the review and with the approver from the validated state', () => {
     expect(returnStep('EN_REVISION')).toBe('review');
     expect(returnStep('VALIDADA')).toBe('approve');
-    expect(['BORRADOR', 'APROBADA', 'CERRADA', 'PAGADA'].map(returnStep)).toEqual([null, null, null, null]);
+    expect(returnStep('APROBADA')).toBe('approve');
+    expect(['BORRADOR', 'CERRADA', 'PAGADA'].map(returnStep)).toEqual([null, null, null]);
   });
 
   it('bars a person from the steps their own part in the run forbids (a hint: the API decides)', () => {
@@ -99,14 +105,12 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
     expect(barredFrom('review', run, 'r')).toBe(false);
     expect(barredFrom('approve', run, 'r')).toBe(true);
     expect(barredFrom('approve', run, 'c')).toBe(false);
-    expect(barredFrom('close', run, 'a')).toBe(true);
-    expect(barredFrom('close', run, 'r')).toBe(false);
     expect(['p', 'r', 'a', 'c'].map((who) => barredFrom('pay', run, who))).toEqual([true, true, true, true]);
     expect(barredFrom('pay', run, 't')).toBe(false);
     expect(barredFrom('pay', run, null)).toBe(false);
   });
 
-  it('voids an approved or closed run, and has the entry only from its close', () => {
+  it('voids an approved run or one closed before the lots, which alone hold their own entry', () => {
     expect(RUN_STATUSES.filter(isVoidable)).toEqual(['APROBADA', 'CERRADA']);
     expect(RUN_STATUSES.filter(hasEntry)).toEqual(['CERRADA', 'PAGADA']);
   });
@@ -129,8 +133,27 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
     expect(isPayable({ status: 'APROBADA', kind: 'ANTICIPO' })).toBe(true);
     expect(isPayable({ status: 'APROBADA', kind: 'ORDINARIA' })).toBe(false);
     expect(isPayable({ status: 'CERRADA', kind: 'ORDINARIA' })).toBe(true);
-    expect(isClosable({ status: 'APROBADA', kind: 'ORDINARIA' })).toBe(true);
-    expect(isClosable({ status: 'APROBADA', kind: 'ANTICIPO' })).toBe(false);
+    // A run with lots is paid lot by lot, never as a whole.
+    expect(isPayable({ status: 'APROBADA', kind: 'ANTICIPO', lots: [{}] })).toBe(false);
+  });
+
+  it('pays a lot that is unpaid with an amount, and offers files and voids for the paid one (RUN-1)', () => {
+    expect([isPayableLot({ status: 'POR_PAGAR', amount: 100 }), isPayableLot({ status: 'POR_PAGAR', amount: 0 })]).toEqual([true, false]);
+    expect([
+      isPaidLot({ status: 'PAGADO', amount: 100 }),
+      isPaidLot({ status: 'PAGADO', amount: 0 }),
+      isPaidLot({ status: 'ANULADO', amount: 5 })
+    ]).toEqual([true, false, false]);
+  });
+
+  it('lets Gerencia hold an employee only while the run is reviewed (UC-PRL-075)', () => {
+    const can = (code: string) => code === 'payroll.approve';
+    expect([canHold({ status: 'VALIDADA' }, can), canHold({ status: 'EN_REVISION' }, can), canHold({ status: 'APROBADA' }, can)]).toEqual([
+      true,
+      false,
+      false
+    ]);
+    expect(canHold({ status: 'VALIDADA' }, () => false)).toBe(false);
   });
 
   it('sorts the advance and its deduction on their sides of the pay slip', () => {

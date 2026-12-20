@@ -31,16 +31,27 @@ import type { BenefitApplication } from '../benefits/benefits-models';
 import { type RowAction, applicationActions } from '../benefits/benefits-rules';
 import { PayApplicationDialog, type PayApplicationDialogData } from '../benefits/pay-application-dialog';
 import { BenefitRowActions } from '../benefits/row-actions';
-import { RUN_KINDS, RUN_STATUS_TONE, type RunKind, type RunStatus } from '../runs/runs-rules';
-import { BATCH_STATUSES, type BatchStatus, batchPage, batchSort, batchYears, isWaiting } from './batches-rules';
+import { RUN_KINDS, type RunKind } from '../runs/runs-rules';
+import {
+  BATCH_STATUSES,
+  type BatchStatus,
+  batchNumber,
+  batchPage,
+  batchRoute,
+  batchSort,
+  batchTone,
+  batchYears,
+  isWaiting
+} from './batches-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: PayrollBatchItem[]; hasNext: boolean };
 
 /**
- * "Lotes de nómina" (UC-PRL-050; T-PRL P1): treasury's list of the payroll batches, the closed runs that wait for their payment and the
- * paid ones, with the net, how it splits between one transfer and the cheques, the bank, the transfer's reference, the payment's date
- * and its entry. The filters (`?estado=&tipo=&anio=`), the sort (`?orden=`, number or period start) and the page (`?pagina=`) are in the
- * URL. A waiting run opens its page, where "Pagar" is (UC-PRL-026).
+ * "Lotes de nómina" (UC-PRL-050; RUN-1): treasury's list of the payment lots, the ones that wait (`POR_PAGAR`) and the paid ones, and
+ * the runs built before the lots, with the net, how it splits between one transfer and the cheques, the bank, the transfer's reference,
+ * the payment's date, its entries (NOM and PROV) and the employees of released cases the lot pays. The filters (`?estado=&tipo=&anio=`),
+ * the sort (`?orden=`, number or period start) and the page (`?pagina=`) are in the URL. A lot's number opens the lot (UC-PRL-074); a
+ * waiting one opens its run's page, where "Pagar" is (UC-PRL-026).
  */
 @Component({
   selector: 'bba-payroll-batches-page',
@@ -174,19 +185,21 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <th scope="col" class="hide-sm">{{ 'payroll.batches.columns.reference' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'payroll.batches.columns.paymentDate' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'payroll.batches.columns.entry' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'payroll.batches.columns.provision' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'payroll.batches.columns.cases' | translate }}</th>
               </tr>
             </thead>
             <tbody>
-              @for (batch of items; track batch.runId) {
-                <tr data-testid="batch-row" [attr.data-number]="batch.number" [attr.data-status]="batch.status">
+              @for (batch of items; track batch.lotId ?? batch.runId) {
+                <tr data-testid="batch-row" [attr.data-number]="number(batch)" [attr.data-status]="batch.status">
                   <td class="cell-nowrap">
-                    <a class="mono" data-testid="batch-link" [routerLink]="['/nomina/planillas', batch.runId]">{{ batch.number }}</a>
+                    <a class="mono" data-testid="batch-link" [routerLink]="linkOf(batch)">{{ number(batch) }}</a>
                   </td>
                   <td class="cell-nowrap">{{ date(batch.period.start) }} - {{ date(batch.period.end) }}</td>
                   <td class="hide-sm">{{ 'payroll.runs.kind.' + batch.kind | translate }}</td>
                   <td class="cell-nowrap">
-                    <bba-status-tag [tone]="tone(batch.status)" [label]="'payroll.runs.status.' + batch.status | translate" />
-                    @if (waiting(batch.status, batch.kind) && session.can('payroll.pay')) {
+                    <bba-status-tag [tone]="tone(batch.status)" [label]="'payroll.batches.status.' + batch.status | translate" />
+                    @if (waiting(batch.status) && session.can('payroll.pay')) {
                       <a class="pay" data-testid="batch-pay" [routerLink]="['/nomina/planillas', batch.runId]">{{
                         'payroll.batches.pay' | translate
                       }}</a>
@@ -205,6 +218,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <td class="hide-sm mono">{{ batch.transferReference ?? '—' }}</td>
                   <td class="hide-sm cell-nowrap">{{ batch.paymentDate ? date(batch.paymentDate) : '—' }}</td>
                   <td class="hide-sm mono cell-nowrap" data-testid="batch-entry">{{ batch.entryNumber ?? '—' }}</td>
+                  <td class="hide-sm mono cell-nowrap" data-testid="batch-provision">{{ batch.provisionEntryNumber ?? '—' }}</td>
+                  <td class="hide-sm mono" data-testid="batch-cases">{{ batch.heldCases.join(', ') || '—' }}</td>
                 </tr>
               }
             </tbody>
@@ -270,7 +285,7 @@ export class PayrollBatchesPage implements OnInit {
 
   protected readonly statusOptions: SelectOption[] = BATCH_STATUSES.map((status) => ({
     value: status,
-    label: this.translate.instant(`payroll.runs.status.${status}`)
+    label: this.translate.instant(`payroll.batches.status.${status}`)
   }));
   protected readonly kindOptions: SelectOption[] = RUN_KINDS.map((kind) => ({
     value: kind,
@@ -372,11 +387,19 @@ export class PayrollBatchesPage implements OnInit {
   }
 
   protected tone(status: string) {
-    return RUN_STATUS_TONE[status as RunStatus];
+    return batchTone(status);
   }
 
-  protected waiting(status: string, kind: string): boolean {
-    return isWaiting(status, kind);
+  protected waiting(status: string): boolean {
+    return isWaiting(status);
+  }
+
+  protected number(batch: PayrollBatchItem): string {
+    return batchNumber(batch);
+  }
+
+  protected linkOf(batch: PayrollBatchItem): string[] {
+    return batchRoute(batch);
   }
 
   protected date(iso: string): string {

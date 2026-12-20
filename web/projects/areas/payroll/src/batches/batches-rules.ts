@@ -1,5 +1,8 @@
-/** "Lotes de nómina" (UC-PRL-050): the runs waiting for payment and the paid ones. */
-export const BATCH_STATUSES = ['APROBADA', 'CERRADA', 'PAGADA'] as const;
+/**
+ * "Lotes de nómina" (UC-PRL-050, RUN-1): the payment lots waiting and the paid ones, and the runs built before the lots that wait for
+ * their one payment or were paid.
+ */
+export const BATCH_STATUSES = ['POR_PAGAR', 'PAGADO'] as const;
 export type BatchStatus = (typeof BATCH_STATUSES)[number];
 
 /** The columns the API sorts by (UC-PRL-050), its default being `-number`. */
@@ -24,7 +27,23 @@ export function batchYears(currentYear: number): number[] {
   return [0, 1, 2, 3].map((back) => currentYear - back);
 }
 
-/** Whether the batch waits for its payment: a closed run, or an approved fortnight advance (T-PRL P2), which "Pagar" opens (UC-PRL-026). */
-export function isWaiting(status: string, kind: string = 'ORDINARIA'): boolean {
-  return status === 'CERRADA' || (status === 'APROBADA' && kind === 'ANTICIPO');
+/** Whether the batch waits for its payment, which "Pagar" opens on the run's page (UC-PRL-026). */
+export function isWaiting(status: string): boolean {
+  return status === 'POR_PAGAR';
+}
+
+/** The tone of a batch's status. */
+export function batchTone(status: string): 'warning' | 'success' | 'neutral' {
+  if (status === 'POR_PAGAR') return 'warning';
+  return status === 'PAGADO' ? 'success' : 'neutral';
+}
+
+/** Where a row's number leads: the lot when it has one, else the run built before the lots (UC-PRL-074). */
+export function batchRoute(batch: { lotId?: string | null; runId: string }): string[] {
+  return batch.lotId ? ['/nomina/lotes', batch.lotId] : ['/nomina/planillas', batch.runId];
+}
+
+/** The number a row shows: the lot's (`LOT-2026-11-Q2`), else the run's. */
+export function batchNumber(batch: { lotNumber?: string | null; number: string }): string {
+  return batch.lotNumber ?? batch.number;
 }

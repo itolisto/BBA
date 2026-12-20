@@ -126,14 +126,47 @@ internal class BenefitRunReads(
      * takes the same locks (the caller then re-applies the preparation's ceiling, `PayrollRunService.refuseOverCeiling`): an
      * application paid since the preparation is counted by the second half, so it may no longer fit.
      */
-    fun lockForClose(run: Run): List<Application> {
+    fun lockForClose(run: Run): List<Application> = lockForFiles(run, fileIds(run.id), netted(run.id))
+
+    /** The lot's own (T-PRL-RUN RUN-1): the applications of the lot's employees, against the lot's `APLICACION_NETEADA` lines. */
+    fun lockForLot(
+        run: Run,
+        lotId: UUID,
+    ): List<Application> {
+        val lines =
+            jdbc
+                .sql(
+                    "SELECT payroll_employee_id, -sum(amount)::bigint AS amount FROM payroll_lot_lines(:tenant, :lot) " +
+                        "GROUP BY payroll_employee_id ORDER BY payroll_employee_id",
+                ).param("tenant", TenantContext.require())
+                .param("lot", lotId)
+                .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("amount") }
+                .list()
+        val files = lines.map { it.first }
+        val stored =
+            jdbc
+                .sql(
+                    "SELECT payroll_employee_id, -sum(amount)::bigint AS amount FROM payroll_lot_lines(:tenant, :lot) " +
+                        "WHERE concept = 'APLICACION_NETEADA' GROUP BY payroll_employee_id ORDER BY payroll_employee_id",
+                ).param("tenant", TenantContext.require())
+                .param("lot", lotId)
+                .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("amount") }
+                .list()
+                .toMap()
+        return lockForFiles(run, files, stored)
+    }
+
+    private fun lockForFiles(
+        run: Run,
+        files: List<UUID>,
+        stored: Map<UUID, Long>,
+    ): List<Application> {
         if (run.kind != RunKind.AGUINALDO && run.kind != RunKind.BONO14) return emptyList()
         if (run.aguinaldoPart == AguinaldoPart.FIRST_HALF) {
-            read(fileIds(run.id), run.kind, PayrollBenefits.windowStart(run.periodEnd), "FOR NO KEY UPDATE")
+            read(files, run.kind, PayrollBenefits.windowStart(run.periodEnd), "FOR NO KEY UPDATE")
             return emptyList()
         }
-        val found = read(fileIds(run.id), run.kind, PayrollBenefits.windowStart(run.periodEnd), "FOR NO KEY UPDATE")
-        val stored = netted(run.id)
+        val found = read(files, run.kind, PayrollBenefits.windowStart(run.periodEnd), "FOR NO KEY UPDATE")
         val sums = found.groupBy({ it.fileId }, { it.amount }).mapValues { it.value.sum() }
         val differing = sortedSetOf<String>()
         for (fileId in (sums.keys + stored.keys)) {
@@ -190,6 +223,31 @@ internal class BenefitRunReads(
                     amount = rs.getLong("amount"),
                 )
             }.list()
+
+    /** T-PRL-RUN RUN-1: the applications a run netted for the files [files] (a lot's employees), locked as [lockNetted] does. */
+    fun lockNettedFor(
+        runId: UUID,
+        files: Collection<UUID>,
+    ): List<Application> {
+        if (files.isEmpty()) return emptyList()
+        return jdbc
+            .sql(
+                "SELECT a.id, a.payroll_employee_id, f.employee_code, a.amount FROM payroll_benefit_application a " +
+                    "JOIN payroll_employee f ON f.tenant_id = a.tenant_id AND f.id = a.payroll_employee_id " +
+                    "WHERE a.tenant_id = :tenant AND a.netted_run_id = :run AND a.payroll_employee_id = ANY(:files) " +
+                    "ORDER BY a.id FOR NO KEY UPDATE OF a",
+            ).param("tenant", TenantContext.require())
+            .param("run", runId)
+            .param("files", SqlArrayValue("uuid", *files.toTypedArray()))
+            .query { rs, _ ->
+                Application(
+                    id = rs.getObject("id", UUID::class.java),
+                    fileId = rs.getObject("payroll_employee_id", UUID::class.java),
+                    code = rs.getString("employee_code"),
+                    amount = rs.getLong("amount"),
+                )
+            }.list()
+    }
 
     /** UC-PRL-025: clears `netted_run_id` of the applications [locked] by [lockNetted], once the run is `ANULADA`. */
     fun release(

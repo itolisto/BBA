@@ -139,6 +139,13 @@ enum class SubjectType(
      * sent again), none withdrawn (BR-PRL-077, BR-PRL-078, ADR-0017 amendment 24, V338 HR-3; registered by `reg_v338_codes`).
      */
     PAYROLL_FILE_CHANGE(setOf(1)),
+
+    /**
+     * A held case of a payroll run (UC-PRL-075..079, T-PRL-RUN RUN-1): one step. The accountant's answer is the `SUBMIT`, the manager's
+     * release the `APPROVE`, his question a `REJECT` (the next answer is a new round); a person who made the run or reviewed it never
+     * decides it (BR-PRL-052, BR-PRL-053; ADR-0017 amendment 23; registered by `V20261219000000`).
+     */
+    PAYROLL_HELD_CASE(setOf(1)),
 }
 
 /** One object under approval. */

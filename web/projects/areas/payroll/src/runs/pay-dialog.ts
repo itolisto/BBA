@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import type { PayrollRunResponse } from '@bba/api';
+import type { PayrollLotResponse, PayrollRunResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { TreApi } from '@bba/api/tre';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
@@ -19,9 +19,11 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { CHEQUE_NUMBER, REFERENCE_LIMITS, isAdvance, payMethods, paymentSplit } from './runs-rules';
 
-/** What the dialog is opened with: the run to pay. */
+/** What the dialog is opened with: the run to pay and, since RUN-1, the lot (UC-PRL-074) whose payment it records. */
 export interface PayRunData {
   readonly run: PayrollRunResponse;
+  /** The lot to pay; absent for a run built before the lots, paid whole. */
+  readonly lot?: PayrollLotResponse;
 }
 
 function chequeValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -31,11 +33,13 @@ function chequeValidator(control: AbstractControl<string>): ValidationErrors | n
 }
 
 /**
- * "Pagar planilla" (UC-PRL-026): the bank account the net leaves, the payment's date (not before the period's end), the transfer's bank
- * reference when anyone is paid by transfer, and the number of the cheque of each employee paid by cheque. One payment pays the run's
- * net in one entry whose bank credit has a line for the transfer and one for each cheque. The API refuses a transfer employee whose bank
- * details are not verified (`PRL_BANK_NOT_VERIFIED`), a payer who prepared, reviewed, approved or closed the run
- * (`PRL_PAYER_NOT_INDEPENDENT`), cheques that are not the run's (`PRL_CHEQUES_MISMATCH`) and a reference the account already holds
+ * "Pagar" a lot (UC-PRL-026, RUN-1): the bank account the net leaves (the run's first payment fixes it, `PRL_LOT_BANK_MISMATCH` after), the
+ * payment's date (not before the period's end), the transfer's bank reference when anyone is paid by transfer, and the number of the cheque
+ * of each employee paid by cheque, from the lot's lines. The payment posts the lot's two entries (NOM and PROV); the body carries the
+ * `lotId`. A run built before the lots is paid whole, with no `lotId`. One payment pays the net in one entry whose bank credit has a line
+ * for the transfer and one for each cheque. The API refuses a transfer employee whose bank
+ * details are not verified (`PRL_BANK_NOT_VERIFIED`) or changed since the run was sent (`PRL_RECIPIENT_CHANGED`), a payer who prepared,
+ * reviewed or approved the run, made an input of it or decided one of its held cases (`PRL_PAYER_NOT_INDEPENDENT`), cheques that are not the run's (`PRL_CHEQUES_MISMATCH`) and a reference the account already holds
  * (`TRE_REFERENCE_DUPLICATE`). A fortnight advance (T-PRL P2) is paid whole by one transfer, from `APROBADA`: no cheque is asked for it.
  * Closes with the paid run.
  */
@@ -58,7 +62,9 @@ function chequeValidator(control: AbstractControl<string>): ValidationErrors | n
     <h2 mat-dialog-title>{{ 'payroll.runs.pay.title' | translate }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
-        <p class="text-secondary intro">{{ 'payroll.runs.pay.intro' | translate: { number: run.number, net: net } }}</p>
+        <p class="text-secondary intro">
+          {{ 'payroll.runs.pay.intro' | translate: { number: lot ? lot.number : run.number, net: net } }}
+        </p>
         @if (advance) {
           <p class="text-secondary intro" data-testid="pay-advance-note">{{ 'payroll.runs.pay.advanceNote' | translate }}</p>
         }
@@ -146,10 +152,21 @@ export class PayRunDialog implements OnInit {
   private readonly key = new IdempotencyKey();
 
   protected readonly run = this.data.run;
-  protected readonly net = formatMoney(this.data.run.net);
+  protected readonly lot = this.data.lot;
+  protected readonly net = formatMoney(this.data.lot ? this.data.lot.amount : this.data.run.net);
   protected readonly advance = isAdvance(this.data.run.kind);
-  /** An advance is one transfer whatever the file's method, so the dialog asks for no cheque. */
-  private readonly payees = payMethods(this.data.run);
+  /** The people paid: the lot's lines with the method taken when the run was sent, or the run's employees. An advance is one transfer. */
+  private readonly payees = payMethods({
+    kind: this.data.run.kind,
+    employees: this.data.lot
+      ? this.data.lot.lines.map((line) => ({
+          fileId: line.employeeId,
+          employeeCode: line.employeeCode,
+          paymentMethod: line.method,
+          net: line.net
+        }))
+      : this.data.run.employees
+  });
   protected readonly split = paymentSplit(this.payees);
   protected readonly limits = REFERENCE_LIMITS;
   /** One number to type for each employee paid by cheque (a net of 0 is paid by neither method). */
@@ -209,6 +226,7 @@ export class PayRunDialog implements OnInit {
           {
             bankAccountId: this.form.controls.bankAccountId.value as string,
             date: this.form.controls.date.value,
+            ...(this.lot ? { lotId: this.lot.id } : {}),
             transferReference: this.split.transfer > 0 ? this.form.controls.transferReference.value.trim() : null,
             cheques: this.cheques.map((cheque) => ({ employeeId: cheque.employee.fileId, number: cheque.control.value.trim() }))
           }

@@ -8,6 +8,7 @@ import com.bbacore.testsupport.TestTenants
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -69,14 +70,12 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
                 PrlPermissions.PREPARE,
                 PrlPermissions.REVIEW,
                 PrlPermissions.APPROVE,
-                PrlPermissions.CLOSE,
                 "employee.read",
                 "employee.create",
             )
         val validator = signedIn(tenant, PrlPermissions.VALIDATE, PrlPermissions.READ)
         val reviewer = signedIn(tenant, PrlPermissions.REVIEW, PrlPermissions.READ)
-        val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.CLOSE, PrlPermissions.READ)
-        val closer = signedIn(tenant, PrlPermissions.CLOSE, PrlPermissions.READ)
+        val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.READ)
         val voider = signedIn(tenant, PrlPermissions.VOID, PrlPermissions.READ)
         val payer = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.READ)
         val payerVoider = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.VOID, PrlPermissions.READ)
@@ -184,17 +183,23 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         /** The month's `MES` period, opened and validated. */
         fun month(): String = open("MES").also { validate(it).andExpect(status().isOk) }
 
-        fun bank(ledger: String = "111020101"): UUID =
-            UUID.randomUUID().also {
+        fun bank(ledger: String = "111020101"): UUID {
+            query("SELECT id::text FROM bank_account WHERE tenant_id = '$tenant' AND ledger_account_id = '${chart.getValue(ledger)}'") {
+                it.getString(1)
+            }.firstOrNull()?.let { return UUID.fromString(it) }
+            return UUID.randomUUID().also {
                 owner(
                     "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, " +
                         "active, currency) VALUES ('$it', '$tenant', 'Cuenta $ledger', 'Banco', 'MONETARIA', '${++cuis}', " +
                         "'${chart.getValue(ledger)}', true, 'GTQ')",
                 )
             }
+        }
 
         fun verifyBanks() {
-            query("SELECT id::text FROM employee WHERE tenant_id = '$tenant' ORDER BY id") { it.getString(1) }.forEach { employee ->
+            query(
+                "SELECT id::text FROM employee WHERE tenant_id = '$tenant' AND NOT bank_verified ORDER BY id",
+            ) { it.getString(1) }.forEach { employee ->
                 val version = verifier.get("/api/v1/employees/$employee").read<Int>("$.version")
                 verifier
                     .post("/api/v1/employees/$employee/verify-bank", null, mapOf("If-Match" to "\"$version\""))
@@ -220,11 +225,43 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             action: String,
             client: TestClient,
             body: String? = null,
-        ): ResultActions = client.post("$runs/$run/$action", body, version(run))
+        ): ResultActions {
+            if (action == "submit" && verifyOnSubmit) verifyBanks()
+            val lot =
+                if (action == "payment/void") {
+                    query("SELECT id::text FROM payroll_lot WHERE run_id = '$run' AND status = 'PAGADO' ORDER BY sequence LIMIT 1") {
+                        it.getString(1)
+                    }.firstOrNull()?.let { "?lotId=$it" }.orEmpty()
+                } else {
+                    ""
+                }
+            return client.post("$runs/$run/$action$lot", body, version(run))
+        }
 
-        fun close(run: String): ResultActions = closer.post("$runs/$run/close", null, version(run) + key())
+        /** [run]'s first lot paid in full (the flow has no close since V338:Q5); answers the run. */
+        fun close(run: String): ResultActions {
+            pay(run, defaultBank, reference = "TRF-${++cuis}").andExpect(status().isCreated)
+            return hr.get("$runs/$run")
+        }
+
+        val defaultBank: UUID by lazy { bank() }
+
+        /** False in a test that submits with bank details unverified (the submission takes the verified details, BR-SUP-023). */
+        var verifyOnSubmit = true
+
+        /** The NOM or advance entry of [run]'s live payment. */
+        fun nomEntry(run: String): String =
+            query("SELECT entry_id::text FROM payroll_payment WHERE run_id = '$run' AND status = 'PAGADO' ORDER BY created_at LIMIT 1") {
+                it.getString(1)
+            }.single()
+
+        fun lotOf(run: String): String? =
+            query("SELECT id::text FROM payroll_lot WHERE run_id = '$run' AND status = 'POR_PAGAR' ORDER BY sequence LIMIT 1") {
+                it.getString(1)
+            }.firstOrNull()
 
         fun approve(run: String) {
+            verifyBanks()
             act(run, "submit", hr).andExpect(status().isOk)
             act(run, "review", reviewer).andExpect(status().isOk)
             act(run, "approve", approver).andExpect(status().isOk)
@@ -236,9 +273,15 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             client: TestClient = payer,
             reference: String? = "TRF-001",
             cheques: String = "",
+            lot: String? = lotOf(run),
         ): ResultActions {
             val ref = reference?.let { ""","transferReference":"$it"""" }.orEmpty()
-            return client.post("$runs/$run/payment", """{"bankAccountId":"$bank","date":"2026-12-01"$ref,"cheques":[$cheques]}""", key())
+            val lotField = lot?.let { ""","lotId":"$it"""" }.orEmpty()
+            return client.post(
+                "$runs/$run/payment",
+                """{"bankAccountId":"$bank","date":"2026-12-31"$lotField$ref,"cheques":[$cheques]}""",
+                key(),
+            )
         }
 
         /** An advance of the `Q1` of November for [codes] (made as `AD-n` files), approved and paid: its run's id. */
@@ -273,7 +316,13 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     private fun ResultActions.expectError(
         httpStatus: Int,
         code: String,
-    ): ResultActions = andExpect(status().`is`(httpStatus)).andExpect(jsonPath("$.code").value(code))
+    ): ResultActions {
+        try {
+            return andExpect(status().`is`(httpStatus)).andExpect(jsonPath("$.code").value(code))
+        } catch (e: AssertionError) {
+            throw AssertionError("${e.message} -- body: ${andReturn().response.contentAsString.take(300)}", e)
+        }
+    }
 
     // ---- the advance -----------------------------------------------------------------------------------------------------------
 
@@ -322,8 +371,6 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.act(run, "review", c.reviewer).andExpect(status().isOk)
         val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
         assertEquals("APROBADA", approved.read<String>("$.status"))
-        // TC-PRL-049-13: no closer, no entry.
-        c.close(run).expectError(409, "PRL_RUN_STATUS_INVALID")
         assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE document_id = '$run'") { it.getLong(1) }.single())
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
@@ -456,8 +503,8 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             assertEquals(group.sumOf { (it["debit"] as Number).toLong() }, group.sumOf { (it["credit"] as Number).toLong() })
         }
         c.approve(run)
-        val closed = c.close(run).andExpect(status().isOk)
-        val entry = closed.read<String>("$.entryId")
+        c.close(run).andExpect(status().isOk)
+        val entry = c.nomEntry(run)
         assertEquals(
             "2026-11-30",
             c.query("SELECT document_date::text FROM journal_entry WHERE id = '$entry'") { it.getString(1) }.single(),
@@ -539,7 +586,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     // ---- the settlement's close ------------------------------------------------------------------------------------------------
 
     @Test
-    fun `TC-PRL-049-11 the settlement credits the advance role for what it netted and salaries payable for the net`() {
+    fun `TC-PRL-026-19 the settlement's lot credits the advance role for what it netted and the bank for the net`() {
         val c = Company()
         c.file("AD-1", salary = 500_000)
         c.file("AD-2", salary = 400_228, pair = 2)
@@ -547,7 +594,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         val run = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
         c.approve(run)
         val closed = c.close(run).andExpect(status().isOk)
-        val entry = closed.read<String>("$.entryId")
+        val entry = c.nomEntry(run)
         val net = closed.read<Int>("$.net").toLong()
         val credits =
             c
@@ -556,8 +603,10 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
                         "WHERE l.entry_id = '$entry' GROUP BY a.code ORDER BY a.code",
                 ) { Triple(it.getString(1), it.getLong(2), it.getLong(3)) }
                 .associate { it.first to it.second }
-        assertEquals(250_000L + 200_114L, credits["112040102"])
-        assertEquals(net, credits["211030101"])
+        assertEquals(250_000L + 200_114L, credits["112040102"], credits.toString())
+        // The net is paid from the bank (one credit line), no line stays on salaries payable.
+        assertEquals(net, credits["111020101"])
+        assertNull(credits["211030101"])
         assertEquals(
             "2026-11-30",
             c.query("SELECT document_date::text FROM journal_entry WHERE id = '$entry'") { it.getString(1) }.single(),
@@ -632,7 +681,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-049-12 a line with no business line is refused at the close, nothing posted, the run still approved`() {
+    fun `TC-PRL-026-22 a line with no business line is refused at the close, nothing posted, the run still approved`() {
         val c = Company()
         c.file("AD-1", frequency = "MENSUAL")
         val run = c.prepare(c.month(), frequency = "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
@@ -644,7 +693,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
                 "ALTER TABLE payroll_run_line ENABLE TRIGGER USER",
         )
         c
-            .close(run)
+            .pay(run, c.bank())
             .expectError(422, "PRL_EMPLOYEE_DIMENSION_MISSING")
             .andExpect(jsonPath("$.params.employees[0]").value("AD-1"))
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
@@ -741,8 +790,27 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         val c = Company()
         c.file("AD-1", salary = 500_000)
         val run = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
+        c.verifyOnSubmit = false
+        c.act(run, "submit", c.hr).expectError(422, "PRL_BANK_NOT_VERIFIED").andExpect(jsonPath("$.params.employees[0]").value("AD-1"))
+        assertEquals("BORRADOR", c.hr.get("$runs/$run").read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-022-25 the advance's lot pays every employee by transfer`() {
+        val c = Company()
+        c.file("AD-1", salary = 500_000)
+        c.file("AD-2", salary = 400_228, pair = 2)
+        val run = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
         c.approve(run)
-        c.pay(run, c.bank()).expectError(422, "PRL_BANK_NOT_VERIFIED").andExpect(jsonPath("$.params.employees[0]").value("AD-1"))
+        val lot = c.query("SELECT id::text FROM payroll_lot WHERE run_id = '$run'") { it.getString(1) }.single()
+        assertEquals(
+            2L,
+            c
+                .query("SELECT count(*) FROM payroll_lot_line WHERE lot_id = '$lot' AND method = 'TRANSFERENCIA'") {
+                    it.getLong(1)
+                }.single(),
+        )
+        assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 
     // ---- the void --------------------------------------------------------------------------------------------------------------
@@ -793,6 +861,8 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
                 "UPDATE payroll_payment SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = " +
                     "'${UUID.randomUUID()}', " +
                     "version = version + 1 WHERE run_id = '$advance'; " +
+                    "UPDATE payroll_lot SET status = 'POR_PAGAR', bank_account_id = NULL, version = version + 1 WHERE run_id " +
+                    "= '$advance'; " +
                     "UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$advance'",
             )
         assertTrue(refused.contains("a live settlement nets the advance"), refused)
@@ -811,31 +881,40 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     // ---- the batches -----------------------------------------------------------------------------------------------------------
 
     @Test
-    fun `TC-PRL-050-09 the approved advance waits among the batches, the paid one is paid, and status APROBADA lists advances only`() {
+    fun `TC-PRL-050-09 the approved advance's lot waits among the batches, the paid one is paid`() {
         val c = Company()
         c.file("AD-1", salary = 500_000)
         c.file("OR-1", salary = 400_228, frequency = "MENSUAL")
         val waiting = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
         c.approve(waiting)
-        // An approved ordinary run: not payable, never listed.
+        // An approved ordinary run has its lot too (RUN-1): both wait.
         val month = c.month()
         val ordinary = c.prepare(month, frequency = "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
         c.approve(ordinary)
         val list = c.payer.get(batches).andExpect(status().isOk)
-        assertEquals(listOf(waiting), list.read<List<String>>("$.items[*].runId"))
-        assertEquals("APROBADA", list.read<List<String>>("$.items[*].status").single())
-        assertEquals(null, list.read<List<String?>>("$.items[*].paymentDate").single())
-        assertEquals(null, list.read<List<String?>>("$.items[*].plEntryNumber").single())
-        assertEquals(0, list.read<List<Int>>("$.items[*].chequeCount").single())
-        assertEquals(listOf(waiting), c.payer.get("$batches?status=APROBADA").read<List<String>>("$.items[*].runId"))
-        c.verifyBanks()
+        assertEquals(setOf(waiting, ordinary), list.read<List<String>>("$.items[*].runId").toSet())
+        assertEquals(listOf("POR_PAGAR", "POR_PAGAR"), list.read<List<String>>("$.items[*].status"))
+        assertEquals(listOf<String?>(null, null), list.read<List<String?>>("$.items[*].paymentDate"))
+        assertEquals(
+            setOf(waiting, ordinary),
+            c.payer
+                .get("$batches?status=POR_PAGAR")
+                .read<List<String>>("$.items[*].runId")
+                .toSet(),
+        )
         c.pay(waiting, c.bank(), client = c.payerVoider).andExpect(status().isCreated)
         val paid = c.payer.get(batches).andExpect(status().isOk)
-        assertEquals("PAGADA", paid.read<List<String>>("$.items[?(@.runId == '$waiting')].status").single())
+        assertEquals("PAGADO", paid.read<List<String>>("$.items[?(@.runId == '$waiting')].status").single())
         assertNotNull(paid.read<List<String>>("$.items[?(@.runId == '$waiting')].entryNumber").single())
         assertEquals(null, paid.read<List<String?>>("$.items[?(@.runId == '$waiting')].plEntryNumber").single())
         c.act(waiting, "payment/void", c.voider, """{"reason":"Cuenta equivocada"}""").andExpect(status().isOk)
-        assertEquals(listOf(waiting), c.payer.get("$batches?status=APROBADA").read<List<String>>("$.items[*].runId"))
+        assertEquals(
+            setOf(waiting, ordinary),
+            c.payer
+                .get("$batches?status=POR_PAGAR")
+                .read<List<String>>("$.items[*].runId")
+                .toSet(),
+        )
     }
 
     // ---- the frequency of a labour file ------------------------------------------------------------------------------------------
@@ -910,6 +989,6 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         assertEquals(1, count("PRL_PERIODS_UNPAID"))
         c.close(settlement).andExpect(status().isOk)
         assertEquals(0, count("PRL_PERIODS_UNPAID"))
-        assertEquals(1, count("PRL_RUNS_UNPAID")) // the closed settlement, unpaid
+        assertEquals(0, count("PRL_RUNS_UNPAID")) // the settlement's first lot is paid
     }
 }

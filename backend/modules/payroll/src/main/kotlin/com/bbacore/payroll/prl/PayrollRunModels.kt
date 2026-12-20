@@ -67,6 +67,8 @@ internal data class PayrollPaymentRequest(
     val date: LocalDate,
     val transferReference: String?,
     val cheques: List<PayrollChequeRequest>,
+    @field:Schema(description = "The lot this pays (BR-PRL-051); null pays a run built before lots existed, as it was built")
+    val lotId: UUID? = null,
 )
 
 /** UC-PRL-023's and UC-PRL-025's and UC-PRL-029's body. */
@@ -242,8 +244,14 @@ internal data class PayrollRunResponse(
     )
     val pendingEmployees: List<String>,
     val entryPreview: List<EntryPreviewLine>,
-    @field:Schema(description = "The run's payments, oldest first: at most one `PAGADO` (BR-PRL-033)")
+    @field:Schema(description = "The run's payments, oldest first: at most one `PAGADO` for each lot (BR-PRL-033)")
     val payments: List<RunPaymentResponse>,
+    @field:Schema(description = "The bank of the run's first paid lot, which every later lot is paid from (BR-PRL-051); null before")
+    val bankAccountId: UUID?,
+    @field:Schema(description = "The payment lots (BR-PRL-051), oldest first; empty before the approval")
+    val lots: List<RunLotResponse>,
+    @field:Schema(description = "The held cases not taken back (BR-PRL-052), by employee code")
+    val heldCases: List<RunCaseResponse>,
     val version: Long,
 )
 
@@ -271,6 +279,9 @@ internal data class RunPaymentResponse(
     val voidedBy: UUID?,
     val voidedByName: String?,
     val voidedAt: Instant?,
+    @field:Schema(description = "The lot this payment paid (BR-PRL-051); null for a payment recorded before lots existed")
+    val lotId: UUID? = null,
+    val lotNumber: String? = null,
 )
 
 /** A cheque of a payment: the employee's net, with the number typed when it was recorded (UC-PRL-026). */

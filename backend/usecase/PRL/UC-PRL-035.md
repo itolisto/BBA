@@ -4,6 +4,8 @@
 
 **Description:** Slice 20g (split: the certificate is UC-PRL-044). `month` required: per employee and in total, the ISR the month's approved runs withheld (BR-PRL-028).
 
+**T-PRL-RUN RUN-1 (2026-12-19; V338:Q5).** A reader of posted payroll: the month's ISR total reads `payroll_posted_line`. `payroll_posted_line` is the view of the run lines of a `CERRADA` run (a zero-net one, or one closed before RUN-1) or of a `PAGADA` run reached from it, plus, for every `PAGADO` lot, the lines of its employees taken from their source (the run or the held case); one predicate for what is "posted" (BR-PRL-051). No other behaviour changes.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Payroll reader (`payroll.read`) |

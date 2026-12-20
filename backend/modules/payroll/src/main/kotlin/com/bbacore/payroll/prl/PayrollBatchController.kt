@@ -4,6 +4,7 @@ import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.ListSpec
+import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.AuthenticatedOnly
 import com.bbacore.platform.api.security.CurrentSession
 import io.swagger.v3.oas.annotations.Operation
@@ -28,7 +29,7 @@ internal class PayrollBatchController(
         ListSpec(
             sortable = setOf("number", "periodStart"),
             defaultSort = listOf(SortKey("number", descending = true)),
-            filters = setOf(PayrollBatchService.STATUS, PayrollBatchService.KIND, PayrollBatchService.YEAR),
+            filters = setOf(PayrollBatchService.STATUS, PayrollBatchService.KIND, PayrollBatchService.YEAR, PayrollBatchService.RUN_ID),
         )
 
     @AuthenticatedOnly
@@ -37,7 +38,7 @@ internal class PayrollBatchController(
     @Parameter(
         name = PayrollBatchService.STATUS,
         `in` = ParameterIn.QUERY,
-        array = ArraySchema(schema = Schema(allowableValues = ["APROBADA", "CERRADA", "PAGADA"])),
+        array = ArraySchema(schema = Schema(implementation = BatchStatus::class)),
     )
     @Parameter(
         name = PayrollBatchService.KIND,
@@ -45,6 +46,7 @@ internal class PayrollBatchController(
         array = ArraySchema(schema = Schema(implementation = RunKind::class)),
     )
     @Parameter(name = PayrollBatchService.YEAR, `in` = ParameterIn.QUERY, schema = Schema(type = "integer"))
+    @Parameter(name = PayrollBatchService.RUN_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -70,6 +72,9 @@ internal class PayrollBatchController(
         }
         parsed.filter(PayrollBatchService.YEAR).let { values ->
             if (values.size > 1 || values.any { !YEAR_FORMAT.matches(it) }) throw invalid(PayrollBatchService.YEAR)
+        }
+        parsed.filter(PayrollBatchService.RUN_ID).let { values ->
+            if (values.size > 1 || values.any { JsonBody.parseUuid(it) == null }) throw invalid(PayrollBatchService.RUN_ID)
         }
         return batches.list(parsed, session)
     }

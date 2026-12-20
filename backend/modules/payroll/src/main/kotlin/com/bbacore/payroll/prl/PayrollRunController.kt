@@ -247,42 +247,9 @@ internal class PayrollRunController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<PayrollRunResponse> = answer(runs.approve(uuid(id), IfMatch.parse(ifMatch), session))
 
-    // ---- UC-PRL-049 ---------------------------------------------------------------------------------------------------------
-
-    @RequiresPermission(PrlPermissions.CLOSE)
-    @PostMapping("/{id}/close")
-    @Operation(
-        operationId = "closePayrollRun",
-        summary = "UC-PRL-049: Close an approved payroll run, posting its entry PL",
-        responses = [
-            ApiResponse(
-                responseCode = "200",
-                description = "The run, now closed, with its entry",
-                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
-                content = [Content(schema = Schema(implementation = PayrollRunResponse::class))],
-            ),
-        ],
-    )
-    fun close(
-        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-        @Parameter(description = RUN_IF_MATCH, required = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch:
-            String?,
-        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
-        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
-        @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<JsonNode> {
-        val runId = uuid(id)
-        val version = IfMatch.parse(ifMatch)
-        return idempotency
-            .run(key, "POST", "$PATH/$runId/close", null, session.userId) {
-                val run = runs.close(runId, version, session)
-                Created(200, mapOf(HttpHeaders.ETAG to IfMatch.etag(run.version)), run)
-            }.toResponseEntity()
-    }
-
     // ---- UC-PRL-023 ---------------------------------------------------------------------------------------------------------
 
-    // E1: the permission depends on the run's status (`payroll.review` from EN_REVISION, `payroll.approve` from VALIDADA), so the
+    // E1: the permission depends on the run's status (`payroll.review` from EN_REVISION, `payroll.approve` from VALIDADA or APROBADA), so the
     // service checks it, as a supplier's rejection does.
     @AuthenticatedOnly
     @PostMapping("/{id}/reject")

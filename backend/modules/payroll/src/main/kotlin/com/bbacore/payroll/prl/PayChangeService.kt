@@ -667,7 +667,7 @@ internal class PayChangeService(
         jdbc
             .sql(
                 "SELECT monthly_salary FROM payroll_salary WHERE tenant_id = :tenant AND payroll_employee_id " +
-                    "= :file AND valid_from < :date " +
+                    "= :file AND valid_from < :date AND kind <> 'CASO' " +
                     "ORDER BY valid_from DESC LIMIT 1",
             ).param("tenant", TenantContext.require())
             .param("file", fileId)
@@ -749,7 +749,7 @@ internal class PayChangeService(
                     jdbc
                         .sql(
                             "SELECT min(valid_from) AS first, bool_or(valid_from = :date) AS taken FROM payroll_salary " +
-                                "WHERE tenant_id = :tenant AND payroll_employee_id = :file",
+                                "WHERE tenant_id = :tenant AND payroll_employee_id = :file AND kind <> 'CASO'",
                         ).param("tenant", TenantContext.require())
                         .param("file", file.id)
                         .param("date", date)
@@ -1044,7 +1044,7 @@ internal class PayChangeService(
                 "c.agreement, c.indicator, c.status, c.round_id, c.proposed_by, c.created_at, c.resolved_by, c.resolved_at, " +
                 "c.reject_reason, c.revision, c.decision_note, c.version, " +
                 "CASE WHEN c.kind = 'SUELDO' THEN (SELECT s.monthly_salary FROM payroll_salary s WHERE s.tenant_id = c.tenant_id " +
-                "AND s.payroll_employee_id = c.payroll_employee_id AND s.valid_from < c.effective_from ORDER " +
+                "AND s.payroll_employee_id = c.payroll_employee_id AND s.kind <> 'CASO' AND s.valid_from < c.effective_from ORDER " +
                 "BY s.valid_from DESC LIMIT 1) " +
                 "WHEN c.kind IN ('COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'CUOTA_ASOCIACION') THEN " +
                 "(SELECT k.amount FROM payroll_pay_concept k WHERE k.tenant_id = c.tenant_id AND " +

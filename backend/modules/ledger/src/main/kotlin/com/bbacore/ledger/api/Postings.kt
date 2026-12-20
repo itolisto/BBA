@@ -196,6 +196,13 @@ enum class DocumentType(
     PAYROLL_PAYMENT(PostingOrigin.PAYROLL),
 
     /**
+     * A payment lot's provisions (UC-PRL-026, T-PRL-RUN RUN-1): the `PL` PROV of the lot's employees, on the period's last day, posted with
+     * the lot's payment and voided with it; a zero lot (no money to move) carries its whole `PL` (NOM and PROV) here (BR-PRL-031, BR-PRL-051;
+     * registered by `V20261219000000`).
+     */
+    PAYROLL_LOT(PostingOrigin.PAYROLL),
+
+    /**
      * A month's payment of the IGSS (the worker's and the employer's shares with INTECAP) or of the IRTRA (UC-PRL-030, slice 20g): its
      * entry `EG` debits the liability roles per the dimensions the runs' entries credited them with and credits the bank's ledger
      * account for the amount with no dimension (BR-PRL-035; the proof is the migration `prl_contribution_payment`). Voided by UC-PRL-032.

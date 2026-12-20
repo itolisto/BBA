@@ -414,8 +414,8 @@
         "PAYROLL_RUN_REVIEW": "Planillas por revisar",
         "PAYROLL_RUN_APPROVAL": "Planillas por autorizar",
         "PAYROLL_CHANGE_APPROVAL": "Cambios de pago por aprobar",
-        "PAYROLL_RUN_TO_CLOSE": "Planillas por cerrar",
-        "PAYROLL_RUN_TO_PAY": "Planillas por pagar",
+        "PAYROLL_LOT_TO_PAY": "Lotes por pagar",
+        "PAYROLL_HELD_CASE": "Casos retenidos",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
         "BILLING_TO_REVIEW": "Pre-facturas por revisar",
         "SALE_FEL_PENDING": "Ventas pendientes de certificar",
@@ -546,6 +546,7 @@
         "STORE_CREDIT_MATRIX": "Matrices de cuotas por aprobar",
         "PAYROLL": "Planillas por revisar y autorizar",
         "PAYROLL_CHANGE": "Cambios de pago por aprobar",
+        "PAYROLL_HELD_CASE": "Casos retenidos por liberar",
         "PAYROLL_FILE_CHANGE": "Cambios de expediente por aprobar"
       },
       "openedSince": "La más antigua desde el {{date}}",

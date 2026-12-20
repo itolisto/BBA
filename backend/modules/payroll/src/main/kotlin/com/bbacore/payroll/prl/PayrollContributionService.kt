@@ -106,6 +106,21 @@ internal class PayrollContributionService(
                 .query(UUID::class.java)
                 .list()
         liveOf(request.kind, first)?.let { throw ApiException(PrlErrorCode.PRL_CONTRIBUTION_EXISTS, mapOf("payment" to it.number)) } // E4
+        // E5 (BR-PRL-035, RUN-1): what the month owes is what its lots posted; a run with a lot to pay or a case open posts more.
+        val pending =
+            jdbc
+                .sql(
+                    "SELECT r.number FROM payroll_run r JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
+                        "WHERE r.tenant_id = :tenant AND p.period_month = :month AND r.status = 'APROBADA' AND r.kind <> 'ANTICIPO' " +
+                        "AND (EXISTS (SELECT 1 FROM payroll_lot t WHERE t.tenant_id = r.tenant_id AND t.run_id = r.id AND " +
+                        "t.status = 'POR_PAGAR') " +
+                        "OR EXISTS (SELECT 1 FROM payroll_held_case c WHERE c.tenant_id = r.tenant_id AND c.run_id = r.id " +
+                        "AND c.removed_by IS NULL AND c.stage <> 'RESUELTA')) ORDER BY r.number LIMIT 100",
+                ).param("tenant", TenantContext.require())
+                .param("month", first)
+                .query(String::class.java)
+                .list()
+        if (pending.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_CONTRIBUTION_RUNS_PENDING, mapOf("runs" to pending))
         val shares = shares(request.kind, first)
         val owed = shares.sumOf { it.amount }
         if (periods.isEmpty() || owed <= 0) throw ApiException(PrlErrorCode.PRL_CONTRIBUTION_NOTHING_DUE) // E3
@@ -114,7 +129,8 @@ internal class PayrollContributionService(
                 .sql(
                     "SELECT max(r.period_end) FROM payroll_run r JOIN payroll_period p ON p.tenant_id = " +
                         "r.tenant_id AND p.id = r.period_id " +
-                        "WHERE r.tenant_id = :tenant AND p.period_month = :month AND r.status IN ('CERRADA', 'PAGADA')",
+                        "WHERE r.tenant_id = :tenant AND p.period_month = :month AND EXISTS (SELECT 1 FROM payroll_posted_line q " +
+                        "WHERE q.tenant_id = r.tenant_id AND q.run_id = r.id)",
                 ).param("tenant", TenantContext.require())
                 .param("month", first)
                 .query(LocalDate::class.java)
@@ -445,10 +461,10 @@ internal class PayrollContributionService(
     ): List<ContributionConcept> =
         jdbc
             .sql(
-                "SELECT l.concept, sum(l.amount) AS amount FROM payroll_run_line l " +
+                "SELECT l.concept, sum(l.amount) AS amount FROM payroll_posted_line l " +
                     "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                     "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
-                    "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND p.period_month = :month " +
+                    "WHERE l.tenant_id = :tenant AND p.period_month = :month " +
                     "AND l.concept = ANY(:concepts) GROUP BY l.concept HAVING sum(l.amount) <> 0 ORDER BY l.concept",
             ).param("tenant", TenantContext.require())
             .param("month", month)
@@ -462,10 +478,10 @@ internal class PayrollContributionService(
     ): List<ContributionRun> =
         jdbc
             .sql(
-                "SELECT r.id, r.number, sum(l.amount) AS amount FROM payroll_run_line l " +
+                "SELECT r.id, r.number, sum(l.amount) AS amount FROM payroll_posted_line l " +
                     "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                     "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
-                    "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND p.period_month = :month " +
+                    "WHERE l.tenant_id = :tenant AND p.period_month = :month " +
                     "AND l.concept = ANY(:concepts) GROUP BY r.id, r.number HAVING sum(l.amount) <> 0 ORDER BY r.number, r.id",
             ).param("tenant", TenantContext.require())
             .param("month", month)

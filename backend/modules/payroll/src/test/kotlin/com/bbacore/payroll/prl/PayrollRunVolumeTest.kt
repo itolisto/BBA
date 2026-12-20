@@ -74,7 +74,7 @@ class PayrollRunVolumeTest : AbstractApiTest() {
         val validator = signedIn(tenant, PrlPermissions.VALIDATE, PrlPermissions.READ)
         val reviewer = signedIn(tenant, PrlPermissions.REVIEW, PrlPermissions.READ)
         val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.READ)
-        val closer = signedIn(tenant, PrlPermissions.CLOSE, PrlPermissions.READ)
+        val payer = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.READ)
         val branch = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
         val costCentre: UUID = TestDimensions.costCenter(tenant, "11")
         val businessLine: UUID = TestDimensions.businessLine(tenant, "01")
@@ -169,6 +169,33 @@ class PayrollRunVolumeTest : AbstractApiTest() {
             val version = JsonPath.read<Int>(body(hr.get(path)), "$.version")
             return mapOf("If-Match" to "\"$version\"")
         }
+        // The bank account and the verified bank details of every employee (the submission takes them, BR-SUP-023).
+        val bank = UUID.randomUUID()
+        TestTenants.asOwner(tenant) { connection ->
+            connection.createStatement().use { st ->
+                st.executeUpdate(
+                    "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id) " +
+                        "SELECT '$bank', '$tenant', 'Cuenta de planilla', 'Banco', 'MONETARIA', '123456789', a.id FROM account a " +
+                        "WHERE a.tenant_id = '$tenant' AND a.code = '111020101'",
+                )
+                st.executeUpdate(
+                    "UPDATE employee SET bank_verified = true, updated_by = '${UUID.randomUUID()}', updated_at = now(), " +
+                        "version = version + 1 WHERE tenant_id = '$tenant'",
+                )
+            }
+        }
+
+        fun payFirstLot(run: String) {
+            val lot = JsonPath.read<String>(body(hr.get("/api/v1/payroll/runs/$run")), "$.lots[0].id")
+            payer
+                .post(
+                    "/api/v1/payroll/runs/$run/payment",
+                    """{"bankAccountId":"$bank","date":"2026-12-01","lotId":"$lot","transferReference":"TRF-${run.takeLast(
+                        12,
+                    )}","cheques":[]}""",
+                    mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+                ).andExpect(status().isCreated)
+        }
         val history = System.nanoTime()
         for (month in 1..11) {
             for (kind in listOf("Q1", "Q2")) {
@@ -210,12 +237,7 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                 approver
                     .post("/api/v1/payroll/runs/$earlierRun/approve", null, ifMatchOf("/api/v1/payroll/runs/$earlierRun"))
                     .andExpect(status().isOk)
-                closer
-                    .post(
-                        "/api/v1/payroll/runs/$earlierRun/close",
-                        null,
-                        ifMatchOf("/api/v1/payroll/runs/$earlierRun") + mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
-                    ).andExpect(status().isOk)
+                payFirstLot(earlierRun)
             }
         }
         val historyMs = ms(history)
@@ -296,37 +318,23 @@ class PayrollRunVolumeTest : AbstractApiTest() {
         val approved = System.nanoTime()
         reviewer.post("/api/v1/payroll/runs/$run/review", null, ifMatch()).andExpect(status().isOk)
         approver.post("/api/v1/payroll/runs/$run/approve", null, ifMatch()).andExpect(status().isOk)
-        closer
-            .post("/api/v1/payroll/runs/$run/close", null, ifMatch() + mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
-            .andExpect(status().isOk)
         val approveMs = ms(approved)
 
-        // The payment: every employee's bank details locked and read, the entry EG built from the run's lines, the proofs at commit.
-        val bank = UUID.randomUUID()
-        TestTenants.asOwner(tenant) { connection ->
-            connection.createStatement().use { st ->
-                st.executeUpdate(
-                    "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id) " +
-                        "SELECT '$bank', '$tenant', 'Cuenta de planilla', 'Banco', 'MONETARIA', '123456789', a.id FROM account a " +
-                        "WHERE a.tenant_id = '$tenant' AND a.code = '111020101'",
-                )
-                st.executeUpdate(
-                    "UPDATE employee SET bank_verified = true, updated_by = '${UUID.randomUUID()}', updated_at = now(), " +
-                        "version = version + 1 WHERE tenant_id = '$tenant'",
-                )
-            }
-        }
-        val payer = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.READ)
         val paid = System.nanoTime()
-        payer
-            .post(
-                "/api/v1/payroll/runs/$run/payment",
-                """{"bankAccountId":"$bank","date":"2026-12-01","transferReference":"TRF-VOLUME","cheques":[]}""",
-                mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
-            ).andExpect(status().isCreated)
+        payFirstLot(run)
         val payMs = ms(paid)
         val fileStarted = System.nanoTime()
-        val bankFile = payer.getWith("/api/v1/payroll/runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).andExpect(status().isOk)
+        val bankFile =
+            payer
+                .getWith(
+                    "/api/v1/payroll/runs/$run/payment/bank-file?lotId=${JsonPath.read<String>(
+                        body(hr.get("/api/v1/payroll/runs/$run")),
+                        "$.lots[0].id",
+                    )}",
+                    mapOf(
+                        "Accept" to "text/csv",
+                    ),
+                ).andExpect(status().isOk)
         val bankFileMs = ms(fileStarted)
         assertEquals(
             employees + 1,

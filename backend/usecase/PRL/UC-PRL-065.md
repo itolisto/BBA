@@ -4,6 +4,8 @@
 
 **Description:** T-PRL P4 (N-43, N-41; built 2026-12-15). For each labour file (`ACTIVO` or `BAJA`) the sum, over the benefit's cycles, of the account's balance at `date` (default today; UC-PRL-060's definition: approved openings plus accruals less what was paid and less the paid applications that no run nets, BR-PRL-048). Vacation carries the days balance (BR-PRL-049, provisional on conflict #40). The totals add up the filtered set so that they can be compared with the four `PROVISION_*` accounts' ledger balances, which hold the openings' provisions of the books (an opening posts nothing, BR-PRL-048). The `Accept: text/csv` form gives the rows as a file, audited `report.export`.
 
+**T-PRL-RUN RUN-1 (2026-12-19; V338:Q5).** A reader of posted payroll: the balances read `payroll_posted_line`. `payroll_posted_line` is the view of the run lines of a `CERRADA` run (a zero-net one, or one closed before RUN-1) or of a `PAGADA` run reached from it, plus, for every `PAGADO` lot, the lines of its employees taken from their source (the run or the held case); one predicate for what is "posted" (BR-PRL-051). No other behaviour changes.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Payroll reader (`payroll.read`) |

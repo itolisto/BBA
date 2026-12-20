@@ -90,9 +90,6 @@ internal enum class PrlErrorCode(
     /** BR-PRL-036 (slice 20h): a first half is not voided while a live second half follows it; `params.run` (the second half's id). */
     PRL_BENEFIT_HALF_IN_USE(409),
 
-    /** BR-PRL-040 (T-PRL P1): the closer of a run prepared or approved it; `params.role` (`PREPARER`, `APPROVER`). */
-    PRL_CLOSER_NOT_INDEPENDENT(422),
-
     /**
      * BR-PRL-040 (T-PRL P1): the payer of a run prepared, reviewed, approved or closed it; `params.role` (`PREPARER`, `REVIEWER`,
      * `APPROVER`, `CLOSER`). BR-PRL-050 (T-PRL P4): the payer of a benefit application requested or approved it; `params.role`
@@ -154,6 +151,40 @@ internal enum class PrlErrorCode(
     /** BR-PRL-050, BR-PRL-036 (T-PRL P4): a 20h run nets the paid application, so it is not voided; `params.run` (the run's id). */
     PRL_APPLICATION_NETTED(409),
 
+    /** BR-PRL-052 (T-PRL-RUN RUN-1): a run is not returned or voided while a held case of it is live, or a lot of it is paid; `params.cases`. */
+    PRL_CASES_OPEN(409),
+
+    /** BR-PRL-052: at the release the lines of the case's outcome differ from those stored at the answer; `params.employee` (the code). */
+    PRL_CASE_CHANGED(409),
+
+    /** BR-PRL-052: the outcome does not apply to the case; `params.outcome`, `params.reason`. */
+    PRL_CASE_OUTCOME_INVALID(422),
+
+    /** BR-PRL-052: the action is not allowed in the held case's stage; `params.stage`. */
+    PRL_CASE_STATUS_INVALID(409),
+
+    /** BR-PRL-035: a month's contribution payment waits for the unpaid lots and open cases of its runs; `params.runs`. */
+    PRL_CONTRIBUTION_RUNS_PENDING(409),
+
+    /** BR-PRL-033, BR-PRL-051: a lot is paid from the run's bank, which the first lot's payment fixed; `params.bankAccountId`. */
+    PRL_LOT_BANK_MISMATCH(422),
+
+    /** BR-PRL-033: the payment of a lot is not voided while a later lot of the run exists; `params.lot` (its number). */
+    PRL_LOT_LATER_EXISTS(409),
+
+    /** BR-PRL-051: the lot is not in the status the action needs; `params.status`. */
+    PRL_LOT_STATUS_INVALID(409),
+
+    /** Retired 2026-12-19 with the month-end close (V338:Q5, T-PRL-RUN RUN-1): kept so the code is never reused; nothing raises it. */
+    @Deprecated("Retired: a run has no closer; the makers' bar is PRL_MAKER_NOT_INDEPENDENT (BR-PRL-053)")
+    PRL_CLOSER_NOT_INDEPENDENT(422),
+
+    /** BR-PRL-053: the one returning an approved run, answering or releasing a case is a maker of the run; `params.role`, `params.source`. */
+    PRL_MAKER_NOT_INDEPENDENT(422),
+
+    /** BR-PRL-051: the payment method or bank details of employees changed since the submission's snapshot; `params.employees` (their codes). */
+    PRL_RECIPIENT_CHANGED(409),
+
     /**
      * BR-PRL-077, BR-PRL-078 (V338 HR-3): the employee has an open file change in the scope, or a pending change of the employer's IGSS
      * number exists; `params.change` (its id).
@@ -186,7 +217,6 @@ internal enum class PrlPermission(
     APPROVE(PrlPermissions.APPROVE),
     ATTENDANCE(PrlPermissions.ATTENDANCE),
     CHANGE_APPROVE(PrlPermissions.CHANGE_APPROVE),
-    CLOSE(PrlPermissions.CLOSE),
     EMPLOYEE(PrlPermissions.EMPLOYEE),
     PAY(PrlPermissions.PAY),
     PREPARE(PrlPermissions.PREPARE),
@@ -201,7 +231,6 @@ internal object PrlPermissions {
     const val APPROVE = "payroll.approve"
     const val ATTENDANCE = "payroll.attendance"
     const val CHANGE_APPROVE = "payroll_change.approve"
-    const val CLOSE = "payroll.close"
     const val EMPLOYEE = "payroll.employee"
     const val PAY = "payroll.pay"
     const val PREPARE = "payroll.prepare"
