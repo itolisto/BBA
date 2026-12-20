@@ -77,7 +77,8 @@ test.describe('UC-ASO-060 UC-ASO-061 UC-ASO-062 The month, the issue and the lot
         // The list: the lot with its status; each filter narrows it.
         await expect(lotRow(operator, lot.number)).toHaveAttribute('data-status', 'EMITIDO');
         await operator.goto('/asociacion/descuentos?estado=APLICADO');
-        await expect(operator.getByTestId('lots')).toBeVisible();
+        // The list or its empty state (applied lots exist only after a spec that applies one): either way it has loaded.
+        await expect(operator.getByTestId('lots').or(operator.getByTestId('lots-empty'))).toBeVisible();
         await expect(lotRow(operator, lot.number)).toHaveCount(0);
         await operator.goto('/asociacion/descuentos?estado=EMITIDO');
         await expect(lotRow(operator, lot.number)).toBeVisible();
