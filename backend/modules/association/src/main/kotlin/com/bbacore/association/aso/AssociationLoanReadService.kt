@@ -223,7 +223,7 @@ internal class AssociationLoanReadService(
             ?.let { store.dayOf(it.at) }
 
     /** The company's name as the books hold it: its profile's legal name, or the tenant's name while it has no profile. */
-    private fun companyName(): String =
+    internal fun companyName(): String =
         companyProfile.issuer()?.legalName
             ?: jdbc
                 .sql("SELECT name FROM tenant WHERE id = :tenant")

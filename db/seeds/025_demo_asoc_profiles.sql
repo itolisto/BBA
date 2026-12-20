@@ -5,7 +5,7 @@
 -- so ASTRA's menu does not move. `020_demo_profiles.sql` gives ADMIN every code of the registry one by one in the four tenants; the
 -- association's codes are not in it, so ADMIN of ...0003 gets them here. Idempotent. It runs before 030, which names the profiles.
 -- Slice S1's codes and the five seat codes of the authorisation matrix (UC-ASO-013), and slice S2's two (association_saving.create: ASO_OPERACIONES;
--- association_saving.void: ASO_GERENCIA, so recording and voiding are two people) and slice S4's three (below); each later slice adds its own in its own statement. PROVISIONAL: which profile verifies a member's bank details
+-- association_saving.void: ASO_GERENCIA, so recording and voiding are two people) and slice S4's three (below) and its stage 3's three (the disbursement's); each later slice adds its own in its own statement. PROVISIONAL: which profile verifies a member's bank details
 -- (ASO_GERENCIA and ADMIN: the person who recorded them cannot), and what the seats read until their own codes exist.
 
 BEGIN;
@@ -76,6 +76,24 @@ INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
   ('ASO_TESORERIA_JD', 'association_loan.read'),
   ('CONTADOR', 'association_loan.read'),
   ('AUDITOR', 'association_loan.read');
+-- Slice S4 stage 3's three (T-ASOC; BR-ASO-021): association_disbursement.create: TESORERIA (tesoreria3) and ADMIN; association_disbursement.read:
+-- TESORERIA, CONTADOR, AUDITOR and ADMIN; association_disbursement.void: CONTADOR (contador3) and ADMIN, so recording and voiding are two people.
+-- PROVISIONAL (the accountant and the client confirm the profiles). Never a seat profile (ASO_PRESIDENCIA, ASO_VICEPRESIDENCIA, ASO_TESORERIA_JD):
+-- the recorder signed neither side of the release; no ASO_* profile is a treasury or accounting seat. TESORERIA also reads the book of loans and
+-- the members, and the whole bank account number (association_member.bank_read: the treasurer needs it to make a transfer). ADMIN holds create and
+-- void both and is bound by segregation of duties like anyone (BR-APR-007: the voider is not the recorder).
+INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
+  ('ADMIN', 'association_disbursement.create'),
+  ('ADMIN', 'association_disbursement.read'),
+  ('ADMIN', 'association_disbursement.void'),
+  ('TESORERIA', 'association_disbursement.create'),
+  ('TESORERIA', 'association_disbursement.read'),
+  ('TESORERIA', 'association_member.read'),
+  ('TESORERIA', 'association_member.bank_read'),
+  ('TESORERIA', 'association_loan.read'),
+  ('CONTADOR', 'association_disbursement.read'),
+  ('CONTADOR', 'association_disbursement.void'),
+  ('AUDITOR', 'association_disbursement.read');
 
 DO $$
 DECLARE

@@ -2,6 +2,7 @@ package com.bbacore.association.aso
 
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -18,6 +19,11 @@ import java.util.UUID
 
 /** The association's business "today" (America/Guatemala), as the database's guards read it. */
 internal fun Clock.today(): LocalDate = LocalDate.now(withZone(ZoneId.of("America/Guatemala")))
+
+/** BR-ASO-004: at most the last four characters of an account number, never any of the first four: a short number shows nothing. */
+internal fun maskedAccountNumber(number: String): String = "****" + number.takeLast(minOf(MASK_TAIL, maxOf(0, number.length - MASK_TAIL)))
+
+private const val MASK_TAIL = 4
 
 /** One cent figure of `base * bps / 10000`, half-up (BR-ASO-006). */
 internal fun halfUpBps(
@@ -85,6 +91,7 @@ internal class AssociationJournal(
         subjectId: UUID?,
         detail: Map<String, Any?>,
         flag: Boolean = false,
+        severity: AuditSeverity = AuditSeverity.INFO,
     ) {
         jdbc
             .sql(
@@ -106,6 +113,7 @@ internal class AssociationJournal(
                 entityType = subjectType.lowercase(),
                 entityId = subjectId,
                 after = detail,
+                severity = severity,
             ),
         )
     }

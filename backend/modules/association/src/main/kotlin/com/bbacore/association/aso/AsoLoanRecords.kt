@@ -191,6 +191,35 @@ internal data class AssociationLoanResponse(
     val releaseRound: LoanRoundResponse?,
     @field:Schema(description = "The release's signatures in order; only in UC-ASO-043 and the release's answers")
     val signatures: List<ReleaseSignatureResponse>?,
+    @field:Schema(description = "Only in UC-ASO-043: the live disbursement; null until one is recorded and after its void")
+    val disbursement: LoanDisbursementResponse? = null,
+)
+
+/** UC-ASO-043: the loan's live disbursement and its standing. The member's account number is never in it. */
+internal data class LoanDisbursementResponse(
+    val id: UUID,
+    @field:Schema(description = "`DS-NNNNNN`")
+    val number: String,
+    @field:Schema(allowableValues = ["CHEQUE", "ACH", "ELECTRONICO"])
+    val method: String,
+    val bankAccountId: UUID,
+    val reference: String,
+    val disbursedOn: LocalDate,
+    @field:Schema(description = "Cents")
+    val amount: Long,
+    val receivableAccountId: UUID,
+    val entryId: UUID,
+    @field:Schema(allowableValues = ["REGISTRADO"])
+    val status: String,
+    val createdBy: UUID,
+    val createdAt: Instant,
+    @field:Schema(description = "Cents; from `VIGENTE` on")
+    val balance: Long?,
+    @field:Schema(description = "Cents; from `VIGENTE` on")
+    val interestDue: Long?,
+    @field:Schema(description = "Cents; from `VIGENTE` on")
+    val arrears: Long?,
+    val paymentsApplied: Int,
 )
 
 /** One row of UC-ASO-042: the loan without its plan, history and texts. */
@@ -378,6 +407,7 @@ internal class LoanRow(
 internal enum class LoanSeries(
     val prefix: String,
     val column: String,
+    val table: String = "association_loan",
 ) {
     FOLIO("SC", "folio"),
     CONTRACT("CT", "contract_number"),
@@ -386,10 +416,13 @@ internal enum class LoanSeries(
     /** From the release's second signature (BR-ASO-020): the loan's number and its disbursement order's. */
     LOAN_NUMBER("PR", "loan_number"),
     ORDER("SD", "order_number"),
+
+    /** From the disbursement (BR-ASO-021): `DS-NNNNNN`, a voided one's number is never reused. */
+    DISBURSEMENT("DS", "number", "association_disbursement"),
 }
 
 /**
- * The numbers `SC-`, `CT-`, `PG-`, `PR-` and `SD-` `NNNNNN` (BR-ASO-015, BR-ASO-018, BR-ASO-020): one more than the company's highest, no year, under
+ * The numbers `SC-`, `CT-`, `PG-`, `PR-`, `SD-` and `DS-` `NNNNNN` (BR-ASO-015, BR-ASO-018, BR-ASO-020, BR-ASO-021): one more than the company's highest, no year, under
  * the advisory lock `association.loan:<tenant>` that every series shares (BR-NUM-002's exception, conflict #55). Lock order: the
  * caller's row locks first (the member, then the loan), this one after.
  */
@@ -406,7 +439,7 @@ internal class LoanNumbers(
         return jdbc
             .sql(
                 "SELECT '${series.prefix}-' || lpad((coalesce(max(substring(${series.column} FROM 4)::bigint), 0) + 1)::text, 6, '0') " +
-                    "FROM association_loan WHERE tenant_id = :tenant",
+                    "FROM ${series.table} WHERE tenant_id = :tenant",
             ).param("tenant", TenantContext.require())
             .query(String::class.java)
             .single()
@@ -609,13 +642,28 @@ internal class LoanStore(
                     ->
                     Triple(rs.getString("bank_code"), rs.getString("bank_account_type"), rs.getString("bank_account_number"))
                 }.single()
-        // The canonical compact JSON, keys in alphabetical order, an unset field being `null`.
-        val text = Json.write(linkedMapOf("accountNumber" to bank.third, "accountType" to bank.second, "bankCode" to bank.first))
-        return MessageDigest
-            .getInstance("SHA-256")
-            .digest(text.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        return payeeFingerprintOf(bank.first, bank.second, bank.third)
     }
+
+    /** The identity fingerprint the credit froze at its reception (BR-ASO-017, UC-ASO-044); null before it. */
+    fun identityFingerprint(loanId: UUID): String? =
+        jdbc
+            .sql("SELECT member_fingerprint FROM association_loan WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", loanId)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
+    /** The payee fingerprint the second signature froze on the loan (BR-ASO-020); null before it. */
+    fun frozenPayee(loanId: UUID): String? =
+        jdbc
+            .sql("SELECT payee_fingerprint FROM association_loan WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", loanId)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
 
     /** Everyone who wrote the quote: the loan's `authors`, which the database's guard keeps (the creator first). */
     fun authors(loanId: UUID): List<UUID> =
@@ -689,7 +737,41 @@ internal class LoanStore(
                 } else {
                     null
                 },
+            disbursement = if (detailed) disbursement(row.id) else null,
         )
+
+    /** The loan's live disbursement (UC-ASO-043), with the loan's standing; null when none is live. */
+    fun disbursement(loanId: UUID): LoanDisbursementResponse? =
+        jdbc
+            .sql(
+                "SELECT d.id, d.number, d.method, d.bank_account_id, d.reference, d.disbursement_date, d.amount, " +
+                    "d.receivable_account_id, d.entry_id, d.status, d.created_by, d.created_at, " +
+                    "l.balance, l.interest_due, l.arrears, l.payments_applied " +
+                    "FROM association_disbursement d JOIN association_loan l ON l.tenant_id = d.tenant_id AND l.id = d.loan_id " +
+                    "WHERE d.tenant_id = :tenant AND d.loan_id = :loan AND d.status = 'REGISTRADO'",
+            ).param("tenant", TenantContext.require())
+            .param("loan", loanId)
+            .query { rs, _ ->
+                LoanDisbursementResponse(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    method = rs.getString("method"),
+                    bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
+                    reference = rs.getString("reference"),
+                    disbursedOn = rs.getObject("disbursement_date", LocalDate::class.java),
+                    amount = rs.getLong("amount"),
+                    receivableAccountId = rs.getObject("receivable_account_id", UUID::class.java),
+                    entryId = rs.getObject("entry_id", UUID::class.java),
+                    status = rs.getString("status"),
+                    createdBy = rs.getObject("created_by", UUID::class.java),
+                    createdAt = checkNotNull(rs.instantOrNull("created_at")),
+                    balance = rs.getObject("balance") as Long?,
+                    interestDue = rs.getObject("interest_due") as Long?,
+                    arrears = rs.getObject("arrears") as Long?,
+                    paymentsApplied = rs.getInt("payments_applied"),
+                )
+            }.optional()
+            .orElse(null)
 
     /** BR-ASO-018: the lowercase hexadecimal SHA-256 of the canonical approved terms (the free texts and the numbers are not in it). */
     fun termsHash(row: LoanRow): String {
@@ -795,6 +877,23 @@ internal class LoanStore(
         const val FROM =
             "FROM association_loan l JOIN association_member m ON m.tenant_id = l.tenant_id AND m.id = l.member_id"
     }
+}
+
+/**
+ * The payee fingerprint (BR-ASO-020, BR-PAY-041's idea): the SHA-256 of the canonical compact JSON of the bank code, the account type
+ * and the account number, keys in alphabetical order, an unset field being `null`. The one function the release freezes, the orders
+ * compare and the disbursement checks with: a hash, never the number.
+ */
+internal fun payeeFingerprintOf(
+    bankCode: String?,
+    accountType: String?,
+    accountNumber: String?,
+): String {
+    val text = Json.write(linkedMapOf("accountNumber" to accountNumber, "accountType" to accountType, "bankCode" to bankCode))
+    return MessageDigest
+        .getInstance("SHA-256")
+        .digest(text.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
 }
 
 /** The plan of a stored loan, computed from its frozen terms and rate (never the table's rate now): what UC-ASO-030 would answer. */
