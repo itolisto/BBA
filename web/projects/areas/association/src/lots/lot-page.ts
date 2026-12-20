@@ -293,7 +293,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       gap: var(--space-2);
     }
     .section {
-      font-size: var(--font-size-lg);
+      font-size: var(--font-size-subheading);
       font-weight: var(--font-weight-semibold);
     }
     .returns {
@@ -306,7 +306,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       flex-direction: column;
       gap: var(--space-2);
       padding: var(--space-3);
-      border: var(--border-width-default) solid var(--border-subtle);
+      border: 1px solid var(--border);
       border-radius: var(--radius-md);
     }
     .return header {

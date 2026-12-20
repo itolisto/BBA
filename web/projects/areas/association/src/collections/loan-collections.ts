@@ -278,7 +278,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
       gap: var(--space-2);
     }
     .sub {
-      font-size: var(--font-size-md);
+      font-size: var(--font-size-body);
       font-weight: var(--font-weight-semibold);
     }
     .link {

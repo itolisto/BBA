@@ -68,6 +68,8 @@ export interface LoanOptions {
   /** The planned date: today for a loan that is to be disbursed (UC-ASO-053: not before its date), else in 30 days. */
   disbursedOn?: string;
   bank?: 'none' | 'unverified' | 'verified';
+  /** Fields of the quote beyond the defaults (a single-payment product's `maturity`, with `termMonths` and `method` left out). */
+  quote?: Record<string, unknown>;
 }
 
 /** A loan `EN_APROBACION`: quoted by the operator, analysed by the analyst. */
@@ -75,7 +77,8 @@ export async function creditInApproval(pages: CreditPages, options: LoanOptions 
   const member = await memberFor(pages, options.bank ?? 'none');
   const quote = await quoteFor(pages.operator, member, {
     ...(options.amount ? { amount: options.amount } : {}),
-    ...(options.disbursedOn ? { disbursedOn: options.disbursedOn } : {})
+    ...(options.disbursedOn ? { disbursedOn: options.disbursedOn } : {}),
+    ...(options.quote ?? {})
   });
   return { loan: await receiveLoan(pages.analyst, quote), member };
 }

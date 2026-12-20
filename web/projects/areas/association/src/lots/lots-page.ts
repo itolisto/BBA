@@ -285,9 +285,9 @@ const SIZE = 50;
       flex-direction: column;
       gap: var(--space-4);
       padding: var(--space-4);
-      border: var(--border-width-default) solid var(--border-subtle);
+      border: 1px solid var(--border);
       border-radius: var(--radius-md);
-      background: var(--surface-raised);
+      background: var(--bg-surface);
     }
     .month-bar {
       display: flex;
@@ -297,11 +297,11 @@ const SIZE = 50;
       gap: var(--space-3);
     }
     .month-name {
-      font-size: var(--font-size-lg);
+      font-size: var(--font-size-subheading);
       font-weight: var(--font-weight-semibold);
     }
     .section {
-      font-size: var(--font-size-lg);
+      font-size: var(--font-size-subheading);
       font-weight: var(--font-weight-semibold);
     }
     .summary {

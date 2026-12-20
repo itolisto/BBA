@@ -451,8 +451,9 @@ test.describe('UC-REP-004 The period lines (slice 13a)', () => {
 });
 
 test.describe('UC-REP-004 The association lines (T-ASOC S5)', () => {
-  // The Gerencia's approver holds the credit code only: the credit line counts the credits it may decide, links to the approvals page
-  // narrowed to those (`decidir=si`) and carries no line of the codes it lacks (a release's seats, a lot).
+  // The Gerencia's approver (db/seeds/025) holds the credit, lot-approval and exception codes but no release seat: the credit line counts
+  // the credits it may decide and links to the approvals page narrowed to those (`decidir=si`); the lot-cancellation and exception
+  // lines show for it (its codes), and the release line does not (no seat code).
   test('TC-REP-004-31 a credit to decide counts for the Gerencia and opens the approvals page', async ({ browser }) => {
     await withPeople(browser, CREDIT_PEOPLE, async (people) => {
       const counted = async (): Promise<number> =>
@@ -464,7 +465,8 @@ test.describe('UC-REP-004 The association lines (T-ASOC S5)', () => {
         const kinds = (await pendingOf(people.gerencia)).lines.map((item) => item.kind);
         expect(kinds).toContain('ASOC_CREDIT_APPROVAL');
         expect(kinds).not.toContain('ASOC_RELEASE_SIGNATURE');
-        expect(kinds).not.toContain('ASOC_LOT_CANCEL_APPROVAL');
+        expect(kinds).toContain('ASOC_LOT_CANCEL_APPROVAL');
+        expect(kinds).toContain('ASOC_EXCEPTION_APPROVAL');
         await people.gerencia.goto('/por-atender');
         const line = people.gerencia.getByTestId('pending').locator('li[data-kind="ASOC_CREDIT_APPROVAL"]');
         await expect(line.getByTestId('pending-link')).toHaveText('Créditos de asociados por decidir');

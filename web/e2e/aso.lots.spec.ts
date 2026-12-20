@@ -6,6 +6,7 @@ import {
   type LotJson,
   asFile,
   cancelLot,
+  isLastDayOfMonth,
   issueLot,
   liveLoan,
   lotById,
@@ -20,7 +21,7 @@ import { withPeople } from './support/credit';
 
 // "Descuentos para RR. HH." (UC-ASO-060..068, 075, 076; BR-ASO-024..027), on the real stack against the association (db/seeds/025, 200).
 // A lot holds every live loan due in its month, so each spec first takes a loan of its own to `VIGENTE` with its first instalment this
-// month (planned the same day last month: `liveLoan`) and works with the month it names. A spec that leaves a lot open cancels it in
+// month (a single payment maturing at the month's end: `liveLoan(people, 'month')`) and works with the month it names. A spec that leaves a lot open cancels it in
 // `finally` (the operator asks, the Gerencia approves: two people, BR-ASO-027) and puts its loan back to `AUTORIZADO`; the spec that applies a
 // return cannot: an applied lot's payments stand (BR-ASO-023), so that loan stays `VIGENTE` with its lot's payment, like the demo's.
 
@@ -43,9 +44,10 @@ async function openedLot(page: Page): Promise<string> {
 }
 
 test.describe('UC-ASO-060 UC-ASO-061 UC-ASO-062 The month, the issue and the lots', () => {
+  test.skip(isLastDayOfMonth(), 'a payment due in the month needs a maturity after today, inside the month');
   test('TC-ASO-060-20 the month home, TC-ASO-061-20 issue on screen and TC-ASO-062-20 the lots on screen', async ({ browser }) => {
     await withPeople(browser, COLLECTION_PEOPLE, async (people) => {
-      const live = await liveLoan(people);
+      const live = await liveLoan(people, 'month');
       const operator = people.operator;
       let lot: LotJson | null = null;
       try {
@@ -88,11 +90,12 @@ test.describe('UC-ASO-060 UC-ASO-061 UC-ASO-062 The month, the issue and the lot
 });
 
 test.describe('UC-ASO-064 UC-ASO-065 UC-ASO-066 UC-ASO-075 Send, return and apply', () => {
+  test.skip(isLastDayOfMonth(), 'a payment due in the month needs a maturity after today, inside the month');
   test('TC-ASO-064-20 send, TC-ASO-065-20 the return with errors then a clean one, TC-ASO-066-20 apply, TC-ASO-075-20 the lot', async ({
     browser
   }) => {
     await withPeople(browser, COLLECTION_PEOPLE, async (people) => {
-      const live = await liveLoan(people);
+      const live = await liveLoan(people, 'month');
       const operator = people.operator;
       const number = live.loan.loanNumber!;
       const lot = await issueLot(operator, live.month);
@@ -188,9 +191,10 @@ test.describe('UC-ASO-064 UC-ASO-065 UC-ASO-066 UC-ASO-075 Send, return and appl
 });
 
 test.describe('UC-ASO-067 UC-ASO-068 UC-ASO-076 The cancellation', () => {
+  test.skip(isLastDayOfMonth(), 'a payment due in the month needs a maturity after today, inside the month');
   test('TC-ASO-067-20 request, TC-ASO-076-20 reject and TC-ASO-068-20 approve on screen', async ({ browser }) => {
     await withPeople(browser, COLLECTION_PEOPLE, async (people) => {
-      const live = await liveLoan(people);
+      const live = await liveLoan(people, 'month');
       const lot = await sendLot(people.operator, await issueLot(people.operator, live.month));
       const operator = people.operator;
       const manager = people.gerencia;

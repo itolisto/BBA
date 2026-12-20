@@ -25,15 +25,18 @@ export const COLLECTION_PEOPLE = {
 };
 export type CollectionPeople = Record<keyof typeof COLLECTION_PEOPLE, Page>;
 
-/**
- * The same day of the month before today (the 28th at most, so every month has it). A loan planned on it has its first
- * instalment this month: a lot for this month holds it, and HR's payroll entry (today) is inside the lot's month (BR-ASO-025).
- */
-export function lastMonthDate(): string {
-  const [year, month, day] = todayGt().split('-').map(Number);
-  const target = new Date(Date.UTC(year, month - 2, Math.min(day, 28)));
-  return target.toISOString().slice(0, 10);
+/** The last day of this month in Guatemala as ISO. */
+export function lastDayOfMonth(): string {
+  const [year, month] = todayGt().split('-').map(Number);
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 }
+
+/**
+ * True on the month's last day: a loan can then have no payment due in the month, so the specs that apply a lot are skipped.
+ * A quote cannot be dated in the past (`ASO_DATE_PASSED`), so the only way to a payment due in the month's lot is a single
+ * payment maturing later in it (`dueIn: 'month'`), and a return cannot be dated after today or before the lot's month.
+ */
+export const isLastDayOfMonth = (): boolean => todayGt() === lastDayOfMonth();
 
 /** A loan the treasurer paid out by cheque: `VIGENTE`, its first instalment due this month. */
 export interface LiveLoan {
@@ -44,9 +47,27 @@ export interface LiveLoan {
   readonly month: string;
 }
 
-/** Takes a loan from a quote to `VIGENTE` through the API (the credit, the release, the cheque) as the people say. */
-export async function liveLoan(people: CollectionPeople): Promise<LiveLoan> {
-  const { loan, member } = await creditAuthorised(people, { disbursedOn: lastMonthDate(), bank: 'none' });
+/**
+ * Takes a loan from a quote to `VIGENTE` through the API (the credit, the release, the cheque) as the people say, disbursed today.
+ * `dueIn: 'plan'` (the default) is a financing in 24 instalments, the first one next month; `dueIn: 'month'` is a single-payment loan
+ * (`BONO14` in December and January to June, `AGUINALDO` in July to November: BR-ASO-011) maturing on the month's last day, so
+ * its one payment is due in this month's lot (not on the month's last day itself: see [isLastDayOfMonth]).
+ */
+export async function liveLoan(people: CollectionPeople, dueIn: 'plan' | 'month' = 'plan'): Promise<LiveLoan> {
+  const month = Number(todayGt().split('-')[1]);
+  const { loan, member } = await creditAuthorised(people, {
+    bank: 'none',
+    ...(dueIn === 'month'
+      ? {
+          quote: {
+            product: month >= 7 && month <= 11 ? 'AGUINALDO' : 'BONO14',
+            termMonths: undefined,
+            method: undefined,
+            maturity: lastDayOfMonth()
+          }
+        }
+      : {})
+  });
   const paid = await disburseByCheque(people.treasurer, loan, await bankAccountId(people.treasurer, BANK.industrial));
   const live = await loanById(people.treasurer, loan.id);
   expect(live.status).toBe('VIGENTE');
