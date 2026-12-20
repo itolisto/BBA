@@ -617,6 +617,8 @@ class DecisionBoardApiTest : AbstractApiTest() {
                 prl.resolve("FileChangeService.kt"),
                 prl.resolve("StaffDocumentService.kt"),
                 prl.resolve("LabourFileService.kt"),
+                prl.resolve("PayrollSettings.kt"),
+                Path.of("modules/platform/src/main/kotlin/com/bbacore/platform/idempotency"),
                 prl.resolve("decisions"),
                 Path.of("modules/approval/src/main"),
                 Path.of("modules/audit/src/main"),
