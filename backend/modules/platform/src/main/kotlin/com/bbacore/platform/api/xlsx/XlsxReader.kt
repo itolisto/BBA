@@ -70,6 +70,12 @@ class XlsxRefused(
         /** A ZIP64 archive. */
         ZIP64,
 
+        /** A ZIP with more entries than [XlsxLimits.maxEntries]. */
+        TOO_MANY_ENTRIES,
+
+        /** A part, or the whole, that declares to inflate to more than [XlsxLimits.maxRatio] times its compressed size (a ZIP bomb). */
+        BAD_RATIO,
+
         /** An encrypted part (traditional, strong or the whole file). */
         ENCRYPTED,
 
@@ -114,6 +120,10 @@ class XlsxRefused(
 data class XlsxLimits(
     val maxInputBytes: Long = 32L * 1024 * 1024,
     val maxInflatedBytes: Long = 64L * 1024 * 1024,
+    /** The most entries the ZIP's central directory may list (a real workbook has a dozen or two). */
+    val maxEntries: Int = 1_000,
+    /** The most a part (and the whole) may declare to inflate to, in times its compressed size, once past [RATIO_FLOOR] bytes. */
+    val maxRatio: Int = 100,
     val maxRows: Int = 10_000,
     val maxColumns: Int = 200,
     val maxCells: Int = 500_000,
@@ -127,6 +137,9 @@ data class XlsxLimits(
 ) {
     companion object {
         val DEFAULT = XlsxLimits()
+
+        /** A part declared under this many bytes is never refused for its ratio (a small part may compress well). */
+        const val RATIO_FLOOR: Long = 1L shl 20
     }
 }
 
@@ -151,13 +164,15 @@ object XlsxReader {
     ): XlsxWorkbook {
         if (isXls(bytes)) throw XlsxRefused(XlsxRefused.Reason.LEGACY_XLS)
         if (bytes.size > limits.maxInputBytes) throw XlsxRefused(XlsxRefused.Reason.TOO_LARGE)
-        val entries = zipEntries(bytes)
+        val entries = zipEntries(bytes, limits)
+        // A workbook is an OPC package: both its content types and its workbook part. A plain ZIP, or a docx or a pptx, has not both.
+        if ("[Content_Types].xml" !in entries || "xl/workbook.xml" !in entries) throw XlsxRefused(XlsxRefused.Reason.NOT_XLSX)
         val budget = Budget(limits.maxInflatedBytes)
         val factory = inputFactory()
 
         fun open(name: String): XmlEvents? = entries[name]?.let { XmlEvents(factory, partStream(bytes, it, budget), limits.maxElements) }
 
-        val workbook = (open("xl/workbook.xml") ?: throw XlsxRefused(XlsxRefused.Reason.NOT_XLSX)).use { readWorkbook(it, sheetName) }
+        val workbook = open("xl/workbook.xml")!!.use { readWorkbook(it, sheetName) }
         val sheet = workbook.sheet ?: throw XlsxRefused(XlsxRefused.Reason.NO_SHEET)
         val target =
             if (workbook.relationId.isEmpty()) {
@@ -537,7 +552,10 @@ object XlsxReader {
         val offset: Long,
     )
 
-    private fun zipEntries(bytes: ByteArray): Map<String, ZipPart> {
+    private fun zipEntries(
+        bytes: ByteArray,
+        limits: XlsxLimits,
+    ): Map<String, ZipPart> {
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
 
         fun u16(at: Int): Int =
@@ -574,7 +592,10 @@ object XlsxReader {
         val directory = u32(end + 16)
         if (count == 0xffff || directory == 0xffffffffL) throw XlsxRefused(XlsxRefused.Reason.ZIP64)
         if (directory >= bytes.size) throw XlsxRefused(XlsxRefused.Reason.NOT_XLSX)
+        if (count > limits.maxEntries) throw XlsxRefused(XlsxRefused.Reason.TOO_MANY_ENTRIES)
         val entries = HashMap<String, ZipPart>()
+        var declared = 0L
+        var packed = 0L
         var cursor = directory.toInt()
         repeat(count) {
             if (cursor + 46 > bytes.size || u32(cursor) != CENTRAL) throw XlsxRefused(XlsxRefused.Reason.NOT_XLSX)
@@ -583,9 +604,21 @@ object XlsxReader {
             val commentLength = u16(cursor + 32)
             if (cursor + 46 + nameLength > bytes.size) throw XlsxRefused(XlsxRefused.Reason.NOT_XLSX)
             val name = String(bytes, cursor + 46, nameLength, Charsets.UTF_8)
-            entries[name] = ZipPart(name, u16(cursor + 10), u16(cursor + 8), u32(cursor + 20), u32(cursor + 24), u32(cursor + 42))
+            val part = ZipPart(name, u16(cursor + 10), u16(cursor + 8), u32(cursor + 20), u32(cursor + 24), u32(cursor + 42))
+            entries[name] = part
+            // A size of 0xffffffff is the ZIP64 marker, refused when the part is opened.
+            if (part.size == ZIP32_MAX || part.compressedSize == ZIP32_MAX) {
+                cursor += 46 + nameLength + extraLength + commentLength
+                return@repeat
+            }
+            if (part.size > XlsxLimits.RATIO_FLOOR && part.size > part.compressedSize * limits.maxRatio) {
+                throw XlsxRefused(XlsxRefused.Reason.BAD_RATIO)
+            }
+            declared += part.size
+            packed += part.compressedSize
             cursor += 46 + nameLength + extraLength + commentLength
         }
+        if (declared > XlsxLimits.RATIO_FLOOR && declared > packed * limits.maxRatio) throw XlsxRefused(XlsxRefused.Reason.BAD_RATIO)
         return entries
     }
 
@@ -853,6 +886,7 @@ object XlsxReader {
     private const val EOCD = 0x06054b50L
     private const val CENTRAL = 0x02014b50L
     private const val LOCAL = 0x04034b50L
+    private const val ZIP32_MAX = 0xffffffffL
     private const val ZIP64_LOCATOR = 0x07064b50L
 
     /** 9999-12-31 in the 1900 system: past it a serial is a plain number. */

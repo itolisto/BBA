@@ -37,16 +37,18 @@ class XlsxReaderTest {
     /**
      * A ZIP of [parts] (deflated unless [stored]); the CRC is left zero, which the reader does not check. The overrides write a header
      * the reader must refuse: [flags] on every entry, [method] instead of the real one, [declaredSize] as the uncompressed size, and
-     * [eocdCount] as the entry count of the end record.
+     * [eocdCount] as the entry count of the end record. `[Content_Types].xml` is added unless [contentTypes] is off (a workbook has it).
      */
     private fun zip(
-        parts: Map<String, String>,
+        given: Map<String, String>,
+        contentTypes: Boolean = true,
         stored: Boolean = false,
         flags: Int = 0,
         method: Int? = null,
         declaredSize: Long? = null,
         eocdCount: Int? = null,
     ): ByteArray {
+        val parts = if (contentTypes && "[Content_Types].xml" !in given) mapOf("[Content_Types].xml" to "<Types/>") + given else given
         val out = ByteArrayOutputStream()
         val central = ByteArrayOutputStream()
 
@@ -324,6 +326,40 @@ class XlsxReaderTest {
         assertEquals(Reason.TOO_LARGE, reasonOf { read(zip(oneCell), XlsxLimits(maxInputBytes = 100)) })
     }
 
+    private val docx =
+        mapOf(
+            "[Content_Types].xml" to "<Types/>",
+            "word/document.xml" to """<document xmlns="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>""",
+        )
+
+    /** A ZIP that is no workbook: a plain one, a docx (types and a document part, no workbook), a workbook with no types part. */
+    @Test
+    fun `refuses a ZIP that is not a workbook - plain, docx, or without its content types`() {
+        assertEquals(Reason.NOT_XLSX, reasonOf { read(zip(mapOf("notes.txt" to "hello"), contentTypes = false)) })
+        assertEquals(Reason.NOT_XLSX, reasonOf { read(zip(docx)) })
+        assertEquals(Reason.NOT_XLSX, reasonOf { read(zip(oneCell, contentTypes = false)) })
+        assertEquals(listOf<XlsxCellValue>(n("1")), read(zip(oneCell)).rows[0])
+    }
+
+    @Test
+    fun `refuses a ZIP with more entries than the limit`() {
+        val many = oneCell + (1..1001).associate { "extra/$it.txt" to "x" }
+        assertEquals(Reason.TOO_MANY_ENTRIES, reasonOf { read(zip(many)) })
+        val within = oneCell + (1..20).associate { "extra/$it.txt" to "x" }
+        assertEquals(listOf<XlsxCellValue>(n("1")), read(zip(within)).rows[0])
+        assertEquals(Reason.TOO_MANY_ENTRIES, reasonOf { read(zip(within), XlsxLimits(maxEntries = 10)) })
+    }
+
+    /** A part (or the whole) that inflates to far more than it weighs is refused from its header, before it is read. */
+    @Test
+    fun `refuses a ZIP bomb by its compression ratio, a part or the whole`() {
+        val bomb = workbook("""<row r="1"><c r="A1" t="inlineStr"><is><t>${"a".repeat(2 * 1024 * 1024)}</t></is></c></row>""")
+        assertEquals(Reason.BAD_RATIO, reasonOf { read(zip(bomb)) })
+        val parts = (1..4).associate { "extra/$it.xml" to "a".repeat(900 * 1024) }
+        assertEquals(Reason.BAD_RATIO, reasonOf { read(zip(oneCell + parts)) })
+        assertEquals(listOf<XlsxCellValue>(n("1")), read(zip(oneCell + parts), XlsxLimits(maxRatio = 100_000)).rows[0])
+    }
+
     @Test
     fun `refuses rows, columns and cells past the limits instead of cutting them`() {
         val rows = workbook("""<row r="3"><c r="A3"><v>1</v></c></row>""")
@@ -406,6 +442,9 @@ class XlsxReaderTest {
 
     // ---- a document within the inflated budget but made of nothing: refused as it streams ---------------------------------------------
 
+    /** The streaming tests' fixtures are a few KB of the same bytes: the ratio check is off, the stream's caps are what they test. */
+    private val streaming = XlsxLimits(maxRatio = Int.MAX_VALUE)
+
     /**
      * A ZIP of [parts] plus one part, [bigName], of [head], [unit] written [times] times and [tail]: deflated as it is written, so
      * neither the part nor the ZIP's input is ever held whole (a few KB of compressed bytes stand for tens of MB of XML).
@@ -420,7 +459,7 @@ class XlsxReaderTest {
     ): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
-            for ((name, text) in parts) {
+            for ((name, text) in mapOf("[Content_Types].xml" to "<Types/>") + parts) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(text.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
@@ -457,19 +496,19 @@ class XlsxReaderTest {
     fun `a sheet of millions of empty rows is refused as it streams`() {
         val bytes = sheetOf("<row/>", 5_000_000)
         assertTrue(bytes.size < 100 * 1024, "the fixture is a few KB compressed, was ${bytes.size}")
-        assertEquals(Reason.TOO_MANY_ROWS, reasonOf { read(bytes) })
-        assertEquals(Reason.TOO_MANY_ROWS, reasonOf { read(sheetOf("""<row r="1"/>""", 20_000), XlsxLimits(maxRows = 10_000)) })
+        assertEquals(Reason.TOO_MANY_ROWS, reasonOf { read(bytes, streaming) })
+        assertEquals(Reason.TOO_MANY_ROWS, reasonOf { read(sheetOf("""<row r="1"/>""", 20_000), streaming.copy(maxRows = 10_000)) })
     }
 
     @Test
     fun `a sheet of millions of empty cells is refused as it streams, by the cell count and then by the element count`() {
         val bytes = sheetOf("""<c r="A1"/>""", 4_000_000, head = """<row r="1">""", tail = "</row>")
         assertTrue(bytes.size < 100 * 1024, "the fixture is a few KB compressed, was ${bytes.size}")
-        assertEquals(Reason.TOO_MANY_CELLS, reasonOf { read(bytes) })
-        val counted = XlsxLimits(maxRows = Int.MAX_VALUE, maxCells = Int.MAX_VALUE)
+        assertEquals(Reason.TOO_MANY_CELLS, reasonOf { read(bytes, streaming) })
+        val counted = streaming.copy(maxRows = Int.MAX_VALUE, maxCells = Int.MAX_VALUE)
         assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(bytes, counted) })
-        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(sheetOf("<x/>", 3_000_000)) })
-        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(sheetOf("<x/>", 5_000), XlsxLimits(maxElements = 1_000)) })
+        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(sheetOf("<x/>", 3_000_000), streaming) })
+        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(sheetOf("<x/>", 5_000), streaming.copy(maxElements = 1_000)) })
         // Right at the cap is read: the elements of this sheet are the worksheet, sheetData, the row and its cell.
         val tiny = workbook("""<row r="1"><c r="A1"><v>1</v></c></row>""")
         assertEquals(1, read(zip(tiny), XlsxLimits(maxElements = 5)).rows.size)
@@ -500,7 +539,7 @@ class XlsxReaderTest {
                 "</sst>",
             )
         assertTrue(bytes.size < 100 * 1024, "the fixture is a few KB compressed, was ${bytes.size}")
-        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(bytes) })
+        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(bytes, streaming) })
     }
 
     /**
@@ -510,7 +549,7 @@ class XlsxReaderTest {
      */
     @Test
     fun `a document within no count limit is read as a stream, and cut at the inflated budget`() {
-        val off = XlsxLimits(maxRows = Int.MAX_VALUE, maxColumns = Int.MAX_VALUE, maxCells = Int.MAX_VALUE, maxElements = Int.MAX_VALUE)
+        val off = streaming.copy(maxRows = Int.MAX_VALUE, maxColumns = Int.MAX_VALUE, maxCells = Int.MAX_VALUE, maxElements = Int.MAX_VALUE)
         val started = System.nanoTime()
         val read = read(sheetOf("<row/>", 10_000_000), off)
         val seconds = (System.nanoTime() - started) / 1_000_000_000.0

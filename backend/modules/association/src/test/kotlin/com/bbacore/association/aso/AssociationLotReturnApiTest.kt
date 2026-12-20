@@ -253,6 +253,44 @@ internal class AssociationLotReturnApiTest : AssociationLotApiBase() {
         refuse({ id -> org.returnBytes(id) { it.set("A8", "x") } }, "TOO_MANY_ROWS")
     }
 
+    /** A ZIP of the named parts, deflated. */
+    private fun zipOf(parts: Map<String, ByteArray>): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            parts.forEach { (name, data) ->
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    /** What the reader refuses before it reads a cell: a plain ZIP, a docx, a ZIP of too many entries, a ZIP bomb. */
+    @Test
+    fun `TC-ASO-065-03 a ZIP that is no workbook, one of too many entries, or a bomb`() {
+        val org = Org()
+        val loans = org.loans(2)
+        val month = monthOf(loans[0])
+        val types = "<Types/>".toByteArray()
+        val workbook = """<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets/></workbook>""".toByteArray()
+
+        fun refuse(bytes: ByteArray) {
+            val id = org.sent(month)
+            val upload = org.sendFile(id, bytes)
+            val answer = org.confirm(id, org.confirmBody(upload, 1)).code(422, "ASO_LOT_RETURN_INVALID")
+            assertEquals("NOT_XLSX", answer.read<String>("$.params.cells[0].code"))
+            assertEquals(null, answer.read<String?>("$.params.cells[0].cell"))
+            org.requestCancel(id).ok()
+            org.approveCancel(id).ok()
+        }
+        refuse(zipOf(mapOf("notas.txt" to "no es un libro".toByteArray())))
+        refuse(zipOf(mapOf("[Content_Types].xml" to types, "word/document.xml" to "<document/>".toByteArray())))
+        val many = (1..1001).associate { "x/$it.txt" to ByteArray(1) }
+        refuse(zipOf(mapOf("[Content_Types].xml" to types, "xl/workbook.xml" to workbook) + many))
+        refuse(zipOf(mapOf("[Content_Types].xml" to types, "xl/workbook.xml" to workbook, "x/bomba.bin" to ByteArray(2 * 1024 * 1024))))
+    }
+
     /** A workbook of another sheet's name. */
     private fun noSheet(bytes: ByteArray): ByteArray {
         val out = java.io.ByteArrayOutputStream()
