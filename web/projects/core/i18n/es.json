@@ -517,6 +517,7 @@
       "PRL_RUN_PAID": "La planilla ya tiene pagos.",
       "PRL_RUN_STATUS_INVALID": "La acción no está permitida en el estado actual de la planilla.",
       "PRL_SALARY_BELOW_MINIMUM": "El salario es menor que el salario mínimo vigente.",
+      "PRL_SETTLEMENT_INVALID": "El proyecto de finiquito no se puede calcular: revise los importes pagados, los días de vacaciones, los meses del promedio y la base de indemnización.",
       "PRL_SYSTEM_ACCOUNT_MISSING": "Falta la cuenta de un rol de sistema de nómina ({{role}}): nómbrela en el plan de cuentas.",
       "PRL_ENTRY_TOO_LARGE": "La partida de la planilla tendría {{lines}} líneas y el máximo es {{maximum}}: hay demasiados proyectos en una sola planilla; consulte a contabilidad.",
       "PRL_VALIDATOR_IS_CONTRIBUTOR": "Quien registró o corrigió novedades del periodo no puede validarlas.",

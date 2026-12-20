@@ -34,6 +34,7 @@ Every rule of slice 20 is Draft with **the labour reviewer: pendiente** (c-15, c
 | `payroll_contribution_payment` | `payroll` | Tenant, RLS | 20g; with its approval round `PAYROLL_CONTRIBUTION` (the coordinator's override of 2026-12-11) |
 | `payroll_pay_change` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15; migration `prl_pay_changes`). `payroll_employee_id`, `kind` (`SUELDO`, `COMISION`, `BONO_EXTRA`, `INCENTIVO_PRODUCTIVIDAD`, `COTIZACION_INCENTIVO`, `PRESTAMO`, `CUOTA_ASOCIACION`), `amount` (monthly, or the loan's instalment), `principal` (loans), `opt_in`, `effective_from` (the 1st or the 16th, a check), `support` (3 to 160 characters), `agreement` and `indicator` (productivity), `status` (`PENDIENTE`, `APROBADO`, `RECHAZADO`), `round_id`, `proposed_by`, `resolved_by`, `resolved_at`, `reject_reason`; at most one `PENDIENTE` per employee; a guard ties `PENDIENTE` to an `OPEN` `PAYROLL_CHANGE` round and `APROBADO` to that round `APPROVED` |
 | `payroll_file_change` | `payroll` | Tenant, RLS | V338 HR-3 stage A (new, built 2026-12-19; migration `prl_file_changes`). `number` (`FI-YYYY-NNNNNN`), `payroll_employee_id`, `scope` (`IDENTIDAD`, `CONTRATO`, `PAGO`, `ORGANIZACION`, `LIBRO`), `before`, `after` (jsonb, the changed fields), `support` (3 to 160; optional for `LIBRO` and a draft), `status` (`BORRADOR`, `PENDIENTE`, `DEVUELTA`, `AUTORIZADA`, `NO_AUTORIZADA`, `DESCARTADA`), `round_id` (null while a draft), `revision`, `decision_note` (up to 300), `proposed_by`, `decided_by`, `decided_at`; one open request (`BORRADOR`, `PENDIENTE`, `DEVUELTA`) per employee and scope, one `PENDIENTE` change of the employer's IGSS number per company; the guard `payroll_file_change_guard` ties each status to its `PAYROLL_FILE_CHANGE` round (BR-PRL-077, BR-PRL-078) |
+| `payroll_settlement_draft` | `payroll` | Tenant, RLS | V338 HR-5 stage 1 (new, built 2026-12-19; migration `prl_settlement_draft`). One finiquito draft per labour file (`payroll_employee_id` unique), `ACTIVO` or `BAJA`: `last_day`, `cause`, `severance_decision` (`SI`, `NO`, `PENDIENTE`), `basis`, the typed figures (aguinaldo, Bono 14, vacation, severance; cents, days in thousandths, each bounded by a check), `saved_by`, `saved_at`, standard columns. Nothing computed is stored (BR-PRL-082); the guard keeps the file, tenant and creation fixed, the version rising by one and `last_day` on or after the hire. Written by UC-PRL-036, read by UC-PRL-037 and UC-PRL-038 |
 | `payroll_request_revision` | `payroll` | Tenant, RLS | V338 HR-3 stage A (new, built 2026-12-19; same migration). Append-only, written with the request it records: `subject_kind` (`MOVEMENT`, `FILE_CHANGE`, `PAY_CHANGE`, `STAFF_DOCUMENT`), `subject_id`, `revision`, `snapshot` (jsonb), `note`, `recorded_by`, `recorded_at`; unique per subject and revision. HR-3 creates it because it merges before HR-1; HR-3 stage A writes `FILE_CHANGE` rows only |
 | `payroll_pay_concept` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). Append-only like `payroll_salary`: `payroll_employee_id`, `kind`, `valid_from`, `amount`, `change_id`; written only by an approved change; an amount of 0 ends the concept |
 | `payroll_loan` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). `payroll_employee_id`, `principal`, `instalment`, `balance` (lowered by a close, restored by a void), `authorisation`, `change_id`, `status` (`ACTIVO`, `SALDADO`); check ⌈principal ÷ 24⌉ ≤ instalment ≤ ⌈principal ÷ 5⌉ |
@@ -119,6 +120,7 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-121 | Change a pay change: complete a draft or correct a returned one, and send it | `PUT /api/v1/payroll/pay-changes/{id}` | `payroll.employee` | BR-PRL-042, BR-PRL-078 |
 | UC-PRL-122 | Discard a draft pay change | `POST /api/v1/payroll/pay-changes/{id}/discard` | `payroll.employee` | BR-PRL-078 |
 | UC-PRL-123 | Correct a returned staff document and send it again | `PUT /api/v1/payroll/staff-documents/{id}` | `payroll.employee` | BR-PRL-047, BR-PRL-078 |
+| UC-PRL-036 | Save an employee's finiquito draft (computed and checked) | `PUT /api/v1/payroll/employees/{id}/settlement-draft` | `payroll.employee` | BR-PRL-082, BR-PRL-013, BR-PRL-011, BR-PRL-050 |
 | UC-PRL-056 | Record a staff document | `POST /api/v1/payroll/employees/{id}/staff-documents` | `payroll.employee` | BR-PRL-047, BR-PRL-005, BR-PRL-019 |
 | UC-PRL-061 | Record an opening balance | `POST /api/v1/payroll/employees/{id}/benefit-openings` | `payroll.employee` | BR-PRL-048 |
 | UC-PRL-067 | Request a cash application against the cycle's balance | `POST /api/v1/payroll/employees/{id}/benefit-applications` | `payroll.employee` | BR-PRL-050, BR-PRL-048 |
@@ -208,6 +210,8 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-052 | List pay changes | `GET /api/v1/payroll/pay-changes` | `payroll.read` | BR-PRL-042 |
 | UC-PRL-115 | List file changes | `GET /api/v1/payroll/file-changes` | `payroll.read` | BR-PRL-077 |
 | UC-PRL-116 | See a file change with its revisions | `GET /api/v1/payroll/file-changes/{id}` | `payroll.read` | BR-PRL-077, BR-PRL-078 |
+| UC-PRL-037 | See an employee's finiquito draft and its computation, to print | `GET /api/v1/payroll/employees/{id}/settlement-draft` | `payroll.read` | BR-PRL-082 |
+| UC-PRL-038 | List the finiquito drafts | `GET /api/v1/payroll/settlement-drafts` | `payroll.read` | BR-PRL-082 |
 | UC-PRL-055 | Loans and their deductions (the loan report) | `GET /api/v1/payroll/loans` | `payroll.read` | BR-PRL-046 |
 | UC-PRL-057 | List staff documents | `GET /api/v1/payroll/staff-documents` | `payroll.read` | BR-PRL-047 |
 | UC-PRL-060 | An employee's benefit account by benefit and cycle, at a date | `GET /api/v1/payroll/employees/{id}/benefits` | `payroll.read` | BR-PRL-048, BR-PRL-049 |
@@ -217,7 +221,7 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-068 | List applications (Treasury's queue: `AUTORIZADA`) | `GET /api/v1/payroll/benefit-applications` | `payroll.read` or `payroll.pay` | BR-PRL-050 |
 | UC-PRL-073 | List the opening balances (the pending ones to decide) | `GET /api/v1/payroll/benefit-openings` | `payroll.read` | BR-PRL-048 |
 
-Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint per use case splits them into UC-PRL-041 (the settings' change), UC-PRL-042 and UC-PRL-043 (a contribution payment, and what a month owes) and UC-PRL-044 (the ISR certificate). The coordinator's override (a contribution payment approved by another person) adds UC-PRL-045 and UC-PRL-046; the pay period opened on demand needs UC-PRL-047. UC-PRL-036..040 stay kept for the termination settlement (the list's decision 9). The revisions of UC-PER-003, UC-PER-006 and UC-REP-004 (payroll's close check and "Por atender", BR-PRL-037) are written in their own files. T-PRL P1 (2026-12-14, the list `docs/decisions/lists/v270/T-PRL.md`) adds UC-PRL-048 (review), UC-PRL-049 (close) and UC-PRL-050 (Lotes de nómina); UC-PRL-051..059 are T-PRL P3's (2026-12-14: pay changes, loans, staff documents; UC-PRL-007 is retired by it) and UC-PRL-060..072 belong to the later slices.
+Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint per use case splits them into UC-PRL-041 (the settings' change), UC-PRL-042 and UC-PRL-043 (a contribution payment, and what a month owes) and UC-PRL-044 (the ISR certificate). The coordinator's override (a contribution payment approved by another person) adds UC-PRL-045 and UC-PRL-046; the pay period opened on demand needs UC-PRL-047. UC-PRL-036..038 are the termination settlement (the finiquito, V338 HR-5, 2026-12-19: the 20-21 list's decision 9, fulfilled); UC-PRL-039 and UC-PRL-040 stay unused. The revisions of UC-PER-003, UC-PER-006 and UC-REP-004 (payroll's close check and "Por atender", BR-PRL-037) are written in their own files. T-PRL P1 (2026-12-14, the list `docs/decisions/lists/v270/T-PRL.md`) adds UC-PRL-048 (review), UC-PRL-049 (close) and UC-PRL-050 (Lotes de nómina); UC-PRL-051..059 are T-PRL P3's (2026-12-14: pay changes, loans, staff documents; UC-PRL-007 is retired by it) and UC-PRL-060..072 belong to the later slices.
 
 ---
 
@@ -417,6 +421,16 @@ File-change requests in five scopes, with drafts, return for correction and "No 
 
 - [UC-PRL-123: Correct a returned staff document and send it again](PRL/UC-PRL-123.md)
 
+## Use cases of V338 HR-5 (stage 1, backend built 2026-12-19)
+
+The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, vacation, severance), computed exactly and checked, that posts and pays nothing (V338:Q7, V338:Q10, BR-PRL-082); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-5". Stage 2 is the web.
+
+- [UC-PRL-036: Save an employee's finiquito draft (computed and checked)](PRL/UC-PRL-036.md)
+
+- [UC-PRL-037: See an employee's finiquito draft and its computation, to print](PRL/UC-PRL-037.md)
+
+- [UC-PRL-038: List the finiquito drafts](PRL/UC-PRL-038.md)
+
 ## Implementation Status
 
 | UC | Status |
@@ -506,3 +520,6 @@ File-change requests in five scopes, with drafts, return for correction and "No 
 | UC-PRL-121 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |
 | UC-PRL-122 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |
 | UC-PRL-123 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |
+| UC-PRL-036 | Backend implemented 2026-12-19 (V338 HR-5 stage 1; web pending) |
+| UC-PRL-037 | Backend implemented 2026-12-19 (V338 HR-5 stage 1; web pending) |
+| UC-PRL-038 | Backend implemented 2026-12-19 (V338 HR-5 stage 1; web pending) |

@@ -205,6 +205,12 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-079 (V338 HR-3): the note that returns or closes a request says nothing. */
     PRL_DECISION_NOTE_INVALID(422),
+
+    /**
+     * BR-PRL-082 (V338 HR-5): a finiquito draft cannot be computed; `params.reason` (`APPLIED_EXCEEDS_EARNED`, `VACATION_NEGATIVE`,
+     * `MONTHS_INVALID`, `BASE_MISSING`), and `params.concept` (`AGUINALDO`, `BONO14`) with `APPLIED_EXCEEDS_EARNED`.
+     */
+    PRL_SETTLEMENT_INVALID(422),
     ;
 
     override val code: String get() = name
