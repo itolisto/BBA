@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, type HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { type Observable, firstValueFrom } from 'rxjs';
 
 /** The file name of a `Content-Disposition: attachment; filename="..."` header, or null. */
 export function fileNameOf(disposition: string | null): string | null {
@@ -56,11 +56,27 @@ export class FileDownload {
     accept: string,
     fallbackName: string
   ): Promise<void> {
+    await this.deliver(
+      this.http.get(url, { params: query, headers: { Accept: accept }, responseType: 'blob', observe: 'response' }),
+      fallbackName
+    );
+  }
+
+  /**
+   * The file an operation answers to a `POST` whose body says what to write (the association's simulated plan as XLSX, UC-ASO-031):
+   * the same path rule as [get], the body is the operation's own request body.
+   */
+  async post(url: string, query: Record<string, string | number>, body: unknown, accept: string, fallbackName: string): Promise<void> {
+    await this.deliver(
+      this.http.post(url, body, { params: query, headers: { Accept: accept }, responseType: 'blob', observe: 'response' }),
+      fallbackName
+    );
+  }
+
+  private async deliver(request: Observable<HttpResponse<Blob>>, fallbackName: string): Promise<void> {
     let response;
     try {
-      response = await firstValueFrom(
-        this.http.get(url, { params: query, headers: { Accept: accept }, responseType: 'blob', observe: 'response' })
-      );
+      response = await firstValueFrom(request);
     } catch (error) {
       throw await withTextBody(error);
     }

@@ -5,7 +5,8 @@
       "rates": "Tabla de tasas",
       "matrix": "Matriz de autorización",
       "savings": "Ahorro por planilla",
-      "movements": "Otros aportes y retiros"
+      "movements": "Otros aportes y retiros",
+      "simulator": "Simulador de préstamos"
     },
     "members": {
       "list": {
@@ -400,6 +401,162 @@
       },
       "balances": "Saldos del asociado",
       "openMember": "Ver los ahorros del asociado"
+    },
+    "simulator": {
+      "title": "Simulador de préstamos",
+      "subtitle": "El plan que tendría un préstamo: cada cuota con su fecha, interés, capital y saldo. Es solo una simulación: no se guarda nada.",
+      "loading": "Cargando los productos…",
+      "form": {
+        "heading": "Datos del préstamo",
+        "product": "Producto",
+        "amount": "Monto",
+        "disbursedOn": "Fecha de desembolso",
+        "term": "Plazo (meses)",
+        "termHint": "De {{min}} a {{max}} meses",
+        "method": "Método",
+        "fee": "Cuota del plan",
+        "feeHint": "Importe de cada cuota del plan de pagos; la última absorbe la diferencia.",
+        "policy": "Tasa",
+        "vehicleNote": "Nota del vehículo",
+        "vehicleHint": "Documente el vehículo: es una excepción a la tabla de tasas.",
+        "freeRate": "Tasa libre (%)",
+        "freeRateHint": "Solo para simular: un préstamo no se formaliza con ella.",
+        "maturity": "Vencimiento",
+        "maturityHint": "Si lo deja vacío: el {{day}}",
+        "seasonHint": "Se entrega en: {{months}}",
+        "dayBase": "Base de días"
+      },
+      "product": {
+        "FINANCIAMIENTO": "Financiamiento",
+        "EXTRAFINANCIAMIENTO": "Extrafinanciamiento",
+        "BONO14": "Bono 14",
+        "AGUINALDO": "Aguinaldo"
+      },
+      "productNote": {
+        "INSTALMENTS": "Cuotas mensuales, de {{min}} a {{max}} meses.",
+        "SINGLE_PAYMENT": "Pago único. Se entrega en {{months}}; vence por defecto el {{maturity}}. Bases de días: {{bases}}."
+      },
+      "month": {
+        "1": "enero",
+        "2": "febrero",
+        "3": "marzo",
+        "4": "abril",
+        "5": "mayo",
+        "6": "junio",
+        "7": "julio",
+        "8": "agosto",
+        "9": "septiembre",
+        "10": "octubre",
+        "11": "noviembre",
+        "12": "diciembre"
+      },
+      "method": {
+        "ANTICIPADA": "Cuota nivelada anticipada",
+        "VENCIDA": "Cuota nivelada",
+        "CAPITAL_UNIFORME": "Capital uniforme",
+        "PLAN_VARIABLE": "Plan de pagos",
+        "UNICO": "Al vencimiento"
+      },
+      "policy": {
+        "TARIFARIO": "Tarifario",
+        "VEHICULO": "Vehículo (excepción documentada)",
+        "LIBRE": "Tasa libre (solo simular)"
+      },
+      "dayBase": {
+        "365": "365 días",
+        "360": "360 días"
+      },
+      "hint": {
+        "free": "Tasa libre: solo para simular",
+        "freeValue": "Tasa libre: {{rate}} %, solo para simular",
+        "rate": "Tasa vigente de «{{band}}» al {{date}}: {{rate}} %",
+        "undefined": "Tasa por definir: solo simulación. Elija «Tasa libre» para simular este monto."
+      },
+      "run": "Simular",
+      "xlsx": "Descargar XLSX",
+      "print": "Imprimir / PDF",
+      "stale": "Los datos cambiaron: pulse «Simular» para actualizar el plan.",
+      "emptyTitle": "Todavía no hay un plan",
+      "emptyBody": "Complete los datos y pulse «Simular».",
+      "result": {
+        "heading": "Plan de pagos",
+        "product": "Producto",
+        "amount": "Monto",
+        "rate": "Tasa anual",
+        "method": "Método",
+        "policy": "Tasa elegida",
+        "disbursedOn": "Desembolso",
+        "term": "Plazo",
+        "termValue": "{{count}} meses",
+        "maturity": "Vencimiento",
+        "dayBase": "Base de días",
+        "formalisable": "Formalizable",
+        "notFormalisable": "No formalizable",
+        "source": "Origen de la tasa",
+        "AGREEMENT": "Acuerdo de la Junta",
+        "FREE": "Tasa libre"
+      },
+      "plan": {
+        "label": "Plan de pagos",
+        "number": "N.º",
+        "dueOn": "Fecha",
+        "opening": "Saldo inicial",
+        "payment": "Cuota",
+        "interest": "Interés",
+        "capital": "Abono a capital",
+        "closing": "Saldo final",
+        "totals": "Totales",
+        "paymentOf": "Cuota {{number}} de {{count}}",
+        "editNote": "Puede cambiar la cuota de cualquier fila menos la última: el sistema recalcula y la última absorbe la diferencia. Deje la cuota vacía para volver a la calculada."
+      },
+      "printTitle": "Simulación de préstamo",
+      "errors": {
+        "ASO_RATE_UNDEFINED": "No hay una tasa acordada para este cálculo: simule con «Tasa libre», que sirve solo para simular.",
+        "ASO_SEASON_INVALID": "{{product}} no se entrega en {{month}}: elija una fecha dentro de la temporada del producto.",
+        "ASO_INSTALMENT_BELOW_INTEREST": "La cuota {{instalment}} debe cubrir al menos el interés del período, Q {{interest}}.",
+        "ASO_AMOUNT_BELOW_TERM": "El monto no alcanza para {{instalments}} cuotas: debe ser de al menos un centavo por cuota."
+      },
+      "glossary": {
+        "title": "¿Qué significan estos términos?",
+        "term": "Término",
+        "meaning": "Significado",
+        "capital": {
+          "term": "Capital",
+          "meaning": "Es el dinero prestado. Cada abono a capital reduce la deuda."
+        },
+        "interest": {
+          "term": "Interés",
+          "meaning": "Es lo que cuesta usar ese dinero durante un período."
+        },
+        "annuity": {
+          "term": "Anualidad",
+          "meaning": "Es una serie de pagos iguales espaciados regularmente. Pueden ser mensuales."
+        },
+        "ordinary": {
+          "term": "Vencida u ordinaria",
+          "meaning": "El primer pago se hace cuando termina el primer período."
+        },
+        "advance": {
+          "term": "Anticipada",
+          "meaning": "El primer pago se hace al inicio, al recibir el dinero."
+        },
+        "pv": {
+          "term": "Valor presente (VP)",
+          "meaning": "Es lo que valen hoy los pagos futuros al descontarlos a la tasa acordada."
+        },
+        "fv": {
+          "term": "Valor futuro (VF)",
+          "meaning": "Es el equivalente de los pagos en una fecha posterior al acumularlos a esa tasa."
+        },
+        "variable": {
+          "term": "Plan variable",
+          "meaning": "Los importes pueden cambiar. Cada cuota se valora según su fecha."
+        },
+        "single": {
+          "term": "Pago único",
+          "meaning": "Se devuelve el capital junto con el interés en la fecha pactada."
+        }
+      }
     }
   }
 }

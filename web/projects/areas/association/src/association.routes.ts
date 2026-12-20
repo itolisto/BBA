@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { requirePermission } from '@bba/core';
 import { MatrixPage } from './matrix/matrix-page';
+import { SimulatorPage } from './loans/simulator-page';
 import { MemberPage } from './members/member-page';
 import { MembersPage } from './members/members-page';
 import { RatesPage } from './rates/rates-page';
@@ -14,5 +15,6 @@ export const ASSOCIATION_ROUTES: Routes = [
   { path: 'tasas', component: RatesPage, canActivate: [requirePermission('association_member.read')] },
   { path: 'matriz', component: MatrixPage, canActivate: [requirePermission('association_member.read')] },
   { path: 'ahorro', component: SavingsPage, canActivate: [requirePermission('association_member.read')] },
-  { path: 'movimientos', component: MovementsPage, canActivate: [requirePermission('association_member.read')] }
+  { path: 'movimientos', component: MovementsPage, canActivate: [requirePermission('association_member.read')] },
+  { path: 'simulador', component: SimulatorPage, canActivate: [requirePermission('association_member.read')] }
 ];
