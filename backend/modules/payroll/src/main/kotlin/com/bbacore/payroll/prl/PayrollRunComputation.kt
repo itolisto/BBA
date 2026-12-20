@@ -205,6 +205,9 @@ internal class PayrollRunComputation(
         // approved staff documents' absence days of the period (every ordinary run).
         val fileIds = files.map { it.id }
         val closing = if (facts.closesMonth) concepts(fileIds, period) else emptyMap()
+        // T-PRL-RUN RUN-3 (BR-PRL-057): a fixed-salary file's monthly entry of the closing period replaces its standing extra bonus and
+        // productivity and is its only source of overtime hours; a file with none keeps the standing values and has no overtime.
+        val entries = if (facts.closesMonth) monthlyEntries(period.id, fileIds) else emptyMap()
         val loans = if (facts.closesMonth) loanInstalments(fileIds) else emptyMap()
         val documentDays =
             documents
@@ -246,12 +249,12 @@ internal class PayrollRunComputation(
                             (novelty[NoveltyKind.AUSENCIA_DIAS.name] ?: 0) + (documentDays[file.id] ?: 0) +
                                 suspendedDays(file, period.startDate, period.endDate),
                         vacationDays = novelty[NoveltyKind.VACACION_DIAS.name] ?: 0,
-                        extraHours = novelty[NoveltyKind.HORAS_EXTRA.name] ?: 0,
+                        extraHours = if (file.guard) novelty[NoveltyKind.HORAS_EXTRA.name] ?: 0 else entries[file.id]?.overtimeHours ?: 0,
                         doubleHours = novelty[NoveltyKind.HORAS_DOBLES.name] ?: 0,
                         yearToDate = ytd[file.id] ?: YearToDate(),
                         commission = closing[file.id]?.commission ?: 0,
-                        extraBonus = closing[file.id]?.extraBonus ?: 0,
-                        productivity = closing[file.id]?.productivity ?: 0,
+                        extraBonus = entries[file.id]?.extraBonus ?: closing[file.id]?.extraBonus ?: 0,
+                        productivity = entries[file.id]?.productivity ?: closing[file.id]?.productivity ?: 0,
                         optIn = closing[file.id]?.optIn ?: false,
                         loanInstalment = loans[file.id] ?: 0,
                         fee = closing[file.id]?.fee ?: 0,
@@ -943,7 +946,7 @@ internal class PayrollRunComputation(
     }
 
     /** The standing concepts of one employee that the closing run pays (BR-PRL-043), the fee and the opt-in (BR-PRL-045). */
-    private class ClosingConcepts(
+    internal class ClosingConcepts(
         val commission: Long = 0,
         val extraBonus: Long = 0,
         val productivity: Long = 0,
@@ -956,7 +959,7 @@ internal class PayrollRunComputation(
      * monthly period whose row took effect on the 16th of the month, the month is split in two halves on the ÷ 30 basis (15 days at the
      * previous value, 15 at the new), rounded half up to the cent. One statement for every employee.
      */
-    private fun concepts(
+    internal fun concepts(
         ids: List<UUID>,
         period: PayrollPeriodService.Stored,
     ): Map<UUID, ClosingConcepts> {
@@ -1010,6 +1013,36 @@ internal class PayrollRunComputation(
                 )
             }
     }
+
+    /** One file's monthly entry as the run reads it (BR-PRL-057): the values it replaces the standing ones with. */
+    internal class EntryValues(
+        val overtimeHours: Long,
+        val extraBonus: Long,
+        val productivity: Long,
+    )
+
+    /** BR-PRL-057: the live entries (a draft, a frozen or an integrated one) of the closing [periodId] for [ids], by file. */
+    private fun monthlyEntries(
+        periodId: UUID,
+        ids: List<UUID>,
+    ): Map<UUID, EntryValues> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            jdbc
+                .sql(
+                    "SELECT payroll_employee_id, overtime_hours, extra_bonus, productivity FROM payroll_monthly_entry " +
+                        "WHERE tenant_id = :tenant " +
+                        "AND period_id = :period AND status <> 'DESCARTADA' AND payroll_employee_id = ANY(:ids) ORDER BY payroll_employee_id",
+                ).param("tenant", TenantContext.require())
+                .param("period", periodId)
+                .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+                .query { rs, _ ->
+                    rs.getObject("payroll_employee_id", UUID::class.java) to
+                        EntryValues(rs.getLong("overtime_hours"), rs.getLong("extra_bonus"), rs.getLong("productivity"))
+                }.list()
+                .toMap()
+        }
 
     /** BR-PRL-046: what each employee's `ACTIVO` loan deducts now: the instalment capped at the balance. */
     private fun loanInstalments(ids: List<UUID>): Map<UUID, Long> =

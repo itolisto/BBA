@@ -505,7 +505,7 @@ class PeriodApiTest : AbstractApiTest() {
             .novelties(
                 period,
                 admin,
-                """{"items":[{"kind":"HORAS_EXTRA","quantity":6000,"reason":"Inventario de cierre"},""" +
+                """{"items":[{"kind":"AUSENCIA_DIAS","quantity":6000,"reason":"Inventario de cierre"},""" +
                     """{"kind":"VACACION_DIAS","quantity":2000,"reason":"Vacaciones"}]}""",
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.items.length()").value(2))
@@ -534,8 +534,8 @@ class PeriodApiTest : AbstractApiTest() {
                 .novelties(
                     period,
                     admin,
-                    """{"items":[{"kind":"HORAS_EXTRA","quantity":1000,"reason":"a"},""" +
-                        """{"kind":"HORAS_EXTRA","quantity":1000,"reason":"b"}]}""",
+                    """{"items":[{"kind":"AUSENCIA_DIAS","quantity":1000,"reason":"a"},""" +
+                        """{"kind":"AUSENCIA_DIAS","quantity":1000,"reason":"b"}]}""",
                 ).expectError(400, "VALIDATION_FAILED")
                 .errors(),
         )
@@ -549,14 +549,38 @@ class PeriodApiTest : AbstractApiTest() {
                 .novelties(
                     period,
                     admin,
-                    """{"items":[{"kind":"VACACION_DIAS","quantity":31000,"reason":"a"},{"kind":"HORAS_EXTRA","quantity":1000}]}""",
+                    """{"items":[{"kind":"VACACION_DIAS","quantity":31000,"reason":"a"},{"kind":"AUSENCIA_DIAS","quantity":1000}]}""",
                 ).expectError(400, "VALIDATION_FAILED")
                 .errors(),
         )
-        c.novelties(period, admin, """{"items":[{"kind":"HORAS_EXTRA","quantity":1000,"reason":"a"}]}""").andExpect(status().isOk)
+        c.novelties(period, admin, """{"items":[{"kind":"AUSENCIA_DIAS","quantity":1000,"reason":"a"}]}""").andExpect(status().isOk)
         c.validate(period).andExpect(status().isOk)
         c.novelties(period, admin, """{"items":[]}""").expectError(409, "PRL_PERIOD_STATUS_INVALID")
         assertEquals("23514", c.refused("DELETE FROM payroll_novelty WHERE period_id = '$period'"))
+    }
+
+    @Test
+    fun `TC-PRL-014-06 a fixed-salary file's overtime is not a novelty, a guard's is`() {
+        val c = Company()
+        val admin = c.file("A-1", admin = true)
+        val guard = c.file("G-1")
+        val month = c.open("MES", "2026-11")
+        c
+            .novelties(month, admin, """{"items":[{"kind":"HORAS_EXTRA","quantity":1000,"reason":"Cierre"}]}""")
+            .expectError(422, "PRL_CONCEPT_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.concept").value("HORAS_EXTRA"))
+            .andExpect(jsonPath("$.params.employees[0]").value("A-1"))
+        assertEquals(
+            0,
+            c.hr
+                .get("$path/$month/attendance")
+                .read<List<Any>>("$.novelties")
+                .size,
+        )
+        // A zero quantity clears, so it is not refused; a guard's overtime stays a novelty.
+        c.novelties(month, admin, """{"items":[{"kind":"HORAS_EXTRA","quantity":0,"reason":"Cierre"}]}""").andExpect(status().isOk)
+        val fortnight = c.open("Q2", "2026-11")
+        c.novelties(fortnight, guard, """{"items":[{"kind":"HORAS_EXTRA","quantity":2000,"reason":"Refuerzo"}]}""").andExpect(status().isOk)
     }
 
     @Test
@@ -565,7 +589,7 @@ class PeriodApiTest : AbstractApiTest() {
         // Hired 2026-02-01: to 2026-10-31 eight full months, 10 000 thousandths of days at 1 250 a month.
         val admin = c.file("A-1", admin = true)
         val period = c.open("MES", "2026-10")
-        c.novelties(period, admin, """{"items":[{"kind":"HORAS_EXTRA","quantity":1000,"reason":"a"}]}""").andExpect(status().isOk)
+        c.novelties(period, admin, """{"items":[{"kind":"AUSENCIA_DIAS","quantity":1000,"reason":"a"}]}""").andExpect(status().isOk)
         val refused =
             c
                 .novelties(period, admin, """{"items":[{"kind":"VACACION_DIAS","quantity":10001,"reason":"Vacaciones"}]}""")
@@ -573,7 +597,7 @@ class PeriodApiTest : AbstractApiTest() {
         assertEquals(setOf("items[0].quantity" to "OUT_OF_RANGE"), refused.errors())
         refused.andExpect(jsonPath("$.fieldErrors[0].params.maximum").value(10000))
         // Nothing was replaced by the refusal.
-        assertEquals(listOf("HORAS_EXTRA"), c.attendance(period).read<List<String>>("$.novelties[0].items[*].kind"))
+        assertEquals(listOf("AUSENCIA_DIAS"), c.attendance(period).read<List<String>>("$.novelties[0].items[*].kind"))
         c
             .novelties(
                 period,
@@ -833,7 +857,7 @@ class PeriodApiTest : AbstractApiTest() {
         assertEquals(2, c.hr.get(path).read<Int>("$.items[0].attendanceRows"))
         // A novelty is replaced, never updated.
         val month = c.open("MES", "2026-11")
-        c.novelties(month, admin, """{"items":[{"kind":"HORAS_EXTRA","quantity":1000,"reason":"Cierre"}]}""").andExpect(status().isOk)
+        c.novelties(month, admin, """{"items":[{"kind":"AUSENCIA_DIAS","quantity":1000,"reason":"Cierre"}]}""").andExpect(status().isOk)
         assertEquals("23514", c.refused("UPDATE payroll_novelty SET quantity = 2000, version = version + 1 WHERE period_id = '$month'"))
         // A validated period goes only to a reopening of its own: never back to ABIERTO, never reopened on its last reopening.
         c.validate(month).andExpect(status().isOk)

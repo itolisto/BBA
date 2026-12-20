@@ -17,9 +17,11 @@
 
 **Postconditions (Success):** The run `ANULADA`; its entry reversed when it was `CERRADA`; an `audit_event` `payroll_run.void` (WARNING) with the status it came from.
 
-**Rules:** BR-PRL-032, BR-APR-007, BR-PRL-046, BR-PRL-050, BR-PRL-036, BR-PRL-051, BR-PRL-052
+**Rules:** BR-PRL-032, BR-APR-007, BR-PRL-046, BR-PRL-050, BR-PRL-036, BR-PRL-051, BR-PRL-052, BR-PRL-057, BR-PRL-059
 
-**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): lots and held cases; TC-PRL-025-06..09. Before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web: no screen of its own to build, the void's button and reason are the built ones and the restored balance is read on the file's tab "Préstamos" and in the loans report (UC-PRL-055, TC-PRL-055-04 and -06), checked 2026-12-18; `PayLoanService.restoreForVoid`; TC-PRL-025-04 with TC-PRL-049-14 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): an `APROBADA` run is voided with no entry, a `CERRADA` one reverses its entry; the preparer is barred, and the closer from a `CERRADA` run. `PayrollRunService.void`; TC-PRL-025-01, TC-PRL-025-02, TC-PRL-025-03, TC-PRL-032-05. Web built (T-PRL P1 stage 3, 2026-12-15): "Anular" for `payroll.void` on an `APROBADA` or `CERRADA` run, with a reason.
+**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the void, and the recall of a submitted run to its draft, call `SalaryAdvances.release`; a void after the payment calls `unsettle` through UC-PRL-029.
+
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): lots and held cases; TC-PRL-025-06..09. Before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web: no screen of its own to build, the void's button and reason are the built ones and the restored balance is read on the file's tab "Préstamos" and in the loans report (UC-PRL-055, TC-PRL-055-04 and -06), checked 2026-12-18; `PayLoanService.restoreForVoid`; TC-PRL-025-04 with TC-PRL-049-14 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): an `APROBADA` run is voided with no entry, a `CERRADA` one reverses its entry; the preparer is barred, and the closer from a `CERRADA` run. `PayrollRunService.void`; TC-PRL-025-01, TC-PRL-025-02, TC-PRL-025-03, TC-PRL-032-05. Web built (T-PRL P1 stage 3, 2026-12-15): "Anular" for `payroll.void` on an `APROBADA` or `CERRADA` run, with a reason. RUN-3 (2026-12-20): the void thaws the entries for the next run; TC-PRL-025-10.
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the void of a closed benefit run clears `netted_run_id` after the run is `ANULADA` (`BenefitRunReads.release`; TC-PRL-025-05 in `PayrollRunApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)).
 
@@ -69,6 +71,8 @@
 |---|---|---|
 | 1 | System | The approver of a zero-net `CERRADA` run, the recorder of its entry, an administrator included: `422` |
 
+**A-entries: The void thaws the entries** (at the void): the monthly entries of the run (`INTEGRADA`) become `BORRADOR` again with no run, so the next run's submission freezes them and records their savers as makers (BR-PRL-057).
+
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/void`: synchronous. **`If-Match` required.**
@@ -88,5 +92,7 @@
 | TC-PRL-025-07 | Refused with a paid lot or a released case | An approved run with a paid lot; one with a released case | Void each | `409`, `409` | `PRL_RUN_PAID`; `PRL_CASES_OPEN`; nothing changed | api |
 | TC-PRL-025-08 | A zero-net run | A `CERRADA` zero-net run | Void by its approver; by another person | `422`, `200` | `JRN_VOID_BY_AUTHOR`; then `ANULADA` and its PL reversed | api |
 | TC-PRL-025-09 | A legacy closed run | A run closed before RUN-1 (the owner role writes it as the old close did) | Void | `200` | As TC-PRL-025-01 and -04: the entry reversed, the loans restored | api |
+| TC-PRL-025-10 | The void thaws the month's entries | An approved run holding an entry of a fixed-salary file | Void the run | `200`; the entry `BORRADOR` with no run | A new run's submission freezes it | api |
+| TC-PRL-025-11 | An entry is paid once whatever the runs | A paid-for entry of Q100.00 in an approved run | A second run of the month; void and a new run, twice | `409` `PRL_RUN_EXISTS`; each new run pays 10 000 | The total of the lines of the month's live runs is 10 000 after each step and 0 between a void and the next run; one entry row, `INTEGRADA` at the end | api |
 
 ---

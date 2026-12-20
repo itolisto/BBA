@@ -15,7 +15,9 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-PRL-016
+**Rules:** BR-PRL-016, BR-PRL-061
+
+**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the certificate takes the typed amount of an employee's ISR entry when there is one.
 
 #### Main Success Scenario (Basic Flow)
 

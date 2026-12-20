@@ -87,6 +87,7 @@ internal class PayrollRunService(
     private val advances: ObjectProvider<SalaryAdvances>,
     private val advanceCut: PayrollAdvanceCut,
     private val advanceLedger: PayrollAdvanceLedger,
+    private val monthlyEntries: MonthlyEntryService,
 ) {
     internal class Run(
         val id: UUID,
@@ -973,6 +974,9 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         requireStamp(run, period)
         requireRoster(run) // E9: the control confirmed and the roster the run was computed on (BR-PRL-076)
+        // E9, E10 (RUN-3, BR-PRL-057): a monthly entry saved after the computation, or a line the file's permissions no longer allow.
+        monthlyEntries.requireCurrent(run)
+        monthlyEntries.requireAllowed(run)
         // E4: an advance has no entry to size; E8 (RUN-2): its load confirmed by the submitter, its month, account, bank and confirmations.
         if (run.kind ==
             RunKind.ANTICIPO
@@ -989,6 +993,7 @@ internal class PayrollRunService(
         val round = approvals.submit(Subject(SubjectType.PAYROLL, id), session.userId)
         // BR-PRL-051 (UC-PRL-021 E7): the recipients' snapshot, taken while the run is still BORRADOR; BR-PRL-053: the run's makers.
         lots.takeSnapshot(run, session.userId)
+        monthlyEntries.freeze(run) // RUN-3: the month's entries are frozen into the run; their savers are makers of it
         val makers = lots.recordMakers(run)
         // The preparer, the period's validator and the makers are barred from the two steps of the round (BR-PRL-030, BR-PRL-053): the
         // sender is barred by the engine already, the others are noted as editors of the round, so "Por atender" counts only who may take
@@ -1062,6 +1067,8 @@ internal class PayrollRunService(
         if (session.userId == run.validatedBy) throw ApiException(PrlErrorCode.PRL_APPROVER_IS_VALIDATOR) // E4
         requireStamp(run, period)
         requireRoster(run) // E13: before the authorisation below, so this approval's own movements never change the roster it checks
+        monthlyEntries.requireCurrent(run) // E13 (RUN-3)
+        monthlyEntries.requireAllowed(run)
         // E12: the ceilings and the accounts again (BR-PRL-054)
         if (run.kind == RunKind.ANTICIPO) advanceCut.requireReady(run, period, null)
         contributionHolds.refuse(run.id) // BR-PRL-035 (TC-PRL-032-03): a month whose contributions are paid takes no run with them
@@ -1076,6 +1083,7 @@ internal class PayrollRunService(
             mapOf("user" to session.userId, "at" to clock.instant().toSqlTimestamp()),
             session,
         )
+        monthlyEntries.integrate(run) // RUN-3: the frozen entries are integrated with the run
         val approved = fresh(run.id)
         // BR-PRL-052: every case marked while the run was VALIDADA goes to the accountant with the approval.
         val held = heldCases.sendMarked(run.id, session.userId).toSet()
@@ -1289,6 +1297,7 @@ internal class PayrollRunService(
             // BR-PRL-052: the marks not yet sent are taken back with the return.
             heldCases.removeMarked(run.id, session.userId)
             update(run, "status = 'BORRADOR', reviewed_by = NULL, reviewed_at = NULL$CLEAR_LOAD", emptyMap(), session)
+            monthlyEntries.thaw(run.id) // RUN-3 (BR-PRL-057): the month's entries are drafts again
         }
         audit.write(
             AuditEvent(
@@ -1364,6 +1373,7 @@ internal class PayrollRunService(
             emptyMap(),
             session,
         )
+        monthlyEntries.thaw(run.id) // RUN-3 (BR-PRL-057)
     }
 
     /** The run's lots still to pay become `ANULADO`, so that a return or a void follows (BR-PRL-051); each drop is audited. */
@@ -1411,6 +1421,7 @@ internal class PayrollRunService(
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
         versionCheck(run, expectedVersion)
         update(run, "status = 'DESCARTADA'", emptyMap(), session)
+        monthlyEntries.thaw(run.id) // RUN-3 (BR-PRL-057): no entry stays frozen into a discarded run (none should: a draft holds none)
         advances.getIfAvailable()?.release(run.id, session.userId) // BR-PAY-054: the salary advances it decided are offered again
         audit.write(
             AuditEvent(
@@ -1464,6 +1475,7 @@ internal class PayrollRunService(
             mapOf("reason" to reason, "at" to clock.instant().toSqlTimestamp(), "user" to session.userId),
             session,
         )
+        monthlyEntries.thaw(run.id) // RUN-3 (BR-PRL-057): the month's entries are drafts again for the next run
         advances.getIfAvailable()?.release(run.id, session.userId) // BR-PAY-054
         // The run is ANULADA first, then its applications are freed (BR-PRL-036): the database allows a netted run only while live.
         benefitReads.release(run, netted, session.userId)

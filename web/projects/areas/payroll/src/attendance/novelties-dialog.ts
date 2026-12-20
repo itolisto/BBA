@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -55,7 +55,7 @@ type ItemGroup = FormGroup<{ quantity: FormControl<string>; reason: FormControl<
               (searchChange)="search($event)"
             />
           }
-          @for (kind of kinds; track kind) {
+          @for (kind of visibleKinds(); track kind) {
             <fieldset class="item" [attr.data-kind]="kind">
               <legend>{{ 'payroll.attendance.noveltyKind.' + kind | translate }}</legend>
               <bba-field
@@ -118,7 +118,12 @@ export class NoveltiesDialog {
   private readonly dialogRef = inject<MatDialogRef<NoveltiesDialog, boolean>>(MatDialogRef);
   private readonly api = inject(PrlApi);
 
-  protected readonly kinds = NOVELTY_KINDS;
+  /** The picked file's scheme: a fixed-salary file's overtime is its monthly entry, never a novelty (UC-PRL-014 E5, BR-PRL-057). */
+  protected readonly scheme = signal<string | null>(null);
+  private readonly schemes = new Map<string, string>();
+  protected readonly visibleKinds = computed(() =>
+    NOVELTY_KINDS.filter((kind) => !(kind === 'HORAS_EXTRA' && this.scheme() === 'SALARIO_FIJO'))
+  );
   protected readonly limits = ATTENDANCE_LIMITS;
   protected readonly files = signal<readonly ComboOption[]>([]);
   protected readonly saving = signal(false);
@@ -142,8 +147,10 @@ export class NoveltiesDialog {
   });
 
   constructor() {
-    if (this.data.fileId) this.prefill(this.data.fileId);
-    else {
+    if (this.data.fileId) {
+      this.prefill(this.data.fileId);
+      void this.readScheme(this.data.fileId);
+    } else {
       void this.search('');
       this.form.controls.fileId.valueChanges.subscribe((id) => id && this.prefill(id));
     }
@@ -167,6 +174,7 @@ export class NoveltiesDialog {
         this.api.listLabourFiles({ query: { ...(q.trim() ? { q: q.trim() } : {}), status: ['ACTIVO'], size: 50 } })
       );
       if (generation !== this.generation) return;
+      for (const file of page.items) this.schemes.set(file.id, file.scheme);
       this.files.set(
         page.items
           .filter((file) => frequencies.includes(file.frequency))
@@ -177,7 +185,16 @@ export class NoveltiesDialog {
     }
   }
 
+  private async readScheme(fileId: string): Promise<void> {
+    try {
+      this.scheme.set((await firstValueFrom(this.api.getLabourFile({ path: { id: fileId } }))).scheme);
+    } catch {
+      this.scheme.set(null);
+    }
+  }
+
   private prefill(fileId: string): void {
+    this.scheme.set(this.schemes.get(fileId) ?? null);
     const current = this.data.current.find((employee) => employee.fileId === fileId)?.items ?? [];
     for (const kind of NOVELTY_KINDS) {
       const item = current.find((candidate) => candidate.kind === kind);
@@ -190,7 +207,7 @@ export class NoveltiesDialog {
     this.form.markAllAsTouched();
     const body: { kind: NoveltyKind; quantity: number; reason?: string }[] = [];
     let valid = this.form.controls.fileId.valid;
-    for (const kind of NOVELTY_KINDS) {
+    for (const kind of this.visibleKinds()) {
       const group = this.items[kind].controls;
       const text = group.quantity.value.trim();
       if (!text) continue;

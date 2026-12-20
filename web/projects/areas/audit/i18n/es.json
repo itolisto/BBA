@@ -464,6 +464,10 @@
       "payroll_hr_declaration": {
         "create": "Declaración del control de personal guardada"
       },
+      "payroll_monthly_entry": {
+        "save": "Novedades del mes guardadas",
+        "discard": "Novedades del mes descartadas"
+      },
       "payroll_movement": {
         "create": "Movimiento de personal registrado",
         "authorise": "Movimiento de personal autorizado con la corrida",
@@ -624,6 +628,7 @@
       "store_credit_matrix": "Matriz de cuotas de crédito de tienda",
       "payroll_hr_declaration": "Declaración del control de personal",
       "payroll_hr_control": "Control de personal",
+      "payroll_monthly_entry": "Novedades del mes",
       "payroll_movement": "Movimiento de personal",
       "payroll_pay_change": "Cambio de pago",
       "payroll_staff_document": "Documento de personal",

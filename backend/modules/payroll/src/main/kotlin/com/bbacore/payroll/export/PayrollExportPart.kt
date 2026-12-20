@@ -34,6 +34,7 @@ internal class PayrollExportPart : ExportPart {
             "payroll_lot",
             "payroll_lot_line",
             "payroll_loan",
+            "payroll_monthly_entry",
             "payroll_novelty",
             "payroll_pay_change",
             "payroll_pay_concept",

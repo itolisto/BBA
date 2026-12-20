@@ -15,7 +15,9 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-PRL-046
+**Rules:** BR-PRL-046, BR-PRL-060
+
+**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the loan report shows the month's override of the instalment beside the standing one.
 
 **Prototype:** V270's loans and their instalments' range (L33683); the report is N-43's.
 

@@ -19,9 +19,11 @@
 
 **Postconditions (Success):** The run `APROBADA`, the round closed `APPROVED`; the first lot `POR_PAGAR` (an `audit_event` `payroll_lot.create`); the held cases `CONTABILIDAD`; no entry unless the run's net is 0 (then the run is `CERRADA` with its one PL and an `audit_event` `payroll_run.close`); an `audit_event` `payroll_run.approve`.
 
-**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-051, BR-PRL-052, BR-PRL-053, BR-PRL-031, BR-PRL-054, BR-PRL-055, BR-PRL-071, BR-PRL-072, BR-PRL-075, BR-PRL-076
+**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-051, BR-PRL-052, BR-PRL-053, BR-PRL-031, BR-PRL-054, BR-PRL-055, BR-PRL-071, BR-PRL-072, BR-PRL-075, BR-PRL-076, BR-PRL-057, BR-PRL-059, BR-PRL-061
 
-**Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19, backend; web pending). Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..47 (the database's guards one test each, TC-PRL-022-27, 30..45; the case salary 46, 47). Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): approves a `VALIDADA` run to `APROBADA`, posts nothing; the posting is UC-PRL-049's. `PayrollRunService.approve`; TC-PRL-022-02, TC-PRL-022-04, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): "Autorizar" on a `VALIDADA` run for `payroll.approve`; the run reads "Autorizada" (the status `APROBADA`) with its entry still a preview; TC-PRL-022-03.
+**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the approval refuses the same stale deductions (`PRL_DEDUCTION_CHANGED`).
+
+**Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19, backend; web pending). Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..47 (the database's guards one test each, TC-PRL-022-27, 30..45; the case salary 46, 47). Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): approves a `VALIDADA` run to `APROBADA`, posts nothing; the posting is UC-PRL-049's. `PayrollRunService.approve`; TC-PRL-022-02, TC-PRL-022-04, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): "Autorizar" on a `VALIDADA` run for `payroll.approve`; the run reads "Autorizada" (the status `APROBADA`) with its entry still a preview; TC-PRL-022-03. RUN-3 (2026-12-20): the approval re-checks both and integrates the entries (`MonthlyEntryService.integrate`); TC-PRL-022-70, 022-71.
 
 **Implementation Status (V338 HR-1 stage 3):** Built 2026-12-19 (backend; the web shows the authorised movements in stage 5): `prl.hr.MovementAuthorisation` (called by `PayrollRunService.approve` and `PayrollHeldCaseService.release`), `LabourFileService.activate`/`endByBaja`/`terminationFloor`, migration `V20261219060500__prl_baja_by_movement.sql` (an active file ends only with its authorised Baja, on its date; the authorised Baja and its file move together; a post is taken for `ALTA_REGISTRADA` files). TC-PRL-022-55..60 in `PayrollRunApiTest`; TC-PRL-101-08 in `PersonnelMovementGuardsTest`. **V338 HR-1 review (2026-12-20):** the movements' recorders are makers of the run (`prl.hr.MovementPersonnelControl`, BR-PRL-053; TC-PRL-022-61, 62), and the movement's update is conditional on the status and version read (`MovementStore.update`, TC-PRL-022-63); E11 (HR-1's stopgap `PRL_RUN_MOVEMENTS_CHANGED`) is retired by E13, the "Control de personal" gate at the approval (V338 HR-2 stage 2a, 2026-12-20: `PayrollRunService.requireRoster`, `payroll_run.roster_fingerprint`; TC-PRL-022-64, 022-66).
 
@@ -103,11 +105,19 @@ The entry's errors of slice 20d (`PRL_SYSTEM_ACCOUNT_MISSING`, `PRL_ENTRY_TOO_LA
 |---|---|---|
 | 1 | System | The advance's stamp or ceilings or accounts no longer hold (UC-PRL-021 E8): the status code of that error; the round is not approved and the run stays as it was |
 
+**E14: A monthly entry changed after the run was computed, or a permission withdrawn** (at Step 3) `PRL_RUN_ENTRIES_CHANGED`, `PRL_CONCEPT_NOT_ALLOWED` (BR-PRL-057)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-PRL-021 E10 and E11 at the approval: an entry saved or discarded after the last computation, or a line the file's permissions no longer allow: `409` or `422`; the run stays as it was |
+
+**A-entries: The approval integrates the entries** (at Step 4): the entries `EN_PLANILLA` of the run become `INTEGRADA`; a return of the run (UC-PRL-023) sets them `BORRADOR` again; the void of an approved run (UC-PRL-025) thaws them the same way, so the next run's submission freezes them again and their savers are its makers.
+
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/approve`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `PRL_RECIPIENT_CHANGED` (409), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_ENTRY_TOO_LARGE` (422), `PRL_EMPLOYEE_DIMENSION_MISSING` (422), `PRL_MOVEMENT_DATE_INVALID` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), and the ledger's posting codes, `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `PRL_RECIPIENT_CHANGED` (409), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_ENTRY_TOO_LARGE` (422), `PRL_EMPLOYEE_DIMENSION_MISSING` (422), `PRL_MOVEMENT_DATE_INVALID` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), and the ledger's posting codes, `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_RUN_ENTRIES_CHANGED` (409), `PRL_CONCEPT_NOT_ALLOWED` (422).
 
 #### Test Cases
 
@@ -160,5 +170,7 @@ The entry's errors of slice 20d (`PRL_SYSTEM_ACCOUNT_MISSING`, `PRL_ENTRY_TOO_LA
 | TC-PRL-022-67 | The control's declarant and confirmer are makers of the run and cannot approve it | Two users, other than the preparer, who declared and confirmed the control; a run submitted and reviewed | Each approves; another approves; each returns the approved run | `422` `APR_SEGREGATION_OF_DUTIES` (`EDITOR`) for each, `200`, then `422` `PRL_MAKER_NOT_INDEPENDENT` (`DECLARATION`) for each | `payroll_run_maker` holds both with source `DECLARATION` (BR-PRL-053); the engine's own refusal comes first for the approval, the maker's own code once the run is approved | api |
 | TC-PRL-022-68 | The control's declarant and confirmer cannot release a held case | The same two users; a case marked on the run, the run approved and the case answered | Each releases the case; another releases it | `422` `PRL_MAKER_NOT_INDEPENDENT` (`RELEASER`, source `DECLARATION`) for each, `200` | As TC-PRL-022-62 for a movement's recorder | api |
 | TC-PRL-022-69 | A run past its draft with no fingerprint is refused, and a return and a recomputation clear it | A submitted run whose stored fingerprint the owner erased (as a run computed before the migration has none); the same again after the review | Review (then approve); return; recompute; submit; review; approve | `409` `PRL_PERSONNEL_NOT_CONFIRMED` (`ROSTER_CHANGED`) each time; after the return and the recomputation the fingerprint is written and the steps pass | E13 step 2 | api |
+| TC-PRL-022-70 | The approval integrates the entries | A submitted and reviewed run with an entry | Approve | `200` and the entry `INTEGRADA` with the run | The run's lines paid the entry's values | api |
+| TC-PRL-022-71 | A permission withdrawn between the submission and the approval | A reviewed run with an entry of hours; the file's overtime permission set off by the owner | Approve | `422` `PRL_CONCEPT_NOT_ALLOWED` | The run stays `VALIDADA`; the entry `EN_PLANILLA` | api |
 
 ---

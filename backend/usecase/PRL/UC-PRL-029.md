@@ -19,7 +19,9 @@
 
 **Postconditions (Success):** The payment voided, its entry reversed; the run `CERRADA`; an `audit_event` `payroll_payment.void` (WARNING).
 
-**Rules:** BR-PRL-033, BR-PRL-021, BR-PRL-051, BR-PRL-056, BR-PRL-055
+**Rules:** BR-PRL-033, BR-PRL-021, BR-PRL-051, BR-PRL-056, BR-PRL-055, BR-PRL-059
+
+**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the void of the lot's payment calls `SalaryAdvances.unsettle(entryId, actor)`.
 
 **Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the lot's void; TC-PRL-029-06..11 (the void leaves no live entry, 11). Before RUN-1: The advance's void: backend built 2026-12-14 (T-PRL P2; web built 2026-12-15, stage 3: "Anular pago" on a paid advance, with the message of the advance and `PRL_ADVANCE_SETTLED` said in the dialog; TC-PRL-029-05): the run returns to `APROBADA`, refused with `PRL_ADVANCE_SETTLED` while a live settlement nets it (read after the payment's own update, the settlement `FOR SHARE`); TC-PRL-029-03 and -04. Built (slice 20e; revised by T-PRL P1, 2026-12-14; web: the button stays, the run returns to "Cerrada"): the run returns to `CERRADA`; the transfer's bank reference is released (`BankReferences.release(document, kind, actor)`, a kind-scoped release added to treasury's api) and the cheques' numbers stay claimed. `PayrollPaymentService`; TC-PRL-029-01, TC-PRL-029-02.
 

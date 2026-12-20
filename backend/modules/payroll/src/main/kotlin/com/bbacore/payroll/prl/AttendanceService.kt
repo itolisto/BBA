@@ -669,6 +669,13 @@ internal class AttendanceService(
             if (item.quantity > 0 && item.reason == null) errors += FieldError("items[$index].reason", FieldErrorCode.REQUIRED)
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
+        // E5 (RUN-3, BR-PRL-057): a fixed-salary file's overtime is its monthly entry, never a novelty (0, which clears one, is allowed).
+        if (file != null && file.scheme == "SALARIO_FIJO" && items.any { it.kind == NoveltyKind.HORAS_EXTRA && it.quantity > 0 }) {
+            throw ApiException(
+                PrlErrorCode.PRL_CONCEPT_NOT_ALLOWED,
+                mapOf("concept" to PayrollCalculator.HORAS_EXTRA, "employees" to listOf(file.code)),
+            )
+        }
         val before = novelties(periodId, fileId).map { it.item }
         val version = periods.addContributor(period, session)
         jdbc

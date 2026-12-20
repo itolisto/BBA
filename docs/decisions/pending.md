@@ -352,6 +352,18 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Blocks / if answered otherwise.** The adjustment in `PersonnelRosterReader.adjustments` and `PayrollCalculator.ordinary`; (b) removes the adjustment and the field `salary_adjustment` of the suspension and of `AUSENCIA_SIN_GOCE` stops mattering to the run.
 - **Links.** BR-PRL-005, BR-PRL-073, UC-PRL-017, `docs/decisions/lists/v338/T-PRL-HR.md` "The labour reviewer's questions".
 
+### BR-PRL-057: the monthly entry and the permissions of a guard (V338, provisional)
+- **Question.** V338 binds every person's overtime and productivity to the file's permissions and has no guard/fixed split. In our payroll a `SALARIO_FIJO` file's overtime comes only from the month's entry, so its permission binds it; a guard's overtime comes from the hours actually worked in attendance. Does the overtime permission also bind a guard's attendance hours (the pay would be refused or not made)? And is the entry on the closing period only, a `Q1` entry left out?
+- **Provisional, as built.** The overtime permission binds a fixed-salary file's entry only (coordinator, 2026-12-20: hours worked must be paid); the productivity permission binds every file; the entry sits on the closing period (RUN-3, V338:Q7).
+- **Blocks / if answered otherwise.** A guard's overtime would need the permission set on every guard file, or a refusal in the run.
+- **Links.** BR-PRL-057, BR-PRL-070; `docs/decisions/lists/v338/T-PRL-RUN.md` "RUN-3".
+
+### BR-PRL-058: the limits of a judicial deduction (V338, provisional)
+- **Question.** Does a court-ordered withholding from pay (retención judicial) have a legal limit (Código de Trabajo arts. 96 and 97) that the run must apply? V338 takes the typed amount as it is.
+- **Provisional, as designed.** The typed amount is withheld whole, with its court order's reference; the limits are not applied; the net never goes below 0 (RUN-4, 2026-12-20; not built).
+- **Blocks / if answered otherwise.** A cap per employee and month in the deduction's check, with a refusal code.
+- **Links.** BR-PRL-058; `docs/decisions/lists/v338/T-PRL-RUN.md` "RUN-4".
+
 ### c-15: who is the labour reviewer
 - **Question.** (Blank on the page: no option, no note.) Who reviews payroll and labour rules? `BR-PRL.md` line 5 says "a labour lawyer"; `docs/domain/guatemala.md` says "to be named by the user; until named, every rule in this column stays Draft"; the review of 2026-12-02 (4i) records the user saying a labour reviewer had reviewed the Laboral cards while c-15 stayed blank.
 - **Options.** (a) a named lawyer; (b) the accountant covers payroll temporarily. No recommendation recorded.

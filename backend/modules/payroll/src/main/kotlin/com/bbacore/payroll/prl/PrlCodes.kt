@@ -78,6 +78,24 @@ internal enum class PrlErrorCode(
      */
     PRL_RUN_MOVEMENTS_CHANGED(409),
 
+    /**
+     * BR-PRL-057 (RUN-3, UC-PRL-021 E9, UC-PRL-022 E13): a monthly entry of the run's period and frequency was saved or discarded after the run was
+     * last computed; the run is recomputed first; `params.employees` (the codes).
+     */
+    PRL_RUN_ENTRIES_CHANGED(409),
+
+    /** BR-PRL-057 (RUN-3, UC-PRL-095 E5, UC-PRL-087 E2, E3): the period's run left its draft, or the entry is not a draft; `params.status`. */
+    PRL_MONTHLY_ENTRY_FROZEN(409),
+
+    /** BR-PRL-057 (RUN-3, UC-PRL-095 E3, UC-PRL-086 E2): the period closes no month, or the file's frequency is not the one it closes. */
+    PRL_MONTHLY_ENTRY_PERIOD_INVALID(422),
+
+    /**
+     * BR-PRL-057, BR-PRL-070 (RUN-3): a concept the file does not allow, the hours of a fixed-salary file as a novelty, an entry for a guard, hours or
+     * productivity without the file's permission; `params.concept`, `params.employees` (the codes).
+     */
+    PRL_CONCEPT_NOT_ALLOWED(422),
+
     /** BR-PRL-032 (slice 20d): the run is paid; its payment is voided first. */
     PRL_RUN_PAID(409),
 

@@ -65,6 +65,7 @@ class PayChangeApiTest : AbstractApiTest() {
             salary: Long = 400_228,
             frequency: String = "QUINCENAL",
             scheme: String = "TURNOS",
+            productivity: Boolean = true,
         ): String {
             val partner =
                 hr
@@ -80,7 +81,7 @@ class PayChangeApiTest : AbstractApiTest() {
                     files,
                     """{"employeeId":"$partner","employeeCode":"$code","scheme":"$scheme","frequency":"$frequency",""" +
                         """"position":"Puesto demo","hireDate":"$hire","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
-                        """"branchId":"$branch","monthlySalary":$salary$extra}""",
+                        """"branchId":"$branch","productivityAllowed":$productivity,"monthlySalary":$salary$extra}""",
                     key(),
                 ).andExpect(status().isCreated)
                 .read<String>("$.id")
@@ -1064,6 +1065,20 @@ class PayChangeApiTest : AbstractApiTest() {
         val third = c.proposeId(file, "BONO_EXTRA", "2026-12-01", """"amount":30000""")
         c.approve(third).andExpect(status().isOk)
         c.propose(file, "COMISION", "2026-12-16", """"amount":170000""").andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `TC-PRL-051-16 productivity for a file without the permission`() {
+        val c = Company()
+        val file = c.file("PC-16", productivity = false)
+        val incentive = """"amount":20000,"agreement":"Convenio 4","indicator":"Ventas""""
+        c
+            .propose(file, "INCENTIVO_PRODUCTIVIDAD", "2026-12-01", incentive)
+            .expectError(422, "PRL_CONCEPT_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.concept").value("INCENTIVO_PRODUCTIVIDAD"))
+            .andExpect(jsonPath("$.params.employees[0]").value("PC-16"))
+        assertEquals(0, c.query("SELECT 1 FROM payroll_pay_change WHERE payroll_employee_id = ?", UUID.fromString(file)).size)
+        c.propose(file, "BONO_EXTRA", "2026-12-01", """"amount":5000""").andExpect(status().isCreated)
     }
 
     @Test

@@ -17,9 +17,11 @@
 
 **Postconditions (Success):** The run's lines replaced, one version up; an `audit_event` `payroll_run.recompute` with the totals before and after.
 
-**Rules:** BR-PRL-030, BR-PRL-036, BR-PRL-050, BR-PRL-026, BR-PRL-056, BR-PRL-054, BR-PRL-075, BR-PRL-076
+**Rules:** BR-PRL-030, BR-PRL-036, BR-PRL-050, BR-PRL-026, BR-PRL-056, BR-PRL-054, BR-PRL-075, BR-PRL-076, BR-PRL-057, BR-PRL-058, BR-PRL-059, BR-PRL-060, BR-PRL-061
 
-**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the recompute reads the paid applications again (`PayrollRunComputation`; TC-PRL-020-03 in `PayrollRunApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)).
+**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the recomputation applies the rows of UC-PRL-088 and UC-PRL-089 in the same order; it moves `computed_at`, so the rows saved before it are current.
+
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the recompute reads the paid applications again (`PayrollRunComputation`; TC-PRL-020-03 in `PayrollRunApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)). RUN-3 (2026-12-20): a recomputation reads the entries saved after the preparation; TC-PRL-020-07.
 
 **Implementation Status (V338 HR-2 stage 2a):** Built 2026-12-20 (backend): the gate at the recomputation (E4), `PayrollRunService.requireRoster` and `PersonnelControl.requireConfirmed`; TC-PRL-020-05.
 
@@ -56,6 +58,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | An `ORDINARIA` run or an `ANTICIPO` whose fortnight's control is not confirmed on the roster as it stands (a movement, a file, a document or a suspension changed since): `409`, `params.reason` and `params.kinds` as UC-PRL-017 E13. HR confirms the control again (UC-PRL-110, UC-PRL-111) and recomputes; a benefit or complementary run is outside the gate |
+**A-entries: A recomputation reads the entries** (at Step 3): as UC-PRL-017 A4, with the entries as they are at the recomputation; `computed_at` moves, which clears UC-PRL-021 E10.
 
 #### API Endpoint
 
@@ -73,5 +76,6 @@
 | TC-PRL-020-04 | A recomputation and a movement write exclude each other | A prepared draft; a session holding the period `FOR SHARE` as a movement write does | Recompute | The recomputation waits until the holder commits, then `200` | The period lock is shared by every movement write and by the run's preparation and recomputation, and the roster the recomputation reads is the one it fingerprints, so the submission's comparison (UC-PRL-021 E8) misses no write | api |
 | TC-PRL-020-05 | The gate at the recomputation, each reason (V338 HR-2 stage 2a) | A prepared draft on a confirmed control; then a raise, a pending file change and a corrected movement, each in its turn | Recompute | `409` `PRL_PERSONNEL_NOT_CONFIRMED` with `ROSTER_CHANGED`, `HR_PENDING`, `DECLARATION_STALE` (kind `BAJA`); the draft unchanged | The control is confirmed again and the recomputation passes (TC-PRL-021-11); a benefit run recomputes with no control | api |
 | TC-PRL-020-06 | `computed_at` is still written | A prepared draft | Prepare; recompute 2 minutes later | `201`; `200` | `payroll_run.computed_at` is set by the preparation and moves with the recomputation (read with the period held); no HR-2 check reads it, RUN-3's does | api |
+| TC-PRL-020-07 | A recomputation reads the entry saved after the preparation | A draft; an entry saved | Recompute | `200` | The lines hold the entry's values; `computed_at` moved | api |
 
 ---

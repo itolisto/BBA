@@ -125,12 +125,12 @@ test('TC-PRL-014-03 Novedades recorded on screen', async ({ page, browser }) => 
     await page.getByTestId('record-novelties').click();
     const dialog = page.getByRole('dialog');
     await pick(page, dialog, 'Colaborador', code);
-    await dialog.getByTestId('novelty-quantity-HORAS_EXTRA').getByRole('textbox').fill('4');
-    await dialog.getByTestId('novelty-reason-HORAS_EXTRA').getByRole('textbox').fill('Inventario de fin de mes');
+    await dialog.getByTestId('novelty-quantity-HORAS_DOBLES').getByRole('textbox').fill('4');
+    await dialog.getByTestId('novelty-reason-HORAS_DOBLES').getByRole('textbox').fill('Inventario de fin de mes');
     await dialog.getByTestId('save-novelties').click();
 
     await expect(page.getByText('Novedades guardadas.')).toBeVisible();
-    await expect(page.getByTestId('novelties').locator(`[data-code="${code}"]`)).toContainText('Horas extra: 4 horas');
+    await expect(page.getByTestId('novelties').locator(`[data-code="${code}"]`)).toContainText('Horas dobles: 4 horas');
   } finally {
     if (periodId && fileId) {
       const current = await period(page, periodId);
@@ -139,6 +139,25 @@ test('TC-PRL-014-03 Novedades recorded on screen', async ({ page, browser }) => 
         data: { items: [] }
       });
     }
+    await retire(browser, page, fileId, employeeId);
+  }
+});
+
+test('TC-PRL-014-07 a fixed-salary file is not offered overtime among the novedades', async ({ page, browser }) => {
+  await signIn(page, USERS.hr);
+  const employeeId = await createEmployee(page, `Administrador sin horas e2e ${Date.now()}`);
+  let fileId: string | null = null;
+  try {
+    const code = freshEmployeeCode();
+    fileId = (await openFile(page, employeeId, code)).id;
+    const period = await openPeriod(page, 'MES', '2026-08');
+    await page.goto(`/nomina/asistencia?periodo=${period.id}`);
+    await page.getByTestId('record-novelties').click();
+    const dialog = page.getByRole('dialog');
+    await pick(page, dialog, 'Colaborador', code);
+    await expect(dialog.getByTestId('novelty-quantity-HORAS_DOBLES')).toBeVisible();
+    await expect(dialog.getByTestId('novelty-quantity-HORAS_EXTRA')).toHaveCount(0);
+  } finally {
     await retire(browser, page, fileId, employeeId);
   }
 });

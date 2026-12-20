@@ -15,9 +15,9 @@
 
 **Postconditions (Success):** The employee's `payroll_novelty` rows replaced; the period one version up; an `audit_event` `payroll_novelty.update` with before and after.
 
-**Rules:** BR-PRL-023, BR-PRL-011, BR-PRL-049
+**Rules:** BR-PRL-023, BR-PRL-011, BR-PRL-049, BR-PRL-057
 
-**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the check against the accrual (`AttendanceService.replaceNovelties`, `VacationDays`; TC-PRL-014-04 and -05 in `PeriodApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)). Note: the brief's "keeps its error code" is read as E2's `OUT_OF_RANGE`; before this revision no vacation limit was refused, so this turns "shown" into "refused" (provisional, to the labour reviewer).
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the check against the accrual (`AttendanceService.replaceNovelties`, `VacationDays`; TC-PRL-014-04 and -05 in `PeriodApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)). Note: the brief's "keeps its error code" is read as E2's `OUT_OF_RANGE`; before this revision no vacation limit was refused, so this turns "shown" into "refused" (provisional, to the labour reviewer). RUN-3 (2026-12-20): a fixed-salary file's `HORAS_EXTRA` above 0 is refused (`PRL_CONCEPT_NOT_ALLOWED`, `AttendanceService`; TC-PRL-014-06, 014-07), the dialog no longer offers it.
 
 **Prototype:** None: V231 hard-codes each employee's overtime (`BT_EMPLOYEES`).
 
@@ -56,6 +56,12 @@
 |---|---|---|
 | 1 | System | `404`; `412`; `428` |
 
+**E5: Overtime of a fixed-salary file** (at Step 2) `PRL_CONCEPT_NOT_ALLOWED` (BR-PRL-057)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `HORAS_EXTRA` item for a `SALARIO_FIJO` file: `422`, `params.concept` `HORAS_EXTRA`, `params.employees` (the code). The hours of such a file are a monthly entry (UC-PRL-095); a guard's hours come from its attendance and its novelty keeps this item |
+
 #### API Endpoint
 
 `PUT /api/v1/payroll/periods/{id}/novelties/{employeeId}`: synchronous; `{employeeId}` is the labour file's id. **`If-Match` required** (the period's).
@@ -65,7 +71,7 @@
              { "kind": "VACACION_DIAS", "quantity": 2000, "reason": "Vacaciones" } ] }
 ```
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_PERIOD_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_PERIOD_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `PRL_CONCEPT_NOT_ALLOWED` (422).
 
 #### Test Cases
 
@@ -76,5 +82,7 @@
 | TC-PRL-014-03 | On screen | Human resources; an administrator's file of the spec's own; its own `MES` of 2026-08 | "Registrar novedades", the employee, overtime, "Guardar novedades" | The employee's novedades | | e2e |
 | TC-PRL-014-04 | Vacation days against the accrual (T-PRL P4) | A file hired 2026-03-01, the period ending 2026-08-31 (five full months: 6 250 accrued), no earlier days taken | Record `VACACION_DIAS` 6 250; 6 251 | `200`, `400` | `OUT_OF_RANGE` on `items[0].quantity` with `params.maximum` 6 250; nothing replaced by the refusal | api |
 | TC-PRL-014-05 | Two open periods cannot take the same days (T-PRL P4) | The same file; 4 000 recorded in an open period | Record 3 000 in another open period; replace the first with 2 000, then record 3 000 in the second | `400`, `200`, `200` | The first refusal has `maximum` 2 250; replacing a period's own rows does not count against it; an approved opening's days add to what is available | api |
+| TC-PRL-014-06 | A fixed-salary file's overtime is not a novelty | A `SALARIO_FIJO` file; a guard | `HORAS_EXTRA` for each | `422` `PRL_CONCEPT_NOT_ALLOWED`; `200` | Nothing written for the first | api |
+| TC-PRL-014-07 | On screen | A fixed-salary file; a period of its month | "Registrar novedades", pick the file | The dialog offers the absences, vacation and double hours, not "Horas extra" | | e2e |
 
 ---
