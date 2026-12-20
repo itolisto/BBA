@@ -168,8 +168,11 @@ internal enum class Part(
     /** T-PRL P3 (BR-PRL-042, BR-PRL-047): the pay changes and the staff documents another holder of `payroll_change.approve` decides. */
     PAYROLL_CHANGE_APPROVAL(setOf(RepCodes.PAYROLL_CHANGE_APPROVE, RepCodes.PAYROLL_READ)),
 
-    /** T-PRL-RUN RUN-1 (UC-PRL-026, BR-PRL-040): the payment lots to pay, for a holder of `payroll.pay` who is none of the run's people. */
-    PAYROLL_LOT_TO_PAY(setOf(RepCodes.PAYROLL_PAY, RepCodes.PAYROLL_READ)),
+    /**
+     * T-PRL-RUN RUN-1 (UC-PRL-026, BR-PRL-040): the payment lots to pay, for a holder of `payroll.pay` who is none of the run's people.
+     * `payroll.pay` alone opens it (the payer sees the batches she pays, UC-PRL-050; the demo's treasurer holds no `payroll.read`).
+     */
+    PAYROLL_LOT_TO_PAY(setOf(RepCodes.PAYROLL_PAY)),
 
     /** T-PRL-RUN RUN-1 (BR-PRL-052, BR-PRL-053): the held cases the accountant answers and Gerencia releases. */
     PAYROLL_HELD_CASE(setOf(RepCodes.PAYROLL_READ), anyOf = setOf(RepCodes.PAYROLL_REVIEW, RepCodes.PAYROLL_APPROVE)),

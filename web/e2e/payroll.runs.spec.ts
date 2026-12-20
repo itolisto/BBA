@@ -490,7 +490,8 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
 
   test('TC-PRL-028-04 the pay slip shows the method and, for a cheque, its number', async () => {
     const { finance } = people;
-    const lot = (await readRun(finance, runId)).lots[0];
+    // The run was returned once, so its first lot reads "Anulado": the slips are those of the lot that was paid.
+    const lot = (await readRun(finance, runId)).lots.find((item) => item.status === 'PAGADO')!;
     await finance.goto(`/nomina/planillas/${runId}/boletas?lote=${lot.id}`);
     const cheque = finance.locator('article[data-code="A-0001"]');
     await expect(cheque.getByTestId('payslip-method')).toContainText('Cheque');
