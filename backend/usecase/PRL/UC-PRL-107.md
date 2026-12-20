@@ -19,7 +19,7 @@
 
 **Prototype:** V338's movement record (ASTRA338 L37257-37440).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-107-01 to -03. Stage 2: a suspension's `values` are `dateFrom`, `dateTo`, `reference`, `salaryAdjustment`, `proofName`; `SuspensionApiTest` TC-PRL-107-10.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); the authorisation with the run (UC-PRL-022) and the finality of an authorised movement in stage 3; web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-107-01 to -03. Stage 2: a suspension's `values` are `dateFrom`, `dateTo`, `reference`, `salaryAdjustment`, `proofName`; `SuspensionApiTest` TC-PRL-107-10.
 
 #### Main Success Scenario (Basic Flow)
 

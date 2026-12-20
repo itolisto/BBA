@@ -21,6 +21,8 @@
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): `employerIgssNumber` (`PayrollSettings.kt`, the migration `prl_benefit_accounts`; TC-PRL-041-06 in `PayrollSettingsApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)).
 
+**Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: the first authorised Alta that carries an employer IGSS number writes it to the settings when they hold none (`PayrollSettings.setEmployerIgss`, `MovementAuthorisation`; event `payroll_settings.update`); a number already held is never replaced by an Alta. **Not built:** the V338 rule that the number, once set, cannot be changed by this `PUT` is not enforced: `PayrollSettingsService.set` still accepts a change of a non-empty number (TC-PRL-041-06 relies on it and HR-3 writes the number through the same service); it is listed in the build log of `docs/decisions/lists/v338/T-PRL-HR.md` for the user. TC-PRL-041-07 in `PayrollRunApiTest` (as TC-PRL-100-18).
+
 **Prototype:** None.
 
 #### Main Success Scenario (Basic Flow)
@@ -72,5 +74,6 @@
 | TC-PRL-041-04 | Changed on screen | Human resources signed in | "Reglas Guatemala", "Editar política", the divisor, "Guardar" | The new divisor shown | | e2e |
 | TC-PRL-041-05 | The rates left, on screen (T-PRL P2) | Human resources signed in | "Reglas Guatemala", "Editar política" | The divisor and the default frequency only, which offers `QUINCENAL` and `MENSUAL`; a PUT with `aguinaldoBp` is refused | `UNKNOWN_FIELD` | e2e |
 | TC-PRL-041-06 | The employer's IGSS number (T-PRL P4) | A company with settings | PUT with `employerIgssNumber` `1234567`; with `12A4`; with 21 digits; with `null` | `200`, `400`, `400`, `200` | The number stored and audited with before and after; `INVALID_FORMAT`, `TOO_LONG`; `null` clears it | api |
+| TC-PRL-041-07 | The employer's number set by the first authorised Alta (V338 HR-1) | Settings with no number; settings holding "888" | An Alta carrying "999", approved; the same with "888" held | The number "999"; "888" kept | One `payroll_settings.update` event for the first, none for the second | api |
 
 ---

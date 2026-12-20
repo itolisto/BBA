@@ -152,7 +152,7 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-061 | Record an opening balance | `POST /api/v1/payroll/employees/{id}/benefit-openings` | `payroll.employee` | BR-PRL-048 |
 | UC-PRL-067 | Request a cash application against the cycle's balance | `POST /api/v1/payroll/employees/{id}/benefit-applications` | `payroll.employee` | BR-PRL-050, BR-PRL-048 |
 | UC-PRL-008 | Assign a guard to a post from a date | `POST /api/v1/payroll/employees/{id}/post-assignments` | `payroll.employee` | BR-PRL-022 |
-| UC-PRL-009 | End an employment (retired in stage 3 of V338 HR-1: replaced by UC-PRL-101) | `POST /api/v1/payroll/employees/{id}/termination` | `payroll.employee` | BR-PRL-019 |
+| UC-PRL-009 | Retired 2026-12-19 (V338 HR-1 stage 3), id never reused (endpoint removed): was "End an employment"; replaced by UC-PRL-101 and UC-PRL-022 | `POST /api/v1/payroll/employees/{id}/termination` | `payroll.employee` | BR-PRL-019 |
 | UC-PRL-047 | Open a pay period | `POST /api/v1/payroll/periods` | `payroll.attendance` | BR-PRL-021 |
 | UC-PRL-011 | Import an attendance file for a period | `POST /api/v1/payroll/periods/{id}/attendance` | `payroll.attendance` | BR-PRL-022, BR-PRL-008 |
 | UC-PRL-013 | Correct an attendance row | `PATCH /api/v1/payroll/periods/{id}/attendance/{rowId}` | `payroll.attendance` | BR-PRL-022, BR-PRL-023 |
@@ -177,7 +177,7 @@ From T-PRL P1 (built 2026-12-14).
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-PRL-048 | Review a run (the accountant's validation step) | `POST /api/v1/payroll/runs/{id}/review` | `payroll.review` | BR-PRL-030, BR-APR-001, BR-APR-002; revised by T-PRL-RUN RUN-1 (built 2026-12-19) |
+| UC-PRL-048 | Review a run (the accountant's validation step) | `POST /api/v1/payroll/runs/{id}/review` | `payroll.review` | BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-071; revised by T-PRL-RUN RUN-1 and V338 HR-1 stage 3 (built 2026-12-19) |
 | UC-PRL-049 | Retired 2026-12-19 (V338:Q5, RUN-1), id never reused (endpoint removed): was "Close an approved run, posting its PL"; replaced by UC-PRL-026 (the lot's payment) and UC-PRL-022 | `POST /api/v1/payroll/runs/{id}/close` | none (retired) | BR-PRL-030 |
 | UC-PRL-077 | Answer a held case with an outcome (the accountant), opening its round | `POST /api/v1/payroll/held-cases/{id}/answer` | `payroll.review` | BR-PRL-052, BR-PRL-053, BR-APR-002 |
 
@@ -275,7 +275,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 - [UC-PRL-008: Assign a guard to a post from a date](PRL/UC-PRL-008.md)
 
-- [UC-PRL-009: End an employment](PRL/UC-PRL-009.md)
+- [UC-PRL-009: Retired: End an employment](PRL/UC-PRL-009.md)
 
 - [UC-PRL-047: Open a pay period](PRL/UC-PRL-047.md)
 
@@ -453,7 +453,7 @@ File-change requests in five scopes, with drafts, return for correction and "No 
 
 ## Use cases of V338 HR-1 (stage 1 backend built 2026-12-19; stage 2 designed)
 
-Alta, Baja and IGSS suspension as personnel movements authorised with the run (V338:Q6, BR-PRL-071..074; the suspension labour items provisional on V338:Q7, Open conflict #48); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-1". Stage 1 is the backend of the Alta and the Baja (UC-PRL-100, 101, 104..107); the suspension's proof and its record (UC-PRL-102, 103, 108, and 104..107 for a suspension) are stage 2, built 2026-12-19, and UC-PRL-056 takes the backed adjustment of an `AUSENCIA_SIN_GOCE`; the authorisation with the run's approval and the retirement of UC-PRL-009 are stage 3; the web is stage 5.
+Alta, Baja and IGSS suspension as personnel movements authorised with the run (V338:Q6, BR-PRL-071..074; the suspension labour items provisional on V338:Q7, Open conflict #48); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-1". Stage 1 is the backend of the Alta and the Baja (UC-PRL-100, 101, 104..107); the suspension's proof and its record (UC-PRL-102, 103, 108, and 104..107 for a suspension) are stage 2, built 2026-12-19, and UC-PRL-056 takes the backed adjustment of an `AUSENCIA_SIN_GOCE`; the authorisation with the run's approval and the retirement of UC-PRL-009 are stage 3, built 2026-12-19 (UC-PRL-022, migration `V20261219050400`); the web is stage 5.
 
 - [UC-PRL-100: Record an Alta (or save its draft)](PRL/UC-PRL-100.md)
 
@@ -495,7 +495,7 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-006 | Retired 2026-12-19 (V338 HR-3): the endpoint `PATCH /api/v1/payroll/employees/{id}`, its schema `LabourFilePatch` and its test cases TC-PRL-006-01..09 are removed (they moved to TC-PRL-112-12..14 and TC-PRL-117-10 and the existing 112 and 117 cases; the use case file lists where); the use case file keeps the id. Built until then in slice 20a (2026-12-11) |
 | UC-PRL-007 | Retired by T-PRL P3 (built 2026-12-15): replaced by UC-PRL-051 for `SUELDO`, its endpoint and its tests (TC-PRL-007-01 to -03) removed, TC-PRL-007-04 moved to TC-PRL-005-05 and its id never reused; as built before it: built (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-008 | Implemented (backend and web, slice 20b, 2026-12-11) |
-| UC-PRL-009 | Implemented (backend and web, slice 20a, 2026-12-11) |
+| UC-PRL-009 | Retired 2026-12-19 (V338 HR-1 stage 3): the endpoint `POST /api/v1/payroll/employees/{id}/termination`, `TerminationRequest` and `LabourFileService.terminate` are removed; a file ends only with an authorised Baja (UC-PRL-101, UC-PRL-022); the use case file lists where its tests went |
 | UC-PRL-010 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-011 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-012 | Implemented (backend and web, slice 20c, 2026-12-11) |
@@ -508,7 +508,7 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-019 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the lots, the cases, the NOM and PROV preview; before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage) and web built 2026-12-18 (V270 parity: the loan's balance and the pending-changes warning on the run's page); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advance, `ANTICIPO_APLICADO`, the preview by pair); as built before it: Backend built 2026-12-14 (T-PRL P1: the statuses, the four people, the last return's reason, each employee's payment method and cheque, the payment's split; web built 2026-12-15); first built in backend and web, slice 20d, 2026-12-11; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
 | UC-PRL-020 | Built (backend and web, slice 20d, 2026-12-11); revised by T-PRL P4 (built 2026-12-15, backend and web): a recompute re-reads the applications |
 | UC-PRL-021 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the recipients' snapshot, the makers; TC-PRL-021-06..10; before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage); as built before it: built 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
-| UC-PRL-022 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..29; before RUN-1: Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
+| UC-PRL-022 | Revised 2026-12-19 (V338 HR-1 stage 3, backend): the approval authorises the fortnight's movements (TC-PRL-022-55..59). Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..29; before RUN-1: Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
 | UC-PRL-023 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the return from `APROBADA`; TC-PRL-023-06..10; before RUN-1: Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-024 | Implemented (backend and web, slice 20d, 2026-12-11) |
 | UC-PRL-025 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): lots and held cases; TC-PRL-025-06..09; before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; no web to build: the restored balance is read in UC-PRL-055's tab and report); as built before it: built 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11; revised by T-PRL P4 (built 2026-12-15, backend and web): a void frees the applications the run netted; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
@@ -575,12 +575,12 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-036 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
 | UC-PRL-037 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
 | UC-PRL-038 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
-| UC-PRL-100 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
-| UC-PRL-101 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
-| UC-PRL-104 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
-| UC-PRL-105 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
-| UC-PRL-106 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
-| UC-PRL-107 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
-| UC-PRL-102 | Backend implemented 2026-12-19 (V338 HR-1 stage 2; web in stage 5) |
-| UC-PRL-103 | Backend implemented 2026-12-19 (V338 HR-1 stage 2; web in stage 5) |
-| UC-PRL-108 | Backend implemented 2026-12-19 (V338 HR-1 stage 2; web in stage 5) |
+| UC-PRL-100 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; authorised with the run in stage 3; web in stage 5) |
+| UC-PRL-101 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; its date floor and authorisation in stage 3; web in stage 5) |
+| UC-PRL-104 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; the authorisation with the run, stage 3; web in stage 5) |
+| UC-PRL-105 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; the authorisation with the run, stage 3; web in stage 5) |
+| UC-PRL-106 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; the authorisation with the run, stage 3; web in stage 5) |
+| UC-PRL-107 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; the authorisation with the run, stage 3; web in stage 5) |
+| UC-PRL-102 | Backend implemented 2026-12-19 (V338 HR-1 stage 2; the authorisation with the run, stage 3; web in stage 5) |
+| UC-PRL-103 | Backend implemented 2026-12-19 (V338 HR-1 stage 2; the authorisation with the run, stage 3; web in stage 5) |
+| UC-PRL-108 | Backend implemented 2026-12-19 (V338 HR-1 stage 2; the authorisation with the run, stage 3; web in stage 5) |

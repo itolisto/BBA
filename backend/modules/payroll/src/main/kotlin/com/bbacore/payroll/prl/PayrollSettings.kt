@@ -106,6 +106,12 @@ internal class PayrollSettingsService(
         expectedVersion: Long,
         values: PayrollSettingsRequest,
         session: CurrentSession,
+    ): PayrollSettingsResponse = set(expectedVersion, values, session.userId)
+
+    private fun set(
+        expectedVersion: Long,
+        values: PayrollSettingsRequest,
+        actor: UUID,
     ): PayrollSettingsResponse {
         val current = row(lock = "FOR UPDATE")
         val version = current?.response?.version ?: 0
@@ -123,7 +129,7 @@ internal class PayrollSettingsService(
                 "frequency" to values.defaultFrequency.name,
                 "igss" to values.employerIgssNumber,
                 "now" to now,
-                "user" to session.userId,
+                "user" to actor,
                 "tenant" to TenantContext.require(),
             )
         val id = current?.id ?: UuidV7.generate(clock.instant())
@@ -153,7 +159,7 @@ internal class PayrollSettingsService(
         }
         audit.write(
             AuditEvent(
-                actor = AuditActor.User(session.userId),
+                actor = AuditActor.User(actor),
                 action = "payroll_settings.update",
                 entityType = ENTITY,
                 entityId = id,
@@ -172,10 +178,20 @@ internal class PayrollSettingsService(
     fun setEmployerIgss(
         number: String?,
         session: CurrentSession,
+    ) = setEmployerIgss(number, session.userId)
+
+    /** UC-PRL-022 (V338 HR-1): the first authorised Alta writes the employer number when the settings hold none; [actor] is the approver. */
+    @Transactional
+    fun setEmployerIgss(
+        number: String?,
+        actor: UUID,
     ) {
         val current = row(lock = "FOR UPDATE")?.response ?: DEFAULT
-        set(current.version, PayrollSettingsRequest(current.hourDivisor, current.defaultFrequency, number), session)
+        set(current.version, PayrollSettingsRequest(current.hourDivisor, current.defaultFrequency, number), actor)
     }
+
+    /** The employer IGSS number, read `FOR UPDATE` on the settings row (the last lock of an authorisation), or null when none is set. */
+    fun employerIgssLocked(): String? = row(lock = "FOR UPDATE")?.response?.employerIgssNumber
 
     private fun valuesOf(response: PayrollSettingsResponse) =
         PayrollSettingsRequest(response.hourDivisor, response.defaultFrequency, response.employerIgssNumber)

@@ -35,7 +35,7 @@ import java.time.ZoneId
 import java.util.UUID
 
 /**
- * UC-PRL-003..007, UC-PRL-009: the labour files and their dated salaries (BR-PRL-019, BR-PRL-020). Plain SQL under the file's lock
+ * UC-PRL-003..005, UC-PRL-007, UC-PRL-008: the labour files and their dated salaries (BR-PRL-019, BR-PRL-020). Plain SQL under the file's lock
  * `FOR UPDATE` with a conditional update; the database's guards keep each invariant again. The employee partner is read through
  * `partners.api.Employees`, the minimum wage through `tax.api.LegalParameters` (BR-PRL-038).
  */
@@ -332,40 +332,53 @@ internal class LabourFileService(
         )
     }
 
-    // ---- UC-PRL-009 ---------------------------------------------------------------------------------------------------------
+    // ---- UC-PRL-009 (retired): what the authorised Baja and Alta of a run write on the file (UC-PRL-022, BR-PRL-071) ---------
 
-    @Transactional
-    fun terminate(
-        id: UUID,
-        expectedVersion: Long,
+    /**
+     * The earliest date a Baja may end the file [fileId]: not before the hire, the latest salary row (any kind) or the latest post
+     * assignment's start or end, as `payroll_employee_guard` demands (BR-PRL-019, BR-PRL-022). Null when the file is not the company's.
+     */
+    internal fun terminationFloor(fileId: UUID): LocalDate? =
+        jdbc
+            .sql(
+                "SELECT greatest(f.hire_date, " +
+                    "coalesce((SELECT max(s.valid_from) FROM payroll_salary s " +
+                    "WHERE s.tenant_id = f.tenant_id AND s.payroll_employee_id = f.id), f.hire_date), " +
+                    "coalesce((SELECT max(a.valid_from) FROM payroll_post_assignment a " +
+                    "WHERE a.tenant_id = f.tenant_id AND a.payroll_employee_id = f.id), f.hire_date), " +
+                    "coalesce((SELECT max(a.valid_to) FROM payroll_post_assignment a " +
+                    "WHERE a.tenant_id = f.tenant_id AND a.payroll_employee_id = f.id), f.hire_date)) " +
+                    "FROM payroll_employee f WHERE f.tenant_id = :tenant AND f.id = :id",
+            ).param("tenant", TenantContext.require())
+            .param("id", fileId)
+            .query(LocalDate::class.java)
+            .optional()
+            .orElse(null)
+
+    /**
+     * UC-PRL-022: the run's approval authorised a Baja: the locked [row] ends on [date] with [reason] (the movement's reason or
+     * "Documento <reference>", BR-PRL-074), its open post assignment ending the same day first. The file's guard demands the authorised
+     * Baja of the file, so whoever calls has already written the movement `AUTORIZADA`.
+     */
+    internal fun endByBaja(
+        row: Row,
         date: LocalDate,
         reason: String,
-        session: CurrentSession,
-    ): LabourFileResponse {
-        val row = locked(id, expectedVersion) // E3, E4
-        val last = salaries(id).maxOf { it.validFrom }
-        // From 20b the open post assignment ends on the termination date, so the date is not before its start either.
-        val open = posts.of(id).firstOrNull { it.validTo == null }
-        val min = listOfNotNull(row.hireDate, last, open?.validFrom).max()
-        if (date < min) {
-            throw ApiException(
-                GenericErrorCode.VALIDATION_FAILED,
-                fieldErrors = listOf(FieldError(TERMINATION_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to min.toString()))),
-            ) // E2
-        }
-        open?.let { posts.end(it.id, date, session.userId) }
+        actor: UUID,
+    ) {
+        posts.of(row.id).firstOrNull { it.validTo == null }?.let { posts.end(it.id, date, actor) }
         write(
             row,
             listOf("status = :status", "termination_date = :date", "termination_reason = :reason"),
             mapOf("status" to FileStatus.BAJA.name, "date" to date, "reason" to reason),
-            session,
+            actor,
         )
         audit.write(
             AuditEvent(
-                actor = AuditActor.User(session.userId),
+                actor = AuditActor.User(actor),
                 action = "payroll_employee.terminate",
                 entityType = ENTITY,
-                entityId = id,
+                entityId = row.id,
                 before = mapOf("employeeCode" to row.code, "status" to row.status.name),
                 after =
                     mapOf(
@@ -377,13 +390,41 @@ internal class LabourFileService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id)
+    }
+
+    /**
+     * UC-PRL-105, UC-PRL-022: a withdrawn Alta's file keeps no open post (the file is frozen `ALTA_RETIRADA`, and a post may have been
+     * given to the registered hire, UC-PRL-008): the open assignment ends on its own first day, so the hire never worked a day.
+     */
+    internal fun endOpenPostOfWithdrawnHire(
+        fileId: UUID,
+        actor: UUID,
+    ) {
+        posts.of(fileId).firstOrNull { it.validTo == null }?.let { posts.end(it.id, it.validFrom, actor) }
+    }
+
+    /** UC-PRL-022: the run's approval authorised an Alta: the locked `ALTA_REGISTRADA` [row] becomes `ACTIVO` (BR-PRL-019). */
+    internal fun activate(
+        row: Row,
+        actor: UUID,
+    ) {
+        write(row, listOf("status = :status"), mapOf("status" to FileStatus.ACTIVO.name), actor)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(actor),
+                action = "payroll_employee.update",
+                entityType = ENTITY,
+                entityId = row.id,
+                before = mapOf("employeeCode" to row.code, "status" to row.status.name),
+                after = mapOf("employeeCode" to row.code, "status" to FileStatus.ACTIVO.name),
+            ),
+        )
     }
 
     // ---- UC-PRL-008 ---------------------------------------------------------------------------------------------------------
 
     /**
-     * UC-PRL-008 (BR-PRL-022): an `ACTIVO` `TURNOS` file's post from [validFrom], a `PUESTO` line in force with its contract on that
+     * UC-PRL-008 (BR-PRL-022): an `ACTIVO` (or, V338 HR-1, `ALTA_REGISTRADA`) `TURNOS` file's post from [validFrom], a `PUESTO` line in force with its contract on that
      * date, read under the customer's shared lock (`CustomerContracts.shareLine`); the open assignment ends the day before.
      */
     @Transactional
@@ -615,6 +656,13 @@ internal class LabourFileService(
         session: CurrentSession,
     ) = write(row, listOf("status = :status"), mapOf("status" to status.name), session)
 
+    /** The same, written by the user [actor] (a held case's withdrawal of an Alta, UC-PRL-022). */
+    internal fun changeStatus(
+        row: Row,
+        status: FileStatus,
+        actor: UUID,
+    ) = write(row, listOf("status = :status"), mapOf("status" to status.name), actor)
+
     /**
      * UC-PRL-104: the opening salary of an `ALTA_REGISTRADA` file corrected to [validFrom] and [amount] (the database's guard allows
      * nothing else). The file is locked; whoever calls orders it against the hire date's change (a later hire first moves the salary).
@@ -662,6 +710,13 @@ internal class LabourFileService(
         sets: List<String>,
         params: Map<String, Any?>,
         session: CurrentSession,
+    ) = write(row, sets, params, session.userId)
+
+    private fun write(
+        row: Row,
+        sets: List<String>,
+        params: Map<String, Any?>,
+        actor: UUID,
     ) {
         val all = sets + listOf("updated_at = :updatedAt", "updated_by = :updatedBy", "version = version + 1")
         val updated =
@@ -671,7 +726,7 @@ internal class LabourFileService(
                     params +
                         mapOf(
                             "updatedAt" to clock.instant().toSqlTimestamp(),
-                            "updatedBy" to session.userId,
+                            "updatedBy" to actor,
                             "tenant" to TenantContext.require(),
                             "id" to row.id,
                             "version" to row.version,
@@ -686,7 +741,10 @@ internal class LabourFileService(
     ): Row {
         val row = find(id, lock = true) ?: throw notFound()
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
-        if (row.status != FileStatus.ACTIVO) throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to row.status.name))
+        // UC-PRL-008 (V338 HR-1): a guard's post is an operation, not pay, so a registered hire takes one too.
+        if (row.status != FileStatus.ACTIVO && row.status != FileStatus.ALTA_REGISTRADA) {
+            throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to row.status.name))
+        }
         return row
     }
 
@@ -910,7 +968,6 @@ internal class LabourFileService(
         const val IGSS_NUMBER = "igssNumber"
         const val SALARY_FROM = "salaryFrom"
         const val VALID_FROM = "validFrom"
-        const val TERMINATION_DATE = "terminationDate"
         const val CONTRACT_LINE_ID = "contractLineId"
         const val STATUS = "status"
         const val SCHEME = "scheme"

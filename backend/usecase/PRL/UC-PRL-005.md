@@ -27,6 +27,8 @@
 
 **Implementation Status (V338 PRL-0):** Built 2026-12-19 (backend; the web shows them with the file page, not yet): `LabourFileService.responseOf`; TC-PRL-005-08 in `LabourFileApiTest`, run green 2026-12-19.
 
+**Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: the file's page has no termination button (UC-PRL-009 is retired); its status tag shows `ALTA_REGISTRADA` and `ALTA_RETIRADA` too. A `BAJA` file shows its date and reason as before; the Baja comes from UC-PRL-022.
+
 **Prototype:** "Abrir ficha" (`btShowEmployee` L12721).
 
 #### Main Success Scenario (Basic Flow)

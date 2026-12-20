@@ -31,7 +31,7 @@ The open fortnight is the one of UC-PRL-100 (`MovementWindow`, BR-PRL-071), read
 
 **Prototype:** V338's Baja form and its draft (ASTRA338 L37257-37440); one live movement per employee (L37405). V338 drops such a person from that fortnight's run; the user kept ours paying the days worked (V338:Q10, BR-PRL-074), so no conflict is opened.
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`, `MovementWindow`; `MovementApiTest` TC-PRL-101-01 to -07.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1; stage 3 adds the date floor `LabourFileService.terminationFloor` at record, correction and approval, and the authorisation that ends the file, `MovementAuthorisation`, TC-PRL-101-08 to -10); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`, `MovementWindow`; `MovementApiTest` TC-PRL-101-01 to -07.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -111,3 +111,6 @@ The answer is UC-PRL-100's movement with `kind` `BAJA`, `employeeCode` the file'
 | TC-PRL-101-05 | Refusals | A `BAJA` file; an `ALTA_REGISTRADA` file; a file of company B; an unknown id | A Baja for each | `409`, `409`, `400`, `400` | `PRL_EMPLOYEE_NOT_ACTIVE` with `params.status` `BAJA`, `ALTA_REGISTRADA`; `REFERENCE_NOT_FOUND` on `employeeId` twice; nothing written | api |
 | TC-PRL-101-06 | One live movement per employee | A file with a `REGISTRADA` Baja; a file with a Baja draft | A second Baja for the first; a Baja for the second; after the first Baja is withdrawn (UC-PRL-105), a Baja for the first again | `409`; `409`; `201` | `PRL_MOVEMENT_PENDING` with `params.movement`; a withdrawn movement frees the slot; the database refuses a second live row written by the owner role | api |
 | TC-PRL-101-07 | Permissions and replay | A user with `payroll.read` only | The Baja as that user; the same key twice, then with another body | `403`; `201` and the replay `201`; `422` | `params.permission` `payroll.employee`; one movement for the key; `IDEMPOTENCY_KEY_REUSED` | api |
+| TC-PRL-101-08 | A file ends only with an authorised Baja on its date | An active file with an authorised Alta | The owner role sets the file `BAJA` with no Baja; with one on another date; with the right one; the authorised Baja alone | Refused by `payroll_employee_guard`; refused; allowed; refused at commit ("the authorised Baja and its file move together") | | api |
+| TC-PRL-101-09 | A Baja before the file's latest salary | A file with a salary from 2026-11-20 | A Baja on 2026-11-18; on 2026-11-20 | `422` `PRL_MOVEMENT_DATE_INVALID` with `params.min` 2026-11-20; `201` | The floor is the latest of the hire, the salaries (every kind) and the posts' dates | api |
+| TC-PRL-101-10 | A Baja overtaken at the approval | A registered Baja; a salary added after it, dated later | Approve the run | `422` `PRL_MOVEMENT_DATE_INVALID` | The approval rolls back whole (TC-PRL-022-58) | api |

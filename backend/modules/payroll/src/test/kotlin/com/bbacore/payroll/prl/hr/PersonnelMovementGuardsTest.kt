@@ -272,4 +272,59 @@ class PersonnelMovementGuardsTest : AbstractApiTest() {
             ),
         )
     }
+
+    @Test
+    fun `TC-PRL-101-08 a file ends only with an authorised Baja on its date`() {
+        val c = Company()
+        val bump = "version = version + 1"
+        val run = UUID.randomUUID()
+        val user = UUID.randomUUID()
+        val validator = UUID.randomUUID()
+        val bajaId = UUID.randomUUID()
+        // The setup the guards of the run flow would otherwise stand in for: a run row, the Alta authorised with it and its file active
+        // (the movement's guard off for the statements that need an approved round, and its deferred checks cleared before it is on again).
+        val first =
+            listOf(
+                "UPDATE payroll_period SET novelty_status = 'VALIDADO', validated_by = '$validator', " +
+                    "validated_at = TIMESTAMPTZ '2026-07-31T00:00:00Z', version = version + 1 WHERE id = '${c.period}'",
+                "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, prepared_by, " +
+                    "validated_by, validated_at, gross, deductions, net, employer_cost, provisions, employee_count, line_count, " +
+                    "created_by) SELECT '$run', tenant_id, 'NOM-2026-000001', period_id, '2026-07-31', 'ORDINARIA', 'QUINCENAL', " +
+                    "'BORRADOR', '$user', '$validator', TIMESTAMPTZ '2026-07-31T00:00:00Z', 0, 0, 0, 0, 0, 0, 0, '$user' " +
+                    "FROM payroll_personnel_movement WHERE id = '${c.movement}'",
+                "ALTER TABLE payroll_personnel_movement DISABLE TRIGGER payroll_personnel_movement_guard_tg",
+                "UPDATE payroll_personnel_movement SET status = 'AUTORIZADA', run_id = '$run', authorised_by = '$user', " +
+                    "authorised_at = now(), $bump WHERE id = '${c.movement}'",
+                "UPDATE payroll_employee SET status = 'ACTIVO', $bump WHERE id = '${c.file}'",
+                "SET CONSTRAINTS ALL IMMEDIATE",
+                "SET CONSTRAINTS ALL DEFERRED",
+                "ALTER TABLE payroll_personnel_movement ENABLE TRIGGER payroll_personnel_movement_guard_tg",
+            )
+        // A Baja of the file, registered as the guard allows, then authorised with the guard off for that one statement.
+        val baja =
+            listOf(
+                "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, " +
+                    "payroll_employee_id, effective_from, reference, recorded_by, created_by) SELECT '$bajaId', tenant_id, " +
+                    "'MOV-2026-990002', 'BAJA', 'REGISTRADA', period_id, frequency, payroll_employee_id, '2026-07-25', 'Carta 9', " +
+                    "recorded_by, created_by FROM payroll_personnel_movement WHERE id = '${c.movement}'",
+                "ALTER TABLE payroll_personnel_movement DISABLE TRIGGER payroll_personnel_movement_guard_tg",
+                "UPDATE payroll_personnel_movement SET status = 'AUTORIZADA', run_id = '$run', authorised_by = '$user', " +
+                    "authorised_at = now(), $bump WHERE id = '$bajaId'",
+            )
+        val end = { date: String ->
+            "UPDATE payroll_employee SET status = 'BAJA', termination_date = '$date', termination_reason = 'x', " +
+                "$bump WHERE id = '${c.file}'"
+        }
+        // No authorised Baja: refused.
+        val none = c.refusal(*first.toTypedArray(), end("2026-07-25"))
+        assertTrue(none!!.contains("only with its authorised Baja"), none)
+        // An authorised Baja of another date: refused; of its own date: passes, and the Baja and its file agree at the commit.
+        val other = c.refusal(*first.toTypedArray(), *baja.toTypedArray(), end("2026-07-26"))
+        assertTrue(other!!.contains("only with its authorised Baja"), other)
+        val own = c.refusal(*first.toTypedArray(), *baja.toTypedArray(), end("2026-07-25"), "SET CONSTRAINTS ALL IMMEDIATE")
+        assertNull(own, own)
+        // The authorised Baja alone, its file left active: refused at the end of the transaction.
+        val alone = c.refusal(*first.toTypedArray(), *baja.toTypedArray(), "SET CONSTRAINTS ALL IMMEDIATE")
+        assertTrue(alone!!.contains("authorised Baja and its file move together"), alone)
+    }
 }

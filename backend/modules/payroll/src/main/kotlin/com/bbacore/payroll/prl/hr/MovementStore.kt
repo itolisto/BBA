@@ -48,6 +48,14 @@ internal class MovementRow(
     val version: Long,
 )
 
+/** The facts of a run that decide whether it may authorise movements (UC-PRL-022). */
+internal class RunFacts(
+    val status: String,
+    val kind: String,
+    val periodId: UUID,
+    val frequency: PayFrequency,
+)
+
 /** UC-PRL-106's filters: each list empty when not asked. */
 internal class MovementFilter(
     val periodId: UUID?,
@@ -244,6 +252,22 @@ internal class MovementStore(
             .param("frequency", frequency.name)
             .query { rs, _ -> rowOf(rs) }
             .list()
+
+    /** The run that authorises, as the authorisation reads it (the caller holds the run's lock): its status, kind, period and frequency. */
+    fun runFacts(runId: UUID): RunFacts? =
+        jdbc
+            .sql("SELECT status, kind, period_id, frequency FROM payroll_run WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", runId)
+            .query { rs, _ ->
+                RunFacts(
+                    status = rs.getString("status"),
+                    kind = rs.getString("kind"),
+                    periodId = rs.getObject("period_id", UUID::class.java),
+                    frequency = PayFrequency.valueOf(rs.getString("frequency")),
+                )
+            }.optional()
+            .orElse(null)
 
     private fun orderOf(key: SortKey): String {
         val column =

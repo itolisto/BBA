@@ -17,6 +17,8 @@
 
 **Rules:** BR-PRL-019, BR-PRL-070
 
+**Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: the list's status filter and column carry the two Alta states (`ALTA_REGISTRADA`, `ALTA_RETIRADA`) besides `ACTIVO` and `BAJA`; a `BAJA` file is reached only through an authorised Baja (UC-PRL-101, UC-PRL-022).
+
 **Prototype:** "Expedientes" table (parity table).
 
 #### Main Success Scenario (Basic Flow)

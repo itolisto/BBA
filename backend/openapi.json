@@ -40516,19 +40516,6 @@
         },
         "type" : "object"
       },
-      "TerminationRequest" : {
-        "properties" : {
-          "reason" : {
-            "type" : "string"
-          },
-          "terminationDate" : {
-            "format" : "date",
-            "type" : "string"
-          }
-        },
-        "required" : [ "reason", "terminationDate" ],
-        "type" : "object"
-      },
       "TransferProduct" : {
         "description" : "A product as a transfer names it",
         "properties" : {
@@ -56885,52 +56872,6 @@
           }
         },
         "summary" : "UC-PRL-056: Record a staff document",
-        "tags" : [ "PRL" ]
-      }
-    },
-    "/api/v1/payroll/employees/{id}/termination" : {
-      "post" : {
-        "operationId" : "terminateLabourFile",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The file's version as the client read it, quoted: `\"3\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/TerminationRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/LabourFileResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-PRL-009: End an employment",
         "tags" : [ "PRL" ]
       }
     },

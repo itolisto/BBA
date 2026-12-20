@@ -457,6 +457,7 @@
       },
       "payroll_movement": {
         "create": "Movimiento de personal registrado",
+        "authorise": "Movimiento de personal autorizado con la corrida",
         "update": "Movimiento de personal corregido",
         "withdraw": "Movimiento de personal retirado",
         "discard": "Borrador de movimiento descartado"

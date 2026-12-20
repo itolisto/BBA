@@ -21,7 +21,7 @@
 
 **Prototype:** V338's "Retirar" with a reason of three characters or more, and the draft's discard (ASTRA338 L39751-39762, L37257-37267).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-105-01 to -04. Stage 2: a suspension is withdrawn and discarded the same way and its proof stays attached; `SuspensionApiTest` TC-PRL-105-10.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); the authorisation with the run (UC-PRL-022) and the finality of an authorised movement in stage 3; web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-105-01 to -04. Stage 2: a suspension is withdrawn and discarded the same way and its proof stays attached; `SuspensionApiTest` TC-PRL-105-10.
 
 #### Main Success Scenario (Basic Flow)
 

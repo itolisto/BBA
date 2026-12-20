@@ -489,7 +489,7 @@ class LabourFileApiTest : AbstractApiTest() {
         val second = c.file("G-0002", hire = "2026-03-01", name = "Ana Demo")
         val first = c.file("G-0001", hire = "2026-03-01", name = "Beto Demo")
         val third = c.file("G-0003", hire = "2026-02-01", name = "Carla Ñandú")
-        c.hr.post("$path/$third/termination", """{"terminationDate":"2026-06-30","reason":"Renuncia"}""", c.ifMatch(third))
+        TerminationFixtures.terminate(c.tenant, third, "2026-06-30")
 
         fun ids(vararg query: Pair<String, String>): List<String> =
             c.hr
@@ -599,53 +599,37 @@ class LabourFileApiTest : AbstractApiTest() {
         assertNotNull(TestTenants.ownerAttempt(c.tenant, "DELETE FROM payroll_salary WHERE id = '$salary'"))
     }
 
-    // UC-PRL-009
+    // UC-PRL-009 (retired by V338 HR-1: a file ends with an authorised Baja, UC-PRL-101 and UC-PRL-022)
 
     @Test
-    fun `TC-PRL-009-01 ended`() {
+    fun `TC-PRL-009-01 the direct termination is gone`() {
         val c = Company()
         val id = c.file("G-1")
-        c.hr
-            .post("$path/$id/termination", """{"terminationDate":"2026-06-30","reason":"Renuncia voluntaria"}""", c.ifMatch(id))
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.status").value("BAJA"))
-            .andExpect(jsonPath("$.terminationDate").value("2026-06-30"))
-            .andExpect(jsonPath("$.terminationReason").value("Renuncia voluntaria"))
-        val events = auditEvents(c.tenant, "payroll_employee.terminate")
-        assertEquals(1, events.size)
-        assertEquals("WARNING", events[0].severity)
-        FileChangeFixtures.propose(c.hr, id, "position" to "\"Otro\"").expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE") // UC-PRL-112 E2
+        // The endpoint is removed: no route answers it (the path is not a resource of the API any more), and the file stays active.
+        val answer = c.hr.post("$path/$id/termination", """{"terminationDate":"2026-06-30","reason":"Renuncia"}""", c.ifMatch(id))
+        val code = answer.andReturn().response.status
+        assertTrue(code == 404 || code == 405, "status $code")
+        assertEquals("ACTIVO", c.query("SELECT status FROM payroll_employee WHERE id = ?", UUID.fromString(id)).single()["status"])
     }
 
     @Test
-    fun `TC-PRL-009-02 date refused, ended twice`() {
+    fun `TC-PRL-009-02 an ended file refuses the file changes`() {
         val c = Company()
         val id = c.file("G-1")
+        TerminationFixtures.terminate(c.tenant, id, "2026-06-30", "Renuncia voluntaria")
         c.hr
-            .post("$path/$id/termination", """{"terminationDate":"2026-01-31","reason":"Antes"}""", c.ifMatch(id))
-            .expectError(400, "VALIDATION_FAILED")
-            .andExpect(jsonPath("$.fieldErrors[0].code").value("OUT_OF_RANGE"))
-        c.hr
-            .post(
-                "$path/$id/termination",
-                """{"terminationDate":"2026-06-30","reason":"Renuncia"}""",
-                c.ifMatch(id),
-            ).andExpect(status().isOk)
-        c.hr
-            .post("$path/$id/termination", """{"terminationDate":"2026-06-30","reason":"Otra vez"}""", c.ifMatch(id))
-            .expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
+            .get("$path/$id")
+            .andExpect(jsonPath("$.status").value("BAJA"))
+            .andExpect(jsonPath("$.terminationDate").value("2026-06-30"))
+            .andExpect(jsonPath("$.terminationReason").value("Renuncia voluntaria"))
+        FileChangeFixtures.propose(c.hr, id, "position" to "\"Otro\"").expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE") // UC-PRL-112 E2
     }
 
     @Test
     fun `TC-PRL-009-03 the database keeps BAJA`() {
         val c = Company()
         val id = c.file("G-1")
-        c.hr
-            .post(
-                "$path/$id/termination",
-                """{"terminationDate":"2026-06-30","reason":"Renuncia"}""",
-                c.ifMatch(id),
-            ).andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, id, "2026-06-30")
         val refused =
             PostgresTestContainer.appConnection().use { connection ->
                 connection.autoCommit = false

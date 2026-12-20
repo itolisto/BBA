@@ -9,7 +9,6 @@ import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
-  ConfirmDialogService,
   ErrorStateComponent,
   type KeyValueItem,
   KeyValueComponent,
@@ -23,8 +22,7 @@ import {
   dialogSize,
   formatDate,
   formatInstant,
-  formatMoney,
-  todayInGuatemala
+  formatMoney
 } from '@bba/ui';
 import { NO_DIMENSIONS, type DimensionOptions, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -34,7 +32,7 @@ import { BenefitsPanel } from '../benefits/benefits-panel';
 import { ChangesPanel } from '../changes/changes-panel';
 import { DocumentsPanel } from '../changes/documents-panel';
 import { LoansPanel } from '../changes/loans-panel';
-import { FILE_STATUS_TONE, type FileStatus, LIMITS, daysText } from '../payroll-rules';
+import { FILE_STATUS_TONE, type FileStatus, daysText } from '../payroll-rules';
 import { FileChangeActions } from '../changes/file-change-actions';
 import { FileChangesCard } from './file-changes-card';
 import { PostDialog, type PostDialogData } from './post-dialog';
@@ -50,9 +48,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 /**
  * A labour file's page (UC-PRL-005; V231's "Abrir ficha"): its labour data, branch and dimensions, the salary history newest first
  * and the vacation balance (BR-PRL-011), with a link to the employee's own page for the CUI and bank details (UC-SUP-011). For who
- * holds `payroll.employee`, on an active file: "Editar" (a request to change the file, UC-PRL-112), "Cambiar sueldo" (which proposes a salary change, UC-PRL-051; UC-PRL-007
- * is retired) and "Dar de baja" with its date and reason (UC-PRL-009). Since T-PRL P3 the page has tabs in `?vista=`: the file's data,
- * "Cambios de pago" (UC-PRL-051..054), "Préstamos" (UC-PRL-055) and "Documentos" (UC-PRL-056..059). Every action sends the version on
+ * holds `payroll.employee`, on an active file: "Editar" (a request to change the file, UC-PRL-112) and "Cambiar sueldo" (which proposes a salary change,
+ * UC-PRL-051; UC-PRL-007 is retired). The termination is no button here: a Baja is a movement authorised with the run (UC-PRL-101,
+ * UC-PRL-022). Since T-PRL P3 the page has tabs in `?vista=`: the file's data, "Cambios de pago" (UC-PRL-051..054), "Préstamos" (UC-PRL-055) and "Documentos" (UC-PRL-056..059). Every action sends the version on
  * screen as `If-Match`.
  */
 @Component({
@@ -133,14 +131,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   (clicked)="assignPost()"
                 />
               }
-              <bba-button
-                variant="outlined"
-                tone="warn"
-                icon="person_off"
-                data-testid="terminate"
-                [label]="'payroll.page.terminate' | translate"
-                (clicked)="terminate()"
-              />
             </div>
           }
 
@@ -302,7 +292,6 @@ export class FilePage {
   private readonly api = inject(PrlApi);
   private readonly dim = inject(DimApi);
   private readonly dialog = inject(MatDialog);
-  private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
@@ -439,8 +428,9 @@ export class FilePage {
     void this.loadDimensions();
   }
 
-  protected tone(status: FileStatus) {
-    return FILE_STATUS_TONE[status];
+  /** A file's status tag: V338 HR-1 added `ALTA_REGISTRADA` and `ALTA_RETIRADA` to the two the page knew (the movement screens are stage 5). */
+  protected tone(status: string) {
+    return FILE_STATUS_TONE[status as FileStatus] ?? (status === 'ALTA_REGISTRADA' ? 'info' : 'neutral');
   }
 
   protected date(iso: string | null | undefined): string {
@@ -506,32 +496,6 @@ export class FilePage {
       this.toast.success('payroll.page.done.post');
       this.load.set({ state: 'ready', file: saved });
     }
-  }
-
-  /** UC-PRL-009: a date and a reason; the file never changes after. */
-  protected async terminate(): Promise<void> {
-    const f = this.file()!;
-    const done = await firstValueFrom(
-      this.confirm.confirm({
-        title: 'payroll.page.confirmTerminate.title',
-        message: 'payroll.page.confirmTerminate.message',
-        params: { name: f.employee.name, code: f.employeeCode },
-        confirmLabel: 'payroll.page.confirmTerminate.confirm',
-        icon: 'person_off',
-        tone: 'warn',
-        date: { label: 'payroll.page.confirmTerminate.date', initial: todayInGuatemala(), min: f.hireDate },
-        reason: { label: 'payroll.page.confirmTerminate.reason', maxLength: LIMITS.reason, singleLine: true },
-        action: (reason, date) =>
-          firstValueFrom(
-            this.api.terminateLabourFile(
-              { path: { id: f.id }, header: { 'If-Match': `"${f.version}"` } },
-              { terminationDate: date ?? todayInGuatemala(), reason: reason.trim() }
-            )
-          )
-      })
-    );
-    if (done) this.toast.success('payroll.page.done.terminated');
-    await this.reload();
   }
 
   private async loadDimensions(): Promise<void> {

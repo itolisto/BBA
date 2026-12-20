@@ -332,15 +332,7 @@ class PayChangeApiTest : AbstractApiTest() {
     fun `TC-PRL-051-08 ended file, no permission, another tenant, replay`() {
         val c = Company()
         val ended = c.file("PC-8")
-        val version = c.hr.get("$files/$ended").read<Int>("$.version")
-        c.hr
-            .post(
-                "$files/$ended/termination",
-                """{"terminationDate":"2026-11-30","reason":"Renuncia"}""",
-                mapOf(
-                    "If-Match" to "\"$version\"",
-                ),
-            ).andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, ended, "2026-11-30")
         c.propose(ended, "COMISION", "2026-12-01", """"amount":100""").expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
         val file = c.file("PC-9")
         c
@@ -545,10 +537,7 @@ class PayChangeApiTest : AbstractApiTest() {
         val c = Company()
         val file = c.file("PC-17")
         val id = c.proposeId(file, "COMISION", "2026-12-01", """"amount":100""")
-        c.owner(
-            "UPDATE payroll_employee SET status = 'BAJA', termination_date = '2026-12-01', termination_reason = " +
-                "'x', version = version + 1 WHERE id = '$file'",
-        )
+        TerminationFixtures.terminate(c.tenant, file, "2026-12-01", "x")
         c.approve(id).expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
     }
 
@@ -712,15 +701,7 @@ class PayChangeApiTest : AbstractApiTest() {
     fun `TC-PRL-056-03 ended file, replay`() {
         val c = Company()
         val ended = c.file("PC-32")
-        val version = c.hr.get("$files/$ended").read<Int>("$.version")
-        c.hr
-            .post(
-                "$files/$ended/termination",
-                """{"terminationDate":"2026-11-30","reason":"Renuncia"}""",
-                mapOf(
-                    "If-Match" to "\"$version\"",
-                ),
-            ).andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, ended, "2026-11-30")
         c.record(ended).expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
         val file = c.file("PC-33")
         val sent = key()
@@ -1478,9 +1459,7 @@ class PayChangeApiTest : AbstractApiTest() {
         c.put(draft, body, version = 9).expectError(412, "VERSION_CONFLICT")
         c.put(draft, body, version = null).expectError(428, "VERSION_REQUIRED")
         c.put(draft, body, client = Company().hr).expectError(404, "RESOURCE_NOT_FOUND")
-        c.owner(
-            "UPDATE payroll_employee SET status = 'BAJA', termination_date = '2026-12-01', termination_reason = 'Renuncia', version = version + 1 WHERE id = '$draftFile'",
-        )
+        TerminationFixtures.terminate(c.tenant, draftFile, "2026-12-01")
         c.put(draft, body).expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
         assertEquals("BORRADOR", c.status(draft))
     }
@@ -1739,9 +1718,7 @@ class PayChangeApiTest : AbstractApiTest() {
         c.correct(id, body, version = 9).expectError(412, "VERSION_CONFLICT")
         c.correct(id, body, version = null).expectError(428, "VERSION_REQUIRED")
         c.correct(id, body, client = Company().hr, version = 2).expectError(404, "RESOURCE_NOT_FOUND")
-        c.owner(
-            "UPDATE payroll_employee SET status = 'BAJA', termination_date = '2026-12-01', termination_reason = 'Renuncia', version = version + 1 WHERE id = '$file'",
-        )
+        TerminationFixtures.terminate(c.tenant, file, "2026-12-01")
         c.correct(id, body, version = 2).expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
         assertEquals("DEVUELTA", c.query("SELECT status FROM payroll_staff_document WHERE id = ?", UUID.fromString(id)).single()["status"])
     }

@@ -162,7 +162,9 @@
     },
     "status": {
       "ACTIVO": "Activo",
-      "BAJA": "Baja"
+      "BAJA": "Baja",
+      "ALTA_REGISTRADA": "Alta registrada",
+      "ALTA_RETIRADA": "Alta retirada"
     },
     "scheme": {
       "TURNOS": "Turnos (guardia)",
@@ -248,7 +250,6 @@
       "loading": "Cargando expediente…",
       "back": "Expedientes",
       "edit": "Editar",
-      "terminate": "Dar de baja",
       "general": "Datos laborales",
       "dimensions": "Sucursal y dimensiones",
       "salaries": "Historial de salarios",
@@ -264,15 +265,7 @@
       "setAt": "Registrado",
       "terminated": "Dado de baja el {{date}}: {{reason}}",
       "none": "—",
-      "confirmTerminate": {
-        "title": "Dar de baja",
-        "message": "El expediente de {{name}} ({{code}}) quedará en baja desde la fecha indicada y ya no cambiará.",
-        "confirm": "Confirmar",
-        "reason": "Motivo",
-        "date": "Fecha de baja"
-      },
       "done": {
-        "terminated": "Expediente dado de baja.",
         "saved": "Expediente guardado.",
         "post": "Puesto asignado."
       },

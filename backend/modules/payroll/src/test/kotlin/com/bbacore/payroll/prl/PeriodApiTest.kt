@@ -526,13 +526,7 @@ class PeriodApiTest : AbstractApiTest() {
         val c = Company()
         val admin = c.file("A-1", admin = true)
         val ended = c.file("A-2", admin = true)
-        val version = c.hr.get("/api/v1/payroll/employees/$ended").read<Int>("$.version")
-        c.hr
-            .post(
-                "/api/v1/payroll/employees/$ended/termination",
-                """{"terminationDate":"2026-10-15","reason":"Renuncia"}""",
-                mapOf("If-Match" to "\"$version\""),
-            ).andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, ended, "2026-10-15")
         val period = c.open("MES", "2026-11")
         assertEquals(
             setOf("items[1].kind" to "NOT_UNIQUE"),

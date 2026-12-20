@@ -736,7 +736,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     }
   });
 
-  test('TC-PRL-009-04 Terminated on screen', async ({ page, browser }) => {
+  // UC-PRL-009 is retired (V338 HR-1): a file ends with a Baja authorised by a run's approval. Stage 5 covers the Baja on screen in
+  // payroll.movements.spec.ts; here the file's page offers no "Dar de baja" button any more.
+  test('TC-PRL-009-04 The file page has no termination button', async ({ page, browser }) => {
     await signIn(page, USERS.hr);
     const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
     let fileId: string | null = null;
@@ -744,16 +746,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       const file = await openFile(page, employeeId, freshEmployeeCode());
       fileId = file.id;
       await page.goto(`/nomina/expedientes/${file.id}`);
-      await page.getByTestId('terminate').click();
-      const dialog = page.getByRole('dialog');
-      await dialog.getByLabel('Fecha de baja').fill('30/11/2026');
-      await dialog.getByLabel('Motivo').fill('Renuncia voluntaria');
-      await dialog.getByRole('button', { name: 'Confirmar' }).click();
-
-      await expect(page.getByTestId('file-status')).toHaveText('Baja');
-      await expect(page.getByTestId('terminated')).toContainText('30/11/2026');
-      await expect(page.getByTestId('file-actions')).toHaveCount(0);
-      expect((await labourFile(page, file.id)).status).toBe('BAJA');
+      await expect(page.getByTestId('file-status')).toHaveText('Activo');
+      await expect(page.getByTestId('terminate')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Dar de baja' })).toHaveCount(0);
     } finally {
       await retire(browser, page, fileId, employeeId);
     }

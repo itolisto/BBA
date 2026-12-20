@@ -13,9 +13,9 @@ internal data class RegisteredMovement(
 
 /**
  * HR-1's movements, authorised with the payroll run (V338:Q6; `docs/decisions/lists/v338/T-PRL-HR.md`, HR-1 "Design"; RECONCILE.md,
- * contract 1). Declared by PRL-0 so that T-PRL-RUN codes against the signatures before HR-1 merges; since HR-1 stage 1
- * [MovementService] implements it: [registered] answers the fortnight's `REGISTRADA` movements, and the three methods that authorise or
- * withdraw a movement do nothing until HR-1 stage 3 (UC-PRL-022). Every call runs inside the caller's transaction.
+ * contract 1). Declared by PRL-0 so that T-PRL-RUN codes against the signatures before HR-1 merges; [MovementService] implements it:
+ * [registered] answers the fortnight's `REGISTRADA` movements, and since HR-1 stage 3 the three methods that authorise or withdraw a
+ * movement are [MovementAuthorisation]'s (UC-PRL-022). Every call runs inside the caller's transaction.
  * Users are `UUID`s of the session (the approvals' own convention).
  */
 internal interface PersonnelMovements {

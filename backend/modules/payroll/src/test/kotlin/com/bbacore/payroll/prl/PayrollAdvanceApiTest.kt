@@ -154,12 +154,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         fun terminate(
             file: String,
             date: String,
-        ) = hr
-            .post(
-                "$files/$file/termination",
-                """{"terminationDate":"$date","reason":"Renuncia"}""",
-                ifMatch(file),
-            ).andExpect(status().isOk)
+        ) = TerminationFixtures.terminate(tenant, file, date)
 
         fun raise(
             file: String,

@@ -289,9 +289,3 @@ internal data class LabourFileRequest(
     @field:Schema(description = "On or after `hireDate`; `hireDate` when absent")
     val salaryFrom: LocalDate?,
 )
-
-/** UC-PRL-009's body. */
-internal data class TerminationRequest(
-    val terminationDate: LocalDate,
-    val reason: String,
-)

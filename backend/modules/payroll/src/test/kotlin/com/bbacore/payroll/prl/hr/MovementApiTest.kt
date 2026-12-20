@@ -1,6 +1,7 @@
 package com.bbacore.payroll.prl.hr
 
 import com.bbacore.payroll.prl.PrlPermissions
+import com.bbacore.payroll.prl.TerminationFixtures
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestDimensions
@@ -431,12 +432,7 @@ class MovementApiTest : AbstractApiTest() {
                     key(),
                 ).andExpect(status().isCreated)
                 .read<String>("$.id")
-        c.hr
-            .post(
-                "$files/$terminated/termination",
-                """{"terminationDate":"2026-07-01","reason":"Renuncia"}""",
-                ifMatch(1),
-            ).andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, terminated, "2026-07-01")
         c.record(c.hire(firstCui)).expectError(409, "PRL_HIRE_IDENTITY_TAKEN").andExpect(jsonPath("$.params.field").value("cui"))
         c
             .record(
@@ -793,12 +789,7 @@ class MovementApiTest : AbstractApiTest() {
         val c = Company()
         c.period("Q2")
         val terminated = c.file("G-0106")
-        c.hr
-            .post(
-                "$files/$terminated/termination",
-                """{"terminationDate":"2026-07-01","reason":"Renuncia"}""",
-                ifMatch(1),
-            ).andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, terminated, "2026-07-01")
         c.baja(terminated).expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE").andExpect(jsonPath("$.params.status").value("BAJA"))
         c.alta()
         val pending = c.query("SELECT id::text AS id FROM payroll_employee WHERE status = 'ALTA_REGISTRADA'").single()["id"] as String

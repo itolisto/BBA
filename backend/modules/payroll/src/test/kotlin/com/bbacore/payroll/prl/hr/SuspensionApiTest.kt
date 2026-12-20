@@ -1,6 +1,7 @@
 package com.bbacore.payroll.prl.hr
 
 import com.bbacore.payroll.prl.PrlPermissions
+import com.bbacore.payroll.prl.TerminationFixtures
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestDimensions
@@ -487,9 +488,7 @@ class SuspensionApiTest : AbstractApiTest() {
         assertEquals(1, c.query("SELECT id FROM payroll_personnel_movement").size)
         // Not active: a file the Baja ended.
         val ended = c.file("S-0209")
-        c.owner(
-            "UPDATE payroll_employee SET status = 'BAJA', termination_date = '2026-06-30', termination_reason = 'Renuncia', version = version + 1 WHERE id = '$ended'",
-        )
+        TerminationFixtures.terminate(c.tenant, ended, "2026-06-30")
         c.suspend(ended).expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
         // A file of another company is not a reference.
         c.suspend(Company().file("S-0210")).expectError(400, "VALIDATION_FAILED")

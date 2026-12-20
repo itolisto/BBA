@@ -139,26 +139,6 @@ internal class LabourFileController(
     }
 
     @RequiresPermission(PrlPermissions.EMPLOYEE)
-    @PostMapping("/{id}/termination")
-    @Operation(operationId = "terminateLabourFile", summary = "UC-PRL-009: End an employment")
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = TerminationRequest::class))])
-    fun terminate(
-        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-        @Parameter(description = IF_MATCH_TEXT, required = true)
-        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
-        @RequestBody(required = false) body: JsonNode?,
-        @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<LabourFileResponse> {
-        val fileId = uuid(id)
-        val version = IfMatch.parse(ifMatch)
-        val fields = JsonBody.of(body, TERMINATION_DATE, REASON)
-        val date = fields.date(TERMINATION_DATE)
-        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true)
-        fields.validate()
-        return answer(files.terminate(fileId, version, checkNotNull(date), checkNotNull(reason), session))
-    }
-
-    @RequiresPermission(PrlPermissions.EMPLOYEE)
     @PostMapping("/{id}/post-assignments")
     @Operation(operationId = "assignLabourFilePost", summary = "UC-PRL-008: Assign a guard to a post from a date")
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PostAssignmentRequest::class))])
@@ -247,11 +227,8 @@ internal class LabourFileController(
         private const val SALARY_FROM = "salaryFrom"
         private const val VALID_FROM = "validFrom"
         private const val CONTRACT_LINE_ID = "contractLineId"
-        private const val TERMINATION_DATE = "terminationDate"
-        private const val REASON = "reason"
         private const val MAX_Q = 50
 
-        private const val MAX_REASON = 200
         private const val MAX_SALARY = 100_000_000L
         private const val IF_MATCH_TEXT = "The file's version as the client read it, quoted: `\"3\"`"
     }

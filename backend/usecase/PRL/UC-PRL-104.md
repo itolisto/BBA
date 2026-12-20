@@ -29,7 +29,7 @@ A correction is allowed while the run of the movement's period has not left `BOR
 
 **Prototype:** V338's draft completion and the correction of a registered movement before the run leaves draft (ASTRA338 L37257-37267, L39751-39762).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `HireService`, `MovementService`, `MovementWindow`; `MovementApiTest` TC-PRL-104-01 to -06. Stage 2 (2026-12-19): a suspension's completion and correction (`SuspensionService.update`; its dates, document reference, adjustment, `proofName` and proof; a correction with no `uploadId` keeps the proof, a draft's completion needs one; the replaced proof's object stays attached and its revision names its file id, never its key); `SuspensionApiTest` TC-PRL-104-10, -11.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); the authorisation with the run (UC-PRL-022) and the finality of an authorised movement in stage 3; web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `HireService`, `MovementService`, `MovementWindow`; `MovementApiTest` TC-PRL-104-01 to -06. Stage 2 (2026-12-19): a suspension's completion and correction (`SuspensionService.update`; its dates, document reference, adjustment, `proofName` and proof; a correction with no `uploadId` keeps the proof, a draft's completion needs one; the replaced proof's object stays attached and its revision names its file id, never its key); `SuspensionApiTest` TC-PRL-104-10, -11.
 
 #### Main Success Scenario (Basic Flow)
 

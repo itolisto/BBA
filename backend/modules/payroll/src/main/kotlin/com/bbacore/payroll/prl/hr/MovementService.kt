@@ -32,8 +32,8 @@ import java.util.UUID
 /**
  * UC-PRL-101, UC-PRL-104 (the Baja), UC-PRL-105, UC-PRL-106, UC-PRL-107 (V338 HR-1 stage 1; a suspension's own are `SuspensionService`'s): a termination is recorded in the open
  * fortnight, corrected, withdrawn or discarded; movements are listed and seen (BR-PRL-071, BR-PRL-074, BR-PRL-078). It is also the
- * `PersonnelMovements` seam that the payroll run reads (`registered`); the run's authorisation of a movement is built with HR-1's
- * stage 3, so the other three methods of the seam do nothing yet.
+ * `PersonnelMovements` seam that the payroll run reads (`registered`); the run's authorisation of a movement, and a held case's
+ * withdrawal or confirmation of one, are [MovementAuthorisation]'s (HR-1 stage 3).
  */
 @Service
 internal class MovementService(
@@ -42,6 +42,7 @@ internal class MovementService(
     private val files: LabourFileService,
     private val hire: HireService,
     private val suspensions: SuspensionService,
+    private val authorisation: MovementAuthorisation,
     private val window: MovementWindow,
     private val numbers: NumberSequences,
     private val audit: AuditWriter,
@@ -82,6 +83,7 @@ internal class MovementService(
             val fortnight = window.resolve(date, frequency, file.hireDate)
             val locked = checkNotNull(files.lockedRow(employeeId))
             requireActive(locked.status)
+            requireNotBeforeFloor(employeeId, date, fortnight.end)
             checkNoLive(employeeId)
             extra =
                 mapOf(
@@ -142,6 +144,7 @@ internal class MovementService(
         val date = checkNotNull(input.date)
         val fortnight = window.resolve(date, frequency, file.hireDate)
         requireActive(checkNotNull(files.lockedRow(fileId)).status)
+        requireNotBeforeFloor(fileId, date, fortnight.end)
         val row = lockedAgain(seen, expected)
         val values =
             mapOf(
@@ -276,7 +279,10 @@ internal class MovementService(
             ),
             session.userId,
         )
-        file?.let { files.changeStatus(it, FileStatus.ALTA_RETIRADA, session) }
+        file?.let {
+            files.endOpenPostOfWithdrawnHire(it.id, session.userId)
+            files.changeStatus(it, FileStatus.ALTA_RETIRADA, session)
+        }
         return reread(row, "payroll_movement.withdraw", session, mapOf("reason" to reason))
     }
 
@@ -355,30 +361,45 @@ internal class MovementService(
             RegisteredMovement(it.id, it.kind.name, it.employeeId, it.recordedBy)
         }
 
-    /** HR-1 stage 3 (UC-PRL-022): the run's approval authorises the movements; until then nothing is authorised. */
+    /** UC-PRL-022: the run's approval authorises the fortnight's movements but those of the held files ([MovementAuthorisation]). */
     override fun authoriseWithRun(
         runId: UUID,
         periodId: UUID,
         frequency: PayFrequency,
         approver: UUID,
         heldEmployeeIds: Collection<UUID>,
-    ) = Unit
+    ) = authorisation.authoriseWithRun(runId, periodId, frequency, approver, heldEmployeeIds)
 
-    /** HR-1 stage 3 (UC-PRL-022): a held case's `RETIRAR_*` withdraws the movement. */
+    /** UC-PRL-022: a held case's `RETIRAR_*` withdraws the movement. */
     override fun withdrawForCase(
         movementId: UUID,
         reason: String,
         actor: UUID,
-    ) = Unit
+    ) = authorisation.withdrawForCase(movementId, reason, actor)
 
-    /** HR-1 stage 3 (UC-PRL-022): a held case's `CONFIRMAR` authorises the movement with its run. */
+    /** UC-PRL-022: a held case's `CONFIRMAR` authorises the movement with its run. */
     override fun authoriseForCase(
         movementId: UUID,
         runId: UUID,
         actor: UUID,
-    ) = Unit
+    ) = authorisation.authoriseForCase(movementId, runId, actor)
 
     // ---- shared -------------------------------------------------------------------------------------------------------------
+
+    /**
+     * BR-PRL-019, BR-PRL-022: a Baja's date is not before the file's latest salary or post (the file's guard refuses the termination
+     * otherwise, at the run's approval): `PRL_MOVEMENT_DATE_INVALID` (422) with `min` and `max` (the fortnight's last day).
+     */
+    private fun requireNotBeforeFloor(
+        fileId: UUID,
+        date: LocalDate,
+        max: LocalDate,
+    ) {
+        val floor = files.terminationFloor(fileId) ?: return
+        if (date < floor) {
+            throw ApiException(PrlErrorCode.PRL_MOVEMENT_DATE_INVALID, mapOf("min" to floor.toString(), "max" to max.toString()))
+        }
+    }
 
     private fun requireActive(status: FileStatus) {
         if (status != FileStatus.ACTIVO) throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to status.name))
