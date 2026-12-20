@@ -46,8 +46,8 @@ the result):
     by a later credit sale whose invoice is for the balance; and a new IVA withholding agent customer, requested by the sales
     assistant with the mark, validated and approved by two other people (BR-CLI-004), whose receipt withholds 15 % of its
     sale's IVA with the certificate (BR-SAL-035): a row of "Retenciones de IVA recibidas" (UC-REP-026).
-  * Slices 20a-20d, 15d, 14c-2 and 14c-3 (release 0.200.53; RUN-1: no close step): September's payroll run prepared by `rrhh@`,
-    reviewed by `contador@` and approved by `finanzas@`, its first lot paid by `tesoreria@` (seed 180's validated period would
+  * Slices 20a-20d, 15d, 14c-2 and 14c-3 (release 0.200.53; RUN-1: no close step): September's payroll run prepared by `rrhh@` (after
+    declaring and confirming the month's personnel control, BR-PRL-076), reviewed by `contador@` and approved by `finanzas@`, its first lot paid by `tesoreria@` (seed 180's validated period would
     otherwise hold September's close, PRL_PERIODS_UNPAID), a Q50.00 credit note
     requested by `ventas@` and left waiting for `finanzas@`, a petty-cash fund with one voucher by its custodian and an employee
     advance waiting for its payment.
@@ -882,6 +882,21 @@ def main():
         tesoreria.post("/payroll/runs/%s/payment" % run["id"], body)
         return tesoreria.get("/payroll/lots/%s" % lot["id"])
 
+    def confirm_control(period_id, frequency):
+        """Declares each kind of movement and confirms the fortnight's roster as `rrhh@` (UC-PRL-109..111, BR-PRL-076): a run of an
+        ordinary kind is not prepared without it. Each answer is the truthful one (Si when the control lists movements of the kind) and
+        carries the fingerprint just read; a leftover draft or pending file change stops the confirmation with the API's own code."""
+        base = "/payroll/periods/%s/personnel-control" % period_id
+        control = rrhh.get("%s?frequency=%s" % (base, frequency))
+        if control["gate"]["reason"] is None:
+            return control
+        for kind in ("ALTA", "BAJA", "SUSPENSION"):
+            declaration = next(d for d in control["declarations"] if d["kind"] == kind)
+            body = {"frequency": frequency, "answer": any(m["kind"] == kind for m in control["movements"]), "seen": declaration["seen"]}
+            control = rrhh.call("PUT", "%s/declarations/%s" % (base, kind), body)[0]
+        return rrhh.post("%s/confirm" % base, {"frequency": frequency, "seen": control["rosterFingerprint"]})
+
+    confirm_control(september["id"], "MENSUAL")
     payroll_run = rrhh.post("/payroll/runs", {"periodId": september["id"], "kind": "ORDINARIA", "frequency": "MENSUAL"})
     payroll_run = rrhh.act("/payroll/runs/%s/submit" % payroll_run["id"], {})
     payroll_run = contador.act("/payroll/runs/%s/review" % payroll_run["id"], {})
@@ -891,6 +906,7 @@ def main():
                        paid["number"], paid["payment"]["entryNumber"])
     # T-PRL P2: seed 170's third file (A-0002) is paid in two halves, and the month holds its close until its settlement's first lot
     # is paid too (BR-PRL-037); the month has no advance, so it settles whole (BR-PRL-021).
+    confirm_control(september["id"], "MENSUAL_ANTICIPO")
     settlement = rrhh.post("/payroll/runs", {"periodId": september["id"], "kind": "ORDINARIA", "frequency": "MENSUAL_ANTICIPO"})
     settlement = rrhh.act("/payroll/runs/%s/submit" % settlement["id"], {})
     settlement = contador.act("/payroll/runs/%s/review" % settlement["id"], {})

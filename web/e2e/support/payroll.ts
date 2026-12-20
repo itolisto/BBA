@@ -1,4 +1,4 @@
-import { type Browser, type Page } from '@playwright/test';
+import { type APIResponse, type Browser, type Page } from '@playwright/test';
 import { headers } from './api';
 import { USERS } from './session';
 import { personPage } from './suppliers';
@@ -481,13 +481,81 @@ export async function approvedAdvance(people: { hr: Page; contador: Page; financ
   return runStep(people.finance, run, 'approve');
 }
 
-/** Prepares a run of [periodId] as human resources, over the API (UC-PRL-017): an ordinary one unless [kind] says otherwise. */
+/** The kinds of personnel movement a fortnight's control answers for, in the order the API lists them (UC-PRL-109). */
+const CONTROL_KINDS = ['ALTA', 'BAJA', 'SUSPENSION'] as const;
+
+/** A fortnight's "Control de personal" as the specs read it (UC-PRL-109): the fields the helper uses. */
+export interface PersonnelControlJson {
+  declarations: { kind: string; standing: 'NONE' | 'CURRENT' | 'STALE'; answer: boolean | null; seen: string; drafts: number }[];
+  movements: { kind: string; number: string; employeeCode: string }[];
+  pendingChanges: { number: string; employeeCode: string }[];
+  rosterFingerprint: string;
+  confirmation: { current: boolean } | null;
+  ready: boolean;
+  gate: { reason: string | null; kinds: string[] };
+}
+
+/** What the control's endpoints answer when they refuse: the API's code and params, in the thrown message. */
+async function controlAnswer(step: string, answer: APIResponse): Promise<PersonnelControlJson> {
+  if (answer.status() !== 200) {
+    let detail = await answer.text();
+    try {
+      const { code, params } = JSON.parse(detail) as { code?: string; params?: unknown };
+      detail = `${code ?? '?'} ${JSON.stringify(params ?? {})}`;
+    } catch {
+      // not JSON: the text stands
+    }
+    throw new Error(`personnel control, ${step}, answered ${answer.status()}: ${detail}`);
+  }
+  return (await answer.json()) as PersonnelControlJson;
+}
+
+/**
+ * The fortnight's "Control de personal" declared and confirmed over the API as [hr]'s user (`payroll.employee`; UC-PRL-109..111, BR-PRL-076),
+ * which a run of an ordinary or an advance kind needs before it is prepared, recomputed, sent or decided. Each kind is answered
+ * truthfully ("Sí" when the control lists movements of the kind, "No" when it lists none) on the fingerprint just read, then the
+ * roster is confirmed on the one the last answer returned. Nothing is written when the control is confirmed and still current. A
+ * leftover draft or pending file change makes it throw with the API's `PRL_PERSONNEL_NOT_CONFIRMED` code and params: it is pollution a spec
+ * left behind, never to be hidden. Call it again after a movement, a file change or a document changed the fortnight (the roster
+ * changes) and before the run is recomputed: [hr] becomes a maker of the run, so it is the one who prepares it, never an approver.
+ */
+export async function confirmControl(
+  hr: Page,
+  periodId: string,
+  frequency: 'MENSUAL' | 'QUINCENAL' | 'MENSUAL_ANTICIPO'
+): Promise<PersonnelControlJson> {
+  const base = `/api/v1/payroll/periods/${periodId}/personnel-control`;
+  let control = await controlAnswer('read', await hr.request.get(`${base}?frequency=${frequency}`));
+  if (control.gate.reason === null) return control;
+  for (const kind of CONTROL_KINDS) {
+    const declaration = control.declarations.find((item) => item.kind === kind);
+    if (!declaration) throw new Error(`personnel control lists no declaration of ${kind}`);
+    const answer = control.movements.some((movement) => movement.kind === kind);
+    control = await controlAnswer(
+      `declaration of ${kind}`,
+      await hr.request.put(`${base}/declarations/${kind}`, {
+        headers: await headers(hr),
+        data: { frequency, answer, seen: declaration.seen }
+      })
+    );
+  }
+  return controlAnswer(
+    'confirmation',
+    await hr.request.post(`${base}/confirm`, { headers: await headers(hr), data: { frequency, seen: control.rosterFingerprint } })
+  );
+}
+
+/**
+ * Prepares a run of [periodId] as human resources, over the API (UC-PRL-017): an ordinary one unless [kind] says otherwise. The
+ * period's personnel control is declared and confirmed first (`confirmControl`, BR-PRL-076).
+ */
 export async function prepareRun(
   hr: Page,
   periodId: string,
   frequency: 'MENSUAL' | 'QUINCENAL' | 'MENSUAL_ANTICIPO' = 'MENSUAL',
   kind: 'ORDINARIA' | 'ANTICIPO' = 'ORDINARIA'
 ): Promise<RunJson> {
+  await confirmControl(hr, periodId, frequency);
   const answer = await hr.request.post('/api/v1/payroll/runs', {
     headers: await headers(hr, { 'Idempotency-Key': crypto.randomUUID() }),
     data: { periodId, kind, frequency }

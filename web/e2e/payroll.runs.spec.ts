@@ -7,6 +7,7 @@ import {
   approveApplication,
   approveChange,
   approveOpening,
+  confirmControl,
   createVerifiedEmployee,
   fileByCode,
   freshEmployeeCode,
@@ -81,7 +82,12 @@ async function validate(page: Page, periodId: string): Promise<void> {
   expect(answer.status()).toBe(200);
 }
 
-async function prepareOnScreen(page: Page, month: string): Promise<string> {
+/**
+ * "Preparar planilla" for [month]'s monthly run on screen. The month's personnel control is confirmed first over the API (UC-PRL-111,
+ * BR-PRL-076): a run of an ordinary kind is not prepared without it.
+ */
+async function prepareOnScreen(page: Page, month: string, periodId: string): Promise<string> {
+  await confirmControl(page, periodId, 'MENSUAL');
   await page.goto('/nomina/planillas');
   await page.getByTestId('prepare-run').click();
   const dialog = page.getByRole('dialog');
@@ -102,7 +108,7 @@ test.describe('UC-PRL-017 Prepare a run', () => {
       const period = await openPeriod(page, DISCARD_MONTH);
       await validate(operations, period.id);
 
-      await prepareOnScreen(page, DISCARD_MONTH);
+      await prepareOnScreen(page, DISCARD_MONTH, period.id);
       await expect(page.getByTestId('run-status')).toContainText('Borrador');
       await expect(page.getByTestId('run-totals')).toBeVisible();
       await expect(page.getByTestId('run-entry')).toBeVisible();
@@ -214,8 +220,8 @@ test.describe('UC-PRL-023 Return a run', () => {
     const accountant = await personPage(browser, USERS.contador);
     try {
       fileId = (await openFile(page, employeeId, freshEmployeeCode())).id;
-      await validatedPeriod({ hr: page, operations }, DISCARD_MONTH);
-      const run = await prepareOnScreen(page, DISCARD_MONTH);
+      const period = await validatedPeriod({ hr: page, operations }, DISCARD_MONTH);
+      const run = await prepareOnScreen(page, DISCARD_MONTH, period);
       await verifyEveryBank(page.context().browser()!);
       await page.getByTestId('submit-run').click();
       await confirmDialog(page, 'Enviar');
@@ -262,7 +268,7 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
     try {
       const code = freshEmployeeCode();
       fileId = (await openFile(page, employeeId, code)).id;
-      await validatedPeriod({ hr: page, operations }, DISCARD_MONTH);
+      const period = await validatedPeriod({ hr: page, operations }, DISCARD_MONTH);
       // A loan of Q12,000.00 in force from the month's first day, decided by another person: the run takes its instalment and its page
       // shows the balance before it (UC-PRL-019, R-43).
       const loan = await proposeChange(page, fileId, {
@@ -275,7 +281,7 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
       await approveChange(finance, loan);
       // A commission dated in the run's month, proposed and not decided: the run would pay the previous value (BR-PRL-042).
       const change = await proposeChange(page, fileId, { kind: 'COMISION', amount: 150_000, effectiveFrom: '2026-09-01' });
-      runId = await prepareOnScreen(page, DISCARD_MONTH);
+      runId = await prepareOnScreen(page, DISCARD_MONTH, period);
       // The draft warns before the submission does: the file's code, and the loan's balance before the instalment (TC-PRL-019-06).
       await expect(page.getByTestId('run-pending-employees')).toContainText(code);
       const employee = page.getByTestId('run-employee').filter({ has: page.locator(`.code:text-is("${code}")`) });
@@ -326,6 +332,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
   let runId = '';
   let runNumber = '';
   let lotNumber = '';
+  let approvalPeriod = '';
   const chequeNumber = String(Date.now());
   const transferReference = `TR-${Date.now()}`;
 
@@ -343,7 +350,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     const assistant = await fileByCode(people.hr, 'A-0001');
     assistantFileId = assistant.id;
     assistantMethod = (await setPaymentMethod(people.hr, assistant.id, 'CHEQUE')).paymentMethod;
-    await validatedPeriod(people, APPROVAL_MONTH);
+    approvalPeriod = await validatedPeriod(people, APPROVAL_MONTH);
   });
 
   test.afterAll(async ({ browser }) => {
@@ -362,7 +369,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     await hr.goto('/nomina/autorizaciones');
     await expect(hr.getByTestId('approvals-none')).toBeVisible();
 
-    runId = await prepareOnScreen(hr, APPROVAL_MONTH);
+    runId = await prepareOnScreen(hr, APPROVAL_MONTH, approvalPeriod);
     runNumber = (await hr.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? '';
     await verifyEveryBank(hr.context().browser()!);
     await hr.getByTestId('submit-run').click();
@@ -518,9 +525,13 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
   let advanceId = '';
   let advanceLot = '';
   let settlementId = '';
+  /** The month's first fortnight and the month itself: the periods whose personnel control each run needs confirmed (BR-PRL-076). */
+  let fortnightPeriod = '';
+  let monthPeriod = '';
 
   /** "Preparar planilla" for the month's settlement of the files advanced in its first fortnight. */
   async function openSettlementDialog(): Promise<Locator> {
+    await confirmControl(people.hr, monthPeriod, 'MENSUAL_ANTICIPO');
     await people.hr.goto('/nomina/planillas');
     await people.hr.getByTestId('prepare-run').click();
     const dialog = people.hr.getByRole('dialog');
@@ -540,8 +551,8 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
     employeeId = await createVerifiedEmployee(browser, `Administrador anticipo e2e ${Date.now()}`);
     fileCode = freshEmployeeCode();
     fileId = (await openFile(people.hr, employeeId, fileCode, '2026-01-15', 'MENSUAL_ANTICIPO', 1_000_000)).id;
-    await openedPeriod(people.hr, ADVANCE_MONTH, 'Q1');
-    await validatedPeriod(people, ADVANCE_MONTH, 'MES');
+    fortnightPeriod = await openedPeriod(people.hr, ADVANCE_MONTH, 'Q1');
+    monthPeriod = await validatedPeriod(people, ADVANCE_MONTH, 'MES');
   });
 
   test.afterAll(async ({ browser }) => {
@@ -557,6 +568,7 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
 
   test('TC-PRL-017-18 HR prepares the advance on the first fortnight and sends it through its flow', async () => {
     const { hr, contador, finance } = people;
+    await confirmControl(hr, fortnightPeriod, 'MENSUAL_ANTICIPO');
     await hr.goto('/nomina/planillas');
     await hr.getByTestId('prepare-run').click();
     const dialog = hr.getByRole('dialog');
