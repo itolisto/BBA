@@ -540,7 +540,7 @@ The "Control de personal" of a fortnight: three declarations, the roster and its
 
 ## Use cases of V338 HR-4 (designed 2026-12-20)
 
-Gerencia's decision board and the run's personnel annex (V338:Q7, BR-PRL-080, BR-PRL-081); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-4". The annex's freeze and its two comparisons are written into UC-PRL-021, UC-PRL-048 and UC-PRL-022 (one line each in `PayrollRunService`); the cases of all three are under UC-PRL-126.
+Gerencia's decision board and the run's personnel annex (V338:Q6, BR-PRL-080, BR-PRL-081); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-4". The annex's freeze and its two comparisons are written into UC-PRL-021, UC-PRL-048 and UC-PRL-022 (one line each in `PayrollRunService`); the cases of all three are under UC-PRL-126.
 
 - [UC-PRL-124: Gerencia's board: every request waiting for her (pay changes, file changes, staff documents), with what to review](PRL/UC-PRL-124.md)
 
