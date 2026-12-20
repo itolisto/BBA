@@ -551,14 +551,17 @@ GRANT EXECUTE ON FUNCTION payroll_lot_entry_lines(uuid, uuid, boolean) TO bba_ap
 -- payroll_xid_is_ours: whether a row's xmin belongs to the transaction in progress or to one of its subtransactions. A row written under a SAVEPOINT
 -- carries the subtransaction's xid, which is never pg_current_xact_id(); but an xid still in progress that this session can see is its own (a row of
 -- another session's open transaction is invisible), and pg_xact_status answers 'in progress' for the current transaction's subtransactions, released or
--- not. The 32-bit xmin is widened to the 64-bit xid nearest the current one (a subtransaction's xid is above it, a row of the epoch before is below).
+-- not. Every xid of the transaction is the top-level one or above it (a subtransaction takes its xid after the transaction's), so the 32-bit xmin is
+-- widened by its offset above pg_current_xact_id(): an xmin behind it, a frozen one included, is never ours and asks nothing; an offset beyond 2^24
+-- xids (more than a transaction's subtransactions can take) is not asked either, so pg_xact_status never meets an xid of the future (db-reviewer).
 CREATE FUNCTION payroll_xid_is_ours(p_xmin xid) RETURNS boolean
 LANGUAGE sql VOLATILE
 SET search_path = pg_catalog, public, pg_temp
 AS $$
-  SELECT coalesce(pg_xact_status((c.cur + CASE WHEN d.v >= 2147483648 THEN d.v - 4294967296 ELSE d.v END)::text::xid8) = 'in progress', false)
-    FROM (SELECT pg_current_xact_id()::text::bigint AS cur) c,
-         LATERAL (SELECT ((p_xmin::text::bigint - c.cur % 4294967296) + 4294967296) % 4294967296 AS v) d
+  SELECT coalesce((SELECT pg_xact_status((c.cur + d.v)::text::xid8) = 'in progress'
+                     FROM (SELECT pg_current_xact_id()::text::bigint AS cur) c,
+                          LATERAL (SELECT ((p_xmin::text::bigint - c.cur % 4294967296) + 4294967296) % 4294967296 AS v) d
+                    WHERE d.v < 16777216), false)
 $$;
 GRANT EXECUTE ON FUNCTION payroll_xid_is_ours(xid) TO bba_app;
 
