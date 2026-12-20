@@ -10,7 +10,8 @@
       "approvals": "Autorizaciones",
       "batches": "Lotes de nómina",
       "salaryBook": "Libro de salarios",
-      "entries": "Partidas contables"
+      "entries": "Partidas contables",
+      "changes": "Cambios de sueldo y prestaciones"
     },
     "contributions": {
       "title": "Pagos de cuotas",
@@ -296,7 +297,7 @@
     },
     "dialog": {
       "openTitle": "Abrir expediente",
-      "editTitle": "Editar expediente {{code}}",
+      "editTitle": "Cambiar el expediente {{code}}",
       "employeeHint": "Un empleado activo de \"Empleados\" sin expediente.",
       "searchEmployee": "Escriba el nombre o el código del empleado",
       "frequencyDefault": "La de la política de la empresa",
@@ -889,7 +890,12 @@
     "decision": {
       "PENDIENTE": "Pendiente",
       "APROBADO": "Aprobado",
-      "RECHAZADO": "Rechazado"
+      "RECHAZADO": "No autorizada",
+      "BORRADOR": "Borrador",
+      "DEVUELTA": "Devuelta",
+      "AUTORIZADA": "Autorizada",
+      "NO_AUTORIZADA": "No autorizada",
+      "DESCARTADA": "Descartada"
     },
     "changes": {
       "kind": {
@@ -902,14 +908,14 @@
         "CUOTA_ASOCIACION": "Cuota de asociación"
       },
       "propose": "Proponer cambio",
-      "proposeBlocked": "Ya hay un cambio pendiente: se aprueba o se rechaza antes de proponer otro.",
+      "proposeBlocked": "Ya hay un cambio abierto (borrador, pendiente o devuelto): se decide, se corrige o se descarta antes de proponer otro.",
       "pending": "Cambio pendiente de aprobación",
       "pendingNote": "El valor anterior sigue vigente y es el que se paga hasta que otra persona apruebe el cambio.",
-      "ownChange": "Usted propuso este cambio: lo aprueba o rechaza otra persona.",
+      "ownChange": "Usted propuso este cambio: lo decide otra persona.",
       "concepts": "Conceptos vigentes",
       "conceptsNone": "No hay comisiones, bonos, incentivos ni cuotas vigentes.",
-      "history": "Cambios decididos",
-      "historyNone": "Aún no hay cambios aprobados o rechazados.",
+      "history": "Cambios de pago",
+      "historyNone": "Aún no hay cambios de pago.",
       "loading": "Cargando los cambios…",
       "conflict": "Otra persona cambió este cambio de pago. Cierre el diálogo, revise y vuelva a intentarlo.",
       "optIn": {
@@ -960,7 +966,8 @@
           "reason": "De 3 a 160 caracteres.",
           "authorisation": "Referencia de la autorización firmada, de 3 a 160 caracteres."
         },
-        "save": "Enviar"
+        "save": "Enviar",
+        "editTitle": "Cambio de pago"
       },
       "errors": {
         "effectiveDay": "Escriba el 1 o el 16 de un mes.",
@@ -982,16 +989,32 @@
         "hint": "Debe ser igual al propuesto, al centavo."
       },
       "reject": {
-        "action": "Rechazar",
-        "title": "Rechazar el cambio",
-        "confirm": "Rechazar",
-        "message": "Se rechaza el cambio de {{kind}} de {{employee}}; el valor anterior sigue vigente.",
-        "reason": "Motivo del rechazo"
+        "action": "Cerrar sin autorizar",
+        "title": "Cerrar el cambio sin autorizar",
+        "confirm": "Cerrar sin autorizar",
+        "message": "El cambio de {{kind}} de {{employee}} se cierra como \"No autorizada\" y ya no se corrige; el valor anterior sigue vigente.",
+        "reason": "Motivo (de 3 a 300 caracteres)"
       },
       "done": {
         "proposed": "Cambio propuesto: espera su aprobación.",
         "approved": "Cambio aprobado.",
-        "rejected": "Cambio rechazado."
+        "rejected": "Cambio cerrado sin autorizar.",
+        "returned": "Cambio devuelto para corrección.",
+        "drafted": "Borrador guardado.",
+        "sent": "Cambio enviado: espera su autorización.",
+        "discarded": "Borrador descartado."
+      },
+      "return": {
+        "action": "Devolver",
+        "title": "Devolver el cambio",
+        "confirm": "Devolver",
+        "message": "El cambio de {{kind}} de {{employee}} vuelve a quien lo propuso para que lo corrija y lo envíe de nuevo.",
+        "reason": "Qué debe corregir (de 3 a 300 caracteres)"
+      },
+      "discard": {
+        "title": "Descartar el borrador",
+        "confirm": "Descartar",
+        "message": "Se descarta el borrador del cambio de {{kind}} de {{employee}}."
       }
     },
     "documents": {
@@ -999,13 +1022,13 @@
       "record": "Registrar documento",
       "loading": "Cargando los documentos…",
       "noneTitle": "Sin documentos",
-      "noneBody": "Los contratos, permisos, ausencias sin goce y suspensiones registrados aparecen aquí.",
-      "ownDocument": "Usted registró este documento: lo aprueba o rechaza otra persona.",
+      "noneBody": "Los contratos, permisos y ausencias sin goce registrados aparecen aquí.",
+      "ownDocument": "Usted registró este documento: lo decide otra persona.",
       "kind": {
         "CONTRATO": "Contrato",
         "PERMISO_CON_GOCE": "Permiso con goce",
         "AUSENCIA_SIN_GOCE": "Ausencia sin goce",
-        "SUSPENSION": "Suspensión"
+        "SUSPENSION": "Suspensión (histórica)"
       },
       "columns": {
         "kind": "Tipo",
@@ -1018,13 +1041,16 @@
       },
       "dialog": {
         "title": "Registrar documento",
-        "intro": "Otra persona lo aprueba. Las ausencias sin goce y las suspensiones aprobadas descuentan días en la planilla; el contrato y el permiso con goce son solo un registro.",
+        "intro": "Otra persona lo aprueba o lo devuelve. Las ausencias sin goce aprobadas descuentan días en la planilla; el contrato y el permiso con goce son solo un registro. La suspensión del IGSS se registra con la planilla.",
         "kind": "Tipo",
         "dateFrom": "Desde",
         "dateTo": "Hasta",
         "days": "{{days}} día(s) calendario",
         "reference": "Referencia",
-        "referenceHint": "Número del documento o una nota breve, de 3 a 60 caracteres."
+        "referenceHint": "Número del documento o una nota breve, de 3 a 60 caracteres.",
+        "editTitle": "Corregir documento",
+        "adjustment": "Ajuste del descuento (opcional)",
+        "adjustmentHint": "Monto respaldado que reemplaza el cálculo de sueldo ÷ 30 × días."
       },
       "errors": {
         "span": "El período debe tener entre 1 y {{max}} días."
@@ -1036,16 +1062,18 @@
         "message": "Se aprueba el documento de {{kind}} de {{employee}} del {{from}} al {{to}}."
       },
       "reject": {
-        "action": "Rechazar",
-        "title": "Rechazar el documento",
-        "confirm": "Rechazar",
-        "message": "Se rechaza el documento de {{kind}} de {{employee}} del {{from}} al {{to}}; la planilla no leerá sus días.",
-        "reason": "Motivo del rechazo"
+        "action": "Devolver",
+        "title": "Devolver el documento",
+        "confirm": "Devolver",
+        "message": "El documento de {{kind}} de {{employee}} del {{from}} al {{to}} vuelve a quien lo registró para que lo corrija.",
+        "reason": "Qué debe corregir (de 3 a 300 caracteres)"
       },
       "done": {
         "recorded": "Documento registrado: espera su aprobación.",
         "approved": "Documento aprobado.",
-        "rejected": "Documento rechazado."
+        "rejected": "Documento devuelto para corrección.",
+        "returned": "Documento devuelto para corrección.",
+        "corrected": "Documento corregido: espera su aprobación."
       }
     },
     "loans": {
@@ -1252,6 +1280,149 @@
         "applicationRejected": "Aplicación rechazada.",
         "paid": "Aplicación pagada.",
         "voided": "Pago anulado."
+      }
+    },
+    "requests": {
+      "title": "Cambios de sueldo y prestaciones",
+      "subtitle": "Los cambios de pago, los cambios del expediente y los documentos del personal, con sus borradores y los devueltos para corrección.",
+      "filterType": "Tipo de solicitud",
+      "filterStatus": "Estado",
+      "loading": "Cargando las solicitudes…",
+      "noneTitle": "Sin solicitudes",
+      "noneBody": "No hay solicitudes con esos filtros.",
+      "types": {
+        "PAY": "Sueldo y prestaciones",
+        "FILE": "Expediente",
+        "DOC": "Documento"
+      },
+      "columns": {
+        "type": "Tipo",
+        "request": "Solicitud",
+        "status": "Estado",
+        "note": "Nota"
+      },
+      "complete": "Completar y enviar",
+      "correct": "Corregir y enviar",
+      "discard": "Descartar",
+      "approve": "Aprobar",
+      "return": "Devolver",
+      "close": "Cerrar sin autorizar",
+      "own": "Usted propuso esta solicitud: la decide otra persona.",
+      "saveDraft": "Guardar borrador",
+      "send": "Enviar",
+      "comment": "Comentario (opcional)",
+      "commentHint": "Hasta 300 caracteres.",
+      "returnedNote": "Devuelta para corrección: {{note}}"
+    },
+    "fileChange": {
+      "intro": "El expediente cambia solo con una solicitud que otra persona autoriza. Cambie lo que corresponde en la etapa, indique el motivo y envíe.",
+      "scopes": "Etapa del cambio",
+      "scope": {
+        "IDENTIDAD": "Identidad",
+        "LIBRO": "Libro de salarios",
+        "ORGANIZACION": "Organización",
+        "CONTRATO": "Contrato",
+        "PAGO": "Pago"
+      },
+      "support": "Motivo",
+      "supportHint": "De 3 a 160 caracteres.",
+      "supportOptional": "Opcional en el libro de salarios, de 3 a 160 caracteres.",
+      "none": "Ninguno",
+      "yes": "Sí",
+      "no": "No",
+      "unreadable": "Algunos datos de esta etapa no se muestran porque su perfil no puede leer el registro del empleado o la configuración; no se cambian.",
+      "accountInForce": "Número vigente: {{number}}. Déjelo vacío para no cambiarlo.",
+      "fields": {
+        "givenNames": "Nombres",
+        "surnames": "Apellidos",
+        "cui": "CUI",
+        "birthDate": "Fecha de nacimiento",
+        "address": "Dirección",
+        "phone": "Teléfono",
+        "igssNumber": "Afiliación IGSS",
+        "licenceStatus": "Licencia de conducir",
+        "licenceNumber": "Número de licencia",
+        "employerIgssNumber": "Número patronal del IGSS",
+        "nationality": "Nacionalidad",
+        "gender": "Género",
+        "department": "Departamento",
+        "section": "Sección",
+        "branchId": "Sucursal",
+        "businessLineId": "Línea de negocio",
+        "costCentreId": "Centro de costo",
+        "projectId": "Proyecto",
+        "position": "Puesto",
+        "overtimeAllowed": "Horas extra autorizadas",
+        "productivityAllowed": "Incentivo de productividad autorizado",
+        "isrMethod": "Método del ISR",
+        "scheme": "Esquema",
+        "frequency": "Frecuencia de pago",
+        "hireDate": "Fecha de ingreso",
+        "workCentre": "Circunscripción",
+        "activity": "Actividad",
+        "restWeekday": "Día de descanso",
+        "paymentMethod": "Forma de pago",
+        "bankName": "Banco",
+        "bankAccountType": "Tipo de cuenta",
+        "bankAccountNumber": "Número de cuenta"
+      },
+      "licence": {
+        "SI": "Sí",
+        "NO": "No"
+      },
+      "isr": {
+        "AUTOMATICO": "Automático",
+        "OPERADOR": "Operador"
+      },
+      "accountType": {
+        "MONETARIA": "Monetaria",
+        "AHORRO": "Ahorro"
+      },
+      "history": "Solicitudes de cambio del expediente",
+      "historyNone": "Aún no hay solicitudes de cambio.",
+      "loading": "Cargando las solicitudes…",
+      "openBanner": "Hay {{count}} solicitud(es) de cambio abierta(s) en este expediente: borrador, pendiente o devuelta.",
+      "detail": {
+        "title": "Solicitud de cambio del expediente",
+        "loading": "Cargando la solicitud…",
+        "close": "Cerrar",
+        "number": "Número",
+        "scope": "Etapa",
+        "state": "Estado",
+        "revision": "Revisión",
+        "proposedAt": "Propuesta",
+        "note": "Nota",
+        "when": "Fecha",
+        "values": "Valores",
+        "field": "Dato",
+        "before": "Vigente al proponer",
+        "after": "Solicitado",
+        "revisions": "Revisiones",
+        "decisionNote": "Nota de la decisión: {{note}}"
+      },
+      "approve": {
+        "title": "Aprobar el cambio del expediente",
+        "message": "Se aprueba la solicitud {{number}} ({{scope}}) de {{employee}} y se aplica de inmediato."
+      },
+      "return": {
+        "title": "Devolver la solicitud",
+        "message": "La solicitud {{number}} ({{scope}}) de {{employee}} vuelve a quien la propuso para que la corrija y la envíe de nuevo."
+      },
+      "close": {
+        "title": "Cerrar la solicitud sin autorizar",
+        "message": "La solicitud {{number}} ({{scope}}) de {{employee}} se cierra como \"No autorizada\" y no se aplica."
+      },
+      "discard": {
+        "title": "Descartar el borrador",
+        "message": "Se descarta el borrador {{number}} ({{scope}}) de {{employee}}."
+      },
+      "done": {
+        "approved": "Solicitud aprobada: el expediente cambió.",
+        "returned": "Solicitud devuelta para corrección.",
+        "closed": "Solicitud cerrada sin autorizar.",
+        "discarded": "Borrador descartado.",
+        "drafted": "Borrador guardado.",
+        "sent": "Solicitud enviada: espera su autorización."
       }
     }
   }

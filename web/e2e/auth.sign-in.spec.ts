@@ -70,6 +70,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'employees',
       // 20a (UC-PRL-004, UC-PRL-002): "Expedientes" and "Reglas Guatemala", in Nómina after it.
       'labour-files',
+      // V338 HR-3: "Cambios de sueldo y prestaciones", in place of its "Próximamente".
+      'payroll-changes',
       'legal-rules',
       // 20g (UC-PRL-030, UC-PRL-033): "Pagos de cuotas" and "Reportes de nómina", after them.
       'payroll-contributions',

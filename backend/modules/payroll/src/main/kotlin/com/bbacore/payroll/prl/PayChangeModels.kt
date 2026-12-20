@@ -21,8 +21,14 @@ internal enum class PayChangeKind {
     val isConcept: Boolean get() = this != SUELDO && this != PRESTAMO
 }
 
-/** The status of a pay change or a staff document (BR-PRL-042, BR-PRL-047). */
-internal enum class DecisionStatus { PENDIENTE, APROBADO, RECHAZADO }
+/**
+ * The status of a pay change (BR-PRL-042, BR-PRL-078): `RECHAZADO` is shown "No autorizada" (a close, final); `DEVUELTA` was returned
+ * for correction; `BORRADOR` is saved and not sent; `DESCARTADA` is a draft let go.
+ */
+internal enum class PayChangeStatus { BORRADOR, PENDIENTE, DEVUELTA, APROBADO, RECHAZADO, DESCARTADA }
+
+/** The status of a staff document (BR-PRL-047, BR-PRL-078): `DEVUELTA` was returned for correction; `RECHAZADO` only on older rows. */
+internal enum class DocumentStatus { PENDIENTE, DEVUELTA, APROBADO, RECHAZADO }
 
 /** A labour file as another record names it: its id and its code (`G-0101`). */
 internal data class FileRef(
@@ -49,17 +55,44 @@ internal data class PayChangeRequest(
     val agreement: String?,
     @field:Schema(description = "INCENTIVO_PRODUCTIVIDAD only: the indicator it pays on, 3 to 160 characters")
     val indicator: String?,
+    @field:Schema(description = "V338 HR-3: true saves a draft (no round, no effect); default false")
+    val draft: Boolean?,
 )
 
-/** UC-PRL-053's body: the salary typed back (SUELDO only). */
+/** UC-PRL-121's body: UC-PRL-051's, the kind being the change's own (it may be sent, and must equal it). */
+internal data class PayChangeUpdateRequest(
+    val kind: PayChangeKind?,
+    @field:Schema(description = "Cents a month, as UC-PRL-051")
+    val amount: Long?,
+    val principal: Long?,
+    val optIn: Boolean?,
+    @field:Schema(description = "ISO date; the 1st or the 16th of a month", format = "date")
+    val effectiveFrom: LocalDate,
+    @field:Schema(description = "3 to 160 characters")
+    val support: String,
+    val agreement: String?,
+    val indicator: String?,
+    @field:Schema(description = "true saves a draft in place (a returned change cannot go back to a draft); default false: send it")
+    val draft: Boolean?,
+)
+
+/** UC-PRL-053's body: the salary typed back (SUELDO only) and the approver's optional comment. */
 internal data class PayChangeApproval(
-    val salary: Long,
+    val salary: Long?,
+    @field:Schema(description = "Optional comment, 1 to 300 characters, one line")
+    val note: String?,
 )
 
 /** UC-PRL-054's and UC-PRL-059's body. */
 internal data class ReasonRequest(
-    @field:Schema(description = "1 to 200 characters, one line")
+    @field:Schema(description = "3 to 300 characters, one line; refused when it says nothing (BR-PRL-079)")
     val reason: String,
+)
+
+/** UC-PRL-120's body. */
+internal data class NoteRequest(
+    @field:Schema(description = "3 to 300 characters, one line; refused when it says nothing (BR-PRL-079)")
+    val note: String,
 )
 
 /** UC-PRL-051 (the answer), UC-PRL-052 (the list's item): one pay change. */
@@ -76,12 +109,14 @@ internal data class PayChangeResponse(
     val support: String,
     val agreement: String?,
     val indicator: String?,
-    val status: DecisionStatus,
-    val roundId: UUID,
+    val status: PayChangeStatus,
+    @field:Schema(description = "The current round; null while a draft and once discarded")
+    val roundId: UUID?,
     val proposedBy: UUID,
     val proposedAt: Instant,
     val resolvedBy: UUID?,
     val resolvedAt: Instant?,
+    @field:Schema(description = "The note that returned (`DEVUELTA`) or closed (`RECHAZADO`) the change")
     val rejectReason: String?,
     @field:Schema(
         description =
@@ -89,6 +124,10 @@ internal data class PayChangeResponse(
                 "first concept, a loan or an opt-in",
     )
     val previousAmount: Long?,
+    @field:Schema(description = "1, and one more each time a draft is sent or a returned change is corrected and sent")
+    val revision: Int,
+    @field:Schema(description = "The approver's optional comment (`APROBADO` only)")
+    val decisionNote: String?,
     val version: Long,
 )
 
@@ -153,6 +192,18 @@ internal data class StaffDocumentRequest(
     val reference: String,
 )
 
+/** UC-PRL-123's body. */
+internal data class StaffDocumentUpdateRequest(
+    @field:Schema(format = "date")
+    val dateFrom: LocalDate,
+    @field:Schema(description = "Absent only for a CONTRATO, whose end is then its start", format = "date")
+    val dateTo: LocalDate?,
+    @field:Schema(description = "3 to 60 characters")
+    val reference: String,
+    @field:Schema(description = "Cents, 0 to 100 000 000; AUSENCIA_SIN_GOCE only (HR-1)")
+    val salaryAdjustment: Long?,
+)
+
 /** UC-PRL-056 (the answer), UC-PRL-057 (the list's item): one staff document. */
 internal data class StaffDocumentResponse(
     val id: UUID,
@@ -164,12 +215,17 @@ internal data class StaffDocumentResponse(
     @field:Schema(description = "Thousandths of a day: the calendar days of the span, computed by the server")
     val days: Long,
     val reference: String,
-    val status: DecisionStatus,
+    val status: DocumentStatus,
     val recordedBy: UUID,
     val recordedAt: Instant,
     val resolvedBy: UUID?,
     val resolvedAt: Instant?,
+    @field:Schema(description = "The note that returned (`DEVUELTA`) or rejected (`RECHAZADO`) the document")
     val rejectReason: String?,
+    @field:Schema(description = "1, and one more each time a returned document is corrected and sent")
+    val revision: Int,
+    @field:Schema(description = "Cents, AUSENCIA_SIN_GOCE only: the backed adjustment (HR-1); null when none")
+    val salaryAdjustment: Long?,
     val version: Long,
 )
 

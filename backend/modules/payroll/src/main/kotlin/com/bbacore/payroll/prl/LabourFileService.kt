@@ -55,7 +55,7 @@ internal class LabourFileService(
     private val documents: StaffDocumentService,
     private val vacationDays: VacationDays,
 ) {
-    private class Row(
+    internal class Row(
         val id: UUID,
         val employeeId: UUID,
         val values: FileValues,
@@ -238,26 +238,32 @@ internal class LabourFileService(
         return responseOf(row)
     }
 
-    // ---- UC-PRL-006 ---------------------------------------------------------------------------------------------------------
+    // ---- UC-PRL-112, UC-PRL-117: what a file change reuses (UC-PRL-006, the direct change, is retired) ---------------------------
 
-    @Transactional
-    fun update(
-        id: UUID,
-        expectedVersion: Long,
-        patch: FileValues,
-        session: CurrentSession,
-    ): LabourFileResponse {
-        val row = locked(id, expectedVersion) // E3, E7
-        val changed = patch.filter { (field, value) -> row.values[field] != value }
-        if (changed.isEmpty()) return responseOf(row) // A1
+    /**
+     * UC-PRL-112, UC-PRL-117 (V338 HR-3): the file [id] locked `FOR UPDATE` as the change of a request needs it, or null when it is not a
+     * file of the company; whoever calls it is in a transaction.
+     */
+    internal fun lockedRow(id: UUID): Row? = find(id, lock = true)
+
+    /**
+     * UC-PRL-112, UC-PRL-117: [changed] (the fields of [row] that differ, none of them `employeeCode`) checked as the retired
+     * UC-PRL-006 checked a patch: the shape, the dimensions, the hire date against the salaries and the posts, the scheme against an open post; and, when
+     * [minimum] is true, the minimum wage of a new work centre or activity. `VALIDATION_FAILED` carries the file's own field names.
+     */
+    internal fun checkPatch(
+        row: Row,
+        changed: FileValues,
+        minimum: Boolean,
+    ) {
         val merged = row.values + changed
         val errors = shapeErrors(merged, changed.keys).toMutableList()
         errors += birthErrors(merged, changed.keys)
         errors += dimensionErrors(merged, changed.keys.filter { it in DIMENSIONS })
-        val salaries = salaries(id)
+        val salaries = salaries(row.id)
         val first = salaries.minOf { it.validFrom }
         // From 20b the guard's posts too (BR-PRL-022): no hire after the first post's start, no scheme but TURNOS while one is open.
-        val assigned = if (FileField.HIRE_DATE in changed || FileField.SCHEME in changed) posts.of(id) else emptyList()
+        val assigned = if (FileField.HIRE_DATE in changed || FileField.SCHEME in changed) posts.of(row.id) else emptyList()
         val latestHire = listOfNotNull(first, assigned.minOfOrNull { it.validFrom }).min()
         if (FileField.HIRE_DATE in changed && (merged[FileField.HIRE_DATE] as LocalDate) > latestHire) {
             errors += FieldError(FileField.HIRE_DATE.json, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to latestHire.toString()))
@@ -266,15 +272,30 @@ internal class LabourFileService(
             errors += FieldError(FileField.SCHEME.json, FieldErrorCode.NOT_ALLOWED_VALUE)
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
-        if (FileField.EMPLOYEE_CODE in changed && exists("employee_code = :value", merged[FileField.EMPLOYEE_CODE]!!, except = id)) {
-            throw fileExists(CODE) // E4
-        }
-        if (FileField.WORK_CENTRE in changed || FileField.ACTIVITY in changed) {
-            // E5, E6: the salary in force today (or the first, while it starts later) against the new minimum.
-            val date = maxOf(today(), first)
-            val salary = salaries.filter { it.validFrom <= date }.maxBy { it.validFrom }
-            checkMinimum(merged, date, salary.monthlySalary)
-        }
+        if (minimum) checkMinimumFor(row, changed)
+    }
+
+    /**
+     * BR-PRL-020 (E5, E6): a new work centre or activity among [changed] against the salary in force today (or the first, while it
+     * starts later) of [row]; nothing otherwise.
+     */
+    internal fun checkMinimumFor(
+        row: Row,
+        changed: FileValues,
+    ) {
+        if (FileField.WORK_CENTRE !in changed && FileField.ACTIVITY !in changed) return
+        val salaries = salaries(row.id)
+        val date = maxOf(today(), salaries.minOf { it.validFrom })
+        val salary = salaries.filter { it.validFrom <= date }.maxBy { it.validFrom }
+        checkMinimum(row.values + changed, date, salary.monthlySalary)
+    }
+
+    /** UC-PRL-117: writes [changed] to the locked [row] and the audit event; the checks are [checkPatch]'s. */
+    internal fun applyPatch(
+        row: Row,
+        changed: FileValues,
+        session: CurrentSession,
+    ) {
         val sets = changed.keys.map { "${it.column} = :${it.column}" }
         try {
             write(row, sets, changed.mapKeys { it.key.column }, session)
@@ -286,12 +307,11 @@ internal class LabourFileService(
                 actor = AuditActor.User(session.userId),
                 action = "payroll_employee.update",
                 entityType = ENTITY,
-                entityId = id,
+                entityId = row.id,
                 before = mapOf("employeeCode" to row.code) + changed.keys.associate { it.json to display(row.values[it]) },
                 after = mapOf("employeeCode" to row.code) + changed.entries.associate { (field, value) -> field.json to display(value) },
             ),
         )
-        return get(id)
     }
 
     // ---- UC-PRL-009 ---------------------------------------------------------------------------------------------------------

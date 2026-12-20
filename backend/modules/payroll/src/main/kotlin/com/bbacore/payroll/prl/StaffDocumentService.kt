@@ -8,6 +8,7 @@ import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -22,6 +23,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -32,6 +34,8 @@ internal class StaffDocumentInput(
     val dateFrom: LocalDate,
     val dateTo: LocalDate?,
     val reference: String,
+    /** UC-PRL-123 only: the backed adjustment of an `AUSENCIA_SIN_GOCE`, cents (HR-1). */
+    val salaryAdjustment: Long? = null,
 )
 
 /** The days of one approved absence document that fall inside a period (UC-PRL-015, UC-PRL-017). */
@@ -42,7 +46,7 @@ internal class DocumentDays(
 )
 
 /**
- * UC-PRL-056..059 (BR-PRL-047): the staff documents. Recorded by one holder of `payroll.employee`, resolved by another holder of
+ * UC-PRL-056..059, UC-PRL-123 (BR-PRL-047, BR-PRL-078): the staff documents. Recorded by one holder of `payroll.employee`, resolved by another holder of
  * `payroll_change.approve`; there is no approval round, the service bars the recorder and the database proves it again
  * (`payroll_staff_document_sod_ck`). Also the read the run and the period make of the approved absences.
  */
@@ -51,6 +55,7 @@ internal class StaffDocumentService(
     private val jdbc: JdbcClient,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val mapper: JsonMapper,
 ) {
     // ---- UC-PRL-056 ---------------------------------------------------------------------------------------------------------
 
@@ -79,7 +84,7 @@ internal class StaffDocumentService(
         if (input.kind.isAbsence && input.dateFrom < file.third) {
             errors += FieldError(DATE_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to file.third.toString()))
         }
-        if (input.kind.isAbsence && overlapsLive(fileId, input.kind, input.dateFrom, to)) {
+        if (input.kind.isAbsence && overlapsLive(fileId, input.kind, input.dateFrom, to, null)) {
             errors += FieldError(DATE_FROM, FieldErrorCode.NOT_UNIQUE)
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
@@ -127,12 +132,15 @@ internal class StaffDocumentService(
         kind: DocumentKind,
         from: LocalDate,
         to: LocalDate,
+        except: UUID?,
     ): Boolean =
         jdbc
             .sql(
                 "SELECT EXISTS (SELECT 1 FROM payroll_staff_document WHERE tenant_id = :tenant AND payroll_employee_id = :file " +
-                    "AND kind = :kind AND status IN ('PENDIENTE', 'APROBADO') AND date_from <= :to AND date_to >= :from)",
-            ).param("tenant", TenantContext.require())
+                    "AND kind = :kind AND status IN ('PENDIENTE', 'DEVUELTA', 'APROBADO') AND date_from <= :to AND date_to >= :from " +
+                    "AND id IS DISTINCT FROM CAST(:except AS uuid))",
+            ).param("except", except)
+            .param("tenant", TenantContext.require())
             .param("file", fileId)
             .param("kind", kind.name)
             .param("from", from)
@@ -170,10 +178,10 @@ internal class StaffDocumentService(
                 action = "payroll_staff_document.approve",
                 entityType = ENTITY,
                 entityId = id,
-                before = mapOf("status" to DecisionStatus.PENDIENTE.name),
+                before = mapOf("status" to DocumentStatus.PENDIENTE.name),
                 after =
                     mapOf(
-                        "status" to DecisionStatus.APROBADO.name,
+                        "status" to DocumentStatus.APROBADO.name,
                         "kind" to doc.kind.name,
                         "dateFrom" to doc.dateFrom.toString(),
                         "dateTo" to doc.dateTo.toString(),
@@ -184,8 +192,9 @@ internal class StaffDocumentService(
         return checkNotNull(read(id))
     }
 
+    /** UC-PRL-059: returns a pending document for correction ([reason] is the note, already checked: BR-PRL-079). */
     @Transactional
-    fun reject(
+    fun returnForCorrection(
         id: UUID,
         expectedVersion: Long,
         reason: String,
@@ -194,25 +203,153 @@ internal class StaffDocumentService(
         val doc = lock(id) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         checkPending(doc, expectedVersion) // E5, E3
         if (doc.recordedBy == session.userId) throw segregationOfDuties(StepKind.REJECT, RoundRole.SUBMITTER) // E4
-        resolve(doc, "RECHAZADO", reason, session)
+        resolve(doc, "DEVUELTA", reason, session)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
-                action = "payroll_staff_document.reject",
+                action = "payroll_staff_document.return",
                 entityType = ENTITY,
                 entityId = id,
-                before = mapOf("status" to DecisionStatus.PENDIENTE.name),
-                after = mapOf("status" to DecisionStatus.RECHAZADO.name, "kind" to doc.kind.name, "reason" to reason),
+                before = mapOf("status" to DocumentStatus.PENDIENTE.name),
+                after = mapOf("status" to DocumentStatus.DEVUELTA.name, "kind" to doc.kind.name, "reason" to reason),
             ),
         )
         return checkNotNull(read(id))
+    }
+
+    // ---- UC-PRL-123 ---------------------------------------------------------------------------------------------------------
+
+    /** The kind of the document [id], for the controller to read the body by it; a document that is not the company's is not found. */
+    @Transactional(readOnly = true)
+    fun kindOf(id: UUID): DocumentKind =
+        jdbc
+            .sql("SELECT kind FROM payroll_staff_document WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(String::class.java)
+            .optional()
+            .map { DocumentKind.valueOf(it) }
+            .orElseThrow { ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
+
+    /** UC-PRL-123: the recorder corrects a returned document and sends it again, one revision more. */
+    @Transactional
+    fun correct(
+        id: UUID,
+        expectedVersion: Long,
+        input: StaffDocumentInput,
+        session: CurrentSession,
+    ): StaffDocumentResponse {
+        val doc = lock(id) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) // E4
+        if (doc.recordedBy != session.userId) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("reason" to "NOT_RECORDER")) // E1
+        }
+        if (doc.status != DocumentStatus.DEVUELTA) {
+            throw ApiException(PrlErrorCode.PRL_DOCUMENT_STATUS_INVALID, mapOf("status" to doc.status.name)) // E3
+        }
+        if (doc.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to doc.version)) // E4
+        val file =
+            jdbc
+                .sql(
+                    "SELECT employee_code, status, hire_date FROM payroll_employee WHERE tenant_id = :tenant AND id = :id FOR UPDATE",
+                ).param("tenant", TenantContext.require())
+                .param("id", doc.employeeId)
+                .query { rs, _ ->
+                    Triple(rs.getString("employee_code"), rs.getString("status"), rs.getObject("hire_date", LocalDate::class.java))
+                }.single()
+        if (file.second != "ACTIVO") throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to file.second)) // E5
+        val to = input.dateTo ?: input.dateFrom
+        val errors = mutableListOf<FieldError>()
+        if (doc.kind.isAbsence && input.dateFrom < file.third) {
+            errors += FieldError(DATE_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to file.third.toString()))
+        }
+        if (doc.kind.isAbsence && overlapsLive(doc.employeeId, doc.kind, input.dateFrom, to, doc.id)) {
+            errors += FieldError(DATE_FROM, FieldErrorCode.NOT_UNIQUE)
+        }
+        if (input.salaryAdjustment != null && doc.kind != DocumentKind.AUSENCIA_SIN_GOCE) {
+            errors += FieldError(SALARY_ADJUSTMENT, FieldErrorCode.UNKNOWN_FIELD)
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
+        val days = (to.toEpochDay() - input.dateFrom.toEpochDay() + 1) * THOUSAND
+        val now = clock.instant().toSqlTimestamp()
+        keepRevision(doc, session, now)
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE payroll_staff_document SET date_from = :from, date_to = :to, days = :days, reference = :reference, " +
+                        "salary_adjustment = :adjustment, status = 'PENDIENTE', revision = revision + 1, resolved_by = NULL, " +
+                        "resolved_at = NULL, reject_reason = NULL, updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                ).param("from", input.dateFrom)
+                .param("to", to)
+                .param("days", days)
+                .param("reference", input.reference)
+                .param("adjustment", input.salaryAdjustment)
+                .param("now", now)
+                .param("user", session.userId)
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .param("version", doc.version)
+                .update()
+        check(updated == 1) { "the document was locked, so the conditional update must find it" }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "payroll_staff_document.update",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("status" to DocumentStatus.DEVUELTA.name, "revision" to doc.revision),
+                after =
+                    mapOf(
+                        "employeeCode" to file.first,
+                        "kind" to doc.kind.name,
+                        "dateFrom" to input.dateFrom.toString(),
+                        "dateTo" to to.toString(),
+                        "days" to days,
+                        "status" to DocumentStatus.PENDIENTE.name,
+                    ),
+            ),
+        )
+        return checkNotNull(read(id))
+    }
+
+    /** BR-PRL-078: the revision a send leaves, with the note that returned it, kept before the document moves on. */
+    private fun keepRevision(
+        doc: Locked,
+        session: CurrentSession,
+        now: java.time.OffsetDateTime,
+    ) {
+        val snapshot =
+            mapOf(
+                "dateFrom" to doc.dateFrom.toString(),
+                "dateTo" to doc.dateTo.toString(),
+                "days" to doc.days,
+                "reference" to doc.reference,
+                "salaryAdjustment" to doc.salaryAdjustment,
+                "status" to doc.status.name,
+                "rejectReason" to doc.rejectReason,
+                "resolvedBy" to doc.resolvedBy?.toString(),
+                "resolvedAt" to doc.resolvedAt?.toString(),
+            )
+        jdbc
+            .sql(
+                "INSERT INTO payroll_request_revision (id, tenant_id, subject_kind, subject_id, revision, snapshot, note, recorded_by, " +
+                    "recorded_at) VALUES (:id, :tenant, 'STAFF_DOCUMENT', :subject, :revision, CAST(:snapshot AS jsonb), :note, :user, :now)",
+            ).param("id", UuidV7.generate(clock.instant()))
+            .param("tenant", TenantContext.require())
+            .param("subject", doc.id)
+            .param("revision", doc.revision)
+            .param("snapshot", mapper.writeValueAsString(snapshot))
+            .param("note", doc.rejectReason)
+            .param("user", session.userId)
+            .param("now", now)
+            .update()
     }
 
     private fun checkPending(
         doc: Locked,
         expectedVersion: Long,
     ) {
-        if (doc.status != DecisionStatus.PENDIENTE) {
+        if (doc.status != DocumentStatus.PENDIENTE) {
             throw ApiException(PrlErrorCode.PRL_DOCUMENT_STATUS_INVALID, mapOf("status" to doc.status.name))
         }
         if (doc.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to doc.version))
@@ -245,31 +382,46 @@ internal class StaffDocumentService(
 
     private class Locked(
         val id: UUID,
+        val employeeId: UUID,
         val kind: DocumentKind,
         val dateFrom: LocalDate,
         val dateTo: LocalDate,
         val days: Long,
-        val status: DecisionStatus,
+        val reference: String,
+        val salaryAdjustment: Long?,
+        val status: DocumentStatus,
         val recordedBy: UUID,
+        val rejectReason: String?,
+        val resolvedBy: UUID?,
+        val resolvedAt: java.time.Instant?,
+        val revision: Int,
         val version: Long,
     )
 
     private fun lock(id: UUID): Locked? =
         jdbc
             .sql(
-                "SELECT id, kind, date_from, date_to, days, status, recorded_by, version FROM payroll_staff_document " +
+                "SELECT id, payroll_employee_id, kind, date_from, date_to, days, reference, salary_adjustment, status, recorded_by, " +
+                    "reject_reason, resolved_by, resolved_at, revision, version FROM payroll_staff_document " +
                     "WHERE tenant_id = :tenant AND id = :id FOR UPDATE",
             ).param("tenant", TenantContext.require())
             .param("id", id)
             .query { rs, _ ->
                 Locked(
                     id = rs.getObject("id", UUID::class.java),
+                    employeeId = rs.getObject("payroll_employee_id", UUID::class.java),
                     kind = DocumentKind.valueOf(rs.getString("kind")),
                     dateFrom = rs.getObject("date_from", LocalDate::class.java),
                     dateTo = rs.getObject("date_to", LocalDate::class.java),
                     days = rs.getLong("days"),
-                    status = DecisionStatus.valueOf(rs.getString("status")),
+                    reference = rs.getString("reference"),
+                    salaryAdjustment = rs.getLong("salary_adjustment").takeUnless { rs.wasNull() },
+                    status = DocumentStatus.valueOf(rs.getString("status")),
                     recordedBy = rs.getObject("recorded_by", UUID::class.java),
+                    rejectReason = rs.getString("reject_reason"),
+                    resolvedBy = rs.getObject("resolved_by", UUID::class.java),
+                    resolvedAt = rs.getTimestamp("resolved_at")?.toInstant(),
+                    revision = rs.getInt("revision"),
                     version = rs.getLong("version"),
                 )
             }.optional()
@@ -356,12 +508,14 @@ internal class StaffDocumentService(
             dateTo = rs.getObject("date_to", LocalDate::class.java),
             days = rs.getLong("days"),
             reference = rs.getString("reference"),
-            status = DecisionStatus.valueOf(rs.getString("status")),
+            status = DocumentStatus.valueOf(rs.getString("status")),
             recordedBy = rs.getObject("recorded_by", UUID::class.java),
             recordedAt = rs.instant("created_at"),
             resolvedBy = rs.getObject("resolved_by", UUID::class.java),
             resolvedAt = rs.getTimestamp("resolved_at")?.toInstant(),
             rejectReason = rs.getString("reject_reason"),
+            revision = rs.getInt("revision"),
+            salaryAdjustment = rs.getLong("salary_adjustment").takeUnless { rs.wasNull() },
             version = rs.getLong("version"),
         )
     }
@@ -440,10 +594,12 @@ internal class StaffDocumentService(
     companion object {
         const val ENTITY = "payroll_staff_document"
         private const val DATE_FROM = "dateFrom"
+        private const val SALARY_ADJUSTMENT = "salaryAdjustment"
         private const val THOUSAND = 1_000L
         private const val SELECT =
             "SELECT d.id, d.payroll_employee_id, f.employee_code, d.kind, d.date_from, d.date_to, d.days, d.reference, d.status, " +
-                "d.recorded_by, d.created_at, d.resolved_by, d.resolved_at, d.reject_reason, d.version FROM payroll_staff_document d " +
+                "d.recorded_by, d.created_at, d.resolved_by, d.resolved_at, d.reject_reason, d.revision, d.salary_adjustment, d.version " +
+                "FROM payroll_staff_document d " +
                 "JOIN payroll_employee f ON f.tenant_id = d.tenant_id AND f.id = d.payroll_employee_id"
     }
 }

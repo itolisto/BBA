@@ -119,7 +119,11 @@ internal class PendingService(
         if (shown.isEmpty()) return PendingResponse(emptyList())
         val today = BusinessDate.today(clock)
         val engine = ROUND_LINES.filterKeys { it in shown }
-        val rounds = if (engine.isEmpty()) emptyList() else approvals.open(engine.values.map { it.first }.toSet(), session.userId)
+        // UC-REP-004 (V338 HR-3): the payroll-change line also counts the file-change requests' rounds (BR-PRL-078).
+        val types =
+            engine.values.map { it.first }.toSet() +
+                listOfNotNull(SubjectType.PAYROLL_FILE_CHANGE.takeIf { PendingKind.PAYROLL_CHANGE_APPROVAL in engine })
+        val rounds = if (types.isEmpty()) emptyList() else approvals.open(types, session.userId)
         val purchaseOrders =
             if (PendingKind.PURCHASE_ORDER_REVIEW in shown || PendingKind.PURCHASE_ORDER_AUTHORIZATION in shown) {
                 orders.pending(session.userId, RepCodes.PURCHASE_ORDER_APPROVE_UNLIMITED in session.permissions)
@@ -138,7 +142,8 @@ internal class PendingService(
                         val (count, waiting) = round(rounds.pending(type, step))
                         if (kind == PendingKind.PAYROLL_CHANGE_APPROVAL) {
                             val documents = staffDocuments.count(session.userId)
-                            PendingLine(kind, count + documents.count, waiting + documents.waiting, null, null)
+                            val (changes, changesWaiting) = round(rounds.pending(SubjectType.PAYROLL_FILE_CHANGE, step))
+                            PendingLine(kind, count + documents.count + changes, waiting + documents.waiting + changesWaiting, null, null)
                         } else {
                             PendingLine(kind, count, waiting, null, null)
                         }

@@ -8,6 +8,8 @@
 - `COMISION`, `BONO_EXTRA`, `INCENTIVO_PRODUCTIVIDAD`, `COTIZACION_INCENTIVO`, `CUOTA_ASOCIACION`: one `payroll_pay_concept` row (append-only, `valid_from`, `amount`, `change_id`; 0 ends the concept; for the opt-in the row carries the on or off state);
 - `PRESTAMO`: one `payroll_loan` row `ACTIVO` with the principal, the instalment, a balance equal to the principal, the authorisation (the `support`) and the `change_id`. The loan's disbursement is outside payroll (BR-PRL-046): approving it records the debt, it pays nobody.
 
+**Revision, V338 HR-3 stage B (2026-12-19; BR-PRL-042):** the approval is refused when the value in force before the date has moved since the proposal (`PRL_REQUEST_STALE`, `params.fields` `amount`: the salary, or the concept of the kind, read again at the change's own date and compared with the `previous_amount` the proposer saw; a loan and the opt-in have none), and the body takes an optional `note` (1 to 300 characters, one line: the approver's comment, kept in `decision_note`) next to the `salary` of a `SUELDO` change. Only a `PENDIENTE` change is approved: a draft or a returned one answers E3.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Finance manager or administrator (`payroll_change.approve`) |
@@ -19,11 +21,11 @@
 
 **Entities:** `payroll_pay_change`, `payroll_salary` (written only by an approved `SUELDO` change; UC-PRL-003 still writes the first row), `payroll_pay_concept` (new: `payroll_employee_id`, `kind`, `valid_from`, `amount`, `change_id`; append-only, never updated or deleted), `payroll_loan` (new: `payroll_employee_id`, `principal`, `instalment`, `balance`, `authorisation`, `change_id`, `status` `ACTIVO` or `SALDADO`; check ⌈principal ÷ 24⌉ ≤ instalment ≤ ⌈principal ÷ 5⌉, `balance` between 0 and the principal).
 
-**Rules:** BR-PRL-042, BR-PRL-043, BR-PRL-045, BR-PRL-046, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-PRL-019, BR-APR-001, BR-APR-002
+**Rules:** BR-PRL-042, BR-PRL-043, BR-PRL-045, BR-PRL-046, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-PRL-019, BR-APR-001, BR-APR-002, BR-PRL-078
 
 **Prototype:** V270's approval of a pay change (L33672): the approver is another person and types the salary again (R-37's typed cut of a staff document is not taken, BR-PRL-047); ours also refuses the proposer in the database (the engine's step guard).
 
-**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/approve-dialog.ts` (the salary typed back) and `changes/change-actions.ts`; e2e TC-PRL-053-03, TC-PRL-053-10). `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-01, -02, -03, -04, -05, -06, -08, -09; TC-PRL-053-07 in `PayrollConceptsRunApiTest`. The migration's guard lets `effective_from` move later together with the approval (A1).
+**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the stale check and the comment; web built 2026-12-19 (V338 HR-3 stage C)): `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-11 to -13. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/approve-dialog.ts` (the salary typed back) and `changes/change-actions.ts`; e2e TC-PRL-053-03, TC-PRL-053-10). `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-01, -02, -03, -04, -05, -06, -08, -09; TC-PRL-053-07 in `PayrollConceptsRunApiTest`. The migration's guard lets `effective_from` move later together with the approval (A1). Web: "Aprobar" with an optional comment; the stale refusal is shown by its code and fields.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -54,7 +56,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The change is `APROBADO` or `RECHAZADO` (a second approval included): `409`, `params.status` |
+| 1 | System | The change is not `PENDIENTE`: `BORRADOR`, `DEVUELTA`, `DESCARTADA`, `APROBADO` or `RECHAZADO` (a second approval included): `409`, `params.status` |
 
 **E4: The proposer approves** (at Step 3) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
 
@@ -92,6 +94,12 @@
 |---|---|---|
 | 1 | System | A `SUELDO` approved with no `salary` (`REQUIRED`), or any other kind with a field in the body (`UNKNOWN_FIELD`): `400` |
 
+**E10: The value in force moved** (at Step 4) `PRL_REQUEST_STALE` (BR-PRL-042)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The salary (a `SUELDO`) or the concept of the kind in force before the change's date is not the one the proposer saw: `409`, `params.fields` `["amount"]`; nothing is written and the change stays `PENDIENTE` (it is returned or closed instead) |
+
 #### Alternative Flows
 
 **A1: The date moves at approval** (at Step 5): a run of the date's month passed `BORRADOR` since the proposal, so the row is written from the first later month whose live runs are all `BORRADOR`, and the change keeps the date applied (BR-PRL-042; provisional).
@@ -103,12 +111,14 @@
 `POST /api/v1/payroll/pay-changes/{id}/approve`: synchronous. **`If-Match` required** (the change's version, read with the list or `GET`); `Idempotency-Key` not used (the version guards a second call: it finds the change `APROBADO` and answers E3).
 
 ```json
-{ "salary": 450000 }
+{ "salary": 450000, "note": "Conforme con el acuerdo firmado" }
 ```
+
+`note` is optional for every kind; the other kinds take no `salary`.
 
 The answer is UC-PRL-051's shape with `status` `APROBADO`, `resolvedBy`, `resolvedAt` and the `effectiveFrom` applied.
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_CHANGE_STATUS_INVALID` (409), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_CHANGE_CONFIRMATION_MISMATCH` (422), `PRL_SALARY_BELOW_MINIMUM` (422), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_CHANGE_DATE_INVALID` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_CHANGE_STATUS_INVALID` (409), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_CHANGE_CONFIRMATION_MISMATCH` (422), `PRL_SALARY_BELOW_MINIMUM` (422), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_CHANGE_DATE_INVALID` (422), `PRL_REQUEST_STALE` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -124,5 +134,8 @@ The answer is UC-PRL-051's shape with `status` `APROBADO`, `resolvedBy`, `resolv
 | TC-PRL-053-08 | The minimum moved, the file ended | A raise proposed above the minimum; a `BAJA` file | Approve each | `422`, `409` | `PRL_SALARY_BELOW_MINIMUM` or `PRL_LEGAL_PARAMETER_MISSING`; `PRL_EMPLOYEE_NOT_ACTIVE` | api |
 | TC-PRL-053-09 | Another tenant, concurrent approvals | A change of company B; two approvals of one change at once | Approve | `404`; one `200` and one `409` or `412` | One salary row only | api |
 | TC-PRL-053-10 | On screen | A finance manager; a change proposed by human resources | "Aprobar", the salary typed back | The change "Aprobado"; the file's salary and history show it | | e2e |
+| TC-PRL-053-11 | The value moved since the proposal | A pending raise and a pending commission change, each with its `previous_amount`; the owner role inserts a salary row and a concept row dated between the seen row and the change's date | Approve each | `409`, `409` | `PRL_REQUEST_STALE` with `params.fields` `["amount"]`; nothing written, the changes still `PENDIENTE`; a change whose value did not move is approved (TC-PRL-053-01) | api |
+| TC-PRL-053-12 | A comment | A pending raise | Approve with a `note`; with a 301-character `note`; with a control character in it | `200`, `400`, `400` | `decisionNote` the trimmed comment; `TOO_LONG`, `INVALID_FORMAT` on `note`; the comment is not checked as a return's note (a short "ok" is kept) | api |
+| TC-PRL-053-13 | A draft or a returned change is not approved | A draft; a returned change; a discarded one | Approve each | `409` ×3 | `PRL_CHANGE_STATUS_INVALID` with `params.status` `BORRADOR`, `DEVUELTA`, `DESCARTADA`; no row written | api |
 
 ---

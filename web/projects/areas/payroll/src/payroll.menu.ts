@@ -25,6 +25,15 @@ export const PAYROLL_MENU: MenuGroup = {
       permission: 'payroll.read',
       group: 'payroll'
     },
+    // V338 HR-3: the pay changes, file changes and staff documents together (V338's nomCambiosGT), in place of its "Próximamente".
+    {
+      id: 'payroll-changes',
+      label: 'payroll.menu.changes',
+      icon: 'swap_horiz',
+      route: '/nomina/cambios',
+      permission: 'payroll.read',
+      group: 'payroll'
+    },
     // T-PRL P1: the runs waiting for the person (T-UI's id; the run's review needs it), and treasury's batches (group "Tesorería").
     {
       id: 'payroll-approvals',

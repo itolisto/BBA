@@ -202,21 +202,27 @@ class PostAssignmentApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-006-05 a guard's post keeps the file`() {
+    fun `TC-PRL-112-14 a guard's post keeps the file`() {
         val c = Company()
         val line = c.contract("CT-1").single()
         // Paid from April, posted from March: only the post keeps the hire date from moving to mid-March.
         val file = c.file("G-1", salaryFrom = "2026-04-01")
         c.assign(file, line, "2026-03-01").andExpect(status().isCreated)
 
-        fun patch(body: String) = c.hr.patch("$path/$file", body, "\"${c.version(file)}\"")
+        // The request of a file change (UC-PRL-112) is refused as the retired direct change was (BR-PRL-022).
         assertEquals(
-            setOf("hireDate" to "OUT_OF_RANGE"),
-            patch("""{"hireDate":"2026-03-15"}""").expectError(400, "VALIDATION_FAILED").errors(),
+            setOf("after.hireDate" to "OUT_OF_RANGE"),
+            FileChangeFixtures
+                .propose(c.hr, file, "hireDate" to "\"2026-03-15\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
         )
         assertEquals(
-            setOf("scheme" to "NOT_ALLOWED_VALUE"),
-            patch("""{"scheme":"SALARIO_FIJO","restWeekday":7}""").expectError(400, "VALIDATION_FAILED").errors(),
+            setOf("after.scheme" to "NOT_ALLOWED_VALUE"),
+            FileChangeFixtures
+                .propose(c.hr, file, "scheme" to "\"SALARIO_FIJO\"", "restWeekday" to "7")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
         )
         // The file's guard keeps them as well, and the assignments' guard keeps them apart.
 

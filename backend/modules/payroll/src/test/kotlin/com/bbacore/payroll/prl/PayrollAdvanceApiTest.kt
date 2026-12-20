@@ -874,47 +874,6 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         )
     }
 
-    @Test
-    fun `TC-PRL-006-07 the frequency MENSUAL_ANTICIPO on a patch, and the scheme TURNOS after it`() {
-        val c = Company()
-        val fixed = c.file("AD-1", frequency = "MENSUAL")
-        val guardPartner =
-            c.hr
-                .post(
-                    "/api/v1/employees",
-                    """{"name":"Colaborador demo TU-1","cui":"${cuis++}","bankName":"Banco demo","bankAccountType":"MONETARIA",""" +
-                        """"bankAccountNumber":"00$cuis"}""",
-                    key(),
-                ).andExpect(status().isCreated)
-                .read<String>("$.id")
-        val guard =
-            c.hr
-                .post(
-                    files,
-                    """{"employeeId":"$guardPartner","employeeCode":"TU-1","scheme":"TURNOS","frequency":"QUINCENAL",""" +
-                        """"position":"Puesto demo",""" +
-                        """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"${c.branch}","monthlySalary":400228}""",
-                    key(),
-                ).andExpect(status().isCreated)
-                .read<String>("$.id")
-        val before = c.hr.get("$files/$fixed").read<Int>("$.version")
-        c.hr
-            .patch("$files/$fixed", """{"frequency":"MENSUAL_ANTICIPO"}""", c.etag(fixed))
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.frequency").value("MENSUAL_ANTICIPO"))
-            .andExpect(jsonPath("$.version").value(before + 1))
-        c.hr
-            .patch("$files/$guard", """{"frequency":"MENSUAL_ANTICIPO"}""", c.etag(guard))
-            .expectError(400, "VALIDATION_FAILED")
-            .andExpect(jsonPath("$.fieldErrors[0].field").value("frequency"))
-            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
-        c.hr
-            .patch("$files/$fixed", """{"scheme":"TURNOS"}""", c.etag(fixed))
-            .expectError(400, "VALIDATION_FAILED")
-            .andExpect(jsonPath("$.fieldErrors[?(@.field == 'scheme')].code").value("NOT_ALLOWED_VALUE"))
-        assertEquals(1, auditEvents(c.tenant, "payroll_employee.update").count { it.after!!.contains("MENSUAL_ANTICIPO") })
-    }
-
     // ---- the periods -----------------------------------------------------------------------------------------------------------
 
     @Test

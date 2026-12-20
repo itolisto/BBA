@@ -26,6 +26,27 @@ data class EmployeeRef(
 )
 
 /**
+ * The bank details of an employee (UC-SUP-012, UC-SUP-013): [bankName] up to 80 characters, [accountType] `MONETARIA` or `AHORRO`,
+ * [accountNumber] up to 40 characters; the three come together.
+ */
+data class EmployeeBankDetails(
+    val bankName: String,
+    val accountType: String,
+    val accountNumber: String,
+) {
+    init {
+        require(bankName.isNotBlank() && bankName.length <= MAX_NAME) { "bank name 1 to $MAX_NAME characters" }
+        require(accountType == "MONETARIA" || accountType == "AHORRO") { "account type MONETARIA or AHORRO" }
+        require(accountNumber.isNotBlank() && accountNumber.length <= MAX_NUMBER) { "account number 1 to $MAX_NUMBER characters" }
+    }
+
+    private companion object {
+        const val MAX_NAME = 80
+        const val MAX_NUMBER = 40
+    }
+}
+
+/**
  * The employees of the request's tenant, for the modules that store references to them (payroll's labour file, 20a; a payment to an
  * employee, 14c-2). It joins the caller's transaction. An id that is not an employee of the tenant answers null or is missing.
  */
@@ -60,4 +81,39 @@ interface Employees {
      * hundreds of employees, so the answer is bounded by the company.
      */
     fun idsMatching(text: String): Set<UUID>
+
+    /**
+     * Changes the employee's name and CUI as UC-SUP-013 does, written by [actor] (V338 HR-3, UC-PRL-117: an authorised `IDENTIDAD` file
+     * change). [cui] is the 13 digits. A CUI another employee has is `VALIDATION_FAILED` with `NOT_UNIQUE` on `cui`. Needs the caller's
+     * transaction and the employee row, which it locks `FOR UPDATE`; an unknown id is `RESOURCE_NOT_FOUND`.
+     */
+    fun updateIdentity(
+        id: UUID,
+        name: String,
+        cui: String,
+        actor: UUID,
+    )
+
+    /**
+     * Sets the employee's bank details, or clears all three when [details] is null, as UC-SUP-013 does and with the same stamp: [actor]
+     * is the one who set them, and a change clears their verification (BR-SUP-023; V338 HR-3, UC-PRL-117: the proposer of an authorised
+     * `PAGO` file change).
+     */
+    fun setBank(
+        id: UUID,
+        details: EmployeeBankDetails?,
+        actor: UUID,
+    )
+
+    /**
+     * Verifies the employee's bank details as [actor] when UC-SUP-014's bars allow it, and answers whether they are verified now: no
+     * details, an `INACTIVO` employee, the employee's own linked user and whoever set the details leave them unverified (false)
+     * instead of an error, so the authorisation that asked still goes through (BR-SUP-023; UC-PRL-117). [mayVerify] is whether the
+     * actor holds `employee.verify`: the caller passes it in, and without it the details stay unverified.
+     */
+    fun verifyBank(
+        id: UUID,
+        actor: UUID,
+        mayVerify: Boolean,
+    ): Boolean
 }

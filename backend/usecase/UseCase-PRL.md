@@ -33,6 +33,8 @@ Every rule of slice 20 is Draft with **the labour reviewer: pendiente** (c-15, c
 | `payroll_payment_cheque` | `payroll` | Tenant, RLS | T-PRL P1 (new, built 2026-12-14): `payment_id`, `payroll_employee_id`, `cheque_number` (1 to 20 digits), `amount` (> 0); unique per payment and employee |
 | `payroll_contribution_payment` | `payroll` | Tenant, RLS | 20g; with its approval round `PAYROLL_CONTRIBUTION` (the coordinator's override of 2026-12-11) |
 | `payroll_pay_change` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15; migration `prl_pay_changes`). `payroll_employee_id`, `kind` (`SUELDO`, `COMISION`, `BONO_EXTRA`, `INCENTIVO_PRODUCTIVIDAD`, `COTIZACION_INCENTIVO`, `PRESTAMO`, `CUOTA_ASOCIACION`), `amount` (monthly, or the loan's instalment), `principal` (loans), `opt_in`, `effective_from` (the 1st or the 16th, a check), `support` (3 to 160 characters), `agreement` and `indicator` (productivity), `status` (`PENDIENTE`, `APROBADO`, `RECHAZADO`), `round_id`, `proposed_by`, `resolved_by`, `resolved_at`, `reject_reason`; at most one `PENDIENTE` per employee; a guard ties `PENDIENTE` to an `OPEN` `PAYROLL_CHANGE` round and `APROBADO` to that round `APPROVED` |
+| `payroll_file_change` | `payroll` | Tenant, RLS | V338 HR-3 stage A (new, built 2026-12-19; migration `prl_file_changes`). `number` (`FI-YYYY-NNNNNN`), `payroll_employee_id`, `scope` (`IDENTIDAD`, `CONTRATO`, `PAGO`, `ORGANIZACION`, `LIBRO`), `before`, `after` (jsonb, the changed fields), `support` (3 to 160; optional for `LIBRO` and a draft), `status` (`BORRADOR`, `PENDIENTE`, `DEVUELTA`, `AUTORIZADA`, `NO_AUTORIZADA`, `DESCARTADA`), `round_id` (null while a draft), `revision`, `decision_note` (up to 300), `proposed_by`, `decided_by`, `decided_at`; one open request (`BORRADOR`, `PENDIENTE`, `DEVUELTA`) per employee and scope, one `PENDIENTE` change of the employer's IGSS number per company; the guard `payroll_file_change_guard` ties each status to its `PAYROLL_FILE_CHANGE` round (BR-PRL-077, BR-PRL-078) |
+| `payroll_request_revision` | `payroll` | Tenant, RLS | V338 HR-3 stage A (new, built 2026-12-19; same migration). Append-only, written with the request it records: `subject_kind` (`MOVEMENT`, `FILE_CHANGE`, `PAY_CHANGE`, `STAFF_DOCUMENT`), `subject_id`, `revision`, `snapshot` (jsonb), `note`, `recorded_by`, `recorded_at`; unique per subject and revision. HR-3 creates it because it merges before HR-1; HR-3 stage A writes `FILE_CHANGE` rows only |
 | `payroll_pay_concept` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). Append-only like `payroll_salary`: `payroll_employee_id`, `kind`, `valid_from`, `amount`, `change_id`; written only by an approved change; an amount of 0 ends the concept |
 | `payroll_loan` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). `payroll_employee_id`, `principal`, `instalment`, `balance` (lowered by a close, restored by a void), `authorisation`, `change_id`, `status` (`ACTIVO`, `SALDADO`); check ⌈principal ÷ 24⌉ ≤ instalment ≤ ⌈principal ÷ 5⌉ |
 | `payroll_staff_document` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). `payroll_employee_id`, `kind` (`CONTRATO`, `PERMISO_CON_GOCE`, `AUSENCIA_SIN_GOCE`, `SUSPENSION`), `date_from`, `date_to`, `days` (thousandths), `reference`, `status`, `recorded_by`, `resolved_by`, `resolved_at`, `reject_reason`, with the check that `resolved_by` differs from `recorded_by` (no round) |
@@ -108,9 +110,15 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-003 | Open an employee's labour file | `POST /api/v1/payroll/employees` | `payroll.employee` | BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-070 |
 | UC-PRL-004 | List labour files | `GET /api/v1/payroll/employees` | `payroll.read` | BR-PRL-019, BR-PRL-070 |
 | UC-PRL-005 | See a labour file | `GET /api/v1/payroll/employees/{id}` | `payroll.read` | BR-PRL-019, BR-PRL-011, BR-PRL-070 |
-| UC-PRL-006 | Change a labour file (not its salary) | `PATCH /api/v1/payroll/employees/{id}` | `payroll.employee` | BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-070 |
+| UC-PRL-006 | Retired 2026-12-19 (V338 HR-3), id never reused (endpoint removed): was "Change a labour file (not its salary)"; replaced by UC-PRL-112 and UC-PRL-117 | `PATCH /api/v1/payroll/employees/{id}` | `payroll.employee` | BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-070 |
 | UC-PRL-007 | Set a salary from a date (retired by T-PRL P3: replaced by UC-PRL-051; the endpoint is removed with the code stage) | `POST /api/v1/payroll/employees/{id}/salaries` | `payroll.employee` | BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023 |
-| UC-PRL-051 | Propose a pay change | `POST /api/v1/payroll/employees/{id}/pay-changes` | `payroll.employee` | BR-PRL-042, BR-PRL-043, BR-PRL-045, BR-PRL-046, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-PRL-019, BR-APR-001 |
+| UC-PRL-051 | Propose a pay change (or save its draft) | `POST /api/v1/payroll/employees/{id}/pay-changes` | `payroll.employee` | BR-PRL-042, BR-PRL-043, BR-PRL-045, BR-PRL-046, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-PRL-019, BR-APR-001, BR-PRL-078 |
+| UC-PRL-112 | Propose a file change in one scope, with its reason (or save its draft) | `POST /api/v1/payroll/employees/{id}/file-changes` | `payroll.employee` | BR-PRL-077, BR-PRL-078, BR-PRL-070, BR-PRL-019, BR-PRL-020, BR-APR-001 |
+| UC-PRL-113 | Change a file-change request: complete a draft or correct a returned one, and send it | `PUT /api/v1/payroll/file-changes/{id}` | `payroll.employee` | BR-PRL-077, BR-PRL-078, BR-PRL-070, BR-PRL-020 |
+| UC-PRL-114 | Discard a draft file change | `POST /api/v1/payroll/file-changes/{id}/discard` | `payroll.employee` | BR-PRL-078 |
+| UC-PRL-121 | Change a pay change: complete a draft or correct a returned one, and send it | `PUT /api/v1/payroll/pay-changes/{id}` | `payroll.employee` | BR-PRL-042, BR-PRL-078 |
+| UC-PRL-122 | Discard a draft pay change | `POST /api/v1/payroll/pay-changes/{id}/discard` | `payroll.employee` | BR-PRL-078 |
+| UC-PRL-123 | Correct a returned staff document and send it again | `PUT /api/v1/payroll/staff-documents/{id}` | `payroll.employee` | BR-PRL-047, BR-PRL-078 |
 | UC-PRL-056 | Record a staff document | `POST /api/v1/payroll/employees/{id}/staff-documents` | `payroll.employee` | BR-PRL-047, BR-PRL-005, BR-PRL-019 |
 | UC-PRL-061 | Record an opening balance | `POST /api/v1/payroll/employees/{id}/benefit-openings` | `payroll.employee` | BR-PRL-048 |
 | UC-PRL-067 | Request a cash application against the cycle's balance | `POST /api/v1/payroll/employees/{id}/benefit-applications` | `payroll.employee` | BR-PRL-050, BR-PRL-048 |
@@ -148,9 +156,13 @@ From T-PRL P1 (built 2026-12-14).
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-PRL-053 | Approve a pay change (a salary is typed back) | `POST /api/v1/payroll/pay-changes/{id}/approve` | `payroll_change.approve` | BR-PRL-042, BR-PRL-043, BR-PRL-045, BR-PRL-046, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-PRL-019, BR-APR-001, BR-APR-002 |
-| UC-PRL-054 | Reject a pay change with a reason | `POST /api/v1/payroll/pay-changes/{id}/reject` | `payroll_change.approve` | BR-PRL-042, BR-APR-001, BR-APR-002 |
+| UC-PRL-054 | Close a pay change unauthorised ("No autorizada"), with a note | `POST /api/v1/payroll/pay-changes/{id}/reject` | `payroll_change.approve` | BR-PRL-042, BR-PRL-078, BR-PRL-079, BR-APR-001, BR-APR-002 |
+| UC-PRL-120 | Return a pay change for correction, with a note | `POST /api/v1/payroll/pay-changes/{id}/return` | `payroll_change.approve` | BR-PRL-042, BR-PRL-078, BR-PRL-079, BR-APR-002 |
+| UC-PRL-117 | Authorise a file change (values in force checked unchanged) | `POST /api/v1/payroll/file-changes/{id}/approve` | `payroll_change.approve` | BR-PRL-077, BR-PRL-019, BR-PRL-020, BR-PRL-070, BR-SUP-023, BR-APR-001, BR-APR-002 |
+| UC-PRL-118 | Return a file change for correction, with a note | `POST /api/v1/payroll/file-changes/{id}/return` | `payroll_change.approve` | BR-PRL-078, BR-PRL-079, BR-APR-002 |
+| UC-PRL-119 | Close a file change unauthorised ("No autorizada"), with a note | `POST /api/v1/payroll/file-changes/{id}/close` | `payroll_change.approve` | BR-PRL-078, BR-PRL-079, BR-APR-002 |
 | UC-PRL-058 | Approve a staff document | `POST /api/v1/payroll/staff-documents/{id}/approve` | `payroll_change.approve` | BR-PRL-047, BR-PRL-023, BR-PRL-005 |
-| UC-PRL-059 | Reject a staff document with a reason | `POST /api/v1/payroll/staff-documents/{id}/reject` | `payroll_change.approve` | BR-PRL-047 |
+| UC-PRL-059 | Return a staff document for correction, with a note | `POST /api/v1/payroll/staff-documents/{id}/reject` | `payroll_change.approve` | BR-PRL-047, BR-PRL-078, BR-PRL-079 |
 | UC-PRL-062 | Approve an opening | `POST /api/v1/payroll/benefit-openings/{id}/approve` | `payroll_change.approve` | BR-PRL-048 |
 | UC-PRL-063 | Reject an opening with a reason | `POST /api/v1/payroll/benefit-openings/{id}/reject` | `payroll_change.approve` | BR-PRL-048 |
 | UC-PRL-069 | Approve an application (balance checked again) | `POST /api/v1/payroll/benefit-applications/{id}/approve` | `payroll_change.approve` | BR-PRL-050 |
@@ -187,6 +199,8 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-035 | ISR on salaries: a month's total | `GET /api/v1/payroll/reports/isr` | `payroll.read` | BR-PRL-016, BR-PRL-028, BR-TAX-012 |
 | UC-PRL-044 | An employee's yearly ISR certificate | `GET /api/v1/payroll/reports/isr-certificate` | `payroll.read` | BR-PRL-016 |
 | UC-PRL-052 | List pay changes | `GET /api/v1/payroll/pay-changes` | `payroll.read` | BR-PRL-042 |
+| UC-PRL-115 | List file changes | `GET /api/v1/payroll/file-changes` | `payroll.read` | BR-PRL-077 |
+| UC-PRL-116 | See a file change with its revisions | `GET /api/v1/payroll/file-changes/{id}` | `payroll.read` | BR-PRL-077, BR-PRL-078 |
 | UC-PRL-055 | Loans and their deductions (the loan report) | `GET /api/v1/payroll/loans` | `payroll.read` | BR-PRL-046 |
 | UC-PRL-057 | List staff documents | `GET /api/v1/payroll/staff-documents` | `payroll.read` | BR-PRL-047 |
 | UC-PRL-060 | An employee's benefit account by benefit and cycle, at a date | `GET /api/v1/payroll/employees/{id}/benefits` | `payroll.read` | BR-PRL-048, BR-PRL-049 |
@@ -214,7 +228,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 - [UC-PRL-005: See a labour file](PRL/UC-PRL-005.md)
 
-- [UC-PRL-006: Change a labour file (not its salary)](PRL/UC-PRL-006.md)
+- [UC-PRL-006: Retired: Change a labour file (not its salary)](PRL/UC-PRL-006.md)
 
 - [UC-PRL-007: Set a salary from a date (retired)](PRL/UC-PRL-007.md)
 
@@ -306,7 +320,7 @@ Pay changes, pay concepts, loans and association fees, the IGSS opt-in and staff
 
 - [UC-PRL-053: Approve a pay change (a salary is typed back)](PRL/UC-PRL-053.md)
 
-- [UC-PRL-054: Reject a pay change with a reason](PRL/UC-PRL-054.md)
+- [UC-PRL-054: Close a pay change unauthorised ("No autorizada"), with a note](PRL/UC-PRL-054.md)
 
 - [UC-PRL-055: Loans and their deductions (the loan report)](PRL/UC-PRL-055.md)
 
@@ -316,7 +330,7 @@ Pay changes, pay concepts, loans and association fees, the IGSS opt-in and staff
 
 - [UC-PRL-058: Approve a staff document](PRL/UC-PRL-058.md)
 
-- [UC-PRL-059: Reject a staff document with a reason](PRL/UC-PRL-059.md)
+- [UC-PRL-059: Return a staff document for correction, with a note](PRL/UC-PRL-059.md)
 
 ## Use cases of T-PRL P4 (built 2026-12-15)
 
@@ -350,6 +364,34 @@ Benefit accounts, applications, vacation accrual, reports, the file's extra fiel
 
 - [UC-PRL-073: List the opening balances (the pending ones to decide)](PRL/UC-PRL-073.md)
 
+## Use cases of V338 HR-3 (stages A and B, backend built 2026-12-19)
+
+File-change requests in five scopes, with drafts, return for correction and "No autorizada" (V338:Q6, BR-PRL-077..079); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-3". Stage A is the backend of the file changes; stage B (UC-PRL-120..123 and the revisions of UC-PRL-051 to 054, 057 and 059) is the backend of the pay changes' and the documents' drafts, returns and corrections; the plans screen's web side and the screens follow in later stages. UC-PRL-006's direct change stays until the web stage moves the screens, and is retired then.
+
+- [UC-PRL-112: Propose a file change in one scope, with its reason (or save its draft)](PRL/UC-PRL-112.md)
+
+- [UC-PRL-113: Change a file-change request: complete a draft or correct a returned one, and send it](PRL/UC-PRL-113.md)
+
+- [UC-PRL-114: Discard a draft file change](PRL/UC-PRL-114.md)
+
+- [UC-PRL-115: List file changes](PRL/UC-PRL-115.md)
+
+- [UC-PRL-116: See a file change with its revisions](PRL/UC-PRL-116.md)
+
+- [UC-PRL-117: Authorise a file change (values in force checked unchanged)](PRL/UC-PRL-117.md)
+
+- [UC-PRL-118: Return a file change for correction, with a note](PRL/UC-PRL-118.md)
+
+- [UC-PRL-119: Close a file change unauthorised ("No autorizada"), with a note](PRL/UC-PRL-119.md)
+
+- [UC-PRL-120: Return a pay change for correction, with a note](PRL/UC-PRL-120.md)
+
+- [UC-PRL-121: Change a pay change: complete a draft or correct a returned one, and send it](PRL/UC-PRL-121.md)
+
+- [UC-PRL-122: Discard a draft pay change](PRL/UC-PRL-122.md)
+
+- [UC-PRL-123: Correct a returned staff document and send it again](PRL/UC-PRL-123.md)
+
 ## Implementation Status
 
 | UC | Status |
@@ -359,7 +401,7 @@ Benefit accounts, applications, vacation accrual, reports, the file's extra fiel
 | UC-PRL-003 | Revised, backend built 2026-12-19 (V338 PRL-0: the contract permissions, ISR method, names and licence status; BR-PRL-070; web pending); as built before it: revised, built 2026-12-15 (T-PRL P3: a note, the first salary only; no code beyond the retirement of UC-PRL-007); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); as built before it: built 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11; revised by T-PRL P4 (built 2026-12-15, backend and web): the extra fields; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
 | UC-PRL-004 | Revised, backend built 2026-12-19 (V338 PRL-0: the list carries the names; web pending); as built before it: implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-005 | Revised, backend built 2026-12-19 (V338 PRL-0: the contract permissions, ISR method, names and licence status; BR-PRL-070; web pending); as built before it: revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage); as built before it: built (backend and web, slice 20a, 2026-12-11); revised by T-PRL P4 (built 2026-12-15, backend and web): the extra fields, the benefits link and the vacation block; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
-| UC-PRL-006 | Revised, backend built 2026-12-19 (V338 PRL-0: the contract permissions, ISR method, names and licence status; BR-PRL-070; web pending); as built before it: revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); as built before it: built 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11; revised by T-PRL P4 (built 2026-12-15, backend and web): the extra fields |
+| UC-PRL-006 | Retired 2026-12-19 (V338 HR-3): the endpoint `PATCH /api/v1/payroll/employees/{id}`, its schema `LabourFilePatch` and its test cases TC-PRL-006-01..09 are removed (they moved to TC-PRL-112-12..14 and TC-PRL-117-10 and the existing 112 and 117 cases; the use case file lists where); the use case file keeps the id. Built until then in slice 20a (2026-12-11) |
 | UC-PRL-007 | Retired by T-PRL P3 (built 2026-12-15): replaced by UC-PRL-051 for `SUELDO`, its endpoint and its tests (TC-PRL-007-01 to -03) removed, TC-PRL-007-04 moved to TC-PRL-005-05 and its id never reused; as built before it: built (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-008 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-PRL-009 | Implemented (backend and web, slice 20a, 2026-12-11) |
@@ -397,15 +439,15 @@ Benefit accounts, applications, vacation accrual, reports, the file's extra fiel
 | UC-PRL-048 | Implemented 2026-12-15 (T-PRL P1, backend and web) |
 | UC-PRL-049 | Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advance credit, the per-dimension check); as built before it: built 2026-12-15 (T-PRL P1, backend and web); revised by T-PRL P4 (built 2026-12-15, backend and web): the close nets and re-reads the applications; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
 | UC-PRL-050 | Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advances in the list); as built before it: built 2026-12-15 (T-PRL P1, backend stage 2 and web stage 3) |
-| UC-PRL-051 | Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
-| UC-PRL-052 | Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
-| UC-PRL-053 | Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
-| UC-PRL-054 | Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
+| UC-PRL-051 | Revised, backend built 2026-12-19 (V338 HR-3 stage B: the draft, the open change counting drafts and returned ones, `previous_amount`; web pending); as built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
+| UC-PRL-052 | Revised, backend built 2026-12-19 (V338 HR-3 stage B: the new statuses and revisions; web pending); as built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
+| UC-PRL-053 | Revised, backend built 2026-12-19 (V338 HR-3 stage B: the stale check and the approver's comment; web pending); as built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
+| UC-PRL-054 | Revised, backend built 2026-12-19 (V338 HR-3 stage B: "Cerrar sin autorizar", the note checked; web pending); as built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
 | UC-PRL-055 | Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the file's tab; the company-wide report built 2026-12-18, V270 parity) |
 | UC-PRL-056 | Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
-| UC-PRL-057 | Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
+| UC-PRL-057 | Revised, backend built 2026-12-19 (V338 HR-3 stage B: the returned status and the revision; web pending); as built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
 | UC-PRL-058 | Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
-| UC-PRL-059 | Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
+| UC-PRL-059 | Revised, backend built 2026-12-19 (V338 HR-3 stage B: "Devolver", the note checked; web pending); as built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
 | UC-PRL-060 | Built 2026-12-15 (T-PRL P4 stage 2, backend and web) |
 | UC-PRL-061 | Built 2026-12-15 (T-PRL P4 stage 2, backend and web) |
 | UC-PRL-062 | Built 2026-12-15 (T-PRL P4 stage 2, backend and web) |
@@ -420,3 +462,15 @@ Benefit accounts, applications, vacation accrual, reports, the file's extra fiel
 | UC-PRL-071 | Built 2026-12-15 (T-PRL P4 stage 2, backend and web) |
 | UC-PRL-072 | Built 2026-12-15 (T-PRL P4 stage 2, backend and web) |
 | UC-PRL-073 | Built 2026-12-15 (T-PRL P4 stage 2, backend and web) |
+| UC-PRL-112 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-113 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-114 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-115 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-116 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-117 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-118 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-119 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-120 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |
+| UC-PRL-121 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |
+| UC-PRL-122 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |
+| UC-PRL-123 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |

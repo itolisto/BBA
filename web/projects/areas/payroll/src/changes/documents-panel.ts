@@ -96,7 +96,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <bba-status-tag [tone]="tone(doc.status)" [label]="'payroll.decision.' + doc.status | translate" />
                     </td>
                     <td class="hide-sm" data-testid="document-detail">
-                      @if (doc.status === 'RECHAZADO') {
+                      @if (doc.status === 'RECHAZADO' || doc.status === 'DEVUELTA') {
                         {{ doc.rejectReason ?? '—' }}
                       }
                       @if (doc.resolvedAt) {
@@ -127,6 +127,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         @if (own(doc)) {
                           <p class="text-secondary note" data-testid="own-document">{{ 'payroll.documents.ownDocument' | translate }}</p>
                         }
+                      }
+                      @if (doc.status === 'DEVUELTA' && own(doc) && session.can('payroll.employee')) {
+                        <bba-button
+                          variant="filled"
+                          size="sm"
+                          data-testid="correct-document"
+                          [label]="'payroll.requests.correct' | translate"
+                          (clicked)="correct(doc)"
+                        />
                       }
                     </td>
                   </tr>
@@ -232,6 +241,23 @@ export class DocumentsPanel {
     );
     if (document) {
       this.toast.success('payroll.documents.done.recorded');
+      this.changed.emit();
+    }
+  }
+
+  /** UC-PRL-123: the recorder corrects the returned document and sends it again. */
+  protected async correct(document: StaffDocumentResponse): Promise<void> {
+    const sent = await firstValueFrom(
+      this.dialog
+        .open<DocumentDialog, DocumentDialogData, StaffDocumentResponse>(DocumentDialog, {
+          ...dialogSize('md'),
+          data: { file: this.file(), document },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (sent) {
+      this.toast.success('payroll.documents.done.corrected');
       this.changed.emit();
     }
   }

@@ -27,6 +27,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
@@ -89,7 +90,7 @@ internal class StaffDocumentController(
     @RequiresPermission(PrlPermissions.READ)
     @GetMapping("/staff-documents")
     @Operation(operationId = "listStaffDocuments", summary = "UC-PRL-057: List staff documents")
-    @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = DecisionStatus::class)))
+    @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = DocumentStatus::class)))
     @Parameter(name = KIND, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = DocumentKind::class)))
     @Parameter(name = EMPLOYEE_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(
@@ -120,7 +121,7 @@ internal class StaffDocumentController(
         val parsed = listSpec.parse(request.parameterMap)
         val statuses = parsed.filter(STATUS)
         val kinds = parsed.filter(KIND)
-        allowed(statuses, DecisionStatus.entries.map { it.name }, STATUS)
+        allowed(statuses, DocumentStatus.entries.map { it.name }, STATUS)
         allowed(kinds, DocumentKind.entries.map { it.name }, KIND)
         return documents.list(
             parsed,
@@ -163,7 +164,7 @@ internal class StaffDocumentController(
     @PostMapping("/staff-documents/{id}/reject")
     @Operation(
         operationId = "rejectStaffDocument",
-        summary = "UC-PRL-059: Reject a staff document with a reason",
+        summary = "UC-PRL-059: Return a staff document for correction, with a note",
         responses = [
             ApiResponse(
                 responseCode = "200",
@@ -183,21 +184,77 @@ internal class StaffDocumentController(
         val docId = uuid(id)
         val version = IfMatch.parse(ifMatch)
         val fields = JsonBody.of(body, REASON)
-        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true)
+        val reason = fields.string(REASON, required = true, maxLength = DecisionNotes.MAX, trim = true, singleLine = true)
         fields.validate()
-        return answer(documents.reject(docId, version, checkNotNull(reason), session))
+        if (!DecisionNotes.isValid(checkNotNull(reason))) throw ApiException(PrlErrorCode.PRL_DECISION_NOTE_INVALID)
+        return answer(documents.returnForCorrection(docId, version, reason, session))
+    }
+
+    // ---- UC-PRL-123 ---------------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(PrlPermissions.EMPLOYEE)
+    @PutMapping("/staff-documents/{id}")
+    @Operation(
+        operationId = "updateStaffDocument",
+        summary = "UC-PRL-123: Correct a returned staff document and send it again",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = StaffDocumentResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = StaffDocumentUpdateRequest::class))])
+    fun update(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<StaffDocumentResponse> {
+        val docId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        val input = readSpan(body, documents.kindOf(docId), withKind = false)
+        return answer(documents.correct(docId, version, input, session))
     }
 
     // ---- reading ------------------------------------------------------------------------------------------------------------
 
     /** UC-PRL-056 E2: `days` is not accepted (`UNKNOWN_FIELD`); the span is checked here, the file's hire date and the overlap by the service. */
-    private fun readRecording(body: JsonNode?): StaffDocumentInput {
-        val fields = JsonBody.of(body, KIND, DATE_FROM, DATE_TO, REFERENCE)
+    private fun readRecording(body: JsonNode?): StaffDocumentInput = readSpan(body, null, withKind = true)
+
+    /**
+     * UC-PRL-056 and UC-PRL-123: with [withKind] the kind is read (a `SUSPENSION` is refused: V338 registers it with the run, BR-PRL-047);
+     * without it the document's own [fixed] kind rules and `salaryAdjustment` is read for an `AUSENCIA_SIN_GOCE`.
+     */
+    private fun readSpan(
+        body: JsonNode?,
+        fixed: DocumentKind?,
+        withKind: Boolean,
+    ): StaffDocumentInput {
+        val fields =
+            if (withKind) {
+                JsonBody.of(
+                    body,
+                    KIND,
+                    DATE_FROM,
+                    DATE_TO,
+                    REFERENCE,
+                )
+            } else {
+                JsonBody.of(body, DATE_FROM, DATE_TO, REFERENCE, SALARY_ADJUSTMENT)
+            }
         val extra = mutableListOf<FieldError>()
-        val kindText = fields.string(KIND, required = true, maxLength = MAX_CHOICE)
-        val kind = kindText?.let { text -> DocumentKind.entries.firstOrNull { it.name == text } }
-        if (kindText != null && kind == null) {
-            extra += FieldError(KIND, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to DocumentKind.entries.map { it.name }))
+        val kindText = if (withKind) fields.string(KIND, required = true, maxLength = MAX_CHOICE) else null
+        val kind = if (withKind) kindText?.let { text -> DocumentKind.entries.firstOrNull { it.name == text } } else fixed
+        if (kindText != null && (kind == null || kind == DocumentKind.SUSPENSION)) {
+            extra +=
+                FieldError(
+                    KIND,
+                    FieldErrorCode.NOT_ALLOWED_VALUE,
+                    mapOf("allowed" to DocumentKind.entries.filter { it != DocumentKind.SUSPENSION }.map { it.name }),
+                )
         }
         val from = fields.date(DATE_FROM)
         val to =
@@ -215,6 +272,9 @@ internal class StaffDocumentController(
                 extra += FieldError(DATE_TO, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to from.toString()))
             }
         }
+        val given = !withKind && body?.get(SALARY_ADJUSTMENT)?.isNull == false
+        val adjustment = if (given && kind == DocumentKind.AUSENCIA_SIN_GOCE) fields.integer(SALARY_ADJUSTMENT, 0, MAX_ADJUSTMENT) else null
+        if (given && kind != DocumentKind.AUSENCIA_SIN_GOCE) extra += FieldError(SALARY_ADJUSTMENT, FieldErrorCode.UNKNOWN_FIELD)
         val errors =
             try {
                 fields.validate()
@@ -223,7 +283,7 @@ internal class StaffDocumentController(
                 refused.fieldErrors + extra
             }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
-        return StaffDocumentInput(checkNotNull(kind), checkNotNull(from), to, checkNotNull(reference))
+        return StaffDocumentInput(checkNotNull(kind), checkNotNull(from), to, checkNotNull(reference), adjustment)
     }
 
     private fun answer(document: StaffDocumentResponse): ResponseEntity<StaffDocumentResponse> =
@@ -273,7 +333,8 @@ internal class StaffDocumentController(
         private const val MAX_CHOICE = 30
         private const val MAX_REFERENCE = 60
         private const val MIN_REFERENCE = 3
-        private const val MAX_REASON = 200
+        private const val SALARY_ADJUSTMENT = "salaryAdjustment"
+        private const val MAX_ADJUSTMENT = 100_000_000L
         private const val MAX_SPAN_DAYS = 366L
         private const val IF_MATCH_TEXT = "The document's version as the client read it, quoted: `\"1\"`"
         private val ISO_DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")

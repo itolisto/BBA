@@ -6,18 +6,28 @@ import { MatIcon } from '@angular/material/icon';
 import type { LabourFileResponse, StaffDocumentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, DateInputComponent, FieldComponent, type SelectOption, SelectComponent } from '@bba/ui';
+import {
+  BannerComponent,
+  ButtonComponent,
+  DateInputComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  type SelectOption,
+  SelectComponent
+} from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import { CHANGE_LIMITS, DOCUMENT_KINDS, needsEnd, spanDays } from './changes-rules';
 
 export interface DocumentDialogData {
   readonly file: LabourFileResponse;
+  /** A returned document to correct and send again (UC-PRL-123): its kind stays, the dialog sends `PUT`. */
+  readonly document?: StaffDocumentResponse;
 }
 
 /**
- * "Registrar documento" (UC-PRL-056, BR-PRL-047): a contract, a paid leave, an unpaid absence or a suspension, with its dates and the
- * paper's reference. The days are the span's calendar days, shown here and computed by the API (never typed). Another person approves it
+ * "Registrar documento" (UC-PRL-056, BR-PRL-047): a contract, a paid leave or an unpaid absence (a suspension is registered with the
+ * run, HR-1), with its dates and the paper's reference. Given a returned document it corrects it and sends it again (UC-PRL-123). The days are the span's calendar days, shown here and computed by the API (never typed). Another person approves it
  * (UC-PRL-058). `dateTo` is asked in every kind but a contract. One `Idempotency-Key` per intention.
  */
 @Component({
@@ -28,18 +38,25 @@ export interface DocumentDialogData {
     MatDialogActions,
     MatIcon,
     ReactiveFormsModule,
+    BannerComponent,
     ButtonComponent,
     DateInputComponent,
     FieldComponent,
+    MoneyInputComponent,
     SelectComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ 'payroll.documents.dialog.title' | translate }}</h2>
+    <h2 mat-dialog-title>{{ (document ? 'payroll.documents.dialog.editTitle' : 'payroll.documents.dialog.title') | translate }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <p class="text-secondary intro">{{ 'payroll.documents.dialog.intro' | translate }}</p>
+        @if (document && document.rejectReason) {
+          <bba-banner tone="warning" data-testid="returned-note">{{
+            'payroll.requests.returnedNote' | translate: { note: document.rejectReason }
+          }}</bba-banner>
+        }
         <div class="form-stack">
           <bba-select
             data-testid="document-kind"
@@ -65,6 +82,15 @@ export interface DocumentDialogData {
             @if (days() !== null) {
               <p class="text-secondary" data-testid="document-days">{{ 'payroll.documents.dialog.days' | translate: { days: days() } }}</p>
             }
+          }
+          @if (document && values().kind === 'AUSENCIA_SIN_GOCE') {
+            <bba-money-input
+              data-testid="document-adjustment"
+              name="salaryAdjustment"
+              [label]="'payroll.documents.dialog.adjustment' | translate"
+              [hint]="'payroll.documents.dialog.adjustmentHint' | translate"
+              [control]="form.controls.salaryAdjustment"
+            />
           }
           <bba-field
             name="reference"
@@ -111,6 +137,7 @@ export class DocumentDialog {
   private readonly key = new IdempotencyKey();
 
   protected readonly file = this.data.file;
+  protected readonly document = this.data.document ?? null;
   protected readonly limits = CHANGE_LIMITS;
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
@@ -120,10 +147,11 @@ export class DocumentDialog {
   }));
 
   protected readonly form = new FormGroup({
-    kind: new FormControl<string | null>('AUSENCIA_SIN_GOCE', { validators: [Validators.required] }),
-    dateFrom: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    dateTo: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    reference: new FormControl('', {
+    kind: new FormControl<string | null>(this.data.document?.kind ?? 'AUSENCIA_SIN_GOCE', { validators: [Validators.required] }),
+    dateFrom: new FormControl(this.data.document?.dateFrom ?? '', { nonNullable: true, validators: [Validators.required] }),
+    dateTo: new FormControl(this.data.document?.dateTo ?? '', { nonNullable: true, validators: [Validators.required] }),
+    salaryAdjustment: new FormControl<number | null>(this.data.document?.salaryAdjustment ?? null),
+    reference: new FormControl(this.data.document?.reference ?? '', {
       nonNullable: true,
       validators: [
         Validators.required,
@@ -133,13 +161,14 @@ export class DocumentDialog {
     })
   });
 
-  private readonly values = toSignal(this.form.valueChanges.pipe(startWith(this.form.getRawValue())), {
+  protected readonly values = toSignal(this.form.valueChanges.pipe(startWith(this.form.getRawValue())), {
     initialValue: this.form.getRawValue()
   });
   protected readonly askEnd = computed(() => needsEnd(this.values().kind ?? ''));
   protected readonly days = computed(() => (this.askEnd() ? spanDays(this.values().dateFrom, this.values().dateTo) : null));
 
   constructor() {
+    if (this.document) this.form.controls.kind.disable({ emitEvent: false });
     this.form.controls.kind.valueChanges.pipe(startWith(this.form.controls.kind.value)).subscribe((kind) => {
       const to = this.form.controls.dateTo;
       to.setValidators(needsEnd(kind ?? '') ? [Validators.required] : []);
@@ -166,17 +195,20 @@ export class DocumentDialog {
     this.failure.set(null);
     this.dialogRef.disableClose = true;
     try {
-      const document = await firstValueFrom(
-        this.api.recordStaffDocument(
-          { path: { id: this.file.id }, header: { 'Idempotency-Key': this.key.current() } },
-          {
-            kind: v.kind as StaffDocumentResponse['kind'],
-            dateFrom: v.dateFrom,
-            ...(ask ? { dateTo: v.dateTo } : {}),
-            reference: v.reference.trim()
-          }
-        )
-      );
+      const dates = { dateFrom: v.dateFrom, ...(ask ? { dateTo: v.dateTo } : {}), reference: v.reference.trim() };
+      const document = this.document
+        ? await firstValueFrom(
+            this.api.updateStaffDocument(
+              { path: { id: this.document.id }, header: { 'If-Match': `"${this.document.version}"` } },
+              { ...dates, ...(v.kind === 'AUSENCIA_SIN_GOCE' ? { salaryAdjustment: v.salaryAdjustment } : {}) }
+            )
+          )
+        : await firstValueFrom(
+            this.api.recordStaffDocument(
+              { path: { id: this.file.id }, header: { 'Idempotency-Key': this.key.current() } },
+              { kind: v.kind as StaffDocumentResponse['kind'], ...dates }
+            )
+          );
       this.dialogRef.close(document);
     } catch (error) {
       const failure = toApiError(error);

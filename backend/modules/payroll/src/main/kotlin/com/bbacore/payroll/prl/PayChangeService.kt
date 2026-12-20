@@ -8,6 +8,7 @@ import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -25,6 +26,7 @@ import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
@@ -40,10 +42,12 @@ internal class PayChangeInput(
     val support: String,
     val agreement: String?,
     val indicator: String?,
+    /** V338 HR-3: saved as a draft (no round) instead of sent. */
+    val draft: Boolean = false,
 )
 
 /**
- * UC-PRL-051..054 (BR-PRL-042, BR-PRL-043, BR-PRL-046): the pay changes. A change is proposed by one person and approved or rejected by
+ * UC-PRL-051..054, UC-PRL-120..122 (BR-PRL-042, BR-PRL-043, BR-PRL-046): the pay changes. A change is proposed by one person and approved or rejected by
  * another in a `PAYROLL_CHANGE` round of one step; approving writes the salary row, the standing concept or the loan. Plain SQL under
  * locks taken in one order: the change, its round (the engine's step), the file, then the insert; the database's guards keep each
  * invariant again (`V20261214580000__prl_pay_changes`).
@@ -55,6 +59,7 @@ internal class PayChangeService(
     private val audit: AuditWriter,
     private val parameters: LegalParameters,
     private val clock: Clock,
+    private val mapper: JsonMapper,
 ) {
     private class FileRow(
         val id: UUID,
@@ -77,21 +82,20 @@ internal class PayChangeService(
     ): PayChangeResponse {
         val file = lockFile(fileId) ?: throw notFound() // E9
         if (file.status != "ACTIVO") throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to file.status)) // E3
-        pendingOf(fileId)?.let { throw ApiException(PrlErrorCode.PRL_CHANGE_PENDING, mapOf("change" to it.toString())) } // E4
+        openOf(fileId)?.let { throw ApiException(PrlErrorCode.PRL_CHANGE_PENDING, mapOf("change" to it.toString())) } // E4
         checkDay(input.effectiveFrom, file) // E5
-        val applied = resolveDate(file.frequency, input.effectiveFrom) // A2
-        takenReason(file, input.kind, applied)?.let { throw dateInvalid(it) } // E5
-        checkAmounts(file, input, applied) // E2, E6, E7, E8
+        // A draft waits for the date's resolution and the amounts' checks until it is sent (UC-PRL-121).
+        val applied = if (input.draft) input.effectiveFrom else prepare(file, input)
         val id = UuidV7.generate(clock.instant())
-        val round = approvals.submit(Subject(SubjectType.PAYROLL_CHANGE, id), session.userId)
+        val round = if (input.draft) null else approvals.submit(Subject(SubjectType.PAYROLL_CHANGE, id), session.userId).id
         val now = clock.instant().toSqlTimestamp()
         jdbc
             .sql(
                 "INSERT INTO payroll_pay_change (id, tenant_id, payroll_employee_id, kind, amount, principal, opt_in, effective_from, " +
-                    "support, agreement, indicator, status, round_id, proposed_by, created_at, created_by, " +
+                    "support, agreement, indicator, status, round_id, previous_amount, proposed_by, created_at, created_by, " +
                     "updated_at, updated_by) VALUES " +
-                    "(:id, :tenant, :file, :kind, :amount, :principal, :optIn, :from, :support, :agreement, :indicator, 'PENDIENTE', " +
-                    ":round, :user, :now, :user, :now, :user)",
+                    "(:id, :tenant, :file, :kind, :amount, :principal, :optIn, :from, :support, :agreement, :indicator, :status, " +
+                    ":round, :previous, :user, :now, :user, :now, :user)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("file", fileId)
@@ -103,14 +107,16 @@ internal class PayChangeService(
             .param("support", input.support)
             .param("agreement", input.agreement)
             .param("indicator", input.indicator)
-            .param("round", round.id)
+            .param("status", if (input.draft) "BORRADOR" else "PENDIENTE")
+            .param("round", round)
+            .param("previous", previousOf(fileId, input.kind, applied))
             .param("user", session.userId)
             .param("now", now)
             .update()
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
-                action = "payroll_pay_change.propose",
+                action = if (input.draft) "payroll_pay_change.draft" else "payroll_pay_change.propose",
                 entityType = ENTITY,
                 entityId = id,
                 after =
@@ -125,6 +131,227 @@ internal class PayChangeService(
         return checkNotNull(read(id))
     }
 
+    /** The checks a proposal and a send share: the date's resolution and the amounts (E2, E5 to E8); returns the date applied. */
+    private fun prepare(
+        file: FileRow,
+        input: PayChangeInput,
+    ): LocalDate {
+        val applied = resolveDate(file.frequency, input.effectiveFrom) // A2
+        takenReason(file, input.kind, applied)?.let { throw dateInvalid(it) } // E5
+        checkAmounts(file, input, applied) // E2, E6, E7, E8
+        return applied
+    }
+
+    // ---- UC-PRL-121 ---------------------------------------------------------------------------------------------------------
+
+    /** The kind of the change [id], for the controller to read the body by it; a change that is not the company's is not found. */
+    @Transactional(readOnly = true)
+    fun kindOf(id: UUID): PayChangeKind =
+        jdbc
+            .sql("SELECT kind FROM payroll_pay_change WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(String::class.java)
+            .optional()
+            .map { PayChangeKind.valueOf(it) }
+            .orElseThrow { notFound() }
+
+    @Transactional
+    fun update(
+        id: UUID,
+        expectedVersion: Long,
+        input: PayChangeInput,
+        session: CurrentSession,
+    ): PayChangeResponse {
+        val change = lockChange(id) ?: throw notFound() // E4
+        requireProposer(change, session) // E1
+        if (change.status != PayChangeStatus.BORRADOR && change.status != PayChangeStatus.DEVUELTA) throw statusInvalid(change.status) // E3
+        versionCheck(change, expectedVersion) // E4
+        if (input.draft && change.status != PayChangeStatus.BORRADOR) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(DRAFT, FieldErrorCode.NOT_ALLOWED_VALUE)),
+            ) // E2
+        }
+        val file = checkNotNull(lockFile(change.employeeId)) { "a change's file is never deleted" }
+        if (file.status != "ACTIVO") throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to file.status)) // E5
+        checkDay(input.effectiveFrom, file) // E6
+        val now = clock.instant().toSqlTimestamp()
+        if (input.draft) {
+            // A1: the draft saved in place, at the same revision.
+            updateRow(
+                "UPDATE payroll_pay_change SET amount = :amount, principal = :principal, opt_in = :optIn, effective_from = :from, " +
+                    "support = :support, agreement = :agreement, indicator = :indicator, previous_amount = :previous, " +
+                    "updated_at = :now, updated_by = :user, version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                change,
+                session,
+                now,
+                contentParams(input, input.effectiveFrom, previousOf(change.employeeId, change.kind, input.effectiveFrom)),
+            )
+            auditUpdate("payroll_pay_change.update", change, file, input, input.effectiveFrom, session)
+            return checkNotNull(read(id))
+        }
+        val applied = prepare(file, input) // E6
+        keepRevision(change, session, now)
+        val round = approvals.submit(Subject(SubjectType.PAYROLL_CHANGE, id), session.userId)
+        updateRow(
+            "UPDATE payroll_pay_change SET amount = :amount, principal = :principal, opt_in = :optIn, effective_from = :from, " +
+                "support = :support, agreement = :agreement, indicator = :indicator, previous_amount = :previous, " +
+                "status = 'PENDIENTE', round_id = :round, revision = revision + 1, reject_reason = NULL, resolved_by = NULL, " +
+                "resolved_at = NULL, decision_note = NULL, updated_at = :now, updated_by = :user, version = version + 1 " +
+                "WHERE tenant_id = :tenant AND id = :id AND version = :version",
+            change,
+            session,
+            now,
+            contentParams(input, applied, previousOf(change.employeeId, change.kind, applied)) + mapOf("round" to round.id),
+        )
+        auditUpdate("payroll_pay_change.send", change, file, input, applied, session)
+        return checkNotNull(read(id))
+    }
+
+    private fun contentParams(
+        input: PayChangeInput,
+        date: LocalDate,
+        previous: Long?,
+    ): Map<String, Any?> =
+        mapOf(
+            "amount" to input.amount,
+            "principal" to input.principal,
+            "optIn" to input.optIn,
+            "from" to date,
+            "support" to input.support,
+            "agreement" to input.agreement,
+            "indicator" to input.indicator,
+            "previous" to previous,
+        )
+
+    private fun auditUpdate(
+        action: String,
+        change: Locked,
+        file: FileRow,
+        input: PayChangeInput,
+        date: LocalDate,
+        session: CurrentSession,
+    ) = audit.write(
+        AuditEvent(
+            actor = AuditActor.User(session.userId),
+            action = action,
+            entityType = ENTITY,
+            entityId = change.id,
+            before = mapOf("status" to change.status.name, "revision" to change.revision),
+            after =
+                mapOf(
+                    "employeeCode" to file.code,
+                    "kind" to change.kind.name,
+                    "amount" to input.amount,
+                    "effectiveFrom" to date.toString(),
+                ),
+        ),
+    )
+
+    /** BR-PRL-078: the revision a send leaves, with the note that returned it, kept before the change moves on. */
+    private fun keepRevision(
+        change: Locked,
+        session: CurrentSession,
+        now: java.time.OffsetDateTime,
+    ) {
+        val snapshot =
+            mapOf(
+                "kind" to change.kind.name,
+                "amount" to change.amount,
+                "principal" to change.principal,
+                "optIn" to change.optIn,
+                "effectiveFrom" to change.effectiveFrom.toString(),
+                "support" to change.support,
+                "agreement" to change.agreement,
+                "indicator" to change.indicator,
+                "previousAmount" to change.previousAmount,
+                "status" to change.status.name,
+                "rejectReason" to change.rejectReason,
+                "resolvedBy" to change.resolvedBy?.toString(),
+                "resolvedAt" to change.resolvedAt?.toString(),
+                "roundId" to change.roundId?.toString(),
+            )
+        jdbc
+            .sql(
+                "INSERT INTO payroll_request_revision (id, tenant_id, subject_kind, subject_id, revision, snapshot, note, recorded_by, " +
+                    "recorded_at) VALUES (:id, :tenant, 'PAY_CHANGE', :subject, :revision, CAST(:snapshot AS jsonb), :note, :user, :now)",
+            ).param("id", UuidV7.generate(clock.instant()))
+            .param("tenant", TenantContext.require())
+            .param("subject", change.id)
+            .param("revision", change.revision)
+            .param("snapshot", mapper.writeValueAsString(snapshot))
+            .param("note", change.rejectReason)
+            .param("user", session.userId)
+            .param("now", now)
+            .update()
+    }
+
+    // ---- UC-PRL-122 ---------------------------------------------------------------------------------------------------------
+
+    @Transactional
+    fun discard(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): PayChangeResponse {
+        val change = lockChange(id) ?: throw notFound() // E3
+        requireProposer(change, session) // E1
+        if (change.status != PayChangeStatus.BORRADOR) throw statusInvalid(change.status) // E2
+        versionCheck(change, expectedVersion) // E3
+        updateRow(
+            "UPDATE payroll_pay_change SET status = 'DESCARTADA', updated_at = :now, updated_by = :user, version = version + 1 " +
+                "WHERE tenant_id = :tenant AND id = :id AND version = :version",
+            change,
+            session,
+            clock.instant().toSqlTimestamp(),
+            emptyMap(),
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "payroll_pay_change.discard",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("status" to PayChangeStatus.BORRADOR.name),
+                after = mapOf("status" to PayChangeStatus.DESCARTADA.name, "kind" to change.kind.name),
+            ),
+        )
+        return checkNotNull(read(id))
+    }
+
+    private fun updateRow(
+        sql: String,
+        change: Locked,
+        session: CurrentSession,
+        now: java.time.OffsetDateTime,
+        extra: Map<String, Any?>,
+    ) {
+        val updated =
+            jdbc
+                .sql(sql)
+                .params(
+                    extra +
+                        mapOf(
+                            "user" to session.userId,
+                            "now" to now,
+                            "tenant" to TenantContext.require(),
+                            "id" to change.id,
+                            "version" to change.version,
+                        ),
+                ).update()
+        check(updated == 1) { "the change was locked, so the conditional update must find it" }
+    }
+
+    private fun requireProposer(
+        change: Locked,
+        session: CurrentSession,
+    ) {
+        if (change.proposedBy != session.userId) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("reason" to "NOT_PROPOSER"))
+        }
+    }
+
     // ---- UC-PRL-053 ---------------------------------------------------------------------------------------------------------
 
     @Transactional
@@ -135,13 +362,15 @@ internal class PayChangeService(
         session: CurrentSession,
     ): PayChangeResponse {
         val change = lockChange(id) ?: throw notFound()
-        if (change.status != DecisionStatus.PENDIENTE) throw statusInvalid(change.status) // E3
+        if (change.status != PayChangeStatus.PENDIENTE) throw statusInvalid(change.status) // E3
         versionCheck(change, expectedVersion) // E2
         val file = checkNotNull(lockFile(change.employeeId)) { "a change's file is never deleted" }
         if (file.status != "ACTIVO") throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to file.status)) // E6
-        approvals.approve(change.roundId, session.userId) // E4: the proposer is barred by the engine, an administrator included
-        val salary = if (change.kind == PayChangeKind.SUELDO) typedSalary(body) else noBody(body) // E5, E9
-        if (salary != null && salary != change.amount) throw ApiException(PrlErrorCode.PRL_CHANGE_CONFIRMATION_MISMATCH) // E5
+        // E4: the proposer is barred by the engine, an administrator included
+        approvals.approve(checkNotNull(change.roundId), session.userId)
+        val typed = approvalBody(change.kind, body) // E5, E9
+        if (typed.salary != null && typed.salary != change.amount) throw ApiException(PrlErrorCode.PRL_CHANGE_CONFIRMATION_MISMATCH) // E5
+        checkUnmoved(change) // E10
         val applied = resolveDate(file.frequency, change.effectiveFrom) // A1
         takenReason(file, change.kind, applied)?.let { throw dateInvalid(it) } // E8
         if (change.kind == PayChangeKind.SUELDO) checkMinimum(file, applied, change.amount) // E7
@@ -152,9 +381,10 @@ internal class PayChangeService(
             jdbc
                 .sql(
                     "UPDATE payroll_pay_change SET status = 'APROBADO', resolved_by = :user, resolved_at = :now, effective_from = :from, " +
-                        "updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "decision_note = :note, updated_at = :now, updated_by = :user, version = version + 1 " +
                         "WHERE tenant_id = :tenant AND id = :id AND version = :version",
                 ).param("user", session.userId)
+                .param("note", typed.note)
                 .param("now", now)
                 .param("from", applied)
                 .param("tenant", TenantContext.require())
@@ -176,58 +406,53 @@ internal class PayChangeService(
                 action = "payroll_pay_change.approve",
                 entityType = ENTITY,
                 entityId = id,
-                before = mapOf("status" to DecisionStatus.PENDIENTE.name, "previousAmount" to before),
+                before = mapOf("status" to PayChangeStatus.PENDIENTE.name, "previousAmount" to before),
                 after =
                     mapOf(
                         "employeeCode" to file.code,
                         "kind" to change.kind.name,
                         "amount" to change.amount,
                         "effectiveFrom" to applied.toString(),
-                        "status" to DecisionStatus.APROBADO.name,
+                        "status" to PayChangeStatus.APROBADO.name,
                     ),
             ),
         )
         return checkNotNull(read(id))
     }
 
-    // ---- UC-PRL-054 ---------------------------------------------------------------------------------------------------------
+    // ---- UC-PRL-054, UC-PRL-120 ---------------------------------------------------------------------------------------------
 
+    /** UC-PRL-120 (to [PayChangeStatus.DEVUELTA]) and UC-PRL-054 (to [PayChangeStatus.RECHAZADO], "No autorizada"); [note] is checked. */
     @Transactional
-    fun reject(
+    fun decide(
         id: UUID,
         expectedVersion: Long,
-        reason: String,
+        status: PayChangeStatus,
+        note: String,
         session: CurrentSession,
     ): PayChangeResponse {
+        require(status == PayChangeStatus.DEVUELTA || status == PayChangeStatus.RECHAZADO)
         val change = lockChange(id) ?: throw notFound()
-        if (change.status != DecisionStatus.PENDIENTE) throw statusInvalid(change.status) // E3
+        if (change.status != PayChangeStatus.PENDIENTE) throw statusInvalid(change.status) // E3
         versionCheck(change, expectedVersion)
-        approvals.reject(change.roundId, session.userId, reason) // E4
+        approvals.reject(checkNotNull(change.roundId), session.userId, note) // E4
         lockFile(change.employeeId)
-        val now = clock.instant().toSqlTimestamp()
-        val updated =
-            jdbc
-                .sql(
-                    "UPDATE payroll_pay_change SET status = 'RECHAZADO', resolved_by = :user, resolved_at = " +
-                        ":now, reject_reason = :reason, " +
-                        "updated_at = :now, updated_by = :user, version = version + 1 " +
-                        "WHERE tenant_id = :tenant AND id = :id AND version = :version",
-                ).param("user", session.userId)
-                .param("now", now)
-                .param("reason", reason)
-                .param("tenant", TenantContext.require())
-                .param("id", id)
-                .param("version", change.version)
-                .update()
-        check(updated == 1) { "the change was locked, so the conditional update must find it" }
+        updateRow(
+            "UPDATE payroll_pay_change SET status = '${status.name}', resolved_by = :user, resolved_at = :now, reject_reason = :note, " +
+                "updated_at = :now, updated_by = :user, version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
+            change,
+            session,
+            clock.instant().toSqlTimestamp(),
+            mapOf("note" to note),
+        )
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
-                action = "payroll_pay_change.reject",
+                action = if (status == PayChangeStatus.DEVUELTA) "payroll_pay_change.return" else "payroll_pay_change.reject",
                 entityType = ENTITY,
                 entityId = id,
-                before = mapOf("status" to DecisionStatus.PENDIENTE.name),
-                after = mapOf("status" to DecisionStatus.RECHAZADO.name, "reason" to reason, "kind" to change.kind.name),
+                before = mapOf("status" to PayChangeStatus.PENDIENTE.name),
+                after = mapOf("status" to status.name, "reason" to note, "kind" to change.kind.name),
             ),
         )
         return checkNotNull(read(id))
@@ -347,15 +572,24 @@ internal class PayChangeService(
         val optIn: Boolean?,
         val effectiveFrom: LocalDate,
         val support: String,
-        val status: DecisionStatus,
-        val roundId: UUID,
+        val status: PayChangeStatus,
+        val roundId: UUID?,
+        val agreement: String?,
+        val indicator: String?,
+        val previousAmount: Long?,
+        val rejectReason: String?,
+        val resolvedBy: UUID?,
+        val resolvedAt: java.time.Instant?,
+        val proposedBy: UUID,
+        val revision: Int,
         val version: Long,
     )
 
     private fun lockChange(id: UUID): Locked? =
         jdbc
             .sql(
-                "SELECT id, payroll_employee_id, kind, amount, principal, opt_in, effective_from, support, status, round_id, version " +
+                "SELECT id, payroll_employee_id, kind, amount, principal, opt_in, effective_from, support, status, round_id, agreement, " +
+                    "indicator, previous_amount, reject_reason, resolved_by, resolved_at, proposed_by, revision, version " +
                     "FROM payroll_pay_change WHERE tenant_id = :tenant AND id = :id FOR UPDATE",
             ).param("tenant", TenantContext.require())
             .param("id", id)
@@ -369,8 +603,16 @@ internal class PayChangeService(
                     optIn = rs.getBoolean("opt_in").takeUnless { rs.wasNull() },
                     effectiveFrom = rs.getObject("effective_from", LocalDate::class.java),
                     support = rs.getString("support"),
-                    status = DecisionStatus.valueOf(rs.getString("status")),
+                    status = PayChangeStatus.valueOf(rs.getString("status")),
                     roundId = rs.getObject("round_id", UUID::class.java),
+                    agreement = rs.getString("agreement"),
+                    indicator = rs.getString("indicator"),
+                    previousAmount = rs.getLong("previous_amount").takeUnless { rs.wasNull() },
+                    rejectReason = rs.getString("reject_reason"),
+                    resolvedBy = rs.getObject("resolved_by", UUID::class.java),
+                    resolvedAt = rs.getTimestamp("resolved_at")?.toInstant(),
+                    proposedBy = rs.getObject("proposed_by", UUID::class.java),
+                    revision = rs.getInt("revision"),
                     version = rs.getLong("version"),
                 )
             }.optional()
@@ -397,11 +639,12 @@ internal class PayChangeService(
             }.optional()
             .orElse(null)
 
-    private fun pendingOf(fileId: UUID): UUID? =
+    /** The employee's one open change (`BORRADOR`, `PENDIENTE` or `DEVUELTA`, BR-PRL-078), or null. */
+    private fun openOf(fileId: UUID): UUID? =
         jdbc
             .sql(
-                "SELECT id FROM payroll_pay_change WHERE tenant_id = :tenant AND payroll_employee_id = :file AND status = 'PENDIENTE' " +
-                    "ORDER BY id LIMIT 1",
+                "SELECT id FROM payroll_pay_change WHERE tenant_id = :tenant AND payroll_employee_id = :file " +
+                    "AND status IN ('BORRADOR', 'PENDIENTE', 'DEVUELTA') ORDER BY id LIMIT 1",
             ).param("tenant", TenantContext.require())
             .param("file", fileId)
             .query(UUID::class.java)
@@ -590,18 +833,46 @@ internal class PayChangeService(
         }
     }
 
-    /** The salary typed back: required and a whole number of cents (UC-PRL-053 E9). */
-    private fun typedSalary(body: JsonNode?): Long {
-        val fields = JsonBody.of(body ?: EMPTY_BODY, SALARY)
-        val salary = fields.integer(SALARY, 1, MAX_AMOUNT)
-        fields.validate()
-        return checkNotNull(salary)
+    /** The value in force before [date] that a change of [kind] replaces (the salary or the concept), null for a kind with none. */
+    private fun previousOf(
+        fileId: UUID,
+        kind: PayChangeKind,
+        date: LocalDate,
+    ): Long? =
+        when (kind) {
+            PayChangeKind.SUELDO -> salaryOn(fileId, date)
+            PayChangeKind.COMISION,
+            PayChangeKind.BONO_EXTRA,
+            PayChangeKind.INCENTIVO_PRODUCTIVIDAD,
+            PayChangeKind.CUOTA_ASOCIACION,
+            -> conceptOn(fileId, kind, date)
+            PayChangeKind.COTIZACION_INCENTIVO, PayChangeKind.PRESTAMO -> null
+        }
+
+    /** UC-PRL-053 E10 (BR-PRL-042): the value the proposer saw is still the one in force before the change's own date. */
+    private fun checkUnmoved(change: Locked) {
+        if (change.kind == PayChangeKind.COTIZACION_INCENTIVO || change.kind == PayChangeKind.PRESTAMO) return
+        if (previousOf(change.employeeId, change.kind, change.effectiveFrom) != change.previousAmount) {
+            throw ApiException(PrlErrorCode.PRL_REQUEST_STALE, mapOf("fields" to listOf(AMOUNT)))
+        }
     }
 
-    /** Every other kind takes no body: a field in it is `UNKNOWN_FIELD` (UC-PRL-053 E9). */
-    private fun noBody(body: JsonNode?): Long? {
-        if (body != null && body.isObject) JsonBody.of(body).validate()
-        return null
+    private class ApprovalBody(
+        val salary: Long?,
+        val note: String?,
+    )
+
+    /** The body of an approval: the salary typed back (required for a `SUELDO`, refused for the others) and the optional comment. */
+    private fun approvalBody(
+        kind: PayChangeKind,
+        body: JsonNode?,
+    ): ApprovalBody {
+        val node = body ?: EMPTY_BODY
+        val fields = if (kind == PayChangeKind.SUELDO) JsonBody.of(node, SALARY, NOTE) else JsonBody.of(node, NOTE)
+        val salary = if (kind == PayChangeKind.SUELDO) fields.integer(SALARY, 1, MAX_AMOUNT) else null
+        val note = fields.string(NOTE, required = false, maxLength = DecisionNotes.MAX, trim = true, singleLine = true)
+        fields.validate()
+        return ApprovalBody(salary, note)
     }
 
     // ---- writes of an approval ----------------------------------------------------------------------------------------------
@@ -718,7 +989,7 @@ internal class PayChangeService(
             support = rs.getString("support"),
             agreement = rs.getString("agreement"),
             indicator = rs.getString("indicator"),
-            status = DecisionStatus.valueOf(rs.getString("status")),
+            status = PayChangeStatus.valueOf(rs.getString("status")),
             roundId = rs.getObject("round_id", UUID::class.java),
             proposedBy = rs.getObject("proposed_by", UUID::class.java),
             proposedAt = rs.instant("created_at"),
@@ -726,13 +997,16 @@ internal class PayChangeService(
             resolvedAt = rs.getTimestamp("resolved_at")?.toInstant(),
             rejectReason = rs.getString("reject_reason"),
             previousAmount = rs.getLong("previous_amount").takeUnless { rs.wasNull() },
+            revision = rs.getInt("revision"),
+            decisionNote = rs.getString("decision_note"),
             version = rs.getLong("version"),
         )
     }
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
-    private fun statusInvalid(status: DecisionStatus) = ApiException(PrlErrorCode.PRL_CHANGE_STATUS_INVALID, mapOf("status" to status.name))
+    private fun statusInvalid(status: PayChangeStatus) =
+        ApiException(PrlErrorCode.PRL_CHANGE_STATUS_INVALID, mapOf("status" to status.name))
 
     private fun dateInvalid(reason: String) = ApiException(PrlErrorCode.PRL_CHANGE_DATE_INVALID, mapOf("reason" to reason))
 
@@ -753,6 +1027,8 @@ internal class PayChangeService(
         private const val KIND = "kind"
         private const val AMOUNT = "amount"
         private const val SALARY = "salary"
+        private const val NOTE = "note"
+        private const val DRAFT = "draft"
         private const val SIXTEENTH = 16
         private const val MAX_MONTHS = 24
         private const val MAX_AMOUNT = 100_000_000L
@@ -766,7 +1042,7 @@ internal class PayChangeService(
         const val SELECT =
             "SELECT c.id, c.payroll_employee_id, f.employee_code, c.kind, c.amount, c.principal, c.opt_in, c.effective_from, c.support, " +
                 "c.agreement, c.indicator, c.status, c.round_id, c.proposed_by, c.created_at, c.resolved_by, c.resolved_at, " +
-                "c.reject_reason, c.version, " +
+                "c.reject_reason, c.revision, c.decision_note, c.version, " +
                 "CASE WHEN c.kind = 'SUELDO' THEN (SELECT s.monthly_salary FROM payroll_salary s WHERE s.tenant_id = c.tenant_id " +
                 "AND s.payroll_employee_id = c.payroll_employee_id AND s.valid_from < c.effective_from ORDER " +
                 "BY s.valid_from DESC LIMIT 1) " +

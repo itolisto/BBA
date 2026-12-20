@@ -21,6 +21,8 @@
 
 **Revision, T-PRL P3 (built 2026-12-15; ADR-0017 amendment 20):** `payroll` declares the plan of `PAYROLL_CHANGE` (`PayrollChangeApprovalPlans`): a pay change of an employee, one step, `SUBMIT` by a holder of `payroll.employee` and `APPROVE` or `REJECT` by a holder of `payroll_change.approve`, the submitter barred (`SUBMITTER`), no withdrawal; the rules it rests on are BR-APR-001, BR-APR-002 and BR-PRL-042. The plans screen shows one plan more (TC-APR-001-01 and -02's counts and TC-APR-001-04's registry change with the code stage). The staff documents have no round and are not a plan (BR-PRL-047).
 
+**Revision, V338 HR-3 stage A (built 2026-12-19; ADR-0017 amendment 24):** `payroll` also declares the plan of `PAYROLL_FILE_CHANGE` (`PayrollFileChangeApprovalPlans`): a request to change an employee's labour file (UC-PRL-112..119), one step, `SUBMIT` by a holder of `payroll.employee` and `APPROVE` or `REJECT` by a holder of `payroll_change.approve`, the submitter barred (`SUBMITTER`, an administrator included), no withdrawal; a request returned for correction is sent again on a new round of the same subject (several rounds per subject, as `BUDGET_SEGMENT`). The rules it rests on are BR-APR-001, BR-APR-002, BR-PRL-077 and BR-PRL-078. The plans screen shows one plan more (the web label and the e2e count of `apr.plans.spec.ts` move with HR-3's web stage).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
