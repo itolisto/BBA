@@ -77,8 +77,8 @@ The codes of the solidarity association's member services (ADR-0030, T-ASOC S1 a
 | `ASO_SAVING_DIFFERENCE_REASON` | 422 | The payroll record differs from what the instruction in force expects and gives no reason | `differences` (`ORDINARY`, `EMPLOYER`, `EXTRAORDINARY_OVER_CAP`, `SALARY`, `EXTRAORDINARY`) | BR-ASO-007 | UC-ASO-020 (E7) |
 | `ASO_SAVING_POSTED` | 409 | The record is posted to the ledger, or already void, so it is not voided | `reason` (`POSTED`, `VOIDED`) | | UC-ASO-025 (E4, E5) |
 | `ASO_SEASON_INVALID` | 422 | A single-payment product is disbursed outside its season | `product`, `month` (1-12) | BR-ASO-011 | UC-ASO-030 (E5), UC-ASO-031 (E4), UC-ASO-040 (E7), UC-ASO-041 (E9), UC-ASO-044 (E7) |
-| `ASO_TERM_OUT_OF_RANGE` | 422 | The term is outside the product's range | `product`, `min`, `max` (months) | BR-ASO-011 | UC-ASO-030 (E4), UC-ASO-031 (E4), UC-ASO-040 (E6), UC-ASO-041 (E8) |
 | `ASO_TERMS_CHANGED` | 409 | The terms are no longer the ones quoted: the Board's agreement changed the rate since the quote (the reception), or the date confirmed at the approval is not the loan's | `reason` (`RATE`, `DATE`), `rateBps` (the rate now, with `RATE`), `disbursedOn` (the loan's, with `DATE`) | BR-ASO-015, BR-ASO-017 | UC-ASO-044 (E8), UC-ASO-045 (E6) |
+| `ASO_TERM_OUT_OF_RANGE` | 422 | The term is outside the product's range | `product`, `min`, `max` (months) | BR-ASO-011 | UC-ASO-030 (E4), UC-ASO-031 (E4), UC-ASO-040 (E6), UC-ASO-041 (E8) |
 | `ASO_VEHICLE_NOTE_REQUIRED` | 422 | A vehicle loan has no documented note | none | BR-ASO-012 | UC-ASO-030 (E6), UC-ASO-031 (E4), UC-ASO-040 (E8), UC-ASO-041 (E10) |
 
 ### AUD

@@ -1140,6 +1140,254 @@
         "required" : [ "dteNumber", "dteSeries", "id", "lineNo", "number", "supplierName" ],
         "type" : "object"
       },
+      "AssociationLoanListItem" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "approvalRoute" : {
+            "type" : [ "string", "null" ]
+          },
+          "contractNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "disbursedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "folio" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "memberId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "memberName" : {
+            "type" : "string"
+          },
+          "memberNumber" : {
+            "type" : "string"
+          },
+          "product" : {
+            "type" : "string"
+          },
+          "rateBps" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requestReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "termMonths" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "createdAt", "disbursedOn", "folio", "id", "memberId", "memberName", "memberNumber", "product", "rateBps", "status", "version" ],
+        "type" : "object"
+      },
+      "AssociationLoanListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AssociationLoanListItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "AssociationLoanResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "analysisResult" : {
+            "enum" : [ "FAVORABLE", "DESFAVORABLE" ],
+            "type" : [ "string", "null" ]
+          },
+          "analysisText" : {
+            "description" : "Null before the reception",
+            "type" : [ "string", "null" ]
+          },
+          "analystId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "approvalRoute" : {
+            "enum" : [ "GERENCIA", "JUNTA" ],
+            "type" : [ "string", "null" ]
+          },
+          "approvedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "band" : {
+            "description" : "The band of the amount",
+            "enum" : [ "HASTA_100K", "TRAMO_100K_101K", "MAYOR_101K" ],
+            "type" : "string"
+          },
+          "contractNumber" : {
+            "description" : "`CT-NNNNNN`; from the approval",
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "creditRoundId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "customInstalments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LoanOverride"
+            },
+            "type" : "array"
+          },
+          "dayBase" : {
+            "description" : "A single payment's day base; null for an instalment product",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "disbursedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "fee" : {
+            "description" : "Cents; the variable plan's",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "folio" : {
+            "description" : "`SC-NNNNNN`",
+            "type" : "string"
+          },
+          "history" : {
+            "description" : "Only in UC-ASO-043; newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanHistoryRow"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "maturityOn" : {
+            "description" : "A single payment's maturity; null for an instalment product (its last instalment's date is in the plan)",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "memberId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "memberName" : {
+            "type" : "string"
+          },
+          "memberNumber" : {
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "ANTICIPADA", "VENCIDA", "CAPITAL_UNIFORME", "PLAN_VARIABLE", "UNICO" ],
+            "type" : "string"
+          },
+          "plan" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LoanPlanResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "policy" : {
+            "enum" : [ "TARIFARIO", "VEHICULO" ],
+            "type" : "string"
+          },
+          "product" : {
+            "enum" : [ "FINANCIAMIENTO", "EXTRAFINANCIAMIENTO", "BONO14", "AGUINALDO" ],
+            "type" : "string"
+          },
+          "promissory" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LoanPromissory"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "purpose" : {
+            "type" : "string"
+          },
+          "rateBps" : {
+            "description" : "Basis points a year, frozen at the quote",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requestReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "round" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LoanRoundResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "route" : {
+            "description" : "Computed from the limit in force now while the loan is `EN_APROBACION`; null otherwise",
+            "enum" : [ "GERENCIA", "JUNTA" ],
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "COTIZACION", "EN_APROBACION", "APROBADO", "RECHAZADO", "DESCARTADO" ],
+            "type" : "string"
+          },
+          "termMonths" : {
+            "description" : "Months; null for a single payment",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "vehicleNote" : {
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "band", "createdAt", "createdBy", "customInstalments", "disbursedOn", "folio", "id", "memberId", "memberName", "memberNumber", "method", "policy", "product", "purpose", "rateBps", "status", "version" ],
+        "type" : "object"
+      },
       "AstRef" : {
         "description" : "An account or a dimension value an asset or a class names: its id, code and name",
         "properties" : {
@@ -20699,6 +20947,130 @@
         "required" : [ "code", "id", "index" ],
         "type" : "object"
       },
+      "LoanDocumentResponse" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "association" : {
+            "description" : "The company's name as the books hold it",
+            "type" : "string"
+          },
+          "band" : {
+            "type" : "string"
+          },
+          "contractNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "dayBase" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "disbursedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentDate" : {
+            "description" : "The reception's date (`SOLICITUD`), the approval's (`CONTRATO`) or the pagaré's issue (`PAGARE`)",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "fee" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "folio" : {
+            "type" : "string"
+          },
+          "issuePlace" : {
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "SOLICITUD", "CONTRATO", "PAGARE" ],
+            "type" : "string"
+          },
+          "loanId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "maturityOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "member" : {
+            "$ref" : "#/components/schemas/MemberNameRef"
+          },
+          "method" : {
+            "type" : "string"
+          },
+          "notice" : {
+            "enum" : [ "TEST_MODEL_PENDING_LEGAL_REVIEW" ],
+            "type" : "string"
+          },
+          "paymentPlace" : {
+            "type" : [ "string", "null" ]
+          },
+          "plan" : {
+            "$ref" : "#/components/schemas/LoanPlanResponse"
+          },
+          "policy" : {
+            "type" : "string"
+          },
+          "product" : {
+            "type" : "string"
+          },
+          "promissoryNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "purpose" : {
+            "type" : "string"
+          },
+          "rateBps" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requestReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "termMonths" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "termsHash" : {
+            "description" : "Lowercase hexadecimal SHA-256 of the canonical approved terms; the same for the three documents of a loan",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "association", "band", "disbursedOn", "folio", "kind", "loanId", "member", "method", "notice", "plan", "policy", "product", "purpose", "rateBps", "status", "termsHash" ],
+        "type" : "object"
+      },
+      "LoanHistoryRow" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "actorId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "detail" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "flagged" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "action", "at", "detail", "flagged" ],
+        "type" : "object"
+      },
       "LoanInstalmentResponse" : {
         "properties" : {
           "capital" : {
@@ -20746,6 +21118,40 @@
           }
         },
         "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "LoanOverride" : {
+        "properties" : {
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "payment" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "number", "payment" ],
+        "type" : "object"
+      },
+      "LoanPlanResponse" : {
+        "properties" : {
+          "instalments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LoanInstalmentResponse"
+            },
+            "type" : "array"
+          },
+          "source" : {
+            "enum" : [ "STORED", "COMPUTED" ],
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/LoanTotals"
+          }
+        },
+        "required" : [ "instalments", "source", "totals" ],
         "type" : "object"
       },
       "LoanProductResponse" : {
@@ -20813,6 +21219,145 @@
         "required" : [ "items" ],
         "type" : "object"
       },
+      "LoanPromissory" : {
+        "properties" : {
+          "issuePlace" : {
+            "type" : "string"
+          },
+          "issuedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`PG-NNNNNN`",
+            "type" : "string"
+          },
+          "paymentPlace" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "issuePlace", "issuedOn", "number", "paymentPlace" ],
+        "type" : "object"
+      },
+      "LoanQuotePatchRequest" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "customInstalments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomInstalmentRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "dayBase" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "disbursedOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "fee" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "freeRateBps" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "maturity" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "method" : {
+            "type" : [ "string", "null" ]
+          },
+          "policy" : {
+            "type" : [ "string", "null" ]
+          },
+          "product" : {
+            "type" : [ "string", "null" ]
+          },
+          "purpose" : {
+            "type" : [ "string", "null" ]
+          },
+          "termMonths" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "vehicleNote" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "LoanQuoteRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, above 0",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customInstalments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomInstalmentRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "dayBase" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "disbursedOn" : {
+            "description" : "`YYYY-MM-DD`, the year 2000 to 2100",
+            "format" : "date",
+            "type" : "string"
+          },
+          "fee" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "freeRateBps" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "maturity" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "memberId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "type" : [ "string", "null" ]
+          },
+          "policy" : {
+            "description" : "`LIBRE` is refused: only a simulation takes a free rate",
+            "enum" : [ "TARIFARIO", "VEHICULO", "LIBRE" ],
+            "type" : "string"
+          },
+          "product" : {
+            "enum" : [ "FINANCIAMIENTO", "EXTRAFINANCIAMIENTO", "BONO14", "AGUINALDO" ],
+            "type" : "string"
+          },
+          "purpose" : {
+            "description" : "1 to 200 characters, the use of the credit",
+            "type" : "string"
+          },
+          "termMonths" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "vehicleNote" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "disbursedOn", "memberId", "policy", "product", "purpose" ],
+        "type" : "object"
+      },
       "LoanResponse" : {
         "properties" : {
           "authorisation" : {
@@ -20856,6 +21401,44 @@
           }
         },
         "required" : [ "authorisation", "balance", "changeId", "createdAt", "employee", "id", "instalment", "principal", "recovered", "status" ],
+        "type" : "object"
+      },
+      "LoanRoundResponse" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN" ],
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LoanRoundStep"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "id", "status", "steps" ],
+        "type" : "object"
+      },
+      "LoanRoundStep" : {
+        "properties" : {
+          "actorId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "actorId", "at", "kind" ],
         "type" : "object"
       },
       "LoanSimulationRequest" : {
@@ -21716,6 +22299,18 @@
           }
         },
         "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "MemberNameRef" : {
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "number" ],
         "type" : "object"
       },
       "MemberRef" : {
@@ -27754,6 +28349,20 @@
           }
         },
         "required" : [ "inflows", "outflows" ],
+        "type" : "object"
+      },
+      "PromissoryRequest" : {
+        "properties" : {
+          "issuePlace" : {
+            "description" : "1 to 100 characters",
+            "type" : "string"
+          },
+          "paymentPlace" : {
+            "description" : "1 to 100 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "issuePlace", "paymentPlace" ],
         "type" : "object"
       },
       "ProspectRequest" : {
@@ -40623,6 +41232,351 @@
           }
         },
         "summary" : "UC-ASO-031: Export a simulated plan as XLSX (no PDF on the server; nothing is stored)",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/loans" : {
+      "get" : {
+        "operationId" : "listAssociationLoans",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "memberId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "COTIZACION", "EN_APROBACION", "APROBADO", "RECHAZADO", "DESCARTADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "product",
+          "schema" : {
+            "items" : {
+              "enum" : [ "FINANCIAMIENTO", "EXTRAFINANCIAMIENTO", "BONO14", "AGUINALDO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`folio`, `status`, `product`, `amount`, `disbursedOn`, `memberName`, `createdAt`, with `-` for descending; default `-folio`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationLoanListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-042: \"Solicitudes y cobros\": list loans",
+        "tags" : [ "ASO" ]
+      },
+      "post" : {
+        "operationId" : "createAssociationLoanQuote",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoanQuoteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationLoanResponse"
+                }
+              }
+            },
+            "description" : "The quote, numbered `SC-NNNNNN`",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-ASO-040: Save a quote for an active member",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/loans/{id}" : {
+      "get" : {
+        "operationId" : "getAssociationLoan",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationLoanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-043: Get a loan: terms, the plan, history",
+        "tags" : [ "ASO" ]
+      },
+      "patch" : {
+        "operationId" : "updateAssociationLoanQuote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoanQuotePatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationLoanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-041: Change a quote",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/loans/{id}/discard" : {
+      "post" : {
+        "operationId" : "discardAssociationLoanQuote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationLoanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-058: Discard a quote",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/loans/{id}/documents/{kind}" : {
+      "get" : {
+        "operationId" : "getAssociationLoanDocument",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "SOLICITUD", "CONTRATO", "PAGARE" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoanDocumentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-048: The data of a loan's printable document (the request, the contract or the pagaré)",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/loans/{id}/plan" : {
+      "get" : {
+        "operationId" : "exportAssociationLoanPlan",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "xlsx" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The plan as a workbook, sheet PLAN"
+          }
+        },
+        "summary" : "UC-ASO-057: Export a loan's plan as XLSX (no PDF on the server)",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/loans/{id}/promissory-note" : {
+      "post" : {
+        "operationId" : "issueAssociationLoanPromissoryNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PromissoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationLoanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-047: Issue the pagaré",
         "tags" : [ "ASO" ]
       }
     },

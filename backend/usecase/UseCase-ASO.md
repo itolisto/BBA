@@ -204,18 +204,18 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-030 | Implemented (backend and web, slice T-ASOC S3, 2026-12-19) |
 | UC-ASO-031 | Implemented (backend and web, slice T-ASOC S3, 2026-12-19) |
 | UC-ASO-032 | Implemented (backend and web, slice T-ASOC S3, 2026-12-19) |
-| UC-ASO-040 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
-| UC-ASO-041 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
-| UC-ASO-042 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
-| UC-ASO-043 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-040 | Backend implemented (S4 stage 1); web pending (stage 4) |
+| UC-ASO-041 | Backend implemented (S4 stage 1); web pending (stage 4) |
+| UC-ASO-042 | Backend implemented (S4 stage 1); web pending (stage 4) |
+| UC-ASO-043 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-044 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
 | UC-ASO-045 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
 | UC-ASO-046 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
-| UC-ASO-047 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
-| UC-ASO-048 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-047 | Backend implemented (S4 stage 1); web pending (stage 4) |
+| UC-ASO-048 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-055 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
-| UC-ASO-057 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
-| UC-ASO-058 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-057 | Backend implemented (S4 stage 1); web pending (stage 4) |
+| UC-ASO-058 | Backend implemented (S4 stage 1); web pending (stage 4) |
 
 Designed 2026-12-19 (slice T-ASOC S4, stage 1; the migration `aso_loans`, ADR-0017 amendment 25 and the code follow): the use cases above. Nothing is built yet.
 
