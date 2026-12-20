@@ -4346,9 +4346,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         date: String,
         reference: String,
         reason: String? = null,
+        by: TestClient = hr,
     ): ResultActions {
         val extra = reason?.let { ""","reason":"$it"""" }.orEmpty()
-        return hr.post(
+        return by.post(
             "$movementsPath/terminations",
             """{"employeeId":"$file","terminationDate":"$date","reference":"$reference"$extra}""",
             key(),
@@ -4742,6 +4743,189 @@ class PayrollRunApiTest : AbstractApiTest() {
         )
         post("2026-11-18").expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
         assertEquals("UNKNOWN_EMPLOYEE", c.import(period, row(code, "2026-11-19")).read<String>("$.params.rows[0].issue"))
+    }
+
+    @Test
+    fun `TC-PRL-022-61 a movement's recorder is a maker of the run and cannot approve it, a withdrawn movement's recorder is none`() {
+        val c = Company()
+        val run = c.mixedRun(approve = false)
+        c.verifyBanks()
+        val staff = c.staff(run)
+        val recorder = c.proposer()
+        val withdrawer = c.proposer()
+        c.recordBaja(staff.getValue("G-3").first, "2026-11-25", "Carta 61", by = recorder).andExpect(status().isCreated)
+        val withdrawn =
+            c
+                .recordBaja(
+                    staff.getValue("G-2").first,
+                    "2026-11-24",
+                    "Carta 62",
+                    by = withdrawer,
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        withdrawer
+            .post("$movementsPath/$withdrawn/withdraw", """{"reason":"Fecha equivocada"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        c.sentAndReviewed(run)
+        // The submission noted the recorder of the movement that takes effect as the run's maker, from the movements; not the withdrawn one's.
+        val makers = c.query("SELECT source FROM payroll_run_maker WHERE run_id = '$run' ORDER BY source") { it.getString(1) }
+        assertEquals(listOf("MOVEMENT", "PREPARER"), makers)
+        val maker = c.query("SELECT user_id::text FROM payroll_run_maker WHERE run_id = '$run' AND source = 'MOVEMENT'") { it.getString(1) }
+        val recordedBy =
+            c.query(
+                "SELECT recorded_by::text FROM payroll_personnel_movement WHERE reference = 'Carta 61'",
+            ) { it.getString(1) }
+        assertEquals(recordedBy.single(), maker.single())
+        // The round's engine bars him from the approval, as it bars any maker from a step (TC-PRL-048-08); the run stays reviewed.
+        c
+            .act(run, "approve", recorder)
+            .expectError(422, "APR_SEGREGATION_OF_DUTIES")
+            .andExpect(jsonPath("$.params.role").value("EDITOR"))
+        assertEquals("VALIDADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        // The recorder of the withdrawn movement is no maker: he approves; the Baja of the first is authorised by his approval.
+        c.act(run, "approve", withdrawer).andExpect(status().isOk)
+        assertEquals(
+            "AUTORIZADA",
+            c
+                .query("SELECT status FROM payroll_personnel_movement WHERE reference = 'Carta 61'") {
+                    it.getString(1)
+                }.single(),
+        )
+        // Once approved, the recorder cannot return it either (the maker's own code, BR-PRL-053).
+        c
+            .act(run, "reject", recorder, """{"reason":"Quiero devolverla"}""")
+            .expectError(422, "PRL_MAKER_NOT_INDEPENDENT")
+            .andExpect(jsonPath("$.params.source").value("MOVEMENT"))
+    }
+
+    @Test
+    fun `TC-PRL-022-62 the recorder of a held person's Baja cannot release the case that authorises it, another approver can`() {
+        val c = Company()
+        val run = c.mixedRun(approve = false)
+        c.verifyBanks()
+        val staff = c.staff(run)
+        val g4 = staff.getValue("G-4").first
+        val recorder = c.proposer()
+        val baja = c.recordBaja(g4, "2026-11-26", "Carta 63", by = recorder).andExpect(status().isCreated).read<String>("$.id")
+        c.sentAndReviewed(run)
+        val case = c.mark(run, g4).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertEquals("REGISTRADA", c.movementStatus(baja))
+        c.caseAct(case, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+        // The recorder holds the permission and is no step of the case's round by his own hand, yet the run's makers are barred from releasing.
+        c
+            .caseAct(case, "release", recorder)
+            .expectError(422, "PRL_MAKER_NOT_INDEPENDENT")
+            .andExpect(jsonPath("$.params.role").value("RELEASER"))
+            .andExpect(jsonPath("$.params.source").value("MOVEMENT"))
+        assertEquals("REGISTRADA", c.movementStatus(baja))
+        assertEquals("ACTIVO", c.fileStatus(g4))
+        c.caseAct(case, "release", c.manager).andExpect(status().isOk)
+        assertEquals("AUTORIZADA", c.movementStatus(baja))
+        assertEquals("BAJA", c.fileStatus(g4))
+    }
+
+    @Autowired
+    private lateinit var movementStore: com.bbacore.payroll.prl.hr.MovementStore
+
+    @Test
+    fun `TC-PRL-022-63 an authorisation of a movement read before its withdrawal is refused and rolled back, not overwritten`() {
+        val c = Company()
+        val run = c.mixedRun(approve = false)
+        c.verifyBanks()
+        val g3 = c.staff(run).getValue("G-3").first
+        val baja = c.recordBaja(g3, "2026-11-25", "Carta 64").andExpect(status().isCreated).read<String>("$.id")
+        // The row as an authorisation would have read it, then the recorder withdraws it (the lock serialises the real paths; this is the
+        // stale read the conditional update guards).
+        val stale = tenantTx.execute(c.tenant) { checkNotNull(movementStore.find(UUID.fromString(baja), lock = false)) }!!
+        c.hr
+            .post("$movementsPath/$baja/withdraw", """{"reason":"Fecha equivocada"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        val refused =
+            assertThrows<ApiException> {
+                tenantTx.execute(c.tenant) {
+                    movementStore.update(stale, mapOf("status" to "AUTORIZADA", "run_id" to UUID.fromString(run)), UUID.randomUUID())
+                }
+            }
+        assertEquals(PrlErrorCode.PRL_MOVEMENT_STATUS_INVALID, refused.errorCode)
+        assertEquals("RETIRADA", refused.params["status"])
+        assertEquals("RETIRADA", c.movementStatus(baja))
+    }
+
+    @Test
+    fun `TC-PRL-017-30 a registered Baja cuts a monthly salary, a withdrawn one changes nothing, the authorised one alike`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val withdraw = { id: String ->
+            c.hr
+                .post("$movementsPath/$id/withdraw", """{"reason":"Fecha equivocada"}""", mapOf("If-Match" to "\"1\""))
+                .andExpect(status().isOk)
+        }
+        // A Baja registered and withdrawn before the run is prepared: the whole month (400 228; the bonus Q250.00).
+        withdraw(c.recordBaja(file, "2026-11-12", "Carta 30").andExpect(status().isCreated).read("$.id"))
+        val prepared = c.prepare(period, "MENSUAL").andExpect(status().isCreated)
+        val run = prepared.read<String>("$.id")
+        assertEquals(400_228, prepared.concepts("A-1")["SALARIO"])
+        assertEquals(25_000, prepared.concepts("A-1")["BONIFICACION"])
+        // The registered Baja of 12 November cuts the pay to 12 days: 400 228 x 12 / 30 = 160 091.2 -> 160 091; the bonus 25 000 x 12 / 30.
+        val baja = c.recordBaja(file, "2026-11-12", "Carta 31").andExpect(status().isCreated).read<String>("$.id")
+        val cut = c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(160_091, cut.concepts("A-1")["SALARIO"])
+        assertEquals(10_000, cut.concepts("A-1")["BONIFICACION"])
+        // The file is active and has no end until the run's approval authorises the Baja (V338:Q10, BR-PRL-019).
+        assertEquals(
+            listOf("ACTIVO", null),
+            c
+                .query("SELECT status, termination_date::text FROM payroll_employee WHERE id = '$file'") {
+                    listOf(it.getString(1), it.getString(2))
+                }.single(),
+        )
+        c.approve(run)
+        assertEquals("AUTORIZADA", c.movementStatus(baja))
+        assertEquals(
+            listOf("BAJA", "2026-11-12"),
+            c
+                .query("SELECT status, termination_date::text FROM payroll_employee WHERE id = '$file'") {
+                    listOf(it.getString(1), it.getString(2))
+                }.single(),
+        )
+        assertEquals(160_091, c.hr.get("$runs/$run").concepts("A-1")["SALARIO"])
+        // The run returned and computed again, now from the ended file and its authorised Baja: the same figure.
+        c.act(run, "reject", c.manager, """{"reason":"Falta un descuento"}""").andExpect(status().isOk)
+        val again = c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(160_091, again.concepts("A-1")["SALARIO"])
+        assertEquals(10_000, again.concepts("A-1")["BONIFICACION"])
+    }
+
+    @Test
+    fun `TC-PRL-017-31 a registered Baja stops a guard's validated attendance at its date`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val file = c.staffFile("G-1")
+        // Before: the days 16 to 30 (the full quincena), the absence of the 18th, 2 hours over the day of the 17th, the relief of the 20th.
+        val whole = c.prepare(period).andExpect(status().isCreated)
+        assertEquals(10_006, whole.concepts("G-1")["RELEVO_ORDINARIO"])
+        val run = whole.read<String>("$.id")
+        val baja = c.recordBaja(file, "2026-11-18", "Carta 32").andExpect(status().isCreated).read<String>("$.id")
+        val cut = c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        val concepts = cut.concepts("G-1")
+        // Three days (16, 17, 18): 400 228 x 3 / 30 = 40 022.8 -> 40 023, the bonus 2 500; the absence of the 18th and the overtime of the
+        // 17th stay; the relief of the 20th is past the date and is not paid.
+        assertEquals(40_023, concepts["SALARIO"])
+        assertEquals(2_500, concepts["BONIFICACION"])
+        assertEquals(-13_341, concepts["AUSENCIA"])
+        assertEquals(5_003, concepts["HORAS_EXTRA"])
+        assertEquals(null, concepts["RELEVO_ORDINARIO"])
+        assertEquals("ACTIVO", c.fileStatus(file))
+        // A Baja withdrawn changes nothing: the run is computed as the whole quincena again.
+        c.hr
+            .post("$movementsPath/$baja/withdraw", """{"reason":"Fecha equivocada"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        val back = c.act(run, "recompute", c.hr).andExpect(status().isOk).concepts("G-1")
+        assertEquals(200_114, back["SALARIO"])
+        assertEquals(10_006, back["RELEVO_ORDINARIO"])
     }
 
     private companion object {

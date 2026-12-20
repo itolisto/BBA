@@ -3,6 +3,8 @@ package com.bbacore.payroll.prl.hr
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.payroll.prl.PayFrequency
+import com.bbacore.payroll.prl.PrlErrorCode
+import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.persistence.instant
 import com.bbacore.platform.api.persistence.instantOrNull
@@ -125,7 +127,11 @@ internal class MovementStore(
             .update()
     }
 
-    /** Updates the locked [row] with [values] by column, the version going up by one. */
+    /**
+     * Updates the locked [row] with [values] by column, the version going up by one. The update holds only while the row is still as it
+     * was read, at its version and in its status (defence in depth behind the lock: a withdrawal or a correction racing an
+     * authorisation is never overwritten); a miss answers `PRL_MOVEMENT_STATUS_INVALID` with the status now stored and rolls the caller back.
+     */
     fun update(
         row: MovementRow,
         values: Map<String, Any?>,
@@ -136,7 +142,7 @@ internal class MovementStore(
             jdbc
                 .sql(
                     "UPDATE payroll_personnel_movement SET ${sets.joinToString()}, updated_at = :updatedAt, updated_by = :updatedBy, " +
-                        "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                        "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = :wasStatus",
                 ).params(
                     values.mapValues { (column, value) ->
                         if (column ==
@@ -152,8 +158,19 @@ internal class MovementStore(
                 .param("tenant", TenantContext.require())
                 .param("id", row.id)
                 .param("version", row.version)
+                .param("wasStatus", row.status.name)
                 .update()
-        check(updated == 1) { "the movement was locked, so the conditional update must find it" }
+        if (updated != 1) {
+            val now =
+                jdbc
+                    .sql("SELECT status FROM payroll_personnel_movement WHERE tenant_id = :tenant AND id = :id")
+                    .param("tenant", TenantContext.require())
+                    .param("id", row.id)
+                    .query(String::class.java)
+                    .optional()
+                    .orElse(null)
+            throw ApiException(PrlErrorCode.PRL_MOVEMENT_STATUS_INVALID, mapOf("status" to (now ?: "UNKNOWN")))
+        }
     }
 
     /** BR-PRL-078: [snapshot] kept as the revision [row] leaves, before a correction takes the next one. */
@@ -252,6 +269,25 @@ internal class MovementStore(
             .param("frequency", frequency.name)
             .query { rs, _ -> rowOf(rs) }
             .list()
+
+    /**
+     * The recorders of the fortnight's movements that take effect: `REGISTRADA` and `AUTORIZADA`, never a withdrawn (`RETIRADA`) or a
+     * discarded draft (BR-PRL-053). A movement's recorder is the first author, whoever corrected it later.
+     */
+    fun recorders(
+        periodId: UUID,
+        frequency: PayFrequency,
+    ): List<UUID> =
+        jdbc
+            .sql(
+                "SELECT DISTINCT m.recorded_by FROM payroll_personnel_movement m WHERE m.tenant_id = :tenant AND m.period_id = :period " +
+                    "AND m.frequency = :frequency AND m.status IN ('REGISTRADA', 'AUTORIZADA') ORDER BY 1",
+            ).param("tenant", TenantContext.require())
+            .param("period", periodId)
+            .param("frequency", frequency.name)
+            .query(UUID::class.java)
+            .list()
+            .filterNotNull()
 
     /** The run that authorises, as the authorisation reads it (the caller holds the run's lock): its status, kind, period and frequency. */
     fun runFacts(runId: UUID): RunFacts? =
