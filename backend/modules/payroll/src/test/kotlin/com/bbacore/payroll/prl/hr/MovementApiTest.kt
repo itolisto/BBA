@@ -352,6 +352,16 @@ class MovementApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-100-16 a draft's audit never carries the whole account number`() {
+        val c = Company()
+        c.hr
+            .post("$path/hires", """{"draft":true,"givenNames":"Ana","bankAccountNumber":"0044556677"}""", key())
+            .andExpect(status().isCreated)
+        val audit = auditEvents(c.tenant, "payroll_movement.create").single().after!!
+        assertTrue(audit.contains("****6677") && !audit.contains("0044556677"), "the draft's account number is masked in the audit")
+    }
+
+    @Test
     fun `TC-PRL-100-04 validation errors come in one answer and write nothing`() {
         val c = Company()
         c.period("Q2")

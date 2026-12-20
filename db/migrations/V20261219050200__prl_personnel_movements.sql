@@ -45,8 +45,12 @@
 -- salary or post before the hire); ACTIVO -> BAJA is as today (stage 3 of HR-1 retires UC-PRL-009 and then requires an AUTORIZADA Baja);
 -- BAJA and ALTA_RETIRADA files never change. `payroll_employee_employee_uq` becomes a partial unique index that leaves out ALTA_RETIRADA (a
 -- new Alta after a withdrawn one), a BAJA file still blocks a re-hire (BR-PRL-019); new `payroll_employee_igss_uq (tenant_id, igss_number)`
--- on the same terms (V338 checks every file, terminated included). The migration does not backfill: the seeds hold no IGSS number twice, and
--- it fails loudly if a database does (db/CLAUDE.md; RECONCILE section 9, item 4).
+-- on the same terms (V338 checks every file, terminated included). The seeds and `scripts/demo-data.py` set no IGSS number, but before
+-- this slice nothing checked an IGSS number's uniqueness, so a database fed through the screen may hold one twice, and a failed index would
+-- stop the whole migration. The migration therefore never fails on it and never rewrites a file: while no two covered files share an IGSS
+-- number the index covers every file not ALTA_RETIRADA; if two do, it covers only the files created from this migration's instant on, and the
+-- application's check (BR-PRL-072, every file) keeps refusing a new Alta or a change to a number an older file holds. The files that
+-- share a number are listed in a NOTICE for the company to correct through an IDENTIDAD file change (HR-3).
 --
 -- The salary (`payroll_salary`). The guard takes the INGRESO row of an ALTA_REGISTRADA file (the Alta writes it) and lets that row's
 -- `valid_from` and `monthly_salary` change while the file is ALTA_REGISTRADA (the correction of a registered Alta), nothing else.
@@ -80,8 +84,27 @@ ALTER TABLE payroll_employee VALIDATE CONSTRAINT payroll_employee_status_ck;
 
 ALTER TABLE payroll_employee DROP CONSTRAINT payroll_employee_employee_uq;
 CREATE UNIQUE INDEX payroll_employee_employee_uq ON payroll_employee (tenant_id, employee_id) WHERE status <> 'ALTA_RETIRADA';
-CREATE UNIQUE INDEX payroll_employee_igss_uq ON payroll_employee (tenant_id, igss_number)
-  WHERE igss_number IS NOT NULL AND status <> 'ALTA_RETIRADA';
+-- The count reads every company's files: the table's forced row-level security is lifted for it and restored right after.
+ALTER TABLE payroll_employee NO FORCE ROW LEVEL SECURITY;
+DO $migration$
+DECLARE
+  shared integer;
+BEGIN
+  SELECT count(*) INTO shared FROM (
+    SELECT 1 FROM payroll_employee WHERE igss_number IS NOT NULL AND status <> 'ALTA_RETIRADA'
+    GROUP BY tenant_id, igss_number HAVING count(*) > 1) d;
+  IF shared = 0 THEN
+    CREATE UNIQUE INDEX payroll_employee_igss_uq ON payroll_employee (tenant_id, igss_number)
+      WHERE igss_number IS NOT NULL AND status <> 'ALTA_RETIRADA';
+  ELSE
+    RAISE NOTICE 'payroll_employee: % IGSS number(s) are held by more than one file; the unique index covers only the files created from now on', shared;
+    EXECUTE format(
+      'CREATE UNIQUE INDEX payroll_employee_igss_uq ON payroll_employee (tenant_id, igss_number) '
+      || 'WHERE igss_number IS NOT NULL AND status <> ''ALTA_RETIRADA'' AND created_at >= %L::timestamptz', clock_timestamp());
+  END IF;
+END
+$migration$;
+ALTER TABLE payroll_employee FORCE ROW LEVEL SECURITY;
 
 -- ---- the movement -----------------------------------------------------------------------------------------------------------------
 

@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
+import java.util.UUID
 import java.util.zip.ZipInputStream
 
 /**
@@ -62,6 +63,23 @@ class ExportCoverageTest : AbstractIntegrationTest() {
         // A text cell a spreadsheet would run as a formula (the security review of 2026-12-11).
         TestDimensions.branch(tenant, region, "0102", "=HYPERLINK(\"http://x\")")
         TestDimensions.branch(other, TestDimensions.region(other, "02"), "0201", "Sucursal Dos")
+        // An Alta's draft holds typed values, the whole bank account number among them: the export must carry none of it (HR-1).
+        val draftAccount = "99887766554433"
+        TestTenants.asOwner(tenant) { connection ->
+            connection
+                .prepareStatement(
+                    "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, draft_data, recorded_by, created_by) " +
+                        "VALUES (?, ?, 'MOV-2026-000001', 'ALTA', 'BORRADOR', CAST(? AS jsonb), ?, ?)",
+                ).use {
+                    val user = UUID.randomUUID()
+                    it.setObject(1, UUID.randomUUID())
+                    it.setObject(2, tenant)
+                    it.setString(3, """{"bankAccountNumber":"$draftAccount","givenNames":"Empleado Demo 01"}""")
+                    it.setObject(4, user)
+                    it.setObject(5, user)
+                    it.executeUpdate()
+                }
+        }
         val target = Files.createTempFile("export-coverage-", ".zip")
         try {
             var last = 0L to 0L
@@ -90,6 +108,10 @@ class ExportCoverageTest : AbstractIntegrationTest() {
             assertTrue(files.getValue("branch.csv").contains("\"'=HYPERLINK(\"\"http://x\"\")\""), "a formula-looking cell is neutralised")
             assertFalse(files.getValue("branch.csv").contains(",\"=HYPERLINK"), "no cell starts with an unneutralised formula")
             assertTrue(files.getValue("manifest.json").contains("csv"))
+            val movements = files.getValue("payroll_personnel_movement.csv")
+            assertTrue(movements.contains("MOV-2026-000001"), "the draft's row is exported")
+            assertFalse(movements.lineSequence().first().contains("draft_data"), "a draft's typed values are not exported")
+            assertFalse(files.values.any { it.contains(draftAccount) }, "no whole bank account number from a draft is exported")
             assertFalse(files.values.any { it.contains(other.toString()) || it.contains("Sucursal Dos") || it.contains("Empresa Dos") })
             val secret = Regex("hash|token|secret|password|proof|passwd")
             files.filterKeys { it.endsWith(".csv") }.forEach { (name, text) ->
