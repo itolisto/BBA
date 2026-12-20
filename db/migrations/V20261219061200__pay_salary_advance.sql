@@ -11,7 +11,9 @@
 --    is what keeps two runs from counting an advance). Rows are written by payroll's calls through payroll.api.SalaryAdvances,
 --    implemented by purchasing: inserted VIGENTE on a PAGADO SUELDO advance for a BORRADOR run; VIGENTE -> LIBERADA (the run is
 --    discarded or voided, or payroll replaces its set), VIGENTE <-> LIQUIDADA (the entry that pays the net posts or is voided; DESCONTAR
---    only), VIGENTE DESCONTAR <-> DIFERIR (payroll changes its mind). Nothing deletes one. A DIFERIR row is a record, not a claim.
+--    only), VIGENTE DESCONTAR <-> DIFERIR (payroll changes its mind, in the draft run: the guard reads the run FOR SHARE as at the
+--    insert; a release, a settlement and an unsettle skip that check on purpose, payroll makes them after the run left BORRADOR).
+--    Nothing deletes one. A DIFERIR row is a record, not a claim.
 -- 3. advance_guard (live text: V20261213400000) restated: PAGADO <-> LIQUIDADO for SUELDO too.
 -- 4. advance_balance (live text: V20261213400000) restated: a settled SUELDO advance holds nothing.
 -- 5. advance_agrees (live text: V20261213950000) restated whole: a SUELDO advance is paid by one payment holding that line alone,
@@ -24,8 +26,8 @@
 --    late reference is refused while a DESCONTAR decision is VIGENTE or LIQUIDADA (UC-PAY-072, BR-PAY-054), on top of BR-PAY-029.
 --
 -- Lock order (UC-PAY-071, UC-PAY-072, payroll.api.SalaryAdvances): a preparation takes the employee, the branch FOR SHARE, the bank
--- FOR SHARE, the claim, the ANT and PAG counters, the approval round, then inserts; payroll's calls take the advances FOR NO KEY UPDATE
--- in id order, then their decisions (advance_agrees takes the advance after the decision row it was called for, so the application
+-- FOR SHARE, the claim, the ANT and PAG counters, the approval round, then inserts; payroll's calls hold the run FOR NO KEY UPDATE
+-- first (the guard reads it FOR SHARE, last), take the advances FOR NO KEY UPDATE in id order, then their decisions (advance_agrees takes the advance after the decision row it was called for, so the application
 -- locks the advance first); a late reference takes the payment, then the advance, the claim read, the entry, the registry.
 
 -- ---- 1. the advance's new kind ----------------------------------------------------------------------------------------------------
@@ -144,6 +146,11 @@ BEGIN
     -- Payroll changes its mind inside the draft run: DESCONTAR <-> DIFERIR, the reason following (salary_advance_decision_reason_for_ck).
     IF NEW.decision = OLD.decision AND NEW.reason IS NOT DISTINCT FROM OLD.reason THEN
       RAISE EXCEPTION 'salary_advance_decision: a change of a live decision changes it (BR-PAY-054)' USING ERRCODE = 'check_violation';
+    END IF;
+    -- ... and only while the run is still a draft under the number the decision names (held FOR SHARE, as the insert does).
+    SELECT number, status INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.payroll_run_id FOR SHARE;
+    IF r.status IS DISTINCT FROM 'BORRADOR' OR r.number IS DISTINCT FROM NEW.run_number THEN
+      RAISE EXCEPTION 'salary_advance_decision: a live decision is changed in a draft run only (BR-PAY-054)' USING ERRCODE = 'check_violation';
     END IF;
   ELSIF OLD.status = 'VIGENTE' AND NEW.status IN ('LIBERADA', 'LIQUIDADA')
         OR OLD.status = 'LIQUIDADA' AND NEW.status = 'VIGENTE' THEN

@@ -11,6 +11,7 @@ import com.bbacore.purchasing.pur.key
 import com.bbacore.purchasing.pur.read
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestDimensions
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -191,7 +192,12 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         /** The month's closing run, moved past its draft the way the stage-1 window test does (the window then refuses the month). */
         fun closeMonth(month: YearMonth = YearMonth.from(c.today())): Pair<UUID, String> {
             val closing = draftRun(month)
-            val run = closing.first
+            leaveDraft(closing.first)
+            return closing
+        }
+
+        /** [run] moved past its draft: submitted, in review (the way the stage-1 window test does). */
+        fun leaveDraft(run: UUID) {
             val round = UUID.randomUUID()
             val preparer = UUID.randomUUID()
             c.owner(
@@ -204,7 +210,6 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
                     "version = version + 1 WHERE id = '$run'",
                 "ALTER TABLE payroll_run ENABLE TRIGGER payroll_run_check_tg",
             )
-            return closing
         }
 
         fun <T> inTenant(block: () -> T): T = tenantTransaction.execute(c.tenant) { block() }
@@ -574,6 +579,17 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         assertNotNull(c.ownerError("UPDATE salary_advance_decision SET payroll_run_id = '${next.first}'"))
         // A DESCONTAR decision keeps the advance paid and its payment's reference as it was.
         assertNotNull(c.ownerError("UPDATE advance SET status = 'PENDIENTE_PAGO', version = version + 1 WHERE id = '$advance'"))
+        // A live decision changes in a draft run only: once the run leaves its draft the decision stays as it was.
+        val change =
+            "UPDATE salary_advance_decision SET decision = 'DIFERIR', reason = 'Se descuenta el mes próximo', version = version + 1 " +
+                "WHERE advance_id = '$advance'"
+        a.leaveDraft(run.first)
+        val frozen = c.ownerError(change)
+        assertTrue(frozen?.contains("a live decision is changed in a draft run only") == true, frozen)
+        assertEquals(
+            "DESCONTAR",
+            c.query("SELECT decision FROM salary_advance_decision WHERE advance_id = ?::uuid", advance).single()["decision"],
+        )
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
 
@@ -719,6 +735,201 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals(0, ledger.read<List<Any?>>("$.employees").size)
         assertEquals(0, ledger.read<List<Any?>>("$.accounts").size)
         assertEquals(emptyList<Map<String, Any?>>(), a.c.drift())
+    }
+
+    @Test
+    fun `TC-PAY-071-15 a salary advance is applied by no expense report, no supplier invoice and refunded by no one`() {
+        val a = Desk()
+        val c = a.c
+        val advance = a.paid(a.employee())
+        // An expense report settles an employee's advance of kind EMPLEADO only (BR-PAY-053).
+        val reporter = a.d.person(ADV_READ, "expense_report.create")
+        val line =
+            """{"description":"Combustible","documentRef":"F-1","documentDate":"${c.today()}","accountId":"${c.account(
+                Codes.EXPENSE,
+            )}",""" +
+                """"branchId":"${c.b1}","amount":10000}"""
+        reporter
+            .post("/api/v1/expense-reports", """{"advanceId":"$advance","reportDate":"${c.today()}","lines":[$line]}""", key())
+            .expectError(422, "PAY_ADVANCE_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.reason").value("KIND"))
+        assertEquals(0, c.query("SELECT 1 FROM expense_report").size)
+        // A supplier's invoice applies no salary advance: payroll alone recovers it.
+        c
+            .record(c.body(extra = """"advanceId":"$advance""""))
+            .expectError(422, "PAY_ADVANCE_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.reason").value("KIND"))
+        assertEquals(0, c.query("SELECT 1 FROM supplier_invoice").size)
+        // A refund of an employee's advance is no refund of a supplier's: refused whatever its kind is among the employees'.
+        val refunder = a.d.person(ADV_READ, "advance_refund.create")
+        refunder
+            .post(
+                "/api/v1/advance-refunds",
+                """{"advanceId":"$advance","bankAccountId":"${c.bank}","amount":10000,"reference":"${reference()}"}""",
+                key(),
+            ).expectError(422, "PAY_ADVANCE_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.reason").value("KIND"))
+        assertEquals(0, c.query("SELECT 1 FROM advance_refund").size)
+        assertEquals("PAGADO", a.advanceRow(advance)["status"])
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-PAY-071-16 whoever prepared a salary advance's payment neither approves nor voids it, whatever they may do`() {
+        val a = Desk()
+        val c = a.c
+        val employee = a.employee()
+        // One person with every permission of the payment (as ADMIN has): they prepare, and are refused the approval and, later, the void.
+        val both = a.d.person(PAY_READ, PAY_PREPARE, PAY_APPROVE, PAY_VOID, ADV_READ)
+        val payment = a.prepare(a.body(employee), by = both).andExpect(status().isCreated).read<String>("$.id")
+        a.approve(payment, by = both).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        assertEquals("PENDIENTE_APROBACION", a.treasurer.get("$EMPLOYEE_PAYMENTS/$payment").read<String>("$.status"))
+        assertEquals("PENDIENTE_PAGO", a.advanceRow(a.advanceOf(payment))["status"])
+        // Another person approves; the preparer's void is refused, and the database holds the same line for every writer.
+        a.approve(payment).andExpect(status().isOk)
+        val advance = a.advanceOf(payment)
+        both
+            .post("$EMPLOYEE_PAYMENTS/$payment/void", """{"reason":"Error de monto"}""", ifMatch(a.version(payment)))
+            .expectError(422, "JRN_VOID_BY_AUTHOR")
+        assertEquals("CONTABILIZADO", a.treasurer.get("$EMPLOYEE_PAYMENTS/$payment").read<String>("$.status"))
+        assertEquals("PAGADO", a.advanceRow(advance)["status"])
+        val message =
+            c.ownerError(
+                "UPDATE supplier_payment SET status = 'ANULADO', void_reason = 'Error de monto', voided_at = now(), " +
+                    "voided_by = created_by, version = version + 1 WHERE id = '$payment'",
+            )
+        assertTrue(message?.contains("whoever prepared a payment cannot void it") == true, message)
+        assertEquals("CONTABILIZADO", a.treasurer.get("$EMPLOYEE_PAYMENTS/$payment").read<String>("$.status"))
+        // The approver, who is not its preparer, voids it, and the advance is cancelled.
+        a.approver
+            .post("$EMPLOYEE_PAYMENTS/$payment/void", """{"reason":"Error de monto"}""", ifMatch(a.version(payment)))
+            .andExpect(status().isOk)
+        assertEquals("CANCELADO", a.advanceRow(advance)["status"])
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-PAY-071-17 a paid salary advance and a run's advance on one account both reconcile with the books`() {
+        val a = Desk()
+        val c = a.c
+        listOf(
+            "PAYROLL_SALARIES" to "612010101",
+            "PAYROLL_SEVERANCE" to "612010103",
+            "PAYROLL_VACATION" to "612010104",
+            "PAYROLL_AGUINALDO" to "612010105",
+            "PAYROLL_BONO14" to "612010106",
+            "PAYROLL_INCENTIVE_BONUS" to "612010107",
+            "PAYROLL_EMPLOYER_CONTRIBUTIONS" to "612010108",
+            "SALARIES_PAYABLE" to "211030101",
+            "IGSS_EMPLOYEE_PAYABLE" to "211020103",
+            "IGSS_EMPLOYER_PAYABLE" to "211020104",
+            "IRTRA_PAYABLE" to "211020102",
+            "ISR_SALARIES_WITHHELD" to "211020203",
+            "PROVISION_AGUINALDO" to "231010201",
+            "PROVISION_BONO14" to "231010202",
+            "PROVISION_SEVERANCE" to "231010203",
+            "PROVISION_VACATION" to "231010204",
+            "PAYROLL_ADVANCES" to "112040102",
+        ).forEach { (role, code) -> c.role(role, code) }
+        val runs = "/api/v1/payroll/runs"
+        val periods = "/api/v1/payroll/periods"
+        val preparer =
+            a.d.person("payroll.read", "payroll.employee", "payroll.attendance", "payroll.prepare", "payroll.review", "payroll.approve")
+        val validator = a.d.person("payroll.validate", "payroll.read")
+        val reviewer = a.d.person("payroll.review", "payroll.read")
+        val payrollApprover = a.d.person("payroll.approve", "payroll.read")
+        val payer = a.d.person("payroll.pay", "payroll.read")
+        val verifier = a.d.person("employee.verify", "employee.read")
+
+        // One employee, with a labour file on a pair of cost centre and business line: the extraordinary advance, then the run's.
+        val partner = a.employee(file = false)
+        a.hr
+            .post(
+                "/api/v1/payroll/employees",
+                """{"employeeId":"$partner","employeeCode":"TR-1","scheme":"SALARIO_FIJO","frequency":"MENSUAL_ANTICIPO",""" +
+                    """"restWeekday":7,"position":"Puesto demo","hireDate":"2026-02-01","workCentre":"CE1",""" +
+                    """"activity":"NO_AGRICOLA","branchId":"${c.b1}",""" +
+                    """"costCentreId":"${TestDimensions.costCenter(c.tenant, "71")}",""" +
+                    """"businessLineId":"${TestDimensions.businessLine(c.tenant, "72")}","monthlySalary":400228}""",
+                key(),
+            ).andExpect(status().isCreated)
+        val salary = a.paid(partner, amount = 250_000)
+        val account = c.account(ADVANCES_ACCOUNT)
+
+        fun version(run: String): Map<String, String> = mapOf("If-Match" to "\"${preparer.get("$runs/$run").read<Int>("$.version")}\"")
+
+        fun act(
+            run: String,
+            action: String,
+            by: TestClient,
+        ) = by.post("$runs/$run/$action", null, version(run)).andExpect(status().isOk)
+
+        fun period(kind: String): String =
+            preparer.post(periods, """{"kind":"$kind","month":"2026-11"}""", key()).andExpect(status().is2xxSuccessful).read("$.id")
+
+        fun pay(run: String) =
+            payer.post(
+                "$runs/$run/payment",
+                """{"bankAccountId":"${c.bank}","date":"${c.today()}","lotId":"${
+                    c
+                        .query("SELECT id FROM payroll_lot WHERE run_id = ?::uuid AND status = 'POR_PAGAR' ORDER BY sequence LIMIT 1", run)
+                        .first()["id"]
+                }","transferReference":"TRF-${run.takeLast(12)}","cheques":[]}""",
+                key(),
+            )
+
+        val verified = verifier.get("/api/v1/employees/$partner").read<Int>("$.version")
+        verifier.post("/api/v1/employees/$partner/verify-bank", null, mapOf("If-Match" to "\"$verified\"")).andExpect(status().isOk)
+        // The run's advance of the fortnight, its cut on the account the salary advance debited too.
+        val advance =
+            preparer
+                .post(runs, """{"periodId":"${period("Q1")}","kind":"ANTICIPO","frequency":"MENSUAL_ANTICIPO"}""", key())
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        preparer
+            .put(
+                "$runs/$advance/advance-rules",
+                """{"generalRateBp":5000,"rules":[],"advanceAccountId":"$account","bankAccountId":"${c.bank}","excessConfirmed":true,""" +
+                    """"zeroConfirmed":false,"monthConfirmed":true}""",
+                version(advance)["If-Match"],
+            ).andExpect(status().isOk)
+        act(advance, "load-confirmation", preparer)
+        act(advance, "submit", preparer)
+        act(advance, "review", reviewer)
+        act(advance, "approve", payrollApprover)
+        pay(advance).andExpect(status().isCreated)
+        // The month's settlement nets it: its payment asks the books, whose account holds the salary advance's entry as well.
+        val month = period("MES")
+        val validations = preparer.get("$periods/$month/attendance").read<Int>("$.period.version")
+        validator.post("$periods/$month/validate", null, mapOf("If-Match" to "\"$validations\"")).andExpect(status().isOk)
+        val settlement =
+            preparer
+                .post(runs, """{"periodId":"$month","kind":"ORDINARIA","frequency":"MENSUAL_ANTICIPO"}""", key())
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        act(settlement, "submit", preparer)
+        act(settlement, "review", reviewer)
+        act(settlement, "approve", payrollApprover)
+        val settled = pay(settlement)
+        assertEquals(201, settled.andReturn().response.status, settled.andReturn().response.contentAsString)
+        val ledger = preparer.get("/api/v1/payroll/advances?month=2026-11").andExpect(status().isOk)
+        assertEquals(1, ledger.read<List<Any?>>("$.accounts").size)
+        assertEquals(ADVANCES_ACCOUNT, ledger.read<String>("$.accounts[0].accountCode"))
+        assertEquals(true, ledger.read<Boolean>("$.accounts[0].reconciled"))
+        // The account holds more than payroll's own figure, by exactly the salary advance, and nothing was refused for it.
+        val posted =
+            c
+                .query(
+                    "SELECT coalesce(sum(l.debit - l.credit), 0) AS n FROM journal_entry_line l " +
+                        "JOIN journal_entry e ON e.id = l.entry_id " +
+                        "WHERE l.account_id = ?::uuid AND e.status = 'POSTED'",
+                    account.toString(),
+                ).single()["n"]
+                .toString()
+                .toLong()
+        assertEquals(ledger.read<Number>("$.accounts[0].balance").toLong() + 250_000L, posted)
+        assertEquals("PAGADO", a.advanceRow(salary)["status"])
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
 
     @Test
