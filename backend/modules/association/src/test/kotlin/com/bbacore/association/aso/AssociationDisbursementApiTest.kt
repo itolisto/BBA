@@ -71,7 +71,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         currentYear: Boolean = true,
         val tenant: UUID = TestTenants.create(),
     ) {
-        val accounts: Map<String, UUID> = LedgerSeed.ownChart(tenant)
+        val accounts: Map<String, UUID> = LedgerSeed.ownChart(tenant).let { it + receivableExtras(tenant, it.getValue("11")) }
         val bank = UUID.randomUUID().toString()
         val bankNoCode = UUID.randomUUID().toString()
         private var members = 0
@@ -397,6 +397,24 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
             )
     }
 
+    /** Two more accounts under the receivable group: `11201` a posting account and `11202` a group. Their ids by code. */
+    private fun receivableExtras(
+        tenant: UUID,
+        parent: UUID,
+    ): Map<String, UUID> {
+        val ids = mapOf("11201" to UUID.randomUUID(), "11202" to UUID.randomUUID())
+        TestTenants.asOwner(tenant) { c ->
+            c.createStatement().use { st ->
+                st.execute(
+                    "INSERT INTO account (id, tenant_id, code, name, parent_id, role, status, origin) VALUES " +
+                        "('${ids["11201"]}', '$tenant', '11201', 'Cobrar dos propias', '$parent', 'POSTING', 'ACTIVE', 'OFFICIAL'), " +
+                        "('${ids["11202"]}', '$tenant', '11202', 'Cobrar grupo propias', '$parent', 'GROUP', 'ACTIVE', 'OFFICIAL')",
+                )
+            }
+        }
+        return ids
+    }
+
     private fun sha256(text: String) =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
@@ -609,7 +627,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
                 method,
                 "T-${UUID.randomUUID().toString().take(8)}",
                 bankAccount = bank,
-                receivable = org.account("21").toString(),
+                receivable = org.account("11201").toString(),
             ),
         )
 
@@ -753,37 +771,36 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-ASO-053-10 the receivable account is the product's default or the one named`() {
+    fun `TC-ASO-053-10 the receivable account is a posting account of the 112 group`() {
         val org = Org()
         val byDefault = org.loan()
         val named = org.loan()
-        val none = org.loan()
-        val group = org.loan()
-        val own = org.loan()
-        val foreign = org.loan()
+        val refusedLoan = org.loan()
         val one = org.disburse(org.treasurer, org.body(byDefault)).created()
         assertEquals(org.account("112").toString(), org.linesOf(org.entryOf(one.read("$.id"))["id"] as String)[0]["account"])
-        val two = org.disburse(org.treasurer, org.body(named, receivable = org.account("21").toString())).created()
-        assertEquals(org.account("21").toString(), org.linesOf(org.entryOf(two.read("$.id"))["id"] as String)[0]["account"])
-        // The bank account's own ledger account is never the receivable account; neither is another company's account.
-        fieldCode(
-            org.disburse(org.treasurer, org.body(own, receivable = org.account("1110101").toString())),
-            "receivableAccountId",
-            "NOT_ALLOWED_VALUE",
-        )
+        // Another posting account under 112 is accepted and the EG debits it.
+        val two = org.disburse(org.treasurer, org.body(named, receivable = org.account("11201").toString())).created()
+        assertEquals(org.account("11201").toString(), org.linesOf(org.entryOf(two.read("$.id"))["id"] as String)[0]["account"])
+        // Refused, each with nothing written: an expense account, the bank's own ledger account, a group under 112, an account
+        // outside the group, another company's account.
         val other = Org()
-        fieldCode(
-            org.disburse(org.treasurer, org.body(foreign, receivable = other.account("21").toString())),
-            "receivableAccountId",
-            "REFERENCE_NOT_FOUND",
-        )
-        // A group account is refused by the ledger.
-        val refused = org.disburse(org.treasurer, org.body(group, receivable = org.account("111").toString()))
-        assertTrue(refused.andReturn().response.status in listOf(400, 409, 422), refused.body())
-        assertEquals("AUTORIZADO", org.status(group))
-        // No default and none named.
+        listOf(
+            org.account("51201") to "NOT_ALLOWED_VALUE",
+            org.account("1110101") to "NOT_ALLOWED_VALUE",
+            org.account("11202") to "NOT_ALLOWED_VALUE",
+            org.account("111") to "NOT_ALLOWED_VALUE",
+            org.account("21") to "NOT_ALLOWED_VALUE",
+            other.account("112") to "REFERENCE_NOT_FOUND",
+        ).forEach { (account, code) ->
+            fieldCode(org.disburse(org.treasurer, org.body(refusedLoan, receivable = account.toString())), "receivableAccountId", code)
+        }
+        assertEquals("AUTORIZADO", org.status(refusedLoan))
+        assertEquals(2L, org.count("SELECT count(*) FROM journal_entry WHERE document_type = 'ASSOCIATION_DISBURSEMENT'"))
+        // A mis-seeded default outside the group is refused too; no default and none named is REQUIRED.
+        org.exec("UPDATE association_account_default SET account_id = '${org.account("51201")}' WHERE key = 'LOAN_EXTRAFINANCIAMIENTO'")
+        fieldCode(org.disburse(org.treasurer, org.body(refusedLoan)), "receivableAccountId", "NOT_ALLOWED_VALUE")
         org.exec("DELETE FROM association_account_default WHERE key = 'LOAN_EXTRAFINANCIAMIENTO'")
-        fieldCode(org.disburse(org.treasurer, org.body(none)), "receivableAccountId", "REQUIRED")
+        fieldCode(org.disburse(org.treasurer, org.body(refusedLoan)), "receivableAccountId", "REQUIRED")
         assertEquals(2L, org.count("SELECT count(*) FROM journal_entry WHERE document_type = 'ASSOCIATION_DISBURSEMENT'"))
     }
 

@@ -321,11 +321,9 @@ internal class AssociationDisbursementService(
         row: LoanRow,
         bankLedgerAccount: UUID,
     ): UUID {
+        val named = request.receivableAccountId
         val id =
-            request.receivableAccountId?.also {
-                // The ledger refuses an account that is inactive or not a posting account when it posts.
-                if (accounts.find(listOf(it))[it] == null) throw refuse(RECEIVABLE_ACCOUNT, FieldErrorCode.REFERENCE_NOT_FOUND)
-            }
+            named
                 ?: jdbc
                     .sql("SELECT account_id FROM association_account_default WHERE tenant_id = :tenant AND key = :key")
                     .param("tenant", TenantContext.require())
@@ -333,7 +331,14 @@ internal class AssociationDisbursementService(
                     .query(UUID::class.java)
                     .optional()
                     .orElseThrow { refuse(RECEIVABLE_ACCOUNT, FieldErrorCode.REQUIRED) }
-        if (id == bankLedgerAccount) throw refuse(RECEIVABLE_ACCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
+        // V338's choice is the receivable group (112): an active posting account whose chart code starts with it, named or by default.
+        val account = accounts.find(listOf(id))[id]
+        if (account == null) {
+            throw refuse(RECEIVABLE_ACCOUNT, if (named != null) FieldErrorCode.REFERENCE_NOT_FOUND else FieldErrorCode.NOT_ALLOWED_VALUE)
+        }
+        if (!account.usable || !account.code.startsWith(RECEIVABLE_GROUP) || id == bankLedgerAccount) {
+            throw refuse(RECEIVABLE_ACCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
+        }
         return id
     }
 
@@ -473,6 +478,7 @@ internal class AssociationDisbursementService(
         const val DISBURSE = "DISBURSE"
         const val CHEQUE = "CHEQUE"
         const val CURRENCY = "GTQ"
+        const val RECEIVABLE_GROUP = "112"
         const val ENTRY_TYPE = "EG"
         const val SUBJECT = "ASSOCIATION_LOAN"
         const val BANK_ACCOUNT = "bankAccountId"
