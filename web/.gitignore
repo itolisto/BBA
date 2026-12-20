@@ -1,6 +1,6 @@
 # Generated before start, build and test from ../backend/openapi.json (npm run api:generate); never committed.
 /projects/api/
-/node_modules/
+/node_modules
 /dist/
 /.angular/
 /out-tsc/
