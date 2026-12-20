@@ -248,6 +248,12 @@ internal data class PayrollRunResponse(
     val payments: List<RunPaymentResponse>,
     @field:Schema(description = "The bank of the run's first paid lot, which every later lot is paid from (BR-PRL-051); null before")
     val bankAccountId: UUID?,
+    @field:Schema(
+        description =
+            "An `ANTICIPO` run's cut: its rate, rules, account, bank and confirmations (BR-PRL-054, BR-PRL-055); " +
+                "null on every other run",
+    )
+    val advance: AdvanceCutResponse?,
     @field:Schema(description = "The payment lots (BR-PRL-051), oldest first; empty before the approval")
     val lots: List<RunLotResponse>,
     @field:Schema(description = "The held cases not taken back (BR-PRL-052), by employee code")

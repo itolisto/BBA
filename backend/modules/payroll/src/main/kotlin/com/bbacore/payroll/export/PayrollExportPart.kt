@@ -21,6 +21,7 @@ internal class PayrollExportPart : ExportPart {
         setOf(
             "attendance_import",
             "attendance_row",
+            "payroll_advance_rule",
             "payroll_benefit_application",
             "payroll_benefit_opening",
             "payroll_contribution_payment",
@@ -44,6 +45,7 @@ internal class PayrollExportPart : ExportPart {
             "payroll_run_line",
             "payroll_run_maker",
             "payroll_run_recipient",
+            "payroll_run_revision",
             "payroll_salary",
             "payroll_settings",
             "payroll_settlement_draft",

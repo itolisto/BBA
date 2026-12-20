@@ -84,10 +84,35 @@ class PayrollCalculatorTest {
         assertEquals(41_667, extra.getValue("PROVISION_AGUINALDO"))
         assertEquals(56_944, extra.getValue("PROVISION_SEVERANCE")) // (6 x 600 000 + 500 000) / 72 = 56 944.4
         assertEquals(25_000, extra.getValue("PROVISION_VACATION"))
-        // A fortnight advance: half the salary in force, floored to the cent (BR-PRL-021).
-        assertEquals(250_000, PayrollCalculator.advance(500_000))
-        assertEquals(200_114, PayrollCalculator.advance(400_228))
-        assertEquals(250_000, PayrollCalculator.advance(500_001))
+        // A fortnight advance (BR-PRL-054): the cut's rate of the salary in force, rounded half up to the cent.
+        val general = AdvanceRule(AdvanceMode.GENERAL)
+        assertEquals(250_000, PayrollCalculator.advance(500_000, general, 5_000))
+        assertEquals(200_114, PayrollCalculator.advance(400_228, general, 5_000))
+        assertEquals(250_001, PayrollCalculator.advance(500_001, general, 5_000)) // 250 000.5 rounds up
+        assertEquals(100_000, PayrollCalculator.advance(500_000, AdvanceRule(AdvanceMode.PORCENTAJE, rateBp = 2_000), 5_000))
+        assertEquals(123_456, PayrollCalculator.advance(500_000, AdvanceRule(AdvanceMode.MONTO, amount = 123_456), 5_000))
+        assertEquals(0, PayrollCalculator.advance(500_000, AdvanceRule(AdvanceMode.OMITIR, note = "Sin anticipo"), 5_000))
+    }
+
+    @Test
+    fun `TC-PRL-054-04 what the employee has earned to a day of the month, the documents' absences taken off`() {
+        val start = LocalDate.of(2026, 11, 1)
+        val fifteenth = LocalDate.of(2026, 11, 15)
+        val end = LocalDate.of(2026, 11, 30)
+        // A whole month in service: 15 of 30 days to the 15th, 30 to the end; the cent is floored.
+        assertEquals(200_114, PayrollCalculator.earnedTo(400_228, LocalDate.of(2026, 2, 1), null, start, fifteenth, 0))
+        assertEquals(200_114, PayrollCalculator.earnedTo(400_228, LocalDate.of(2026, 2, 1), null, start, fifteenth, 0))
+        assertEquals(400_228, PayrollCalculator.earnedTo(400_228, LocalDate.of(2026, 2, 1), null, start, end, 0))
+        // Hired on the 10th: 6 days to the 15th and 21 to the month's end.
+        assertEquals(80_045, PayrollCalculator.earnedTo(400_228, LocalDate.of(2026, 11, 10), null, start, fifteenth, 0))
+        assertEquals(280_159, PayrollCalculator.earnedTo(400_228, LocalDate.of(2026, 11, 10), null, start, end, 0))
+        // Ended on the 20th: the 15 days to the 15th, 20 to the end.
+        assertEquals(266_818, PayrollCalculator.earnedTo(400_228, LocalDate.of(2026, 2, 1), LocalDate.of(2026, 11, 20), start, end, 0))
+        // Two days of unpaid absence (2 000 thousandths) at salary / 30 each come off.
+        assertEquals(200_114 - 26_681, PayrollCalculator.earnedTo(400_228, LocalDate.of(2026, 2, 1), null, start, fifteenth, 2_000))
+        // Never below 0; a file not yet hired earns nothing.
+        assertEquals(0, PayrollCalculator.earnedTo(400_228, LocalDate.of(2026, 2, 1), null, start, fifteenth, 40_000))
+        assertEquals(0, PayrollCalculator.earnedTo(400_228, LocalDate.of(2026, 11, 20), null, start, fifteenth, 0))
     }
 
     @Test

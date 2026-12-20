@@ -315,6 +315,10 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Labour file | `BAJA` | neutral | Baja (UC-PRL-004) |
 | Labour file | `ALTA_REGISTRADA` (an Alta waiting for the run's approval) | warning | Alta registrada (UC-PRL-100) |
 | Labour file | `ALTA_RETIRADA` | neutral | Alta retirada (UC-PRL-105) |
+| Advance cut, a file's mark (`bba-advance-cut-panel`) | an amount above what the file earned to the 15th | warning | Excedente (UC-PRL-081, BR-PRL-054) |
+| Advance cut, a file's mark | an amount above what the file earns to the month's end (the API refuses it) | danger | Sobre el tope (UC-PRL-081) |
+| Advance cut, the load's seal (`SealState`) | `MINE` (current, the sender's) / `OTHER` or `STALE` / `NONE` | success / warning / neutral | Carga confirmada y vigente / Confirmada por otra persona o Confirmación desactualizada / Carga sin confirmar (UC-PRL-082) |
+| Advance ledger, an account's reconciliation (`RECONCILIATION_TONE`) | `RECONCILED` (payroll's balance equals what the entries hold) / `DIFFERENCE` | success / danger | Conciliada / Diferencia (UC-PRL-084, BR-PRL-056) |
 | Benefit opening balance (T-PRL P4, `OPENING_TONE`) | `PENDIENTE` (recorded, waits for another person's approval, BR-PRL-048) | warning | Pendiente (UC-PRL-061, UC-PRL-073) |
 | Benefit opening balance | `APROBADO` (the account opens with it) | success | Aprobado (UC-PRL-062) |
 | Benefit opening balance | `RECHAZADO` (terminal, its reason kept) | danger | Rechazado (UC-PRL-063) |

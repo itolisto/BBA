@@ -1,0 +1,85 @@
+### UC-PRL-081: Set a cut's advance: the rate, the rules, the account, the bank and the confirmations
+
+**Goal:** The preparer decides what each file is advanced in this cut, from which account and bank, and confirms what the system cannot know.
+
+**Description:** T-PRL-RUN RUN-2 (2026-12-19; V338:Q13, V3-C1, V3-C2; V338 L35001-35036, L35933-35960). At the run's version, while the run is an `ANTICIPO` `BORRADOR`, by its **preparer** (a holder of `payroll.prepare`; another holder is `AUTH_FORBIDDEN`: the draft is the preparer's, as in a recomputation, BR-PRL-021). The body replaces the cut as a whole: the general rate, the rules (the files that depart from it), the asset account and the bank (each optional while the cut is unfinished) and the three confirmations. The system checks each rule on its own (BR-PRL-054), each account chosen (BR-PRL-055), computes the advance with the new cut (so a ceiling breach is refused here, not only at the submission), replaces the rules and the run's lines, clears the load's seal and writes the audit event, all under the period's and the run's locks.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Human resources (`payroll.prepare`), the run's preparer |
+| Trigger | "Guardar anticipo" on the advance's draft |
+
+**Preconditions:** Permission `payroll.prepare`; the run is an `ANTICIPO` in `BORRADOR` prepared by the caller.
+
+**Postconditions (Success):** The rules replaced, the lines and totals recomputed, the cut's columns stored, the load's confirmation cleared; an `audit_event` `payroll_run.advance_rules`.
+
+**Rules:** BR-PRL-054, BR-PRL-055, BR-PRL-021
+
+**Prototype:** V338 `PayrollGT` L35001-35036, L35933-35960.
+
+**Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19, backend and web): `PayrollAdvanceService.setRules`, `PayrollAdvanceController`; TC-PRL-081-01..07.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `PUT /api/v1/payroll/runs/{id}/advance-rules` with `If-Match` and `{generalRateBp, rules[{employeeId, mode, rateBp?, amount?, note?}], advanceAccountId?, bankAccountId?, excessConfirmed, zeroConfirmed, monthConfirmed}` |
+| 2 | System | Locks the period, then the run; checks it is an `ANTICIPO` `BORRADOR` and the caller its preparer; checks the version |
+| 3 | System | Checks the rate, each rule against its mode, no file twice and each file in the cut (E2); the account and the bank chosen (E3) |
+| 4 | System | Computes the advance with the new cut: a file over its earned ceiling refuses (E5) |
+| 5 | System | Replaces the rules and the lines, stores the cut and clears the load's confirmation; writes the audit event |
+| 6 | System | `200` with the run (its `advance` block), `ETag` its version |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+**E2: Invalid body or rule** (at Steps 1, 3) `VALIDATION_FAILED`, `PRL_ADVANCE_RULE_INVALID` (BR-PRL-054)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A rate outside 0 to 10 000, an unknown mode, an amount below 1 or a note outside 3 to 160 characters: `400` with the field errors. A rule that does not fit its mode (`OMITIR` with no note, `PORCENTAJE` with no rate or with an amount, `MONTO` with no amount, `GENERAL` with a rate), a file twice, or a file that is not in the cut (another frequency, hired after the 15th, ended): `422` `PRL_ADVANCE_RULE_INVALID`, `params.employee`; nothing written |
+
+**E3: An account or a bank that does not fit** (at Step 3) `PRL_ADVANCE_ACCOUNT_INVALID` (BR-PRL-055)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The account is not an active posting asset account under 11204 with no role but the two allowed, or the bank is not an active GTQ account of the company or its ledger account is the cut's account: `422`, `params.field` (`advanceAccountId` or `bankAccountId`); nothing written |
+
+**E4: Not a draft advance, not its preparer, stale** (at Step 2) `PRL_RUN_STATUS_INVALID`, `AUTH_FORBIDDEN`, `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409`, `403`, `404`, `412`, `428` |
+
+**E5: An amount over what is earned** (at Step 4) `PRL_ADVANCE_OVER_CEILING` (BR-PRL-054)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422`, `params.employees` (the codes); nothing written |
+
+#### API Endpoint
+
+`PUT /api/v1/payroll/runs/{id}/advance-rules`: synchronous. **`If-Match` required.** Permission `payroll.prepare`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ADVANCE_RULE_INVALID` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_ADVANCE_OVER_CEILING` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-081-01 | The four modes | A draft advance of four files | General 30 %; a file at 20 %, a file at an amount, a file omitted with a note; then a body with no rules | `200` | Lines of 120 068, 80 046 (half up), 150 000 and none; the net their sum; the second body puts every file back on the rate; two audit events | api |
+| TC-PRL-081-02 | A rule that does not fit | A draft advance | Each bad rule of E2 | `422` or `400` | `PRL_ADVANCE_RULE_INVALID` or `VALIDATION_FAILED`; no rule stored | api |
+| TC-PRL-081-03 | The ceiling and the excess | A file with a salary of 400 228 | An amount of 400 229, then 400 228 | `422`, `200` | `PRL_ADVANCE_OVER_CEILING` naming the file; the second needs `excessConfirmed` at the submission (`PRL_ADVANCE_EXCESS_UNCONFIRMED`) | api |
+| TC-PRL-081-04 | Who and when | A draft, an approved advance, an ordinary run | Another holder of `payroll.prepare`; a reader; a stale version; the approved advance; the ordinary run | `403`, `403`, `412`, `409`, `409` | `AUTH_FORBIDDEN`, `VERSION_CONFLICT`, `PRL_RUN_STATUS_INVALID` | api |
+| TC-PRL-081-05 | The month, the accounts and the bank | A draft advance | An account outside 11204, a bank that does not exist, then a cut with no account, no month; then its own account and bank; pay from another bank | `422`, `200`, `201` | `PRL_ADVANCE_ACCOUNT_INVALID` with `params.field`; `PRL_ADVANCE_MONTH_UNCONFIRMED` at the submission; the EG debits the chosen account; `PRL_LOT_BANK_MISMATCH` for another bank | api |
+| TC-PRL-081-06 | A cut that pays nothing | A draft advance of one file | Omit it, submit, then confirm the zero | `422`, `200` | `PRL_ADVANCE_ZERO_UNCONFIRMED`; then the approval ends `PAGADA` with no line, no payment | api |
+| TC-PRL-081-07 | The database refuses the same | A draft advance | Insert a rule that does not fit its mode, a bad stamp, a delete or a cut change after the submission as the owner role | each refused | The guards and checks of the migration, not the service | api |
+| TC-PRL-081-09 | A draft over its ceiling from the start | A file with 20 days of approved unpaid absence (a ceiling of a third of the salary) | Prepare the advance; confirm the load; set an amount under the ceiling; confirm | `201`, `422`, `200`, `200` | The draft exists with the default advance; `PRL_ADVANCE_OVER_CEILING` at the seal; a rule mends it; a recomputation clears the seal | api |
+| TC-PRL-081-08 | On screen | Human resources opens an advance's draft | Sets a rule of each mode, the account and bank, the confirmations | The grid shows the amounts, the ceilings and the excess | | e2e |
+
+---

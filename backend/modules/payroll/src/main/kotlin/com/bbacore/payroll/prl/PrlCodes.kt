@@ -63,6 +63,9 @@ internal enum class PrlErrorCode(
     /** BR-PRL-030 (slice 20d): a live ordinary run of the period and frequency exists; `params.run`. */
     PRL_RUN_EXISTS(409),
 
+    /** BR-PRL-054 (T-PRL-RUN RUN-2): only the advance's preparer recalls it. */
+    PRL_RECALL_NOT_PREPARER(422),
+
     /** BR-PRL-030 (slice 20d): no active labour file of the frequency is paid in the period. */
     PRL_RUN_EMPTY(422),
 
@@ -105,6 +108,30 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-021 (T-PRL P2): the payment of an `ANTICIPO` run is not voided while a live settlement of its month nets the advance; `params.run` (the settlement's id). */
     PRL_ADVANCE_SETTLED(409),
+
+    /** BR-PRL-055 (T-PRL-RUN RUN-2): the cut's asset account or bank is missing, inactive, not GTQ, not a posting asset account, or the two are the same. */
+    PRL_ADVANCE_ACCOUNT_INVALID(422),
+
+    /** BR-PRL-054 (RUN-2): an amount above what the employee has earned to the 15th, not confirmed; `params.employees`. */
+    PRL_ADVANCE_EXCESS_UNCONFIRMED(422),
+
+    /** BR-PRL-054 (RUN-2): the load was not confirmed by the submitter, or what it rests on changed since; nothing is submitted or approved. */
+    PRL_ADVANCE_LOAD_UNCONFIRMED(409),
+
+    /** BR-PRL-054 (RUN-2): the month's periodicity and earned salary are not confirmed. */
+    PRL_ADVANCE_MONTH_UNCONFIRMED(422),
+
+    /** BR-PRL-054 (RUN-2): an amount above what the employee earns to the end of the month; `params.employees`. */
+    PRL_ADVANCE_OVER_CEILING(422),
+
+    /** BR-PRL-054 (RUN-2): a cut's rule is out of range, names an employee that is not in the cut, or an omission has no reason. */
+    PRL_ADVANCE_RULE_INVALID(422),
+
+    /** BR-PRL-054 (RUN-2): a cut that pays nothing is not confirmed. */
+    PRL_ADVANCE_ZERO_UNCONFIRMED(422),
+
+    /** BR-PRL-056 (RUN-2): the advances' asset account does not agree with its entries before a settlement posts; `params.account`. */
+    PRL_ADVANCE_UNRECONCILED(409),
 
     /** BR-PRL-021 (T-PRL P2): a `MENSUAL_ANTICIPO` settlement is prepared while the month's live advance is not `PAGADA`; `params.run` (the advance's id), `params.status`. */
     PRL_ADVANCE_UNPAID(409),

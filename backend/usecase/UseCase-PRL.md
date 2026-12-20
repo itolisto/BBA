@@ -224,6 +224,11 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-043 | What a month owes of IGSS and IRTRA | `GET /api/v1/payroll/contribution-payments/due` | `payroll.read` or `payroll.pay` | BR-PRL-035 |
 | UC-PRL-074 | See a payment lot with its lines (method and the bank details' snapshot) | `GET /api/v1/payroll/lots/{id}` | `payroll.pay` or `payroll.read` | BR-PRL-051, BR-PRL-033 |
 | UC-PRL-080 | List held cases (the ones to answer or release) | `GET /api/v1/payroll/held-cases` | `payroll.read` | BR-PRL-052 |
+| UC-PRL-081 | Set a cut's advance: the rate, the rules, the account, the bank and the confirmations | `PUT /api/v1/payroll/runs/{id}/advance-rules` | `payroll.prepare` | BR-PRL-054, BR-PRL-055 |
+| UC-PRL-082 | Confirm the advance's load | `POST /api/v1/payroll/runs/{id}/load-confirmation` | `payroll.prepare` | BR-PRL-054 |
+| UC-PRL-083 | Recall a submitted advance to edit it | `POST /api/v1/payroll/runs/{id}/recall` | `payroll.prepare` | BR-PRL-054, BR-PRL-030 |
+| UC-PRL-084 | The advance ledger of a month, with its reconciliation with the books | `GET /api/v1/payroll/advances` | `payroll.read` | BR-PRL-056, BR-PRL-021, BR-PRL-026 |
+| UC-PRL-085 | The accounts and banks an advance's cut may name | `GET /api/v1/payroll/advance-options` | `payroll.prepare` | BR-PRL-055 |
 
 ### Reader Use Cases
 
@@ -422,6 +427,11 @@ The run without the month-end close (V338:Q5): payment lots and the recipients' 
 - [UC-PRL-079: Send a held case back to the accountant with a note](PRL/UC-PRL-079.md)
 
 - [UC-PRL-080: List held cases (the ones to answer or release)](PRL/UC-PRL-080.md)
+- [UC-PRL-081: Set a cut's advance: the rate, the rules, the account, the bank and the confirmations](PRL/UC-PRL-081.md)
+- [UC-PRL-082: Confirm the advance's load](PRL/UC-PRL-082.md)
+- [UC-PRL-083: Recall a submitted advance to edit it](PRL/UC-PRL-083.md)
+- [UC-PRL-084: The advance ledger of a month, with its reconciliation with the books](PRL/UC-PRL-084.md)
+- [UC-PRL-085: The accounts and banks an advance's cut may name](PRL/UC-PRL-085.md)
 
 ## Use cases of V338 HR-3 (stages A and B, backend built 2026-12-19)
 
@@ -560,6 +570,11 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-078 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web) |
 | UC-PRL-079 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web) |
 | UC-PRL-080 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web) |
+| UC-PRL-081 | Built 2026-12-19 (T-PRL-RUN RUN-2, backend and web) |
+| UC-PRL-082 | Built 2026-12-19 (T-PRL-RUN RUN-2, backend and web) |
+| UC-PRL-083 | Built 2026-12-19 (T-PRL-RUN RUN-2, backend and web) |
+| UC-PRL-084 | Built 2026-12-19 (T-PRL-RUN RUN-2, backend and web) |
+| UC-PRL-085 | Built 2026-12-19 (T-PRL-RUN RUN-2, backend and web) |
 | UC-PRL-112 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-113 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-114 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |

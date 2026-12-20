@@ -80,6 +80,8 @@ internal class PayrollRunService(
     private val heldCases: PayrollHeldCaseStore,
     private val movements: PersonnelMovements,
     private val advances: ObjectProvider<SalaryAdvances>,
+    private val advanceCut: PayrollAdvanceCut,
+    private val advanceLedger: PayrollAdvanceLedger,
 ) {
     internal class Run(
         val id: UUID,
@@ -127,6 +129,15 @@ internal class PayrollRunService(
         val bankAccountId: UUID?,
         /** When the lines were last computed (the preparation or the last recomputation; a run older than the column: its creation). */
         val computedAt: Instant,
+        /** BR-PRL-054, BR-PRL-055 (RUN-2): an `ANTICIPO` run's cut; the defaults and no account on every other run. */
+        val generalRateBp: Int,
+        val advanceAccountId: UUID?,
+        val excessConfirmed: Boolean,
+        val zeroConfirmed: Boolean,
+        val monthConfirmed: Boolean,
+        val loadConfirmedBy: UUID?,
+        val loadConfirmedAt: Instant?,
+        val loadStamp: String?,
     ) {
         /** A draft whose period was reopened or validated again since it was computed (BR-PRL-030). */
         val stale: Boolean
@@ -168,7 +179,7 @@ internal class PayrollRunService(
         val computed =
             when (request.kind) {
                 RunKind.ORDINARIA -> computation.ordinary(period, request.frequency, null, netted)
-                RunKind.ANTICIPO -> computation.advance(period, null)
+                RunKind.ANTICIPO -> computation.advance(period, null, AdvanceCut(DEFAULT_RATE_BP, emptyMap()), enforceCeiling = false)
                 RunKind.COMPLEMENTARIA -> adjustmentsOf(request, request.frequency)
                 RunKind.AGUINALDO, RunKind.BONO14 ->
                     computation.benefit(
@@ -181,7 +192,9 @@ internal class PayrollRunService(
                         selfRun = null,
                     )
             }
-        if (computed.lines.isEmpty()) throw ApiException(PrlErrorCode.PRL_RUN_EMPTY)
+        // An advance may come to no line (a cut that pays nothing, BR-PRL-054) but needs a file to cut: none eligible is an empty run.
+        val noFiles = advance && computation.advanceLines(period, null, AdvanceCut(DEFAULT_RATE_BP, emptyMap())).isEmpty()
+        if (noFiles || (!advance && computed.lines.isEmpty())) throw ApiException(PrlErrorCode.PRL_RUN_EMPTY)
         val id = UuidV7.generate(clock.instant())
         val number = numbers.next(NUMBER_SERIES, period.endDate.year)
         val now = clock.instant().toSqlTimestamp()
@@ -189,10 +202,12 @@ internal class PayrollRunService(
             .sql(
                 "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, aguinaldo_part, frequency, status, " +
                     "prepared_by, validated_by, validated_at, advance_run_id, gross, deductions, net, employer_cost, provisions, " +
-                    "employee_count, line_count, pending_keys, created_at, created_by, updated_at, updated_by, computed_at) " +
-                    "VALUES (:id, :tenant, :number, :period, :end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, " +
-                    ":validatedAt, :advance, :gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, " +
-                    ":now, :user, :now, :user, :computedAt)",
+                    "employee_count, line_count, pending_keys, advance_account_id, created_at, created_by, updated_at, updated_by, " +
+                    "computed_at) " +
+                    "VALUES (:id, :tenant, " +
+                    ":number, :period, :end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, :validatedAt, :advance, " +
+                    ":gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, :account, :now, :user, :now, :user, " +
+                    ":computedAt)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("number", number)
@@ -207,10 +222,11 @@ internal class PayrollRunService(
             .param("advance", netted)
             .params(figures(computed))
             .param("pending", SqlArrayValue("text", *computed.pendingKeys.toTypedArray()))
+            .param("account", if (advance) advanceCut.defaultAccount() else null) // BR-PRL-055: the default of a cut
             .param("now", now)
             .param("computedAt", computedAt)
             .update()
-        insertLines(id, computed.lines)
+        if (computed.lines.isNotEmpty()) insertLines(id, computed.lines)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -650,6 +666,14 @@ internal class PayrollRunService(
                 },
             payments = paymentsOf(run.id),
             bankAccountId = run.bankAccountId,
+            advance =
+                if (run.kind ==
+                    RunKind.ANTICIPO
+                ) {
+                    advanceCut.response(run, checkNotNull(periods.stored(run.periodId, lock = false)))
+                } else {
+                    null
+                },
             lots = lotsOf(run.id),
             heldCases = casesOf(run.id),
             // An advance has no run entry: its EG is its payment's (BR-PRL-031).
@@ -819,7 +843,7 @@ internal class PayrollRunService(
             when (run.kind) {
                 // A settlement keeps the advance it named at its preparation (the guard never lets it change, BR-PRL-021).
                 RunKind.ORDINARIA -> computation.ordinary(period, run.frequency, run.id, run.advanceRunId)
-                RunKind.ANTICIPO -> computation.advance(period, run.id)
+                RunKind.ANTICIPO -> computation.advance(period, run.id, advanceCut.cutOf(run.id, run.generalRateBp), enforceCeiling = false)
                 RunKind.COMPLEMENTARIA -> computation.complementary(storedAdjustments(run.id))
                 RunKind.AGUINALDO, RunKind.BONO14 ->
                     computation.benefit(
@@ -837,18 +861,18 @@ internal class PayrollRunService(
                         selfRun = run.id,
                     )
             }
-        if (computed.lines.isEmpty()) throw ApiException(PrlErrorCode.PRL_RUN_EMPTY)
+        if (computed.lines.isEmpty() && !advance) throw ApiException(PrlErrorCode.PRL_RUN_EMPTY)
         jdbc
             .sql("DELETE FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run")
             .param("tenant", TenantContext.require())
             .param("run", id)
             .update()
-        insertLines(id, computed.lines)
+        if (computed.lines.isNotEmpty()) insertLines(id, computed.lines)
         update(
             run,
             "validated_by = :validatedBy, validated_at = :validatedAt, gross = :gross, deductions = :deductions, net = :net, " +
                 "employer_cost = :employer, provisions = :provisions, employee_count = :employees, line_count = :lines, " +
-                "pending_keys = :pending, computed_at = :computedAt",
+                "pending_keys = :pending, computed_at = :computedAt$CLEAR_LOAD",
             figures(computed) +
                 mapOf(
                     "computedAt" to computedAt,
@@ -938,8 +962,14 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         requireStamp(run, period)
         requireMovementsUnchanged(run) // E7
-        // E4: an advance has no entry to size.
-        if (run.kind != RunKind.ANTICIPO) checkEntrySize(PayrollRunEntry.build(entrySums(id), run.kind))
+        // E4: an advance has no entry to size; E8 (RUN-2): its load confirmed by the submitter, its month, account, bank and confirmations.
+        if (run.kind ==
+            RunKind.ANTICIPO
+        ) {
+            advanceCut.requireReady(run, period, session.userId)
+        } else {
+            checkEntrySize(PayrollRunEntry.build(entrySums(id), run.kind))
+        }
         // E5, BR-PRL-042, BR-PRL-047 (T-PRL P3): an ordinary run or an advance is not sent while a change or a document of its employees is pending.
         if (run.kind == RunKind.ORDINARIA || run.kind == RunKind.ANTICIPO) {
             val pending = documents.pendingFiles(storedFiles(id), run.periodStart, run.periodEnd)
@@ -1020,6 +1050,8 @@ internal class PayrollRunService(
         if (session.userId == run.validatedBy) throw ApiException(PrlErrorCode.PRL_APPROVER_IS_VALIDATOR) // E4
         requireStamp(run, period)
         requireMovementsUnchanged(run) // E11: before the authorisation below, so this approval's own movements never trip it
+        // E12: the ceilings and the accounts again (BR-PRL-054)
+        if (run.kind == RunKind.ANTICIPO) advanceCut.requireReady(run, period, null)
         contributionHolds.refuse(run.id) // BR-PRL-035 (TC-PRL-032-03): a month whose contributions are paid takes no run with them
         // E3: the engine bars the one who sent it, the editors (the preparer and the makers) and the reviewer.
         approvals.approve(checkNotNull(run.roundId), session.userId)
@@ -1098,6 +1130,7 @@ internal class PayrollRunService(
         if (changed.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, mapOf("employees" to changed))
         val netted = benefitReads.lockForClose(run) // BR-PRL-036, BR-PRL-050
         refuseOverCeiling(run, period)
+        advanceLedger.requireReconciled(run) // BR-PRL-056: a settlement credits the advances' account only if the books agree
         val entry =
             postings.post(
                 PostingCommand(
@@ -1243,7 +1276,7 @@ internal class PayrollRunService(
             approvals.reject(checkNotNull(run.roundId), session.userId, reason)
             // BR-PRL-052: the marks not yet sent are taken back with the return.
             heldCases.removeMarked(run.id, session.userId)
-            update(run, "status = 'BORRADOR', reviewed_by = NULL, reviewed_at = NULL", emptyMap(), session)
+            update(run, "status = 'BORRADOR', reviewed_by = NULL, reviewed_at = NULL$CLEAR_LOAD", emptyMap(), session)
         }
         audit.write(
             AuditEvent(
@@ -1315,7 +1348,7 @@ internal class PayrollRunService(
         dropLots(run, user)
         update(
             run,
-            "status = 'BORRADOR', reviewed_by = NULL, reviewed_at = NULL, approved_by = NULL, approved_at = NULL",
+            "status = 'BORRADOR', reviewed_by = NULL, reviewed_at = NULL, approved_by = NULL, approved_at = NULL$CLEAR_LOAD",
             emptyMap(),
             session,
         )
@@ -1464,7 +1497,10 @@ internal class PayrollRunService(
 
     // ---- shared -------------------------------------------------------------------------------------------------------------
 
-    /** The live settlement that nets the advance [advanceId] (BR-PRL-021), held `FOR SHARE`; null when none. */
+    /**
+     * The live settlement that nets the advance [advanceId] (BR-PRL-021), held `FOR SHARE`; null when none. A settlement of a later month that
+     * nets part of the advance as a carried balance (BR-PRL-056) counts too.
+     */
     internal fun liveSettlementOf(advanceId: UUID): UUID? =
         jdbc
             .sql(
@@ -1475,6 +1511,23 @@ internal class PayrollRunService(
             .query(UUID::class.java)
             .optional()
             .orElse(null)
+            ?: jdbc
+                .sql(
+                    "SELECT s.id FROM payroll_run s JOIN payroll_period sp ON sp.tenant_id = s.tenant_id AND sp.id = s.period_id " +
+                        "JOIN payroll_run a ON a.tenant_id = s.tenant_id AND a.id = :advance " +
+                        "JOIN payroll_period ap ON ap.tenant_id = a.tenant_id AND ap.id = a.period_id " +
+                        "WHERE s.tenant_id = :tenant AND s.kind = 'ORDINARIA' " +
+                        "AND s.status IN ('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA') " +
+                        "AND sp.period_month > ap.period_month AND EXISTS (SELECT 1 FROM payroll_run_line l " +
+                        "JOIN payroll_run_line b ON b.tenant_id = l.tenant_id AND b.run_id = a.id AND b.concept = 'ANTICIPO' " +
+                        "AND b.payroll_employee_id = l.payroll_employee_id " +
+                        "WHERE l.tenant_id = s.tenant_id AND l.run_id = s.id AND l.concept = 'ANTICIPO_APLICADO') " +
+                        "ORDER BY s.id LIMIT 1 FOR SHARE OF s",
+                ).param("tenant", TenantContext.require())
+                .param("advance", advanceId)
+                .query(UUID::class.java)
+                .optional()
+                .orElse(null)
 
     /** The period `FOR NO KEY UPDATE`, then the run (the lock order, the migration's header); 404 when the run is not the company's. */
     internal fun lockRun(id: UUID): Pair<Run, PayrollPeriodService.Stored> {
@@ -1574,7 +1627,7 @@ internal class PayrollRunService(
         check(updated == 1) { "the run is locked, so its version is the one read" }
     }
 
-    private fun figures(computed: Computation): Map<String, Any?> =
+    internal fun figures(computed: Computation): Map<String, Any?> =
         mapOf(
             "gross" to computed.gross,
             "deductions" to computed.deductions,
@@ -1608,7 +1661,7 @@ internal class PayrollRunService(
         )
 
     /** One statement for every line of a run: the lines' arrays unnested, the database's guard and its commit check run after. */
-    private fun insertLines(
+    internal fun insertLines(
         runId: UUID,
         rows: List<RunLineRow>,
     ) {
@@ -1741,12 +1794,21 @@ internal class PayrollRunService(
             entryNumber = rs.getString("entry_number"),
             bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
             computedAt = checkNotNull(rs.instantOrNull("computed_at")),
+            generalRateBp = rs.getInt("general_rate_bp"),
+            advanceAccountId = rs.getObject("advance_account_id", UUID::class.java),
+            excessConfirmed = rs.getBoolean("excess_confirmed"),
+            zeroConfirmed = rs.getBoolean("zero_confirmed"),
+            monthConfirmed = rs.getBoolean("month_confirmed"),
+            loadConfirmedBy = rs.getObject("load_confirmed_by", UUID::class.java),
+            loadConfirmedAt = rs.instantOrNull("load_confirmed_at"),
+            loadStamp = rs.getString("load_stamp"),
         )
 
     companion object {
         private val BARRED_STEPS = setOf(StepKind.SUBMIT, StepKind.EDIT, StepKind.VALIDATE, StepKind.APPROVE)
 
         const val ENTITY = "payroll_run"
+        const val DEFAULT_RATE_BP = 5_000
         const val STATUS = "status"
         const val KIND = "kind"
         const val PERIOD_ID = "periodId"
@@ -1759,6 +1821,7 @@ internal class PayrollRunService(
         private const val MAX_CONCEPT = 200
         private const val MAX_LISTED = 100
         private const val MAX_MOVEMENTS_LISTED = 10
+        private const val CLEAR_LOAD = ", load_confirmed_by = NULL, load_confirmed_at = NULL, load_stamp = NULL"
         private const val SELECT =
             "SELECT r.id, r.number, r.period_id, r.period_end, r.kind, r.aguinaldo_part, r.frequency, r.status, r.prepared_by, " +
                 "r.validated_by, r.validated_at, r.advance_run_id, r.submitted_by, r.round_id, r.reviewed_by, " +
@@ -1768,7 +1831,9 @@ internal class PayrollRunService(
                 "r.voided_by, r.gross, r.deductions, r.net, r.employer_cost, r.provisions, r.employee_count, r.line_count, " +
                 "r.pending_keys, r.version, p.kind AS period_kind, p.period_month, p.start_date AS period_start, " +
                 "p.novelty_status AS period_status, p.validated_by AS period_validated_by, p.validated_at AS period_validated_at, " +
-                "e.number AS entry_number, r.bank_account_id, COALESCE(r.computed_at, r.created_at) AS computed_at FROM payroll_run r " +
+                "e.number AS entry_number, r.bank_account_id, COALESCE(r.computed_at, r.created_at) AS computed_at, " +
+                "r.general_rate_bp, r.advance_account_id, r.excess_confirmed, " +
+                "r.zero_confirmed, r.month_confirmed, r.load_confirmed_by, r.load_confirmed_at, r.load_stamp FROM payroll_run r " +
                 "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                 "LEFT JOIN journal_entry e ON e.tenant_id = r.tenant_id AND e.id = r.entry_id"
     }

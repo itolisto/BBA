@@ -87,7 +87,8 @@
         "PROVISIONS": "Provisiones de prestaciones",
         "BENEFITS": "Saldos de prestaciones",
         "EVENTS": "Bitácora de eventos de nómina",
-        "LOANS": "Préstamos al personal"
+        "LOANS": "Préstamos al personal",
+        "ADVANCES": "Libro de anticipos"
       },
       "columns": {
         "employee": "Empleado",
@@ -139,6 +140,27 @@
           "-createdAt": "Más reciente primero",
           "-balance": "Mayor saldo primero",
           "employeeCode": "Código del empleado"
+        }
+      },
+      "advances": {
+        "emptyBody": "No hay anticipos pagados hasta ese mes.",
+        "employees": "Anticipos por empleado",
+        "accounts": "Cuentas de anticipos",
+        "code": "Código",
+        "name": "Nombre",
+        "carriedIn": "Arrastre",
+        "advanced": "Anticipo",
+        "applied": "Aplicado",
+        "carriedOut": "Saldo arrastrado",
+        "account": "Cuenta",
+        "accountAdvanced": "Anticipado",
+        "accountApplied": "Aplicado",
+        "payroll": "Planilla",
+        "books": "Libro mayor",
+        "status": "Estado",
+        "state": {
+          "RECONCILED": "Conciliada",
+          "DIFFERENCE": "Diferencia"
         }
       },
       "events": {
@@ -719,7 +741,8 @@
         "voidPayment": "Anular pago",
         "payLot": "Pagar",
         "review": "Revisar",
-        "return": "Devolver"
+        "return": "Devolver",
+        "recall": "Retirar para editar"
       },
       "recompute": {
         "title": "Recalcular la planilla",
@@ -811,7 +834,66 @@
       "advanceNetted": "Esta liquidación descuenta el anticipo quincenal del mes ya pagado.",
       "advanceOpen": "Ver el anticipo",
       "advanceNote": "El anticipo paga la mitad del salario de cada expediente con anticipo quincenal. No lleva descuentos ni provisiones y no se cierra: se paga desde \"Autorizada\".",
-      "entryAdvance": "El anticipo no tiene partida propia: su pago registra el egreso contra la cuenta de anticipos de nómina."
+      "entryAdvance": "El anticipo no tiene partida propia: su pago registra el egreso contra la cuenta de anticipos de nómina.",
+      "recall": {
+        "title": "Retirar el anticipo para editarlo",
+        "message": "El anticipo {{number}} vuelve a borrador: se anula la revisión en curso y la confirmación de la carga, y queda guardada una revisión con el corte tal como estaba. Deberá confirmar la carga y enviarlo de nuevo.",
+        "confirm": "Retirar"
+      },
+      "recalled": "Anticipo retirado: volvió a borrador.",
+      "cut": {
+        "title": "Anticipo de la quincena",
+        "intro": "Defina cuánto se adelanta a cada expediente, la cuenta de activo que se debita y el banco desde el que se paga. Guarde el corte y luego confirme la carga: el envío exige la confirmación de quien envía.",
+        "revisions": "Este anticipo se retiró para editarlo {{count}} vez (revisiones guardadas).",
+        "generalRate": "Tasa general (% del salario mensual)",
+        "generalRateHint": "De 0 a 100, hasta dos decimales.",
+        "rateInvalid": "Escriba un porcentaje de 0 a 100 con hasta dos decimales.",
+        "amountInvalid": "Escriba un monto mayor que cero.",
+        "noteInvalid": "La nota debe tener entre 3 y 160 caracteres.",
+        "account": "Cuenta del anticipo",
+        "accountHint": "Cuentas de activo de “Otras cuentas por cobrar” (11204).",
+        "bank": "Banco de pago",
+        "bankHint": "Cuenta bancaria activa en quetzales; el anticipo se paga sólo desde ella.",
+        "bankChosen": "Cuenta bancaria elegida",
+        "salary": "Salario",
+        "mode": "Regla",
+        "modes": {
+          "GENERAL": "Tasa general",
+          "PORCENTAJE": "Porcentaje propio",
+          "MONTO": "Monto fijo",
+          "OMITIR": "Omitir"
+        },
+        "rate": "Porcentaje",
+        "fixedAmount": "Monto",
+        "note": "Motivo de la omisión",
+        "amount": "Anticipo",
+        "earned": "Devengado al 15",
+        "ceiling": "Tope del mes",
+        "marks": "Marcas",
+        "excess": "Excedente",
+        "overCeiling": "Sobre el tope",
+        "confirmExcess": "Confirmo los anticipos que exceden lo devengado al 15",
+        "confirmZero": "Confirmo que este anticipo no paga nada",
+        "confirmMonth": "Confirmo la periodicidad y el salario devengado del mes",
+        "yes": "Sí",
+        "no": "No",
+        "save": "Guardar anticipo",
+        "saved": "Anticipo guardado: la confirmación de la carga se borró.",
+        "confirmLoad": "Confirmar carga",
+        "sealed": "Carga confirmada.",
+        "dirty": "Hay cambios sin guardar: guárdelos antes de confirmar la carga.",
+        "seal": {
+          "NONE": "Carga sin confirmar",
+          "MINE": "Carga confirmada y vigente",
+          "OTHER": "Confirmada por otra persona",
+          "STALE": "Confirmación desactualizada",
+          "by": "{{name}} · {{at}}"
+        },
+        "hint": {
+          "unsealed": "Para enviar el anticipo, guarde el corte y confirme la carga usted mismo.",
+          "dirty": "Guarde los cambios del corte y confirme la carga para poder enviar el anticipo."
+        }
+      }
     },
     "payslips": {
       "title": "Boletas de pago · {{number}}",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOAN_SORTS, REPORT_KINDS, isInsight, yearChoices } from './reports-rules';
+import { LOAN_SORTS, REPORT_KINDS, RECONCILIATION_TONE, isInsight, isLedgerMonth, reconciliationState, yearChoices } from './reports-rules';
 
 describe('reports-rules', () => {
   it('the loans report is a component of its own, like the three of T-PRL P4', () => {
@@ -16,5 +16,19 @@ describe('reports-rules', () => {
 
   it('lists the last years newest first', () => {
     expect(yearChoices('2026-12-18', 3)).toEqual(['2026', '2025', '2024']);
+  });
+
+  it('the advance ledger is an insight report that takes a month of YYYY-MM only', () => {
+    expect(REPORT_KINDS).toContain('ADVANCES');
+    expect(isInsight('ADVANCES')).toBe(true);
+    for (const month of ['2026-11', '2026-01', '2026-12']) expect(isLedgerMonth(month)).toBe(true);
+    for (const month of ['2026-13', '2026-00', '2026-1', '11/2026', '2026-11-01', '', null, undefined])
+      expect(isLedgerMonth(month)).toBe(false);
+  });
+
+  it('an account is reconciled or shows a difference, never colour alone', () => {
+    expect(reconciliationState(true)).toBe('RECONCILED');
+    expect(reconciliationState(false)).toBe('DIFFERENCE');
+    expect(RECONCILIATION_TONE).toEqual({ RECONCILED: 'success', DIFFERENCE: 'danger' });
   });
 });

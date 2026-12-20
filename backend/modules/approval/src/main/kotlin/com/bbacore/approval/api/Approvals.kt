@@ -283,7 +283,7 @@ interface Approvals {
 
     /**
      * Closes the open round [roundId] as WITHDRAWN (ADR-0017, amendment 5 as extended 2026-12-07): the subject ends without a decision.
-     * Only `SUPPLIER_INVOICE`, `PURCHASE_ORDER_REVISION`, `CUSTOMER_NOTE` and `SALE_NOTE` rounds; segregation does not apply, the subject module decides who.
+     * Only `SUPPLIER_INVOICE`, `PURCHASE_ORDER_REVISION`, `CUSTOMER_NOTE`, `SALE_NOTE` and `PAYROLL` (an advance's recall, amendment 23) rounds; segregation does not apply, the subject module decides who.
      */
     fun withdraw(
         roundId: UUID,

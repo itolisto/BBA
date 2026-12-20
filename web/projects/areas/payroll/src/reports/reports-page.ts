@@ -23,6 +23,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { monthChoices, monthLabel, previousMonth } from '../contributions/contributions-rules';
+import { AdvancesReportComponent } from './advances-report';
 import { BenefitsReportComponent } from './benefits-report';
 import { EventsReportComponent } from './events-report';
 import { LoansReportComponent } from './loans-report';
@@ -51,6 +52,7 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    AdvancesReportComponent,
     BenefitsReportComponent,
     EventsReportComponent,
     LoansReportComponent,
@@ -120,6 +122,9 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
         }
         @case ('LOANS') {
           <bba-loans-report />
+        }
+        @case ('ADVANCES') {
+          <bba-advances-report />
         }
       }
     } @else {

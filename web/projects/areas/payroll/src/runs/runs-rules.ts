@@ -293,3 +293,178 @@ export function paymentSplit(employees: readonly { paymentMethod: string; net: n
     chequeTotal: cheques.reduce((sum, employee) => sum + employee.net, 0)
   };
 }
+
+// ---- RUN-2 (V338:Q13, BR-PRL-054, BR-PRL-055): the advance's cut ------------------------------------------------------------------
+
+/** What a file takes of the advance (BR-PRL-054): the cut's rate, its own rate, a fixed amount or none (with a note). */
+export const ADVANCE_MODES = ['GENERAL', 'PORCENTAJE', 'MONTO', 'OMITIR'] as const;
+export type AdvanceMode = (typeof ADVANCE_MODES)[number];
+
+/** The length of an omission's note (BR-PRL-054). */
+export const ADVANCE_NOTE_LIMITS = { min: 3, max: 160 } as const;
+/** The rate's range in basis points of the monthly salary (BR-PRL-054). */
+export const MAX_RATE_BP = 10_000;
+/** The general rate of a new cut: half the salary (BR-PRL-054). */
+export const DEFAULT_RATE_BP = 5_000;
+
+/** A percentage typed by a person (`50`, `12.5`, `12,25`) as basis points; null when empty, out of 0 to 100 or with more than two decimals. */
+export function percentToBp(text: string): number | null {
+  const match = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+  if (!match) return null;
+  const bp = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0') || '0');
+  return bp <= MAX_RATE_BP ? bp : null;
+}
+
+/** Basis points as the percentage a person types: 5000 is `50`, 1250 is `12.5`. */
+export function bpToPercent(bp: number): string {
+  const whole = Math.floor(bp / 100);
+  const fraction = String(bp % 100)
+    .padStart(2, '0')
+    .replace(/0$/, '');
+  return fraction === '' || fraction === '0' ? String(whole) : `${whole}.${fraction}`;
+}
+
+/** The advance of a file, in cents (BR-PRL-054): salary x rate / 10 000 rounded half up, a fixed amount, or none. Integer arithmetic only. */
+export function advanceAmount(
+  salary: number,
+  mode: AdvanceMode,
+  generalBp: number,
+  rateBp: number | null | undefined,
+  amount: number | null | undefined
+): number {
+  const half = (bp: number) => Math.floor((salary * bp + MAX_RATE_BP / 2) / MAX_RATE_BP);
+  switch (mode) {
+    case 'GENERAL':
+      return half(generalBp);
+    case 'PORCENTAJE':
+      return half(rateBp ?? 0);
+    case 'MONTO':
+      return amount ?? 0;
+    case 'OMITIR':
+      return 0;
+  }
+}
+
+/** The marks of a file's advance: above what it earned to the 15th needs the excess confirmed; above what it earns to the month's end is refused. */
+export function advanceMarks(amount: number, earnedTo15: number, ceiling: number): { excess: boolean; overCeiling: boolean } {
+  return { excess: amount > earnedTo15, overCeiling: amount > ceiling };
+}
+
+/** A file's rule as the screen holds it while it is edited. */
+export interface CutRuleDraft {
+  readonly employeeId: string;
+  readonly mode: AdvanceMode;
+  readonly rateBp: number | null;
+  readonly amount: number | null;
+  readonly note: string;
+}
+
+/** One rule of the body of `PUT .../advance-rules`. */
+export interface CutRuleBody {
+  employeeId: string;
+  mode: AdvanceMode;
+  rateBp?: number;
+  amount?: number;
+  note?: string;
+}
+
+/** The rules the API stores: only the files that depart from the general rate, each with the one field its mode takes. */
+export function cutRules(rows: readonly CutRuleDraft[]): CutRuleBody[] {
+  return rows
+    .filter((row) => row.mode !== 'GENERAL')
+    .map((row): CutRuleBody => {
+      switch (row.mode) {
+        case 'PORCENTAJE':
+          return { employeeId: row.employeeId, mode: row.mode, rateBp: row.rateBp ?? 0 };
+        case 'MONTO':
+          return { employeeId: row.employeeId, mode: row.mode, amount: row.amount ?? 0 };
+        default:
+          return { employeeId: row.employeeId, mode: row.mode, note: row.note.trim() };
+      }
+    });
+}
+
+/** Whether a rule fits its mode, as the API checks it (BR-PRL-054): the field the mode needs is there and in range. */
+export function ruleFits(row: CutRuleDraft): boolean {
+  switch (row.mode) {
+    case 'GENERAL':
+      return true;
+    case 'PORCENTAJE':
+      return row.rateBp !== null && row.rateBp >= 0 && row.rateBp <= MAX_RATE_BP;
+    case 'MONTO':
+      return row.amount !== null && row.amount >= 1;
+    case 'OMITIR': {
+      const length = row.note.trim().length;
+      return length >= ADVANCE_NOTE_LIMITS.min && length <= ADVANCE_NOTE_LIMITS.max;
+    }
+  }
+}
+
+/** A bank the cut may name, as the lookup of UC-PRL-085 serves it. */
+export interface CutBankOption {
+  readonly id: string;
+  readonly name: string;
+  readonly bankName: string;
+  readonly maskedNumber: string;
+  readonly ledgerAccountId: string;
+}
+
+/** The bank as the picker shows it: "name · banco · ****1234" (the number is masked but its last four). */
+export function cutBankLabel(bank: Pick<CutBankOption, 'name' | 'bankName' | 'maskedNumber'>): string {
+  const last = bank.maskedNumber.slice(-4);
+  return `${bank.name} · ${bank.bankName} · ****${last}`;
+}
+
+/** The banks the picker offers for the chosen account: none books on that same ledger account (the save refuses the pair, BR-PRL-055). */
+export function cutBanksFor<T extends Pick<CutBankOption, 'ledgerAccountId'>>(banks: readonly T[], accountId: string | null): T[] {
+  return banks.filter((bank) => !accountId || bank.ledgerAccountId !== accountId);
+}
+
+/** The account a cut starts with when none is saved: the lookup's default. */
+export function cutDefaultAccount(accounts: readonly { id: string; isDefault: boolean }[]): string | null {
+  return accounts.find((account) => account.isDefault)?.id ?? null;
+}
+
+/** Whether the person edits the cut: its preparer, on a draft advance, holding `payroll.prepare` ([mayPrepare]; UC-PRL-081, the API decides). */
+export function canEditCut(
+  run: { kind: string; status: string; preparedBy?: string | null },
+  userId: string | null | undefined,
+  mayPrepare: boolean
+): boolean {
+  return isAdvance(run.kind) && isDraft(run.status) && !!userId && run.preparedBy === userId && mayPrepare;
+}
+
+/** Whether the person takes a submitted advance back to edit it: its preparer, while it is under review or validated (UC-PRL-083). */
+export function canRecall(
+  run: { kind: string; status: string; preparedBy?: string | null },
+  userId: string | null | undefined,
+  mayPrepare: boolean
+): boolean {
+  return (
+    isAdvance(run.kind) &&
+    (run.status === 'EN_REVISION' || run.status === 'VALIDADA') &&
+    !!userId &&
+    run.preparedBy === userId &&
+    mayPrepare
+  );
+}
+
+/** The load's seal as the screen reads it: none, the person's own and current, someone else's, or one a change made stale (BR-PRL-054). */
+export type SealState = 'NONE' | 'MINE' | 'OTHER' | 'STALE';
+
+export function sealState(
+  advance: { loadConfirmedBy?: string | null; loadCurrent: boolean },
+  userId: string | null | undefined
+): SealState {
+  if (!advance.loadConfirmedBy) return 'NONE';
+  if (!advance.loadCurrent) return 'STALE';
+  return advance.loadConfirmedBy === userId ? 'MINE' : 'OTHER';
+}
+
+/** Whether an advance is sent: its load sealed by the person who sends it and still current (UC-PRL-021; the API checks it again). */
+export function advanceSendable(
+  run: { advance?: { loadConfirmedBy?: string | null; loadCurrent: boolean } | null },
+  userId: string | null | undefined
+): boolean {
+  return !!run.advance && sealState(run.advance, userId) === 'MINE';
+}

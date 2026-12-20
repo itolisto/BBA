@@ -48,6 +48,7 @@ internal class PayrollLotService(
     private val systemAccounts: SystemAccounts,
     private val bankAccounts: BankAccounts,
     private val control: PersonnelControl,
+    private val advanceLedger: PayrollAdvanceLedger,
 ) {
     /** One employee of a run with the net of its lines and the labour file's method. */
     internal class Net(
@@ -617,6 +618,8 @@ internal class PayrollLotService(
     ): PostedEntry? {
         val groups = entryGroups(lot.id, provisions = null)
         if (groups.isEmpty()) return null
+        // BR-PRL-056: the zero lot's entry carries the settlement's credit on the advances' account, so the books must agree first.
+        advanceLedger.requireReconciled(run)
         checkSize(groups.size)
         PayrollRunEntry.checkPairs(groups)
         return postings.post(

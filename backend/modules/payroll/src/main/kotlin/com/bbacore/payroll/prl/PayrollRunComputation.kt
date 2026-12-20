@@ -183,11 +183,15 @@ internal class PayrollRunComputation(
                     period.endDate,
                 ).groupBy({ it.fileId }, { it.days })
                 .mapValues { it.value.sum() }
+        // BR-PRL-056: the balance each file carries from the earlier months is netted first, with the month's own advance, under the same cap.
+        val carried = if (frequency == PayFrequency.MENSUAL_ANTICIPO) carriedIn(period, fileIds, selfRun) else emptyMap()
+        val monthStart = period.month.atDay(1)
+        val monthEnd = period.month.atEndOfMonth()
         val rows = mutableListOf<RunLineRow>()
         val negative = sortedSetOf<String>()
         for (file in files) {
             val salary = file.salary ?: continue
-            val advance = advances[file.id] ?: 0
+            val due = (advances[file.id] ?: 0) + (carried[file.id] ?: 0)
             // A day past the person's end (a registered Baja's date, V338:Q10) is no day worked: the hours and absences stop there.
             val days = attendance[file.id].orEmpty().filter { d -> file.terminationDate?.let { !d.fact.date.isAfter(it) } ?: true }
             val novelty = novelties[file.id].orEmpty()
@@ -218,15 +222,18 @@ internal class PayrollRunComputation(
                 )
             val shares = if (file.guard) shares(days, file.projectId) else listOf(file.projectId to 1L)
             var first = true
-            // BR-PRL-026: the earnings less the IGSS, the ISR, the advance netted, the loan's instalment and the fee never leave an
-            // employee below 0.
-            val before =
+            // BR-PRL-026: the earnings less the IGSS, the ISR, the loan's instalment and the fee are what the advance may be netted from; the advance
+            // netted is the least of what is owed (the month's advance and the carried balance), what the file has earned in the month and that
+            // available pay, and the rest stays carried (BR-PRL-056). Only what the file owes besides the advance can leave it below 0.
+            val available =
                 result.lines.filter { it.concept in Computation.GROSS }.sumOf { it.amount } -
                     result.lines
                         .filter { it.concept in BEFORE_NET }
-                        .sumOf { it.amount } -
-                    advance
-            if (before < 0) negative += file.code
+                        .sumOf { it.amount }
+            if (available < 0) negative += file.code
+            val earned =
+                PayrollCalculator.earnedTo(salary, file.hireDate, file.terminationDate, monthStart, monthEnd, documentDays[file.id] ?: 0)
+            val advance = minOf(due, maxOf(available, 0), earned)
             val netted = if (advance > 0) listOf(ComputedLine(PayrollCalculator.ANTICIPO_APLICADO, null, advance)) else emptyList()
             (result.lines + netted)
                 .sortedBy { Computation.ORDER.indexOf(it.concept) }
@@ -437,33 +444,109 @@ internal class PayrollRunComputation(
     }
 
     /**
-     * UC-PRL-017, the fortnight advance (T-PRL P2, R-44; BR-PRL-021): one `ANTICIPO` line for each labour file of the `MENSUAL_ANTICIPO`
-     * frequency active on the 15th (the `Q1` period's end), of half the monthly salary in force that day, floored to the cent. A file
-     * hired after the 15th, or ended before it, gets none; there is no IGSS, ISR, bonus, provision or deduction. No parameter is read.
+     * UC-PRL-017, the fortnight advance (T-PRL P2, R-44; BR-PRL-021, BR-PRL-054): one `ANTICIPO` line for each labour file of the
+     * `MENSUAL_ANTICIPO` frequency active on the 15th (the `Q1` period's end) whose [cut] sets an advance above 0. A file hired after the
+     * 15th, or ended before it, gets none (a Baja held at the cut is paid its days by the month's run, V338:Q10); there is no IGSS, ISR,
+     * bonus, provision or deduction. An advance above what the file earns to the month's end is refused naming the employees
+     * (`PRL_ADVANCE_OVER_CEILING`) when the preparer sets the cut; the preparation and a recomputation keep such a draft ([enforceCeiling] false) so that a rule can mend it, and its seal, submission and approval refuse it. The run may come to no line at all (a cut that pays nothing), but not when no file is eligible.
      */
     fun advance(
         period: PayrollPeriodService.Stored,
         selfRun: UUID?,
+        cut: AdvanceCut,
+        enforceCeiling: Boolean = true,
     ): Computation {
-        val files = files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate, cutByBaja = true)
-        val paid = files.filter { (it.salary ?: 0) > 0 && PayrollCalculator.advance(checkNotNull(it.salary)) > 0 }
-        requireDimensions(paid)
+        val lines = advanceLines(period, selfRun, cut)
+        val over = lines.filter { it.overCeiling }.map { it.code }
+        if (enforceCeiling &&
+            over.isNotEmpty()
+        ) {
+            throw ApiException(PrlErrorCode.PRL_ADVANCE_OVER_CEILING, mapOf("employees" to over.take(MAX_LISTED)))
+        }
+        val paid = lines.filter { it.amount > 0 }
+        requireDimensions(
+            files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate, cutByBaja = true).filter { f ->
+                paid.any { it.fileId == f.id }
+            },
+        )
         val rows =
-            paid.map { file ->
+            paid.map { line ->
                 RunLineRow(
-                    fileId = file.id,
+                    fileId = line.fileId,
                     concept = PayrollCalculator.ANTICIPO,
                     quantity = null,
-                    amount = PayrollCalculator.advance(checkNotNull(file.salary)),
-                    branchId = file.branchId,
-                    costCentreId = file.costCentreId,
-                    businessLineId = file.businessLineId,
-                    projectId = file.projectId,
-                    salaryChanged = file.changed,
+                    amount = line.amount,
+                    branchId = line.branchId,
+                    costCentreId = line.costCentreId,
+                    businessLineId = line.businessLineId,
+                    projectId = line.projectId,
+                    salaryChanged = line.salaryChanged,
                 )
             }
         return Computation(rows, emptyList())
     }
+
+    /**
+     * BR-PRL-054: each eligible file of the cut with its rule, the advance it comes to, what it has earned to the 15th and to the month's end
+     * (the approved documents' absences taken off), in the order of the employee codes. No ceiling is checked here.
+     */
+    fun advanceLines(
+        period: PayrollPeriodService.Stored,
+        selfRun: UUID?,
+        cut: AdvanceCut,
+    ): List<AdvanceLine> {
+        val files =
+            files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate, cutByBaja = true)
+                .filter { (it.salary ?: 0) > 0 }
+        val monthStart = period.month.atDay(1)
+        val monthEnd = period.month.atEndOfMonth()
+        val to15 = absences(monthStart, period.endDate)
+        val toEnd = absences(monthStart, monthEnd)
+        return files.map { file ->
+            val salary = checkNotNull(file.salary)
+            val rule = cut.rules[file.id] ?: AdvanceRule(AdvanceMode.GENERAL)
+            AdvanceLine(
+                fileId = file.id,
+                code = file.code,
+                salary = salary,
+                rule = rule,
+                amount = PayrollCalculator.advance(salary, rule, cut.generalRateBp),
+                earnedTo15 =
+                    PayrollCalculator.earnedTo(
+                        salary,
+                        file.hireDate,
+                        file.terminationDate,
+                        monthStart,
+                        period.endDate,
+                        to15[file.id] ?: 0,
+                    ),
+                ceiling =
+                    PayrollCalculator.earnedTo(
+                        salary,
+                        file.hireDate,
+                        file.terminationDate,
+                        monthStart,
+                        monthEnd,
+                        toEnd[file.id] ?: 0,
+                    ),
+                branchId = file.branchId,
+                costCentreId = file.costCentreId,
+                businessLineId = file.businessLineId,
+                projectId = file.projectId,
+                salaryChanged = file.changed,
+            )
+        }
+    }
+
+    /** The approved documents' absence days (thousandths) of each file between [start] and [end]. */
+    private fun absences(
+        start: LocalDate,
+        end: LocalDate,
+    ): Map<UUID, Long> =
+        documents
+            .approvedDays(start, end)
+            .groupBy({ it.fileId }, { it.days })
+            .mapValues { it.value.sum() }
 
     /** What each labour file was advanced by the run [advanceRunId]: its `ANTICIPO` line (one per file, `payroll_run_line_advance_uq`). */
     private fun advancePaid(advanceRunId: UUID): Map<UUID, Long> =
@@ -476,6 +559,46 @@ internal class PayrollRunComputation(
             .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("amount") }
             .list()
             .toMap()
+
+    /** BR-PRL-056: the balance each labour file carries into [period]'s month, per `payroll_advance_carried` (the one home of the figure). */
+    internal fun carriedIn(
+        period: PayrollPeriodService.Stored,
+        fileIds: List<UUID>,
+        selfRun: UUID?,
+    ): Map<UUID, Long> =
+        if (fileIds.isEmpty()) {
+            emptyMap()
+        } else {
+            // The paid advances behind a carried balance are held FOR SHARE, in id order, before the balance is read: the void of one of them
+            // waits for this transaction, or this one reads it unpaid (the settlement's lock order, as for the month's own advance).
+            jdbc
+                .sql(
+                    "SELECT r.id FROM payroll_run r JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
+                        "WHERE r.tenant_id = :tenant AND r.kind = 'ANTICIPO' AND r.status = 'PAGADA' AND p.period_month < :month " +
+                        "AND EXISTS (SELECT 1 FROM payroll_run_line b WHERE b.tenant_id = r.tenant_id AND b.run_id = r.id " +
+                        "AND b.concept = 'ANTICIPO' AND b.payroll_employee_id = ANY(CAST(:ids AS uuid[])) " +
+                        "AND payroll_advance_carried(:tenant, b.payroll_employee_id, :month, :self) > 0) " +
+                        "ORDER BY r.id FOR SHARE OF r",
+                ).param("tenant", TenantContext.require())
+                .param("month", period.month.atDay(1))
+                .param("self", selfRun ?: UUID(0, 0))
+                .param("ids", SqlArrayValue("uuid", *fileIds.toTypedArray()))
+                .query(UUID::class.java)
+                .list()
+            jdbc
+                .sql(
+                    "SELECT f AS file, payroll_advance_carried(:tenant, f, :month, :self) AS carried FROM unnest(CAST(:ids AS " +
+                        "uuid[])) AS f " +
+                        "ORDER BY f",
+                ).param("tenant", TenantContext.require())
+                .param("month", period.month.atDay(1))
+                .param("self", selfRun ?: UUID(0, 0))
+                .param("ids", SqlArrayValue("uuid", *fileIds.toTypedArray()))
+                .query { rs, _ -> rs.getObject("file", UUID::class.java) to rs.getLong("carried") }
+                .list()
+                .filter { it.second > 0 }
+                .toMap()
+        }
 
     /** BR-PRL-041: every file that yields a line has a cost centre and a business line, or the run is refused naming their codes. */
     private fun requireDimensions(files: List<FileRow>) =
@@ -859,6 +982,7 @@ internal class PayrollRunComputation(
         private const val SIXTEENTH = 16
         private const val HALF_MONTH = 15L
         private const val MONTH = 30L
+        private const val MAX_LISTED = 100
 
         /**
          * [amount] split over [shares] by the largest remainder, so the pieces add up to it (BR-PRL-031); the sign is kept, a piece of

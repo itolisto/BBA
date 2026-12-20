@@ -329,6 +329,20 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 - **The validator's bar stays.** Amendment 12's note of the period's validator as an editor of the round stays, so the engine bars that person from both steps.
 - **Consequences.** "Por atender" (UC-REP-004) gains `PAYROLL_RUN_REVIEW` and `PAYROLL_RUN_TO_CLOSE`. Slice P1 adds them with its code.
 
+## Amendment 23 (2026-12-19)
+
+**Proposed** (the V338 parity build lists, `docs/decisions/lists/v338/T-PRL-RUN.md`, slices RUN-1 and RUN-2; the user's approval of the lists is pending). The status of the ADR stays Accepted. Numbered 23 by `docs/decisions/lists/v338/RECONCILE.md`, section 3, and written here with RUN-2, after RUN-1 merged without writing its half. It carries two decisions: the held case's subject (RUN-1) and the withdrawal of a `PAYROLL` round (RUN-2). It revises amendment 22 and the sentence of amendment 12 that says `PAYROLL` is not in `approval_round_withdrawn_ck`.
+
+**`PAYROLL_HELD_CASE` allows {1}** (RUN-1; V338:Q5). A case a run's approver holds back is answered by an accountant (`SUBMIT`, `payroll.review`) and released (`APPROVE`) or asked again (`REJECT`) by a holder of `payroll.approve` other than the submitter. A case in `GERENCIA` ties to an `OPEN` round of its own and `RESUELTA` to that round `APPROVED`. It is never withdrawn. The registration migration `V20261219000000__reg_v338_codes` adds the type to the three approval objects; the plan is `PayrollHeldCaseApprovalPlans`; "Por atender" gains `PAYROLL_HELD_CASE`.
+
+**A `PAYROLL` round becomes withdrawable** (RUN-2; V338:Q13, `UC-PRL-083`). V338 lets the preparer take a submitted advance back to edit it (the "Recall"), which amendment 12 and amendment 22 ruled out ("`PAYROLL` is not in `approval_round_withdrawn_ck`"). The decision:
+
+- **Who and when.** Only the run's preparer, and only a run in `EN_REVISION` or `VALIDADA` of kind `ANTICIPO` (UC-PRL-083); the run goes back to `BORRADOR` and its round ends `WITHDRAWN`. No other state and no other kind of run is recalled; an approved run is returned by its approver as before (the reject path), never withdrawn.
+- **Where it is kept.** `approval_round_withdrawn_ck` admits `PAYROLL` (`V20261219000000__reg_v338_codes`). `V20261219060700__prl_advance_rules_v338` restates `approval_step_guard` and `approval_round_withdrawn_check` with a `PAYROLL` branch: the withdrawn round is ended only together with a `payroll_run_revision` row whose `round_id` is that round, written by the run's preparer in the same transaction (one row per round, written once). The engine's `JdbcApprovals.WITHDRAWABLE` lists `PAYROLL`.
+- **What a withdrawal clears.** The load's confirmation (the seal of UC-PRL-082) and the held cases' unsent marks; the figures and the rules stay for the preparer to edit. The revision row keeps the snapshot of the cut (BR-PRL-054) for the audit.
+- **Segregation of duties is unchanged.** The submitter cannot validate or approve the next round; the recall opens no way around it, since a new submission needs a new seal by the submitter and a new round, which the validator and approver take afresh.
+- **Consequences.** UC-PRL-083 and TC-PRL-083-01..03 prove it; "Por atender" counts only open rounds, so a withdrawn one leaves the lists of the validator and the approver. Amendments 12 and 22 are read with this one for `PAYROLL`.
+
 ## Amendment 24 (2026-12-19)
 
 **Proposed** (the V338 parity build lists, `docs/decisions/lists/v338/T-PRL-HR.md`, slice HR-3, registered by slice PRL-0; the user's approval of the lists is pending). The status of the ADR stays Accepted. Numbered 24 by `docs/decisions/lists/v338/RECONCILE.md`, section 3: 23 is T-PRL-RUN's (`PAYROLL_HELD_CASE` {1}, and `PAYROLL` withdrawable), 25 to 27 are T-ASOC's (`ASOC_CREDIT` {1}, `ASOC_RELEASE` {2}, `ASOC_LOT_CANCEL` {1}); each is written here when its slice merges, in this numbering, even if HR-3 merges first.

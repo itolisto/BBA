@@ -61,7 +61,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An `APROBADA` run with a `PAGADO` lot: `409` `PRL_RUN_PAID`; one with a released case (its employee is in a lot or was paid): `409` `PRL_CASES_OPEN`, `params.cases`; nothing written |
+| 1 | System | An `APROBADA` run with a `PAGADO` lot: `409` `PRL_RUN_PAID`; one with a released case (its employee is in a lot or was paid): `409` `PRL_CASES_OPEN`, `params.cases`; nothing written; a zero lot is a paid lot here: its `PL` is permanent and a correction is a `COMPLEMENTARIA` run (T-PRL-RUN RUN-2, provisional; a zero lot only exists beside a held case, which cannot be taken back once sent) |
 
 **E6: The zero-net approver voids** (at Step 2) `JRN_VOID_BY_AUTHOR` (BR-PRL-032, BR-APR-007)
 
