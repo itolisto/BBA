@@ -19,10 +19,7 @@ import { firstValueFrom } from 'rxjs';
 import { actorName, answerKey, recordName, signatureBlocks } from './annex-rules';
 
 type Load =
-  | { state: 'loading' }
-  | { state: 'missing' }
-  | { state: 'error'; error: ApiError }
-  | { state: 'ready'; annex: PersonnelAnnexResponse };
+  { state: 'loading' } | { state: 'missing' } | { state: 'error'; error: ApiError } | { state: 'ready'; annex: PersonnelAnnexResponse };
 
 /**
  * "Anexo de personal" (V338 HR-4; UC-PRL-126, BR-PRL-081): the annex frozen when the run was submitted, as stored, never rebuilt: the
@@ -57,7 +54,8 @@ type Load =
                 </h2>
                 <p class="print-only company">{{ session.me()?.tenant?.name }}</p>
                 <p class="text-secondary" data-testid="annex-period">
-                  {{ date(a.annex.periodStart) }} - {{ date(a.annex.periodEnd) }} · {{ 'payroll.frequency.' + a.annex.frequency | translate }} ·
+                  {{ date(a.annex.periodStart) }} - {{ date(a.annex.periodEnd) }} ·
+                  {{ 'payroll.frequency.' + a.annex.frequency | translate }} ·
                   {{ 'payroll.runs.kind.' + a.annex.runKind | translate }}
                 </p>
                 <p class="text-secondary" data-testid="annex-frozen">
@@ -117,7 +115,12 @@ type Load =
                 </thead>
                 <tbody>
                   @for (record of a.annex.records; track $index) {
-                    <tr data-testid="annex-record" [attr.data-kind]="record.kind" [attr.data-origin]="record.origin" [attr.data-code]="record.code">
+                    <tr
+                      data-testid="annex-record"
+                      [attr.data-kind]="record.kind"
+                      [attr.data-origin]="record.origin"
+                      [attr.data-code]="record.code"
+                    >
                       <th scope="row">
                         {{ 'payroll.movements.kind.' + record.kind | translate }}
                         <span class="text-caption mono">{{ record.number ?? ('payroll.annex.origin.FILE' | translate) }}</span>
@@ -153,7 +156,8 @@ type Load =
                           'payroll.annex.overtime' | translate: { answer: ('payroll.annex.flag.' + record.overtimeAllowed | translate) }
                         }}</span>
                         <span class="text-caption">{{
-                          'payroll.annex.productivity' | translate: { answer: ('payroll.annex.flag.' + record.productivityAllowed | translate) }
+                          'payroll.annex.productivity'
+                            | translate: { answer: ('payroll.annex.flag.' + record.productivityAllowed | translate) }
                         }}</span>
                       </td>
                       <td>

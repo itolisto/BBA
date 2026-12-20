@@ -148,7 +148,9 @@ describe('the answers the board reads', () => {
   });
 
   it('reads the decided items of the answer, and nothing from a shape it does not know', () => {
-    expect(decidedOf({ decided: [{ type: 'PAY_CHANGE', id: 'p1', decision: 'AUTORIZAR', status: 'APROBADO', version: 2 }, 5, null] })).toHaveLength(1);
+    expect(
+      decidedOf({ decided: [{ type: 'PAY_CHANGE', id: 'p1', decision: 'AUTORIZAR', status: 'APROBADO', version: 2 }, 5, null] })
+    ).toHaveLength(1);
     expect(decidedOf(null)).toEqual([]);
     expect(decidedOf({ decided: 'x' })).toEqual([]);
   });

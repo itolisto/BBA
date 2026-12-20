@@ -86,12 +86,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
       }
       @default {
         @if (
-          trays().length === 0 &&
-          caseStages.length === 0 &&
-          !decides &&
-          changes() === null &&
-          documents() === null &&
-          openings() === null
+          trays().length === 0 && caseStages.length === 0 && !decides && changes() === null && documents() === null && openings() === null
         ) {
           <bba-empty-state
             icon="inbox"
