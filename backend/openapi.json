@@ -5498,6 +5498,130 @@
         "required" : [ "actual" ],
         "type" : "object"
       },
+      "BoardLoan" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "approvedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "folio" : {
+            "description" : "`SC-NNNNNN`",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "loanNumber" : {
+            "description" : "`PR-NNNNNN`, once the release is authorised",
+            "type" : [ "string", "null" ]
+          },
+          "memberName" : {
+            "type" : "string"
+          },
+          "memberNumber" : {
+            "type" : "string"
+          },
+          "product" : {
+            "type" : "string"
+          },
+          "route" : {
+            "description" : "The route stored at the approval, else the one the limit in force gives while the credit is open; null otherwise",
+            "enum" : [ "GERENCIA", "JUNTA" ],
+            "type" : [ "string", "null" ]
+          },
+          "signatures" : {
+            "description" : "The release's signatures in the order they were given",
+            "items" : {
+              "$ref" : "#/components/schemas/BoardSignature"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "folio", "id", "memberName", "memberNumber", "product", "signatures", "status" ],
+        "type" : "object"
+      },
+      "BoardPendingApprovals" : {
+        "properties" : {
+          "credits" : {
+            "description" : "Loans `EN_APROBACION`",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "exceptions" : {
+            "description" : "Exceptions `PENDIENTE`",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lotCancellations" : {
+            "description" : "Open lots with a cancellation waiting for its decision",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "releases" : {
+            "description" : "Loans `EN_LIBERACION`",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "credits", "exceptions", "lotCancellations", "releases", "total" ],
+        "type" : "object"
+      },
+      "BoardReportResponse" : {
+        "properties" : {
+          "alerts" : {
+            "description" : "Flagged rows of the last 30 days, newest first, at most 200: shown before the loans",
+            "items" : {
+              "$ref" : "#/components/schemas/LogRowResponse"
+            },
+            "type" : "array"
+          },
+          "alertsTruncated" : {
+            "type" : "boolean"
+          },
+          "association" : {
+            "description" : "The company's name as the books hold it",
+            "type" : "string"
+          },
+          "generatedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "loans" : {
+            "description" : "Every requested loan (not a quote or a dropped one), newest folio first",
+            "items" : {
+              "$ref" : "#/components/schemas/BoardLoan"
+            },
+            "type" : "array"
+          },
+          "log" : {
+            "description" : "The newest rows, at most 2 000; UC-ASO-087 pages the whole",
+            "items" : {
+              "$ref" : "#/components/schemas/LogRowResponse"
+            },
+            "type" : "array"
+          },
+          "logTruncated" : {
+            "type" : "boolean"
+          },
+          "tiles" : {
+            "$ref" : "#/components/schemas/BoardTiles"
+          }
+        },
+        "required" : [ "alerts", "alertsTruncated", "association", "generatedOn", "loans", "log", "logTruncated", "tiles" ],
+        "type" : "object"
+      },
       "BoardResponse" : {
         "description" : "UC-REP-005: \"Junta directiva\" over a board's range (BR-REP-024)",
         "properties" : {
@@ -5597,6 +5721,48 @@
           }
         },
         "required" : [ "costOfSales", "grossMarginBp", "grossProfit", "netMarginBp", "netSales", "operatingExpenses", "operatingMarginBp", "operatingResult", "result" ],
+        "type" : "object"
+      },
+      "BoardSignature" : {
+        "properties" : {
+          "seat" : {
+            "enum" : [ "PRESIDENCIA", "VICEPRESIDENCIA", "TESORERIA" ],
+            "type" : "string"
+          },
+          "signedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "signerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "seat", "signedAt", "signerId" ],
+        "type" : "object"
+      },
+      "BoardTiles" : {
+        "properties" : {
+          "alerts" : {
+            "description" : "The flagged rows of the last 30 days, all of them (the list below may be cut)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "outstandingCapital" : {
+            "description" : "Cents: the sum of the balances of the `VIGENTE` loans",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pendingApprovals" : {
+            "$ref" : "#/components/schemas/BoardPendingApprovals"
+          },
+          "requests" : {
+            "description" : "Loans `EN_APROBACION`, `APROBADO`, `EN_LIBERACION` and `AUTORIZADO`",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "alerts", "outstandingCapital", "pendingApprovals", "requests" ],
         "type" : "object"
       },
       "BoardYear" : {
@@ -13861,6 +14027,26 @@
           }
         },
         "required" : [ "contentType", "size" ],
+        "type" : "object"
+      },
+      "DeductionSummaryResponse" : {
+        "properties" : {
+          "lots" : {
+            "description" : "The month's lots but the cancelled ones, by number",
+            "items" : {
+              "$ref" : "#/components/schemas/SummaryLot"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/SummaryTotals"
+          }
+        },
+        "required" : [ "lots", "month", "totals" ],
         "type" : "object"
       },
       "DepreciationEntryRef" : {
@@ -24539,6 +24725,64 @@
         "required" : [ "capital", "interest", "payments" ],
         "type" : "object"
       },
+      "LogListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LogRowResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "LogRowResponse" : {
+        "properties" : {
+          "actorId" : {
+            "description" : "The user who did it; null for a row no user made",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "detail" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "event" : {
+            "description" : "`association_loan.reject`, ...",
+            "type" : "string"
+          },
+          "flagged" : {
+            "description" : "A difference, a rejection, an exception, a limit or a rate change (BR-ASO-032)",
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "seat" : {
+            "description" : "The seat the actor acted as, when the event is a seat's",
+            "type" : [ "string", "null" ]
+          },
+          "subjectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "subjectType" : {
+            "description" : "`ASSOCIATION_LOAN`, `ASSOCIATION_LOT`, `ASSOCIATION_MEMBER`, ...",
+            "type" : "string"
+          }
+        },
+        "required" : [ "at", "detail", "event", "flagged", "id", "subjectType" ],
+        "type" : "object"
+      },
       "LotLineResponse" : {
         "properties" : {
           "accountNumberMasked" : {
@@ -25407,6 +25651,33 @@
           }
         },
         "required" : [ "createdAt", "employerCode", "id", "name", "number", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "MemberStatementTotals" : {
+        "properties" : {
+          "arrears" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "interestDue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "loanBalance" : {
+            "description" : "Cents: the loans' balances",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "savingsOwn" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "savingsTotal" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "arrears", "interestDue", "loanBalance", "savingsOwn", "savingsTotal" ],
         "type" : "object"
       },
       "MonthDayResponse" : {
@@ -39005,6 +39276,28 @@
         "required" : [ "code", "id", "legalName", "nit", "status" ],
         "type" : "object"
       },
+      "StatementDisbursement" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "CHEQUE", "ACH", "ELECTRONICO" ],
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`DS-NNNNNN`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "date", "method", "number" ],
+        "type" : "object"
+      },
       "StatementFormatResponse" : {
         "description" : "A CSV column mapping (UC-TRE-009), columns numbered from 1",
         "properties" : {
@@ -39102,6 +39395,32 @@
         "required" : [ "imported", "skipped" ],
         "type" : "object"
       },
+      "StatementKindTotals" : {
+        "properties" : {
+          "employer" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "extraordinary" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kind" : {
+            "enum" : [ "PLANILLA", "DEPOSITO", "RETIRO" ],
+            "type" : "string"
+          },
+          "ordinary" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "records" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "employer", "extraordinary", "kind", "ordinary", "records" ],
+        "type" : "object"
+      },
       "StatementLineResponse" : {
         "description" : "A line of a bank statement (UC-TRE-020)",
         "properties" : {
@@ -39171,6 +39490,125 @@
         "required" : [ "amount", "batch", "date", "id", "kind", "position", "statementId", "status" ],
         "type" : "object"
       },
+      "StatementLoan" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "contractNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "disbursement" : {
+            "$ref" : "#/components/schemas/StatementDisbursement"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "loanNumber" : {
+            "description" : "`PR-NNNNNN`",
+            "type" : "string"
+          },
+          "maturityOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "method" : {
+            "type" : "string"
+          },
+          "nextInstalments" : {
+            "description" : "The instalments after those taken at the date, in the plan in force at it",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanInstalmentResponse"
+            },
+            "type" : "array"
+          },
+          "owed" : {
+            "description" : "What is unpaid per instalment at the date (the arrears' parts), oldest first",
+            "items" : {
+              "$ref" : "#/components/schemas/AssociationRemainingOwedResponse"
+            },
+            "type" : "array"
+          },
+          "payments" : {
+            "description" : "Oldest first, voided ones left out",
+            "items" : {
+              "$ref" : "#/components/schemas/StatementPayment"
+            },
+            "type" : "array"
+          },
+          "planSource" : {
+            "description" : "Where the instalments to come come from at the date",
+            "enum" : [ "ORIGINAL", "REVISED" ],
+            "type" : "string"
+          },
+          "plannedOn" : {
+            "description" : "The plan's first date: the disbursement date the quote froze",
+            "format" : "date",
+            "type" : "string"
+          },
+          "product" : {
+            "type" : "string"
+          },
+          "rateBps" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "standing" : {
+            "$ref" : "#/components/schemas/AssociationLoanStandingResponse"
+          },
+          "status" : {
+            "description" : "At the date: `PAGADO` once a payment on or before it left nothing to pay",
+            "enum" : [ "VIGENTE", "PAGADO" ],
+            "type" : "string"
+          },
+          "termMonths" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "amount", "disbursement", "id", "loanNumber", "method", "nextInstalments", "owed", "payments", "planSource", "plannedOn", "product", "rateBps", "standing", "status" ],
+        "type" : "object"
+      },
+      "StatementMember" : {
+        "properties" : {
+          "affiliatedOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "area" : {
+            "type" : [ "string", "null" ]
+          },
+          "employerCode" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leftOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`ASO-NNNNNN`",
+            "type" : "string"
+          },
+          "position" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "description" : "As the member is now",
+            "type" : "string"
+          }
+        },
+        "required" : [ "employerCode", "id", "name", "number", "status" ],
+        "type" : "object"
+      },
       "StatementOpenDocument" : {
         "properties" : {
           "balance" : {
@@ -39206,6 +39644,48 @@
           }
         },
         "required" : [ "balance", "date", "daysPastDue", "documentType", "dueDate", "id", "number", "total" ],
+        "type" : "object"
+      },
+      "StatementPayment" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balanceAfter" : {
+            "description" : "The loan's balance after the payment, as the payment stored it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "capital" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "instalment" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "interest" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kind" : {
+            "enum" : [ "CUOTA", "RECUPERACION", "ABONO_CAPITAL", "LOTE" ],
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`CB-NNNNNN`",
+            "type" : "string"
+          },
+          "paidOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "balanceAfter", "capital", "interest", "kind", "number", "paidOn", "reference" ],
         "type" : "object"
       },
       "StatementPreviousRef" : {
@@ -39252,6 +39732,37 @@
         "required" : [ "at", "by", "reason" ],
         "type" : "object"
       },
+      "StatementResponse" : {
+        "properties" : {
+          "asOf" : {
+            "description" : "The date the figures are as at",
+            "format" : "date",
+            "type" : "string"
+          },
+          "association" : {
+            "description" : "The company's name as the books hold it",
+            "type" : "string"
+          },
+          "loans" : {
+            "description" : "Oldest disbursement first, then the loan's number",
+            "items" : {
+              "$ref" : "#/components/schemas/StatementLoan"
+            },
+            "type" : "array"
+          },
+          "member" : {
+            "$ref" : "#/components/schemas/StatementMember"
+          },
+          "savings" : {
+            "$ref" : "#/components/schemas/StatementSavings"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/MemberStatementTotals"
+          }
+        },
+        "required" : [ "asOf", "association", "loans", "member", "savings", "totals" ],
+        "type" : "object"
+      },
       "StatementRow" : {
         "properties" : {
           "accountStatus" : {
@@ -39276,6 +39787,66 @@
           }
         },
         "required" : [ "accountStatus", "amount", "code", "name" ],
+        "type" : "object"
+      },
+      "StatementSavingRow" : {
+        "properties" : {
+          "balance" : {
+            "$ref" : "#/components/schemas/SavingBalances"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employer" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "extraordinary" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kind" : {
+            "enum" : [ "PLANILLA", "DEPOSITO", "RETIRO" ],
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`AH-NNNNNN`",
+            "type" : "string"
+          },
+          "ordinary" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reference" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "balance", "date", "employer", "extraordinary", "kind", "number", "ordinary", "reference" ],
+        "type" : "object"
+      },
+      "StatementSavings" : {
+        "properties" : {
+          "balances" : {
+            "$ref" : "#/components/schemas/SavingBalances",
+            "description" : "The balances at the date"
+          },
+          "byKind" : {
+            "description" : "One row per kind that has a record, in the order `PLANILLA`, `DEPOSITO`, `RETIRO`",
+            "items" : {
+              "$ref" : "#/components/schemas/StatementKindTotals"
+            },
+            "type" : "array"
+          },
+          "items" : {
+            "description" : "Oldest first: by date, then by time recorded, then id",
+            "items" : {
+              "$ref" : "#/components/schemas/StatementSavingRow"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "balances", "byKind", "items" ],
         "type" : "object"
       },
       "StatementSection" : {
@@ -41089,6 +41660,119 @@
           }
         },
         "required" : [ "items", "truncated" ],
+        "type" : "object"
+      },
+      "SummaryLot" : {
+        "properties" : {
+          "appliedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "deductedTotal" : {
+            "description" : "Cents: the sum of the deductions; null with `source` `NONE`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "expectedTotal" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`RH-YYYYMM-NNN`",
+            "type" : "string"
+          },
+          "rows" : {
+            "description" : "Ordered by the member's employer code, then the loan's number, then the loan's id",
+            "items" : {
+              "$ref" : "#/components/schemas/SummaryRow"
+            },
+            "type" : "array"
+          },
+          "sentReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "source" : {
+            "description" : "Where `deducted` comes from: the applied payments, the lot's last return (not applied yet), or nothing yet",
+            "enum" : [ "APPLIED", "RETURN", "NONE" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "EMITIDO", "ENVIADO", "APLICADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "expectedTotal", "id", "number", "rows", "source", "status" ],
+        "type" : "object"
+      },
+      "SummaryRow" : {
+        "properties" : {
+          "deducted" : {
+            "description" : "Cents: what HR took; null while no return says",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "difference" : {
+            "description" : "`deducted - expected`, cents; null with `deducted`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "exceptionId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "expected" : {
+            "description" : "Cents: what the lot asked, as it froze",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "loanId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "loanNumber" : {
+            "type" : "string"
+          },
+          "memberCode" : {
+            "type" : "string"
+          },
+          "memberName" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "description" : "The reason given for a deduction other than what was asked",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "expected", "loanId", "loanNumber", "memberCode", "memberName" ],
+        "type" : "object"
+      },
+      "SummaryTotals" : {
+        "properties" : {
+          "deducted" : {
+            "description" : "Cents: what the applied lots took",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "difference" : {
+            "description" : "`deducted - expected` of the applied lots",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expected" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rowsWithDifference" : {
+            "description" : "Rows of applied lots whose deduction is not what was asked",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "deducted", "difference", "expected", "rowsWithDifference" ],
         "type" : "object"
       },
       "SupplierBrief" : {
@@ -45313,6 +45997,25 @@
         "tags" : [ "ASO" ]
       }
     },
+    "/api/v1/association/board-report" : {
+      "get" : {
+        "operationId" : "getAssociationBoardReport",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BoardReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-085: The Board report: tiles, alerts, every loan with its route and signatures, the log (data to print)",
+        "tags" : [ "ASO" ]
+      }
+    },
     "/api/v1/association/deduction-lots" : {
       "get" : {
         "operationId" : "listAssociationLots",
@@ -45451,6 +46154,34 @@
           }
         },
         "summary" : "UC-ASO-060: The month's lot as it would be issued now",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/deduction-lots/summary" : {
+      "get" : {
+        "operationId" : "getAssociationDeductionSummary",
+        "parameters" : [ {
+          "description" : "`YYYY-MM`, from 2000-01 to 2100-12",
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeductionSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-086: The HR deduction summary of a month: lot results by member",
         "tags" : [ "ASO" ]
       }
     },
@@ -47084,6 +47815,71 @@
         "tags" : [ "ASO" ]
       }
     },
+    "/api/v1/association/log" : {
+      "get" : {
+        "operationId" : "listAssociationLog",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "subjectType",
+          "schema" : {
+            "example" : "ASSOCIATION_LOAN",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "subjectId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "flagged",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`at` with `-` for descending; default `-at`, then the row's id in the same direction",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LogListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-087: The association's log, newest first, by subject; flagged rows marked",
+        "tags" : [ "ASO" ]
+      }
+    },
     "/api/v1/association/matrix" : {
       "get" : {
         "operationId" : "getAssociationMatrix",
@@ -47652,6 +48448,76 @@
           }
         },
         "summary" : "UC-ASO-023: Simulate the year's yield distribution",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/members/{id}/statement" : {
+      "get" : {
+        "operationId" : "getAssociationMemberStatement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-083: A member's statement as at a date: savings, loans, payments, next instalments and arrears",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/members/{id}/statement/copy" : {
+      "get" : {
+        "operationId" : "getAssociationMemberStatementCopy",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/html" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The copy, `text/html`, as an attachment"
+          }
+        },
+        "summary" : "UC-ASO-084: The statement as one self-contained HTML file (a read-only copy made by staff; audited)",
         "tags" : [ "ASO" ]
       }
     },

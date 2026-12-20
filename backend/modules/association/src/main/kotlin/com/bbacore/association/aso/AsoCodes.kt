@@ -232,6 +232,7 @@ internal enum class AsoPermission(
     PAYMENT_CREATE(AsoPermissions.PAYMENT_CREATE),
     PAYMENT_VOID(AsoPermissions.PAYMENT_VOID),
     POLICY_UPDATE(AsoPermissions.POLICY_UPDATE),
+    REPORT_READ(AsoPermissions.REPORT_READ),
     RELEASE_SIGN_PRESIDENCY(AsoPermissions.RELEASE_SIGN_PRESIDENCY),
     RELEASE_SIGN_TREASURY(AsoPermissions.RELEASE_SIGN_TREASURY),
     RELEASE_SIGN_VICE_PRESIDENCY(AsoPermissions.RELEASE_SIGN_VICE_PRESIDENCY),
@@ -264,6 +265,7 @@ internal object AsoPermissions {
     const val PAYMENT_CREATE = "association_payment.create"
     const val PAYMENT_VOID = "association_payment.void"
     const val POLICY_UPDATE = "association_policy.update"
+    const val REPORT_READ = "association_report.read"
     const val RELEASE_SIGN_PRESIDENCY = "association_release.sign_presidency"
     const val RELEASE_SIGN_TREASURY = "association_release.sign_treasury"
     const val RELEASE_SIGN_VICE_PRESIDENCY = "association_release.sign_vice_presidency"

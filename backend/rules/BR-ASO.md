@@ -258,7 +258,7 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Statement | **Only the lot's last return is applied, and only if it is clean**, and it is **validated again at the apply** (the dates against each loan's last movement, the reference, the file's hash). **A file's hash is never applied twice**: another applied lot with the same SHA-256 refuses it (`ASO_LOT_FILE_ALREADY_APPLIED`). Applying writes **one `LOTE` payment per loan of the lot, zeros included**, dated at the payroll entry's date and carrying its reference, and sets the lot `APLICADO`, all in one transaction; **the interest and the capital of the payments add up to the return's total, or nothing is written**. Each payment is split as BR-ASO-023 says (interest first, oldest first), takes the lot's instalment, and carries the exception that lowered it, if any; a deduction below what was requested carries its reason. An applied lot never changes and its payments are not voided one by one. **The apply is by the person who holds `association_lot.create`**; a repeated request with the same `Idempotency-Key` answers the same result. No entry is posted in S5 (the lot's `entry_id` and its payments' stay empty until S6). |
 | Source | T-ASOC list, S5 (BR-ASO-026; ASOC338 L41847-41865); V338:Q6 |
 | Status | Draft |
-| Enforced by | UC-ASO-066, UC-ASO-062, UC-ASO-075, UC-ASO-043; the database: `association_lot_guard` (the move `ENVIADO` to `APLICADO` only with the last return, clean, of the payroll entry's total), the unique index on the applied hash, `association_loan_payment_guard` (a lot's payment is the lot's row and the return's deduction, written by whoever applied the lot) and `association_lot_agrees` (the payments are one per loan and add up to the entry's total) (migration `aso_collections`; TC-ASO-066-10) |
+| Enforced by | UC-ASO-066, UC-ASO-062, UC-ASO-075, UC-ASO-043, UC-ASO-086; the database: `association_lot_guard` (the move `ENVIADO` to `APLICADO` only with the last return, clean, of the payroll entry's total), the unique index on the applied hash, `association_loan_payment_guard` (a lot's payment is the lot's row and the return's deduction, written by whoever applied the lot) and `association_lot_agrees` (the payments are one per loan and add up to the entry's total) (migration `aso_collections`; TC-ASO-066-10) |
 | Related / Conflicts | BR-ASO-023 (the split); BR-ASO-025 (the return); BR-ASO-022 (the kinds; a settled loan is final); BR-ASO-027 (a lot with a cancellation waiting is not applied) |
 | Last reviewed | 2026-12-20 |
 
@@ -291,3 +291,43 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Enforced by | UC-ASO-012, UC-ASO-013, UC-ASO-014, UC-ASO-050, UC-ASO-051 |
 | Related / Conflicts | BR-APR-002, BR-APR-007, BR-ASO-020 |
 | Last reviewed | 2026-12-19 |
+
+### BR-ASO-030: A member's statement is the member's book as at a date
+| Field | Value |
+|---|---|
+| Statement | A member's **statement at a date** (today by default; never after today, never before 2000-01-01) shows: **the member's data** (number, employer's code, name, position, area, status, affiliation and leaving dates; never the bank account, the phone, the e-mail or the address); **the savings by kind**, each `REGISTRADO` record dated on or before the date with the running balances after it (ordinary, extraordinary, employer; own and total); **each loan disbursed on or before the date** (its live disbursement dated on or before it) with its terms, its `REGISTRADO` payments dated on or before it, its standing after the last of them (balance, interest due, arrears, instalments taken; the amount and nothing owed when there is none), what is still owed per instalment, and the instalments still to come in the plan in force at the date (the original, or the revision of the last live extra payment dated on or before it); and **the arrears**, the loan's and the sum. **Excluded:** a simulation (never stored), a quote or any loan not yet disbursed, a voided saving, a voided payment and a voided disbursement ("voided" means voided now, whatever the date). Every figure is read from what the records stored (the payment's balances after it, its carry, the plan's rows and revisions): nothing is recomputed. A member of another company, or none, is a 404. |
+| Source | T-ASOC list, S6 (BR-ASO-030; ASOC338 L41500-41520, not verified here: the prototype is private); V338:Q1; the coordinator's 2026-12-19 rulings (the data-only server, ADR-0024). The reading "voided means voided now" and the narrow member block are the builder's choices, reported |
+| Status | Draft |
+| Enforced by | UC-ASO-083, UC-ASO-084 |
+| Related / Conflicts | BR-ASO-004 (the account number is never in the statement), BR-ASO-008 (the running balances), BR-ASO-022 and BR-ASO-023 (the payments and their split; the plan in force), BR-ASO-034 (the renderings) |
+| Last reviewed | 2026-12-20 |
+
+### BR-ASO-031: The Board report: the association's whole position
+| Field | Value |
+|---|---|
+| Statement | The Board report (data for the browser's print; the server renders no PDF, ADR-0024) shows, for the whole company and not for the reader: **the tiles** (the requests in progress: loans `EN_APROBACION`, `APROBADO`, `EN_LIBERACION` and `AUTORIZADO`; the pending approvals: credits `EN_APROBACION`, releases `EN_LIBERACION`, exceptions `PENDIENTE` and lots with a cancellation waiting; the outstanding capital: the sum of the balances of the `VIGENTE` loans; the alert count); **the alerts first**; **every loan that was requested** (any status but `COTIZACION` and `DESCARTADO`), with its route (the stored one, else the one the Gerencia's limit in force gives while its credit is open) and the signatures of its release in the order given (seat, signer, time); and **the log**, newest first, up to 2 000 rows with the flag that says more exist (UC-ASO-087 pages the whole). **An alert** is a row of the association's log with its flag set, which BR-ASO-032 marks (a difference, a rejection, an exception, a limit or rate change), in the last 30 days, newest first: the builder's reading, the list not defining "alert" (reported to the user). Nothing is written. |
+| Source | T-ASOC list, S6 (BR-ASO-031; ASOC338 L41162-41168, not verified here); V338:Q1; ADR-0024. The meaning of an alert, the 30 days, the 2 000-row cap and the tiles' exact sets are the builder's provisional choices |
+| Status | Draft |
+| Enforced by | UC-ASO-085 |
+| Related / Conflicts | BR-ASO-016 (the route), BR-ASO-020 (the signatures), BR-ASO-032 (the log and its flag), BR-ASO-028 (exceptions), BR-ASO-027 (a lot's cancellation) |
+| Last reviewed | 2026-12-20 |
+
+### BR-ASO-032: The association's log is append-only and flags what needs a second look
+| Field | Value |
+|---|---|
+| Statement | The association's log ("bitácora", table `association_log`) is **append-only for every role**: no update, no delete, no truncate, the table's owner included (a database trigger and the application role's grants). **Every association write adds one row** with its event code, subject, actor, time and a `detail` of codes, numbers and dates, never text meant for a person and never a whole account number. **A row is flagged** when it records a difference (a payroll saving that differs from the instruction; a payment that is not the planned amount, a lot's deduction other than what was asked), a rejection (a credit, a release, a lot's cancellation request, its approval or its rejection), an exception authorised or revoked, an unfavourable reception, a voided payment or disbursement, a change of the Gerencia's limit or a Board rate agreement (the rate agreement's row was not flagged before S6: UC-ASO-012's service now sets it). Reading the log is for `association_report.read` (UC-ASO-085, UC-ASO-087). |
+| Source | T-ASOC list, S6 (BR-ASO-032; V338's "bitácora"); V338:Q1; migrations `aso_core` (the table) and `aso_release` (the append-only trigger) |
+| Status | Draft |
+| Enforced by | UC-ASO-087, UC-ASO-085, UC-ASO-084 (the copy writes a row); the database: `association_log_append_only` and `association_log_no_truncate_tg` (TC-ASO-049-11, the test as the owner role), the application role's grants (SELECT and INSERT only) |
+| Related / Conflicts | BR-ASO-015 (the loan's trail is its rows of this log), BR-ASO-004 (a masked account in `detail`), BR-AUD-001 and ADR-0010 (the `audit_event` is written beside every row: the two are separate records with separate readers; no conflict) |
+| Last reviewed | 2026-12-20 |
+
+### BR-ASO-034: The phone view and the downloadable copy are staff's read-only renderings
+| Field | Value |
+|---|---|
+| Statement | The statement's **phone-width view** and its **downloadable copy** (one self-contained HTML file: no script, no external resource, every stored text escaped) are read-only renderings of the statement (BR-ASO-030), **made by staff**: there is **no member sign-in, no link sent to a member, and no member data beyond the statement**. The copy's making is a write to the log and to the audit trail (it takes a member's figures out of the system, as the plan's export does, UC-ASO-057): the actor, the member and the date. |
+| Source | T-ASOC list, S6 (BR-ASO-034; ASOC338 L40491-40494, not verified here); V338:Q1. Logging the copy follows UC-ASO-057's precedent (the builder's choice, reported) |
+| Status | Draft |
+| Enforced by | UC-ASO-083, UC-ASO-084 |
+| Related / Conflicts | BR-ASO-030, BR-ASO-004, BR-ASO-032 |
+| Last reviewed | 2026-12-20 |

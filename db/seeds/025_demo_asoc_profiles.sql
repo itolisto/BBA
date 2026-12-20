@@ -133,6 +133,18 @@ INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
   ('CONTADOR', 'association_lot.read'),
   ('CONTADOR', 'association_payment.void'),
   ('AUDITOR', 'association_lot.read');
+-- Slice S6 stage 2's one (T-ASOC; BR-ASO-031, BR-ASO-032), PROVISIONAL (the client confirms the profiles): association_report.read reads the Board
+-- report and the association's whole log (UC-ASO-085, UC-ASO-087): the Junta, the Gerencia and the three seats of the Board, the accountant, the
+-- auditor and ADMIN. Never ASO_OPERACIONES (the log shows who did what, the Board's view is not the operator's) and never TESORERIA.
+INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
+  ('ADMIN', 'association_report.read'),
+  ('ASO_GERENCIA', 'association_report.read'),
+  ('ASO_JUNTA', 'association_report.read'),
+  ('ASO_PRESIDENCIA', 'association_report.read'),
+  ('ASO_VICEPRESIDENCIA', 'association_report.read'),
+  ('ASO_TESORERIA_JD', 'association_report.read'),
+  ('CONTADOR', 'association_report.read'),
+  ('AUDITOR', 'association_report.read');
 
 DO $$
 DECLARE

@@ -84,6 +84,26 @@ internal class AsoLoanLiveReader(
                 )
             }.list()
 
+    /** The rows of the plan that the extra payment [paymentId] revised the loan to, in instalment order (BR-ASO-023). */
+    fun revisionRows(paymentId: UUID): List<com.bbacore.association.loan.Instalment> =
+        jdbc
+            .sql(
+                "SELECT number, due_on, opening, interest, capital, payment, closing FROM association_loan_plan_revision " +
+                    "WHERE tenant_id = :tenant AND payment_id = :payment ORDER BY number",
+            ).param("tenant", TenantContext.require())
+            .param("payment", paymentId)
+            .query { rs, _ ->
+                com.bbacore.association.loan.Instalment(
+                    rs.getInt("number"),
+                    rs.getObject("due_on", LocalDate::class.java),
+                    rs.getLong("opening"),
+                    rs.getLong("interest"),
+                    rs.getLong("capital"),
+                    rs.getLong("payment"),
+                    rs.getLong("closing"),
+                )
+            }.list()
+
     /** The loan's last live extra payment that shortened the plan: the live plan is its revision (BR-ASO-023); null for the original. */
     fun revisedBy(loanId: UUID): UUID? =
         jdbc
@@ -102,7 +122,6 @@ internal class AsoLoanLiveReader(
 /** UC-ASO-078: the loan's live plan, read in one transaction. */
 @Component
 internal class AsoRemainingPlan(
-    private val jdbc: JdbcClient,
     private val collections: AsoCollectionsStore,
     private val live: AsoLoanLiveReader,
 ) {
@@ -110,26 +129,7 @@ internal class AsoRemainingPlan(
         if (row.status != "VIGENTE" && row.status != "PAGADO") throw loanStatusInvalid(row, "REMAINING_PLAN")
         val standing = collections.standing(row.id)
         val revisedBy = live.revisedBy(row.id)
-        val revision =
-            revisedBy?.let { payment ->
-                jdbc
-                    .sql(
-                        "SELECT number, due_on, opening, interest, capital, payment, closing FROM association_loan_plan_revision " +
-                            "WHERE tenant_id = :tenant AND payment_id = :payment ORDER BY number",
-                    ).param("tenant", TenantContext.require())
-                    .param("payment", payment)
-                    .query { rs, _ ->
-                        com.bbacore.association.loan.Instalment(
-                            rs.getInt("number"),
-                            rs.getObject("due_on", LocalDate::class.java),
-                            rs.getLong("opening"),
-                            rs.getLong("interest"),
-                            rs.getLong("capital"),
-                            rs.getLong("payment"),
-                            rs.getLong("closing"),
-                        )
-                    }.list()
-            } ?: emptyList()
+        val revision = revisedBy?.let { live.revisionRows(it) } ?: emptyList()
         val original = collections.originalPlan(row.id)
         val firstRevised = revision.minOfOrNull { it.number }
         val rows = if (firstRevised == null) original else original.filter { it.number < firstRevised } + revision
