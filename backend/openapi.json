@@ -1052,7 +1052,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1083,7 +1083,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE" ],
             "type" : "string"
           }
         },
@@ -15932,6 +15932,174 @@
         },
         "type" : "object"
       },
+      "HeldCaseAnswerRequest" : {
+        "properties" : {
+          "note" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "enum" : [ "CONFIRMAR", "RETIRAR_ALTA", "RETIRAR_BAJA", "SUELDO_ANTERIOR" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "note", "outcome" ],
+        "type" : "object"
+      },
+      "HeldCaseAskRequest" : {
+        "properties" : {
+          "note" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "note" ],
+        "type" : "object"
+      },
+      "HeldCaseListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HeldCaseResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "HeldCaseMarkRequest" : {
+        "properties" : {
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeId", "note" ],
+        "type" : "object"
+      },
+      "HeldCaseResponse" : {
+        "properties" : {
+          "answerNote" : {
+            "type" : [ "string", "null" ]
+          },
+          "answeredAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "answeredBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "answeredByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "askNote" : {
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : [ "string", "null" ]
+          },
+          "finalNet" : {
+            "description" : "Cents: the employee's net once the case is released; null before",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lotId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "lotNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "markedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "markedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "markedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "enum" : [ "CONFIRMAR", "RETIRAR_ALTA", "RETIRAR_BAJA", "SUELDO_ANTERIOR" ],
+            "type" : [ "string", "null" ]
+          },
+          "periodKind" : {
+            "enum" : [ "Q1", "Q2", "MES" ],
+            "type" : "string"
+          },
+          "periodMonth" : {
+            "type" : "string"
+          },
+          "proposedNet" : {
+            "description" : "The net the stored outcome lines give, while the case waits for its release; null before the answer",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "releasedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "releasedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "releasedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "runKind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
+            "type" : "string"
+          },
+          "runNumber" : {
+            "type" : "string"
+          },
+          "runStatus" : {
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "sentAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "stage" : {
+            "enum" : [ "MARCADA", "CONTABILIDAD", "GERENCIA", "RESUELTA" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "employeeCode", "employeeId", "id", "markedAt", "markedBy", "note", "periodKind", "periodMonth", "runId", "runKind", "runNumber", "runStatus", "stage", "version" ],
+        "type" : "object"
+      },
       "HistoryInvoice" : {
         "description" : "An invoice as the purchase history names it",
         "properties" : {
@@ -20842,6 +21010,74 @@
         "required" : [ "capital", "interest", "payments" ],
         "type" : "object"
       },
+      "LotLineResponse" : {
+        "properties" : {
+          "accountNumberMasked" : {
+            "description" : "Only the last four digits, the rest as asterisks",
+            "type" : [ "string", "null" ]
+          },
+          "accountType" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankName" : {
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "heldCaseId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "method" : {
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "net" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "source" : {
+            "description" : "`RUN`: the employee's lines of the run; `CASE`: the lines of the released held case",
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeCode", "employeeId", "method", "net", "source" ],
+        "type" : "object"
+      },
+      "LotPaymentResponse" : {
+        "properties" : {
+          "entryNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "provisionEntryNumber" : {
+            "description" : "The lot's PROV entry (the four provisions); null when the lot has none",
+            "type" : [ "string", "null" ]
+          },
+          "transferReference" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "paymentDate" ],
+        "type" : "object"
+      },
       "ManagementResponse" : {
         "description" : "UC-REP-009: \"Gerencia\" over a board's range; a part the session may not read is null (BR-REP-008)",
         "properties" : {
@@ -24261,16 +24497,32 @@
             "description" : "The payment's entry EG; null while the run waits",
             "type" : [ "string", "null" ]
           },
+          "heldCases" : {
+            "description" : "The codes of the employees of released held cases the lot pays",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "kind" : {
             "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
+          "lotId" : {
+            "description" : "The payment lot's id and number (BR-PRL-051); null for a run built before lots",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "lotNumber" : {
+            "type" : [ "string", "null" ]
+          },
           "netTotal" : {
-            "description" : "Cents: the run's net",
+            "description" : "Cents: the lot's amount, or the run's net for a run built before lots",
             "format" : "int64",
             "type" : "integer"
           },
           "number" : {
+            "description" : "The run's number",
             "type" : "string"
           },
           "paymentDate" : {
@@ -24281,7 +24533,11 @@
             "$ref" : "#/components/schemas/BatchPeriod"
           },
           "plEntryNumber" : {
-            "description" : "The run's own entry PL",
+            "description" : "The run's own entry PL, for a run built before lots",
+            "type" : [ "string", "null" ]
+          },
+          "provisionEntryNumber" : {
+            "description" : "The lot's PROV entry (the four provisions), once paid; null when it has none",
             "type" : [ "string", "null" ]
           },
           "runId" : {
@@ -24289,7 +24545,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "POR_PAGAR", "PAGADO" ],
             "type" : "string"
           },
           "transferCount" : {
@@ -24306,7 +24562,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "chequeCount", "chequeTotal", "kind", "netTotal", "number", "period", "runId", "status", "transferCount", "transferTotal" ],
+        "required" : [ "chequeCount", "chequeTotal", "heldCases", "kind", "netTotal", "number", "period", "runId", "status", "transferCount", "transferTotal" ],
         "type" : "object"
       },
       "PayrollBatchListResponse" : {
@@ -24515,6 +24771,84 @@
         "required" : [ "absence", "adjustment", "advance", "advanceApplied", "aguinaldo", "associationFee", "bono14", "bonus", "commission", "deductions", "doubleTime", "extraBonus", "gross", "igss", "isr", "loan", "net", "nettedApplication", "overtime", "productivityIncentive", "relief", "salary", "vacation" ],
         "type" : "object"
       },
+      "PayrollLotResponse" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountName" : {
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LotLineResponse"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "payment" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LotPaymentResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "periodKind" : {
+            "enum" : [ "Q1", "Q2", "MES" ],
+            "type" : "string"
+          },
+          "periodMonth" : {
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "runKind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
+            "type" : "string"
+          },
+          "runNumber" : {
+            "type" : "string"
+          },
+          "sequence" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "POR_PAGAR", "PAGADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "createdAt", "createdBy", "id", "lines", "number", "periodKind", "periodMonth", "runId", "runKind", "runNumber", "sequence", "status", "version" ],
+        "type" : "object"
+      },
       "PayrollPaymentRequest" : {
         "properties" : {
           "bankAccountId" : {
@@ -24530,6 +24864,11 @@
           "date" : {
             "format" : "date",
             "type" : "string"
+          },
+          "lotId" : {
+            "description" : "The lot this pays (BR-PRL-051); null pays a run built before lots existed, as it was built",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "transferReference" : {
             "type" : [ "string", "null" ]
@@ -24884,6 +25223,11 @@
           "approvedByName" : {
             "type" : [ "string", "null" ]
           },
+          "bankAccountId" : {
+            "description" : "The bank of the run's first paid lot, which every later lot is paid from (BR-PRL-051); null before",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "closedAt" : {
             "format" : "date-time",
             "type" : [ "string", "null" ]
@@ -24935,6 +25279,13 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "heldCases" : {
+            "description" : "The held cases not taken back (BR-PRL-052), by employee code",
+            "items" : {
+              "$ref" : "#/components/schemas/RunCaseResponse"
+            },
+            "type" : "array"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -24947,6 +25298,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "lots" : {
+            "description" : "The payment lots (BR-PRL-051), oldest first; empty before the approval",
+            "items" : {
+              "$ref" : "#/components/schemas/RunLotResponse"
+            },
+            "type" : "array"
+          },
           "net" : {
             "format" : "int64",
             "type" : "integer"
@@ -24955,7 +25313,7 @@
             "type" : "string"
           },
           "payments" : {
-            "description" : "The run's payments, oldest first: at most one `PAGADO` (BR-PRL-033)",
+            "description" : "The run's payments, oldest first: at most one `PAGADO` for each lot (BR-PRL-033)",
             "items" : {
               "$ref" : "#/components/schemas/RunPaymentResponse"
             },
@@ -25056,7 +25414,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "payments", "pendingEmployees", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "version" ],
+        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "heldCases", "id", "kind", "lineCount", "lots", "net", "number", "payments", "pendingEmployees", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "version" ],
         "type" : "object"
       },
       "PayrollSavingRequest" : {
@@ -25236,7 +25594,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "BUDGET_SEGMENT_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_CHANGE_APPROVAL", "PAYROLL_RUN_TO_CLOSE", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "BUDGET_SEGMENT_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_CHANGE_APPROVAL", "PAYROLL_LOT_TO_PAY", "PAYROLL_HELD_CASE", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -30416,6 +30774,30 @@
         "required" : [ "number", "roundId", "status", "stepCount" ],
         "type" : "object"
       },
+      "RunCaseResponse" : {
+        "properties" : {
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "stage" : {
+            "enum" : [ "MARCADA", "CONTABILIDAD", "GERENCIA", "RESUELTA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeCode", "employeeId", "id", "note", "stage" ],
+        "type" : "object"
+      },
       "RunEmployeeChoice" : {
         "properties" : {
           "employeeId" : {
@@ -30508,6 +30890,40 @@
         "required" : [ "amount", "concept" ],
         "type" : "object"
       },
+      "RunLotResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: the sum of the lot's lines",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "employeeCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "sequence" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "POR_PAGAR", "PAGADO", "ANULADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "employeeCount", "id", "number", "sequence", "status" ],
+        "type" : "object"
+      },
       "RunPaymentResponse" : {
         "properties" : {
           "amount" : {
@@ -30539,6 +30955,14 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "lotId" : {
+            "description" : "The lot this payment paid (BR-PRL-051); null for a payment recorded before lots existed",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "lotNumber" : {
+            "type" : [ "string", "null" ]
           },
           "paymentDate" : {
             "format" : "date",
@@ -51880,7 +52304,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "APROBADA", "CERRADA", "PAGADA" ],
+              "enum" : [ "POR_PAGAR", "PAGADO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -51900,6 +52324,13 @@
           "name" : "year",
           "schema" : {
             "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "runId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         }, {
           "in" : "query",
@@ -53504,6 +53935,254 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/held-cases" : {
+      "get" : {
+        "operationId" : "listPayrollHeldCases",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "stage",
+          "schema" : {
+            "items" : {
+              "enum" : [ "MARCADA", "CONTABILIDAD", "GERENCIA", "RESUELTA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "runId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`markedAt`, `stage` or `employeeCode`, `-` for descending; default `-markedAt`, then id",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeldCaseListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-080: List the held cases (payroll.read, payroll.review or payroll.approve)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/held-cases/{id}/answer" : {
+      "post" : {
+        "operationId" : "answerPayrollHeldCase",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The case's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HeldCaseAnswerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeldCaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-077: The accountant's answer to a held case, with its outcome",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/held-cases/{id}/ask" : {
+      "post" : {
+        "operationId" : "askPayrollHeldCase",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The case's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HeldCaseAskRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeldCaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-079: Gerencia sends an answered case back to the accountant with a question",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/held-cases/{id}/release" : {
+      "post" : {
+        "operationId" : "releasePayrollHeldCase",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The case's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeldCaseResponse"
+                }
+              }
+            },
+            "description" : "The case, released",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-078: Gerencia releases an answered case: its employee joins a payment lot",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/held-cases/{id}/remove" : {
+      "post" : {
+        "operationId" : "removePayrollHeldCase",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The case's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeldCaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-076: Take back a hold not yet sent to the accountant",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/legal-parameters" : {
       "get" : {
         "operationId" : "listLegalParameters",
@@ -53590,6 +54269,34 @@
           }
         },
         "summary" : "UC-PRL-055: Loans and their deductions",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/lots/{id}" : {
+      "get" : {
+        "operationId" : "getPayrollLot",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollLotResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-074: See a payment lot of a payroll run (payroll.read or payroll.pay)",
         "tags" : [ "PRL" ]
       }
     },
@@ -54920,58 +55627,6 @@
         "tags" : [ "PRL" ]
       }
     },
-    "/api/v1/payroll/runs/{id}/close" : {
-      "post" : {
-        "operationId" : "closePayrollRun",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The run's version as the client read it, quoted: `\"3\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "description" : "A UUID chosen by the client for this attempt",
-          "in" : "header",
-          "name" : "Idempotency-Key",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PayrollRunResponse"
-                }
-              }
-            },
-            "description" : "The run, now closed, with its entry",
-            "headers" : {
-              "ETag" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              }
-            }
-          }
-        },
-        "summary" : "UC-PRL-049: Close an approved payroll run, posting its entry PL",
-        "tags" : [ "PRL" ]
-      }
-    },
     "/api/v1/payroll/runs/{id}/discard" : {
       "post" : {
         "operationId" : "discardPayrollRun",
@@ -55005,6 +55660,66 @@
           }
         },
         "summary" : "UC-PRL-024: Discard a draft payroll run",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/held-cases" : {
+      "post" : {
+        "operationId" : "markPayrollHeldCase",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HeldCaseMarkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeldCaseResponse"
+                }
+              }
+            },
+            "description" : "The case, marked",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-075: Hold an employee out of a reviewed payroll run",
         "tags" : [ "PRL" ]
       }
     },
@@ -55064,7 +55779,7 @@
             }
           }
         },
-        "summary" : "UC-PRL-026: Pay a closed payroll run: one transfer and a cheque per employee paid by cheque",
+        "summary" : "UC-PRL-026: Pay a payment lot of an approved payroll run: one transfer and a cheque per employee paid by cheque",
         "tags" : [ "PRL" ]
       }
     },
@@ -55075,6 +55790,14 @@
           "in" : "path",
           "name" : "id",
           "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The payment lot whose file this is; required for a run with lots",
+          "in" : "query",
+          "name" : "lotId",
           "schema" : {
             "format" : "uuid",
             "type" : "string"
@@ -55114,6 +55837,14 @@
           "name" : "If-Match",
           "required" : true,
           "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The payment lot whose payment is voided; required for a run with lots",
+          "in" : "query",
+          "name" : "lotId",
+          "schema" : {
+            "format" : "uuid",
             "type" : "string"
           }
         } ],
@@ -55158,6 +55889,14 @@
           "description" : "A labour file's id: only that employee's payslip",
           "in" : "query",
           "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A payment lot's id: only the payslips of its employees, once it is paid",
+          "in" : "query",
+          "name" : "lotId",
           "schema" : {
             "format" : "uuid",
             "type" : "string"
