@@ -4837,7 +4837,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         val baja = c.recordBaja(g3, "2026-11-25", "Carta 64").andExpect(status().isCreated).read<String>("$.id")
         // The row as an authorisation would have read it, then the recorder withdraws it (the lock serialises the real paths; this is the
         // stale read the conditional update guards).
-        val stale = tenantTx.execute(c.tenant) { checkNotNull(movementStore.find(UUID.fromString(baja), lock = false)) }!!
+        val stale = tenantTx.execute(c.tenant) { checkNotNull(movementStore.find(UUID.fromString(baja), lock = false)) }
         c.hr
             .post("$movementsPath/$baja/withdraw", """{"reason":"Fecha equivocada"}""", mapOf("If-Match" to "\"1\""))
             .andExpect(status().isOk)
