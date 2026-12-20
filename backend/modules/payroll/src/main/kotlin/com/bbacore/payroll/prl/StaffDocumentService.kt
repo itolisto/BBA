@@ -556,18 +556,24 @@ internal class StaffDocumentService(
     /**
      * BR-PRL-047: the days of each approved `AUSENCIA_SIN_GOCE` and `SUSPENSION` that fall inside [start]..[end], in thousandths (the
      * calendar days where the span and the period overlap; the whole document's `days` when the span lies inside), one row per
-     * document, in the order of the documents' ids. One statement, set-based.
+     * document, in the order of the documents' ids. One statement, set-based. With [leaveAdjusted] (the run's computation) an
+     * `AUSENCIA_SIN_GOCE` of a `SALARIO_FIJO` file that carries a `salary_adjustment` is left out: its deduction is the backed
+     * adjustment prorated by the roster (BR-PRL-073), not salary ÷ 30 × days.
      */
     fun approvedDays(
         start: LocalDate,
         end: LocalDate,
+        leaveAdjusted: Boolean = false,
     ): List<DocumentDays> =
         jdbc
             .sql(
-                "SELECT id, payroll_employee_id, date_from, date_to, days FROM payroll_staff_document WHERE tenant_id = :tenant " +
-                    "AND status = 'APROBADO' AND kind IN ('AUSENCIA_SIN_GOCE', 'SUSPENSION') AND date_from <= :end AND date_to >= :start " +
-                    "ORDER BY id",
+                "SELECT d.id, d.payroll_employee_id, d.date_from, d.date_to, d.days FROM payroll_staff_document d " +
+                    "JOIN payroll_employee f ON f.tenant_id = d.tenant_id AND f.id = d.payroll_employee_id WHERE d.tenant_id = :tenant " +
+                    "AND d.status = 'APROBADO' AND d.kind IN ('AUSENCIA_SIN_GOCE', 'SUSPENSION') AND d.date_from <= :end " +
+                    "AND d.date_to >= :start AND NOT (:leave AND d.kind = 'AUSENCIA_SIN_GOCE' AND d.salary_adjustment IS NOT NULL " +
+                    "AND f.scheme = 'SALARIO_FIJO') ORDER BY d.id",
             ).param("tenant", TenantContext.require())
+            .param("leave", leaveAdjusted)
             .param("start", start)
             .param("end", end)
             .query { rs, _ ->

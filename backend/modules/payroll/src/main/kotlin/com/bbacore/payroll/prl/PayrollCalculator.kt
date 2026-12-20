@@ -101,6 +101,12 @@ internal data class EmployeeFacts(
     val optIn: Boolean = false,
     val loanInstalment: Long = 0,
     val fee: Long = 0,
+    /**
+     * HR-2 (BR-PRL-073, provisional on Open conflict #48), a `SALARIO_FIJO` file only: the backed salary adjustment of the period's IGSS
+     * suspensions and of its approved `AUSENCIA_SIN_GOCE` documents that carry one, each prorated to the days inside the period (already
+     * summed, in cents). It is deducted inside the `AUSENCIA` line, in place of the salary ÷ 30 × days of the documents it replaces.
+     */
+    val absenceAdjustmentCents: Long = 0,
 )
 
 internal data class PeriodFacts(
@@ -218,7 +224,7 @@ internal object PayrollCalculator {
                 .distinct()
                 .size * THOUSAND
         val absenceDays = attendanceAbsences + facts.absenceDays
-        val absence = minOf(PayrollMath.mulDiv(salary, absenceDays, MONTH_DAYS * THOUSAND), basePay)
+        val absence = minOf(PayrollMath.mulDiv(salary, absenceDays, MONTH_DAYS * THOUSAND) + facts.absenceAdjustmentCents, basePay)
 
         // Vacation days taken are paid as salary but charged to the vacation provision: carved out of the base pay.
         val vacation = minOf(PayrollMath.mulDiv(salary, facts.vacationDays, MONTH_DAYS * THOUSAND), basePay - absence)

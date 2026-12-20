@@ -78,6 +78,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'payroll-hires',
       'payroll-terminations',
       'payroll-suspensions',
+      // V338 HR-2: "Control de personal", in place of its "Próximamente".
+      'payroll-staff-control',
       'legal-rules',
       // 20g (UC-PRL-030, UC-PRL-033): "Pagos de cuotas" and "Reportes de nómina", after them.
       'payroll-contributions',

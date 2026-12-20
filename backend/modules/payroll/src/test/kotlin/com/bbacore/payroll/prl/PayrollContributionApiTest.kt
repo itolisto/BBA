@@ -253,10 +253,25 @@ class PayrollContributionApiTest : AbstractApiTest() {
                 )
             }
 
+        /** BR-PRL-076: the fortnight's control is confirmed before a preparation, unless a test is about the gate. */
+        var confirmControl = true
+
         fun prepare(
             period: String,
             frequency: String = "QUINCENAL",
-        ): ResultActions = hr.post(runs, """{"periodId":"$period","kind":"ORDINARIA","frequency":"$frequency"}""", key())
+        ): ResultActions {
+            if (confirmControl) ControlFixtures.confirm(hr, period, frequency)
+            return hr.post(runs, """{"periodId":"$period","kind":"ORDINARIA","frequency":"$frequency"}""", key())
+        }
+
+        /** The control of the run's fortnight confirmed again (a recomputation needs it, BR-PRL-076). */
+        fun confirmRunControl(run: String) {
+            val (period, frequency) =
+                query("SELECT period_id::text, frequency FROM payroll_run WHERE id = '$run' AND status = 'BORRADOR'") {
+                    it.getString(1) to it.getString(2)
+                }.firstOrNull() ?: return // a run past its draft is refused by its own status, not by the control
+            ControlFixtures.confirm(hr, period, frequency)
+        }
 
         fun act(
             run: String,
@@ -264,6 +279,7 @@ class PayrollContributionApiTest : AbstractApiTest() {
             client: TestClient,
             body: String? = null,
         ): ResultActions {
+            if (action == "recompute" && confirmControl) confirmRunControl(run)
             val lot =
                 if (action == "payment/void") {
                     query("SELECT id::text FROM payroll_lot WHERE run_id = '$run' AND status = 'PAGADO' ORDER BY sequence LIMIT 1") {

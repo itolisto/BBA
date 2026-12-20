@@ -6,6 +6,7 @@ import { PayrollChangesPage } from './changes/changes-page';
 import { SalaryBookPage } from './benefits/salary-book/salary-book-page';
 import { PayrollBatchesPage } from './batches/batches-page';
 import { PayrollCasesPage } from './cases/cases-page';
+import { ControlPage } from './control/control-page';
 import { PayrollLotPage } from './lots/lot-page';
 import { ContributionsPage } from './contributions/contributions-page';
 import { FilePage } from './files/file-page';
@@ -32,8 +33,11 @@ export const PAYROLL_ROUTES: Routes = [
   { path: 'cambios', component: PayrollChangesPage, canActivate: canRead },
   // V338 HR-5: "Liquidaciones y finiquitos" (UC-PRL-036..038: the finiquito draft, computed and printed; saving needs `payroll.employee`, the server decides).
   { path: 'liquidaciones', component: SettlementsPage, canActivate: canRead },
+  // V338 HR-2: "Control de personal" (UC-PRL-109..111), declared BEFORE `personal/:kind` so that route never swallows it; `payroll.read` sees it,
+  // `payroll.employee` declares and confirms (the API decides).
+  { path: 'personal/control', component: ControlPage, canActivate: [requireAnyPermission('payroll.read', 'payroll.employee')] },
   // V338 HR-1: "Altas", "Bajas" and "Suspensiones del IGSS" (UC-PRL-100..108): `:kind` is `altas`, `bajas` or `suspensiones`, any other value is the page's own
-  // not-found. HR-2 declares the literal `personal/control` ("Control de personal") BEFORE this route, so `:kind` never swallows it.
+  // not-found.
   { path: 'personal/:kind', component: MovementsPage, canActivate: canRead },
   { path: 'reglas', component: RulesPage, canActivate: canRead },
   // Slice 20g: "Pagos de cuotas" (UC-PRL-030..032, UC-PRL-043) and "Reportes de nómina" (UC-PRL-033..035, UC-PRL-044).

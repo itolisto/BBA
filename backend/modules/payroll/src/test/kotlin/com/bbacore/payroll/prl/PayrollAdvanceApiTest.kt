@@ -166,6 +166,10 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
                 "('${UUID.randomUUID()}', '$tenant', '$file', '$from', $salary, 'CAMBIO', 'Ajuste')",
         )
 
+        /** The file moves to another cost centre: the load's seal covers it, the personnel roster does not (V338 HR-2). */
+        fun moveCostCentre(file: String) =
+            owner("UPDATE payroll_employee SET cost_centre_id = '$costCentre2', version = version + 1 WHERE id = '$file'")
+
         fun open(
             kind: String,
             month: String = "2026-11",
@@ -203,16 +207,38 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             }
         }
 
+        /** BR-PRL-076: the fortnight's control is confirmed before a preparation, unless a test is about the gate. */
+        var confirmControl = true
+
+        /** Who declares and who confirms the control before an advance, when not human resources (they become makers, BR-PRL-053). */
+        var declarant: TestClient? = null
+        var confirmer: TestClient? = null
+
         fun advance(
             period: String,
             client: TestClient = hr,
-        ): ResultActions = client.post(runs, """{"periodId":"$period","kind":"ANTICIPO","frequency":"MENSUAL_ANTICIPO"}""", key())
+        ): ResultActions {
+            if (confirmControl) ControlFixtures.confirm(declarant ?: hr, period, "MENSUAL_ANTICIPO", confirmer ?: declarant ?: hr)
+            return client.post(runs, """{"periodId":"$period","kind":"ANTICIPO","frequency":"MENSUAL_ANTICIPO"}""", key())
+        }
 
         fun prepare(
             period: String,
             frequency: String = "MENSUAL_ANTICIPO",
             client: TestClient = hr,
-        ): ResultActions = client.post(runs, """{"periodId":"$period","kind":"ORDINARIA","frequency":"$frequency"}""", key())
+        ): ResultActions {
+            if (confirmControl) ControlFixtures.confirm(hr, period, frequency)
+            return client.post(runs, """{"periodId":"$period","kind":"ORDINARIA","frequency":"$frequency"}""", key())
+        }
+
+        /** The control of the run's fortnight confirmed again (a recomputation needs it, BR-PRL-076). */
+        fun confirmRunControl(run: String) {
+            val (period, frequency) =
+                query("SELECT period_id::text, frequency FROM payroll_run WHERE id = '$run' AND status = 'BORRADOR'") {
+                    it.getString(1) to it.getString(2)
+                }.firstOrNull() ?: return // a run past its draft is refused by its own status, not by the control
+            ControlFixtures.confirm(hr, period, frequency)
+        }
 
         fun version(run: String): Map<String, String> = mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\"")
 
@@ -224,6 +250,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         ): ResultActions {
             if (action == "submit" && verifyOnSubmit) verifyBanks()
             if (action == "submit") cutReady(run, client)
+            if (action == "recompute" && confirmControl) confirmRunControl(run)
             val lot =
                 if (action == "payment/void") {
                     query("SELECT id::text FROM payroll_lot WHERE run_id = '$run' AND status = 'PAGADO' ORDER BY sequence LIMIT 1") {
@@ -496,6 +523,56 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         assertEquals(null, c.concepts(run.read("$.id"), "AD-1")["ANTICIPO_APLICADO"])
         // The advance can no longer be made once the settlement lives (the month is settled whole).
         c.advance(q1).expectError(409, "PRL_RUN_EXISTS")
+    }
+
+    @Test
+    fun `TC-PRL-017-41 the advance and the settlement need the confirmed control, and an advanced file stays in the settlement`() {
+        val c = Company()
+        c.confirmControl = false
+        c.file("AD-1", salary = 500_000)
+        val suspended = c.file("AD-2", salary = 400_228)
+        val q1 = c.open("Q1")
+        // The advance: no control, then declared and not confirmed, then confirmed (BR-PRL-076; the roster of the Q1 is the 15th's).
+        c.advance(q1).expectError(409, "PRL_PERSONNEL_NOT_CONFIRMED").andExpect(jsonPath("$.params.reason").value("DECLARATION_MISSING"))
+        ControlFixtures.declare(c.hr, q1, "MENSUAL_ANTICIPO")
+        c.advance(q1).expectError(409, "PRL_PERSONNEL_NOT_CONFIRMED").andExpect(jsonPath("$.params.reason").value("NOT_CONFIRMED"))
+        ControlFixtures.confirm(c.hr, q1, "MENSUAL_ANTICIPO")
+        val run = c.advance(q1).andExpect(status().isCreated).read<String>("$.id")
+        val roster = c.hr.get("$periods/$q1/personnel-control", "frequency" to "MENSUAL_ANTICIPO").read<String>("$.rosterFingerprint")
+        assertEquals(roster, c.query("SELECT roster_fingerprint FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single())
+        c.approve(run)
+        c.verifyBanks()
+        c.pay(run, c.bank()).andExpect(status().isCreated)
+        // The settlement of the month: the control of the month's second half is its own (the window of the 16th to the end).
+        val month = c.month()
+        c.prepare(month).expectError(409, "PRL_PERSONNEL_NOT_CONFIRMED").andExpect(jsonPath("$.params.reason").value("DECLARATION_MISSING"))
+        // An IGSS suspension in force on the 30th takes AD-2 out of the month's roster, but the advance it received is netted in full:
+        // the settlement keeps it (taken provisionally, HR-2 stage 2a; its own dates apply, with no adjustment).
+        c.owner(
+            "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
+                "effective_from, effective_to, reference, salary_adjustment, proof_key, proof_name, proof_mime, proof_size, " +
+                "recorded_by, created_by) VALUES ('${UUID.randomUUID()}', '${c.tenant}', 'MOV-2026-900140', 'SUSPENSION', 'REGISTRADA', " +
+                "'$month', 'MENSUAL_ANTICIPO', '$suspended', '2026-11-20', '2026-11-30', 'Constancia 40', 0, 'k/40', 'c.pdf', " +
+                "'application/pdf', 10, '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+        )
+        ControlFixtures.confirm(c.hr, month, "MENSUAL_ANTICIPO")
+        val settlement = c.prepare(month).andExpect(status().isCreated)
+        val id = settlement.read<String>("$.id")
+        assertEquals(200_114L, c.concepts(id, "AD-2")["ANTICIPO_APLICADO"])
+        assertEquals(400_228L, c.concepts(id, "AD-2")["SALARIO"])
+        assertEquals(250_000L, c.concepts(id, "AD-1")["ANTICIPO_APLICADO"])
+        // Recomputed after a raise: the control (and so the roster) is confirmed again first; the gate then submits.
+        c.raise(suspended, "2026-11-20", 450_000)
+        c
+            .act(
+                id,
+                "submit",
+                c.hr,
+            ).expectError(409, "PRL_PERSONNEL_NOT_CONFIRMED")
+            .andExpect(jsonPath("$.params.reason").value("ROSTER_CHANGED"))
+        c.confirmControl = true // the recomputation confirms the control again
+        c.act(id, "recompute", c.hr).andExpect(status().isOk)
+        c.act(id, "submit", c.hr).andExpect(status().isOk)
     }
 
     @Test
@@ -1181,11 +1258,12 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.setCut(run, rate = 4_000).andExpect(status().isOk).andExpect(jsonPath("$.advance.loadConfirmedBy").doesNotExist())
         c.rawSubmit(run).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
         c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).andExpect(status().isOk)
-        // A salary moved after the seal: the load is no longer current, so the submission and a new seal refuse until it is recomputed.
+        // A cost centre moved after the seal: the load is no longer current, so the submission refuses until it is recomputed.
+        // (V338 HR-2: a salary moved is caught first by the personnel roster's fingerprint, TC-PRL-021-17; the seal still covers what the roster does not.)
         val file = c.query("SELECT id::text FROM payroll_employee WHERE tenant_id = '${c.tenant}'") { it.getString(1) }.single()
-        c.raise(file, "2026-11-10", 500_000)
+        c.moveCostCentre(file)
         c.rawSubmit(run).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
-        c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+        // (A salary moved also made the seal refuse here; a cost centre moved is sealed as it now stands, so the recomputation clears it.)
         c.act(run, "recompute", c.hr).andExpect(status().isOk)
         c.hr.post("$runs/$run/load-confirmation", null, c.version(run)).andExpect(status().isOk)
         c.rawSubmit(run).andExpect(status().isOk)
@@ -1506,15 +1584,25 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c2.cutReadyLoad(run2)
         c2.rawSubmit(run2).andExpect(status().isOk)
         c2.act(run2, "review", c2.reviewer).andExpect(status().isOk)
-        c2.raise(
-            c2
-                .query("SELECT id::text FROM payroll_employee WHERE tenant_id = '${c2.tenant}'") {
+        val file2 = c2.query("SELECT id::text FROM payroll_employee WHERE tenant_id = '${c2.tenant}'") { it.getString(1) }.single()
+        // V338 HR-2: a cost centre moved is the seal's (the roster does not cover it); a salary moved is the roster's gate, first.
+        c2.moveCostCentre(file2)
+        c2.act(run2, "approve", c2.approver).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+        val c3 = Company()
+        val (run3, _) = draft(c3, "AD-1" to 400_228)
+        c3.setCut(run3).andExpect(status().isOk)
+        c3.cutReadyLoad(run3)
+        c3.rawSubmit(run3).andExpect(status().isOk)
+        c3.act(run3, "review", c3.reviewer).andExpect(status().isOk)
+        c3.raise(
+            c3
+                .query("SELECT id::text FROM payroll_employee WHERE tenant_id = '${c3.tenant}'") {
                     it.getString(1)
                 }.single(),
             "2026-11-10",
             450_000,
         )
-        c2.act(run2, "approve", c2.approver).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
+        c3.act(run3, "approve", c3.approver).notConfirmed("ROSTER_CHANGED")
     }
 
     @Test
@@ -1579,14 +1667,19 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         val (run, files) = draft(c, "AD-1" to 500_001, "AD-2" to 400_228)
         c.setCut(run).andExpect(status().isOk)
         c.cutReadyLoad(run)
-        // A Baja of the 10th is registered for the second file after the preparation: the cut is out of date (HR-1) and refused.
+        // A Baja of the 10th is registered for the second file after the preparation: the cut is out of date and the control of the
+        // fortnight no longer holds (V338 HR-2: the gate replaces HR-1's `PRL_RUN_MOVEMENTS_CHANGED`; saving the cut is gated as a recomputation).
         c.hr
             .post(
                 "/api/v1/payroll/movements/terminations",
                 """{"employeeId":"${files.getValue("AD-2")}","terminationDate":"2026-11-10","reference":"Carta 33"}""",
                 key(),
             ).andExpect(status().isCreated)
-        c.rawSubmit(run).expectError(409, "PRL_RUN_MOVEMENTS_CHANGED")
+        c.rawSubmit(run).notConfirmed("DECLARATION_STALE", "BAJA")
+        c.setCut(run).notConfirmed("DECLARATION_STALE", "BAJA")
+        // The control is confirmed again: the cut as it was is still the old roster's.
+        c.confirmRunControl(run)
+        c.rawSubmit(run).notConfirmed("ROSTER_CHANGED")
         // The rule of a person the Baja took out is refused; the cut itself, saved again, is computed anew and leaves him out.
         c.setCut(run, rules = rule(files.getValue("AD-2"), "MONTO", ""","amount":100000""")).expectError(422, "PRL_ADVANCE_RULE_INVALID")
         // AD-1's half is a cent over what it earned to the 15th: the excess is confirmed.
@@ -1594,7 +1687,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         assertEquals(listOf("AD-1"), c.hr.get("$runs/$run").read<List<String>>("$.advance.employees[*].employeeCode"))
         assertEquals(setOf("ANTICIPO"), c.concepts(run, "AD-1").keys)
         assertTrue(c.concepts(run, "AD-2").isEmpty())
-        // Its figures are current again (computed_at moved with the cut): sealed, the advance is sent.
+        // Its figures are current again (the run's roster fingerprint moved with the cut): sealed, the advance is sent.
         c.cutReadyLoad(run)
         c.rawSubmit(run).andExpect(status().isOk).andExpect(jsonPath("$.status").value("EN_REVISION"))
     }
@@ -1604,8 +1697,8 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         val c = Company()
         val (run, _) = draft(c, "AD-1" to 500_001)
         val period = c.query("SELECT period_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
-        // A movement write holds the period `FOR SHARE` from its window check to its commit: saving the cut moves `computed_at`, so it takes the
-        // period `FOR NO KEY UPDATE` as a recomputation does (TC-PRL-020-04) and answers only after the holder commits.
+        // A movement write holds the period `FOR SHARE` from its window check to its commit: saving the cut stores the roster's fingerprint, so
+        // it takes the period `FOR NO KEY UPDATE` as a recomputation does (TC-PRL-020-04) and answers only after the holder commits.
         lateinit var saved: Pair<Thread, AtomicReference<String>>
         holding(c, "SELECT 1 FROM payroll_period WHERE id = '$period' FOR SHARE") {
             saved = inThread { c.setCut(run).summary() }
@@ -1614,6 +1707,46 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         }
         saved.first.join(30_000)
         assertTrue(saved.second.get().startsWith("200 "), saved.second.get())
+    }
+
+    @Test
+    fun `TC-PRL-083-06 the control's declarant and confirmer stay makers of the resubmitted round after a recall and cannot approve it`() {
+        val c = Company()
+        c.declarant = signedIn(c.tenant, PrlPermissions.EMPLOYEE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+        c.confirmer = signedIn(c.tenant, PrlPermissions.EMPLOYEE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+        val (run, _) = draft(c, "AD-1" to 500_001)
+
+        fun roundOf() = c.query("SELECT round_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+
+        fun editors(round: String) =
+            c.query("SELECT actor_id::text FROM approval_step WHERE round_id = '$round' AND kind = 'EDIT' ORDER BY 1") { it.getString(1) }
+        c.setCut(run, rate = 4_000).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val first = roundOf()
+        val makers =
+            c
+                .query("SELECT user_id::text FROM payroll_run_maker WHERE run_id = '$run' AND source = 'DECLARATION' ORDER BY 1") {
+                    it.getString(1)
+                }
+        // The makers are noted at the submission: the two people who declared and confirmed the control (and the preparer, by his own source).
+        assertEquals(2, makers.size)
+        assertTrue(editors(first).containsAll(makers))
+        c.hr
+            .post("$runs/$run/recall", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("BORRADOR"))
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val second = roundOf()
+        assertTrue(first != second)
+        assertTrue(editors(second).containsAll(makers), "the makers are kept by the resubmitted round")
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        // The engine bars each of them from the approval (the role is the editor's), as it bars a movement's recorder (TC-PRL-083-05).
+        for (maker in listOfNotNull(c.declarant, c.confirmer)) {
+            c.act(run, "approve", maker).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        }
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
     }
 
     @Test
@@ -1635,6 +1768,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
 
         fun editors(round: String) =
             c.query("SELECT actor_id::text FROM approval_step WHERE round_id = '$round' AND kind = 'EDIT' ORDER BY 1") { it.getString(1) }
+        c.confirmRunControl(run) // the Baja changed the fortnight's personnel after the control was confirmed (V338 HR-2)
         c.setCut(run, rate = 4_000).andExpect(status().isOk)
         c.cutReadyLoad(run)
         c.rawSubmit(run).andExpect(status().isOk)

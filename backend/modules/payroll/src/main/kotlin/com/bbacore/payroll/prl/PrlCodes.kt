@@ -73,8 +73,8 @@ internal enum class PrlErrorCode(
     PRL_RUN_CONTRIBUTIONS_PAID(409),
 
     /**
-     * BR-PRL-071 (V338 HR-1 stopgap, retired by HR-2's "Control de personal"): a movement of the run's fortnight was recorded, corrected or
-     * withdrawn after the run was last computed, so the run is recomputed before it is submitted or approved; `params.movements` (their numbers).
+     * RETIRED (V338 HR-2 stage 2a, 2026-12-20; never raised, never reused): HR-1's stopgap for a movement recorded, corrected or withdrawn after
+     * the run was computed, replaced by the "Control de personal" gate ([PRL_PERSONNEL_NOT_CONFIRMED], BR-PRL-076).
      */
     PRL_RUN_MOVEMENTS_CHANGED(409),
 
@@ -262,6 +262,15 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-072 (V338 HR-1): the employer IGSS number the Alta carries is not the company's, or not the one the pending Altas propose; `params.expected`. */
     PRL_EMPLOYER_IGSS_MISMATCH(422),
+
+    /** BR-PRL-076 (V338 HR-2): the answer does not match the fortnight's movements of the kind; `params.reason` (`NONE_TO_DECLARE`, `MOVEMENTS_EXIST`, `DRAFTS_EXIST`), `params.kind`. */
+    PRL_DECLARATION_INVALID(409),
+
+    /** BR-PRL-076 (V338 HR-2): the fingerprint the client saw is not the current one; `params.kind` for a declaration. */
+    PRL_CONTROL_CHANGED(409),
+
+    /** BR-PRL-076 (V338 HR-2): the control is not confirmed or its roster changed; `params.reason`, `params.kinds`. */
+    PRL_PERSONNEL_NOT_CONFIRMED(409),
     ;
 
     override val code: String get() = name

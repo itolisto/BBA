@@ -65,6 +65,6 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-082-01 | The seal | A draft advance | Submit with no seal; another operator seals and the preparer submits; the preparer changes the rate; seals; a salary changes; seals; recomputes and seals; submits; seals a submitted run | `409`, `409`, `200`, `409`, `409`, `200`, `200`, `409` | `PRL_ADVANCE_LOAD_UNCONFIRMED` each time until the preparer's own current seal; the change of the cut clears the seal; `PRL_RUN_STATUS_INVALID` past the draft | api |
+| TC-PRL-082-01 | The seal | A draft advance | Submit with no seal; another operator seals and the preparer submits; the preparer changes the rate; seals; a cost centre of a file moves (V338 HR-2: a salary moved is the personnel roster's, TC-PRL-021-17); recomputes and seals; submits; seals a submitted run | `409`, `409`, `200`, `409`, `200`, `200`, `409` | `PRL_ADVANCE_LOAD_UNCONFIRMED` each time until the preparer's own current seal; the change of the cut clears the seal; `PRL_RUN_STATUS_INVALID` past the draft | api |
 
 ---

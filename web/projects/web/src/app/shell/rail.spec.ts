@@ -255,11 +255,9 @@ describe('the rail catalogue against the real menu', () => {
       'payroll'
     ]);
     expect(label(rail, 'payroll', 'payroll')).toBe('web.menu.label.payrollRun');
-    // V338 HR-1 declared the first three (the area's menu); "Control de personal" stays "Próximamente" until HR-2 declares it.
+    // V338 HR-1 declared the first three and HR-2 "Control de personal" (the area's menu): none is "Próximamente" any more.
     const entries = rail.find((g) => g.id === 'payroll')?.entries.find((e) => e.kind === 'submenu');
-    expect(entries?.kind === 'submenu' && entries.entries.filter((e) => e.kind === 'soon').map((e) => e.id)).toEqual([
-      'payroll-staff-control'
-    ]);
+    expect(entries?.kind === 'submenu' && entries.entries.filter((e) => e.kind === 'soon').map((e) => e.id)).toEqual([]);
   });
 
   it("shows V338's labels in Nóminas through the rail's overrides, and the area's own in Tesorería", () => {

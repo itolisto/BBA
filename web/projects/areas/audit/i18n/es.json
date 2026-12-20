@@ -458,6 +458,12 @@
         "approve": "Matriz de cuotas aprobada",
         "reject": "Matriz de cuotas rechazada"
       },
+      "payroll_hr_control": {
+        "confirm": "Personal de la quincena confirmado"
+      },
+      "payroll_hr_declaration": {
+        "create": "Declaración del control de personal guardada"
+      },
       "payroll_movement": {
         "create": "Movimiento de personal registrado",
         "authorise": "Movimiento de personal autorizado con la corrida",
@@ -616,6 +622,8 @@
       "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos",
       "store_credit_matrix": "Matriz de cuotas de crédito de tienda",
+      "payroll_hr_declaration": "Declaración del control de personal",
+      "payroll_hr_control": "Control de personal",
       "payroll_movement": "Movimiento de personal",
       "payroll_pay_change": "Cambio de pago",
       "payroll_staff_document": "Documento de personal",

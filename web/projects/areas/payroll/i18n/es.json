@@ -15,7 +15,8 @@
       "settlements": "Liquidaciones y finiquitos",
       "hires": "Altas",
       "terminations": "Bajas",
-      "suspensions": "Suspensiones del IGSS"
+      "suspensions": "Suspensiones del IGSS",
+      "staffControl": "Control de personal"
     },
     "contributions": {
       "title": "Pagos de cuotas",
@@ -1936,6 +1937,90 @@
         },
         "employerMismatch": "El número patronal del IGSS debe ser {{expected}}.",
         "notRecorder": "Solo quien registró el movimiento lo corrige o lo retira."
+      }
+    },
+    "control": {
+      "title": "Control de personal",
+      "subtitle": "Antes de grabar la nómina de la quincena, Recursos Humanos declara si hubo altas, bajas y suspensiones del IGSS y confirma el personal que la planilla pagará.",
+      "readOnly": "Solo el personal de recursos humanos declara y confirma el control; usted puede consultarlo.",
+      "loading": "Cargando el control de personal…",
+      "noPeriodTitle": "Aún no hay periodos",
+      "noPeriodBody": "Abra el periodo de la quincena en Asistencia y novedades para controlar su personal.",
+      "window": "Del {{from}} al {{to}} · fecha de corte {{cutoff}}",
+      "declarations": "Movimientos de la quincena",
+      "currentOf": "{{n}} de 3 respuestas vigentes",
+      "columns": {
+        "kind": "Movimiento de personal",
+        "result": "Resultado",
+        "movements": "Movimientos",
+        "author": "Responsable",
+        "at": "Fecha y hora",
+        "answer": "Su respuesta",
+        "code": "Código",
+        "given": "Nombres",
+        "surnames": "Apellidos",
+        "salary": "Sueldo mensual",
+        "employee": "Empleado",
+        "reason": "Motivo"
+      },
+      "standing": {
+        "NONE": "Sin declarar",
+        "CURRENT": {
+          "yes": "Declarado: Sí",
+          "no": "Declarado: No"
+        },
+        "STALE": {
+          "yes": "Desactualizado (era Sí)",
+          "no": "Desactualizado (era No)"
+        }
+      },
+      "staleHint": "Los movimientos cambiaron: declare de nuevo.",
+      "openKind": "{{n}}: ver los movimientos de {{kind}}",
+      "drafts": "{{n}} en borrador",
+      "answerFor": "Respuesta para {{kind}}",
+      "declare": "Declarar",
+      "declared": "Declaración de {{kind}} guardada.",
+      "confirm": "Confirmar personal e iniciar grabación",
+      "confirmed": "Personal confirmado: la planilla de la quincena puede grabarse.",
+      "changed": "El control cambió desde que lo abrió: se cargó de nuevo. Revise las respuestas y vuelva a intentarlo.",
+      "kindsList": "Movimientos: {{kinds}}.",
+      "otherAuthor": "Otra persona",
+      "readiness": {
+        "CONFIRMED": "Personal confirmado por {{name}} el {{at}}.",
+        "CHANGED": "El personal cambió después de confirmarlo por {{name}} el {{at}}: confirme de nuevo para grabar.",
+        "READY": "Las tres respuestas están vigentes y no hay pendientes: puede confirmar el personal."
+      },
+      "blocker": {
+        "DECLARATION_MISSING": "Falta declarar los movimientos de la quincena.",
+        "DECLARATION_STALE": "Hay respuestas desactualizadas: los movimientos cambiaron, declare de nuevo.",
+        "HR_PENDING": "Hay movimientos en borrador o cambios de expediente pendientes: resuélvalos antes de confirmar.",
+        "NOT_CONFIRMED": "El personal de la quincena aún no está confirmado.",
+        "ROSTER_CHANGED": "El personal cambió después de confirmarlo: confirme de nuevo.",
+        "CONFIRMED": "El personal de la quincena ya está confirmado.",
+        "UNKNOWN": "El control aún no puede confirmarse."
+      },
+      "errors": {
+        "declarationInvalid": {
+          "NONE_TO_DECLARE": "No puede declarar \"Sí\" para {{kind}}: la quincena no tiene movimientos de ese tipo.",
+          "MOVEMENTS_EXIST": "No puede declarar \"No\" para {{kind}}: la quincena tiene movimientos de ese tipo.",
+          "DRAFTS_EXIST": "No puede declarar \"No\" para {{kind}}: hay borradores de ese tipo que concluir o descartar."
+        }
+      },
+      "pending": "Pendientes que impiden confirmar",
+      "pendingHint": "Concluya o descarte los borradores y resuelva los cambios de expediente antes de confirmar el personal.",
+      "draftsOf": "{{n}} en borrador de {{kind}}",
+      "pendingChange": "Cambio {{number}} del expediente {{code}} ({{scope}}), pendiente de autorizar",
+      "included": "Personal incluido",
+      "employees": "Empleados: {{n}}",
+      "includedEmptyTitle": "Sin personal habilitado",
+      "includedEmptyBody": "No hay personal habilitado para este periodo y esta frecuencia.",
+      "filesError": "No se pudieron leer los expedientes: los nombres y sueldos no se muestran.",
+      "bajaOn": "Baja el {{date}}",
+      "salaryTotal": "Total de sueldos mensuales del personal incluido: {{amount}}",
+      "excluded": "Fuera de la nómina · {{n}}",
+      "reason": {
+        "ALTA_POSTERIOR": "Ingresó después de la fecha de corte",
+        "SUSPENSION_VIGENTE": "Suspensión del IGSS vigente en la fecha de corte"
       }
     }
   }

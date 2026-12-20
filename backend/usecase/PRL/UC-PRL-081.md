@@ -13,11 +13,11 @@
 
 **Postconditions (Success):** The rules replaced, the lines and totals recomputed, the cut's columns stored, the load's confirmation cleared; an `audit_event` `payroll_run.advance_rules`.
 
-**Rules:** BR-PRL-054, BR-PRL-055, BR-PRL-021
+**Rules:** BR-PRL-054, BR-PRL-055, BR-PRL-021, BR-PRL-076
 
 **Prototype:** V338 `PayrollGT` L35001-35036, L35933-35960.
 
-**Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19, backend and web): `PayrollAdvanceService.setRules`, `PayrollAdvanceController`; TC-PRL-081-01..07.
+**Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19, backend and web): `PayrollAdvanceService.setRules`, `PayrollAdvanceController`; TC-PRL-081-01..07. **V338 HR-2 stage 2a (2026-12-20):** saving the cut is gated as a recomputation (E6: `PersonnelControl.requireConfirmed`) and stores the new roster's fingerprint (`payroll_run.roster_fingerprint`); HR-1's movements bar is retired (`computed_at` is still written with the cut, for RUN-3); TC-PRL-081-10, 081-11 rewritten.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -62,11 +62,17 @@
 |---|---|---|
 | 1 | System | `422`, `params.employees` (the codes); nothing written |
 
+**E6: The personnel control is not confirmed, or the roster moved** (at Step 3) `PRL_PERSONNEL_NOT_CONFIRMED` (BR-PRL-076)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Saving the cut computes the lines anew, so it needs the control of the `Q1` period and the `MENSUAL_ANTICIPO` frequency confirmed on the roster as it stands (UC-PRL-111). `409`, `params.reason` and `params.kinds`; nothing written. HR confirms the control again and saves the cut; the run then stores the new roster's fingerprint |
+
 #### API Endpoint
 
 `PUT /api/v1/payroll/runs/{id}/advance-rules`: synchronous. **`If-Match` required.** Permission `payroll.prepare`.
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ADVANCE_RULE_INVALID` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_ADVANCE_OVER_CEILING` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ADVANCE_RULE_INVALID` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -80,9 +86,9 @@
 | TC-PRL-081-06 | A cut that pays nothing | A draft advance of one file | Omit it, submit, then confirm the zero | `422`, `200` | `PRL_ADVANCE_ZERO_UNCONFIRMED`; then the approval ends `PAGADA` with no line, no payment | api |
 | TC-PRL-081-07 | The database refuses the same | A draft advance | Insert a rule that does not fit its mode, a bad stamp, a delete or a cut change after the submission as the owner role | each refused | The guards and checks of the migration, not the service | api |
 | TC-PRL-081-09 | A draft over its ceiling from the start | A file with 20 days of approved unpaid absence (a ceiling of a third of the salary) | Prepare the advance; confirm the load; set an amount under the ceiling; confirm | `201`, `422`, `200`, `200` | The draft exists with the default advance; `PRL_ADVANCE_OVER_CEILING` at the seal; a rule mends it; a recomputation clears the seal | api |
-| TC-PRL-081-10 | A Baja registered after the draft (V338:Q10, HR-1) | A draft advance, its load sealed; a Baja of the 10th registered for the second file | Submit; set a rule for the second file; save the cut again; seal and submit | `409` `PRL_RUN_MOVEMENTS_CHANGED`; `422` `PRL_ADVANCE_RULE_INVALID`; `200`; `200` | The cut is computed anew (`computed_at` moves) and holds the first file only; the seal is cleared by the new cut; the sealed advance is sent | api |
-| TC-PRL-081-11 | Saving the cut is ordered with a movement write | A draft advance; a movement write holding the period `FOR SHARE` | Save the cut meanwhile | `200` only after the holder commits | Saving the cut moves `computed_at`, so it holds the period `FOR NO KEY UPDATE` and reads the clock after it, as a recomputation does (TC-PRL-020-04) | api |
-| TC-PRL-081-12 | A movement registered after the cut, on screen | A draft advance with its load sealed; a Baja of the 15th registered | Send; read the refusal; "Recalcular" on the draft; seal; send | The refusal names the recomputation; the seal is off after it; the advance reads "En revisión" | The draft's recompute button is the step that clears `PRL_RUN_MOVEMENTS_CHANGED` for an advance (the cut's save is the other) | e2e |
+| TC-PRL-081-10 | A Baja registered after the draft (V338:Q10, HR-1; the gate of V338 HR-2 stage 2a) | A draft advance on a confirmed control, its load sealed; a Baja of the 10th registered for the second file | Submit; save the cut; confirm the control again; submit; set a rule for the second file; save the cut again; seal and submit | `409` `PRL_PERSONNEL_NOT_CONFIRMED` `DECLARATION_STALE` (kind `BAJA`) twice; `409` `ROSTER_CHANGED`; `422` `PRL_ADVANCE_RULE_INVALID`; `200`; `200` | Saving the cut is gated as a recomputation; the cut is computed anew on the new roster (the run's `roster_fingerprint` moves) and holds the first file only; the seal is cleared by the new cut; the sealed advance is sent | api |
+| TC-PRL-081-11 | Saving the cut is ordered with a movement write | A draft advance; a movement write holding the period `FOR SHARE` | Save the cut meanwhile | `200` only after the holder commits | Saving the cut stores the roster's fingerprint, so it holds the period `FOR NO KEY UPDATE` before the roster is read, as a recomputation does (TC-PRL-020-04) | api |
+| TC-PRL-081-12 | A movement registered after the cut, on screen | A draft advance with its load sealed; a Baja of the 15th registered | Send; read the refusal; confirm the control again; "Recalcular" on the draft; seal; send | The refusal says the personnel is not confirmed or changed; the seal is off after the recomputation; the advance reads "En revisión" | The confirmation again and the draft's recompute are the steps that clear the gate for an advance (the cut's save is the other) | e2e |
 | TC-PRL-081-08 | On screen | Human resources opens an advance's draft | Sets a rule of each mode, the account and bank, the confirmations | The grid shows the amounts, the ceilings and the excess | | e2e |
 
 ---

@@ -29,6 +29,8 @@ internal class PayrollExportPart : ExportPart {
             "payroll_file_change",
             "payroll_held_case",
             "payroll_held_case_line",
+            "payroll_hr_control",
+            "payroll_hr_declaration",
             "payroll_lot",
             "payroll_lot_line",
             "payroll_loan",

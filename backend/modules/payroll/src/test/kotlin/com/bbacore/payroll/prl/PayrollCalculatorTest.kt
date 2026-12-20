@@ -42,7 +42,22 @@ class PayrollCalculatorTest {
         extra: Long = 0,
         double: Long = 0,
         ytd: YearToDate = YearToDate(),
-    ) = EmployeeFacts(UUID.randomUUID(), "E-1", guard, salary, hire, end, attendance, absence, vacation, extra, double, ytd)
+        adjustment: Long = 0,
+    ) = EmployeeFacts(
+        UUID.randomUUID(),
+        "E-1",
+        guard,
+        salary,
+        hire,
+        end,
+        attendance,
+        absence,
+        vacation,
+        extra,
+        double,
+        ytd,
+        absenceAdjustmentCents = adjustment,
+    )
 
     private fun day(
         day: Int,
@@ -122,6 +137,26 @@ class PayrollCalculatorTest {
         assertEquals(2_000, result.lines.single { it.concept == "AUSENCIA" }.quantity)
         // 300 000 - 40 000 = 260 000 at 4.83 %.
         assertEquals(12_558, result.amount("IGSS_LABORAL"))
+    }
+
+    @Test
+    fun `TC-PRL-017-40 the backed adjustment is deducted inside the AUSENCIA line, capped at the base pay`() {
+        // A salary of 600 000 (a quincena of 300 000): an adjustment alone, with no absence days.
+        val alone = PayrollCalculator.ordinary(q1, facts(600_000, adjustment = 180_000), parameters)
+        assertEquals(-180_000, alone.amount("AUSENCIA"))
+        assertEquals(0, alone.lines.single { it.concept == "AUSENCIA" }.quantity)
+        assertEquals(300_000, alone.amount("SALARIO"))
+        // The IGSS base follows the line, as it does for any absence: (300 000 - 180 000) at 4.83 %.
+        assertEquals(5_796, alone.amount("IGSS_LABORAL"))
+        // With absence days (2 days at salary / 30 = 40 000), the two add up; the quantity stays the days.
+        val both = PayrollCalculator.ordinary(q1, facts(600_000, absence = 2_000, adjustment = 180_000), parameters)
+        assertEquals(-220_000, both.amount("AUSENCIA"))
+        assertEquals(2_000, both.lines.single { it.concept == "AUSENCIA" }.quantity)
+        // Above the base pay of the period the line is the base pay: nothing is deducted past what the period pays.
+        val capped = PayrollCalculator.ordinary(q1, facts(600_000, absence = 2_000, adjustment = 900_000), parameters)
+        assertEquals(-300_000, capped.amount("AUSENCIA"))
+        // No adjustment: the line is the days alone, as before.
+        assertEquals(-40_000, PayrollCalculator.ordinary(q1, facts(600_000, absence = 2_000), parameters).amount("AUSENCIA"))
     }
 
     @Test

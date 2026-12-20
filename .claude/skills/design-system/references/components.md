@@ -310,6 +310,9 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Personnel movement | `REGISTRADA` (in the fortnight's run, waits for its approval) | warning | Registrada (UC-PRL-100) |
 | Personnel movement | `AUTORIZADA` (Gerencia approved the run) | success | Autorizada (UC-PRL-022) |
 | Personnel movement | `RETIRADA` (withdrawn with a reason) | danger | Retirada (UC-PRL-105) |
+| Personnel control declaration (V338 HR-2, `STANDING_TONE`) | `NONE` (never declared) | neutral | Sin declarar (UC-PRL-109) |
+| Personnel control declaration | `CURRENT` (the answer saw the movements as they are) | success | Declarado: Sí / No (UC-PRL-110) |
+| Personnel control declaration | `STALE` (the movements changed since: declare again) | warning | Desactualizado (era Sí / No) (UC-PRL-110) |
 | Personnel movement | `DESCARTADA` (a discarded draft) | neutral | Descartada (UC-PRL-105) |
 | Labour file (V338 HR-1, `FILE_STATUS_TONE`) | `ACTIVO` | success | Activo (UC-PRL-004) |
 | Labour file | `BAJA` | neutral | Baja (UC-PRL-004) |

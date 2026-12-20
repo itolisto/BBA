@@ -1,7 +1,6 @@
 package com.bbacore.payroll.prl.hr
 
 import com.bbacore.payroll.prl.PayFrequency
-import java.time.Instant
 import java.util.UUID
 
 /** A personnel movement registered for a fortnight (an Alta, a Baja or an IGSS suspension), as the run's annex and makers bar read it. */
@@ -48,18 +47,6 @@ internal interface PersonnelMovements {
         actor: UUID,
         mayVerify: Boolean,
     )
-
-    /**
-     * The numbers of the fortnight's movements recorded, corrected or withdrawn after [since] (a run's last computation), oldest first:
-     * `REGISTRADA` or `RETIRADA` ones whose last change is later than [since], and the ones corrected out of the fortnight (to another
-     * fortnight or frequency) after it, found by their kept revisions. A draft takes no effect and an authorised movement was
-     * settled by a run's approval, so neither counts. Stopgap behind `PRL_RUN_MOVEMENTS_CHANGED`, retired by HR-2's "Control de personal".
-     */
-    fun changedSince(
-        periodId: UUID,
-        frequency: PayFrequency,
-        since: Instant,
-    ): List<String>
 
     /** The movements registered for the fortnight, for the run's annex and the makers bar. */
     fun registered(

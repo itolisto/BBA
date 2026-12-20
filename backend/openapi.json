@@ -11026,6 +11026,20 @@
         "required" : [ "kind" ],
         "type" : "object"
       },
+      "ConfirmRequest" : {
+        "properties" : {
+          "frequency" : {
+            "description" : "The control's frequency",
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+            "type" : [ "string", "null" ]
+          },
+          "seen" : {
+            "description" : "The roster fingerprint as the client read it (UC-PRL-109)",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "ContractCustomerRef" : {
         "properties" : {
           "code" : {
@@ -11663,6 +11677,185 @@
         "required" : [ "amount", "number", "runId" ],
         "type" : "object"
       },
+      "ControlConfirmation" : {
+        "properties" : {
+          "confirmedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "confirmedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "current" : {
+            "type" : "boolean"
+          },
+          "rosterFingerprint" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "confirmedAt", "confirmedBy", "current", "rosterFingerprint" ],
+        "type" : "object"
+      },
+      "ControlDeclaration" : {
+        "properties" : {
+          "answer" : {
+            "description" : "The latest answer, `true` for \"Sí\"; null when never declared",
+            "type" : [ "boolean", "null" ]
+          },
+          "declaredAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "declaredBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "declaredFingerprint" : {
+            "description" : "The fingerprint of the kind's movements that the answer saw",
+            "type" : [ "string", "null" ]
+          },
+          "drafts" : {
+            "description" : "Movement drafts of the kind that would stop a \"No\" and the confirmation",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kind" : {
+            "enum" : [ "ALTA", "BAJA", "SUSPENSION" ],
+            "type" : "string"
+          },
+          "movementIds" : {
+            "description" : "The movements the answer declared",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "seen" : {
+            "description" : "The fingerprint of the kind's movements as they are now: what `seen` of UC-PRL-110 must carry",
+            "type" : "string"
+          },
+          "standing" : {
+            "enum" : [ "NONE", "CURRENT", "STALE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "drafts", "kind", "movementIds", "seen", "standing" ],
+        "type" : "object"
+      },
+      "ControlDeclarationRecord" : {
+        "properties" : {
+          "answer" : {
+            "type" : "boolean"
+          },
+          "declaredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "declaredBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ALTA", "BAJA", "SUSPENSION" ],
+            "type" : "string"
+          },
+          "movementIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "answer", "declaredAt", "declaredBy", "fingerprint", "id", "kind", "movementIds" ],
+        "type" : "object"
+      },
+      "ControlGate" : {
+        "properties" : {
+          "kinds" : {
+            "items" : {
+              "enum" : [ "ALTA", "BAJA", "SUSPENSION" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "reason" : {
+            "enum" : [ "DECLARATION_MISSING", "DECLARATION_STALE", "HR_PENDING", "NOT_CONFIRMED", "ROSTER_CHANGED" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "kinds" ],
+        "type" : "object"
+      },
+      "ControlMovement" : {
+        "properties" : {
+          "effectiveFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "description" : "A suspension's last day",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ALTA", "BAJA", "SUSPENSION" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "REGISTRADA", "AUTORIZADA", "RETIRADA", "DESCARTADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "effectiveFrom", "employeeCode", "employeeId", "id", "kind", "number", "status" ],
+        "type" : "object"
+      },
+      "ControlPendingChange" : {
+        "properties" : {
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeCode", "employeeId", "id", "number", "scope" ],
+        "type" : "object"
+      },
       "ControlPeriod" : {
         "description" : "A period of the year and what holds its close now (BR-PER-005, BR-PER-008)",
         "properties" : {
@@ -11698,6 +11891,68 @@
           }
         },
         "required" : [ "closedWithPending", "forced", "month", "status" ],
+        "type" : "object"
+      },
+      "ControlRoster" : {
+        "properties" : {
+          "excluded" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ControlRosterExcluded"
+            },
+            "type" : "array"
+          },
+          "included" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ControlRosterIncluded"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "excluded", "included" ],
+        "type" : "object"
+      },
+      "ControlRosterExcluded" : {
+        "properties" : {
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "description" : "`ALTA_POSTERIOR` or `SUSPENSION_VIGENTE`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeCode", "employeeId", "reason" ],
+        "type" : "object"
+      },
+      "ControlRosterIncluded" : {
+        "properties" : {
+          "absenceAdjustmentCents" : {
+            "description" : "Cents deducted for a suspension or an adjusted absence; 0 until the run reads the roster (stage 2)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "projectedTerminationDate" : {
+            "description" : "A registered or authorised Baja's date, or the file's own; the run pays up to it",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "scheme" : {
+            "description" : "`TURNOS` (a guard) or `SALARIO_FIJO`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "absenceAdjustmentCents", "employeeCode", "employeeId", "scheme" ],
         "type" : "object"
       },
       "ControlsResponse" : {
@@ -13437,6 +13692,24 @@
           }
         },
         "required" : [ "credit", "debit" ],
+        "type" : "object"
+      },
+      "DeclarationRequest" : {
+        "properties" : {
+          "answer" : {
+            "description" : "`true` for \"Sí\" (the fortnight has movements of the kind), `false` for \"No\"",
+            "type" : [ "boolean", "null" ]
+          },
+          "frequency" : {
+            "description" : "The control's frequency",
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+            "type" : [ "string", "null" ]
+          },
+          "seen" : {
+            "description" : "The kind's `seen` fingerprint as the client read it (UC-PRL-109)",
+            "type" : [ "string", "null" ]
+          }
+        },
         "type" : "object"
       },
       "DeclaredFile" : {
@@ -29229,6 +29502,82 @@
           }
         },
         "required" : [ "id" ],
+        "type" : "object"
+      },
+      "PersonnelControlResponse" : {
+        "properties" : {
+          "confirmation" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ControlConfirmation"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "cutoff" : {
+            "description" : "The cut-off date: the period's end",
+            "format" : "date",
+            "type" : "string"
+          },
+          "declarations" : {
+            "description" : "The three kinds, in the order `ALTA`, `BAJA`, `SUSPENSION`",
+            "items" : {
+              "$ref" : "#/components/schemas/ControlDeclaration"
+            },
+            "type" : "array"
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+            "type" : "string"
+          },
+          "gate" : {
+            "$ref" : "#/components/schemas/ControlGate"
+          },
+          "history" : {
+            "description" : "Every answer given, newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/ControlDeclarationRecord"
+            },
+            "type" : "array"
+          },
+          "movements" : {
+            "description" : "The movements of the control that take effect, by kind then date",
+            "items" : {
+              "$ref" : "#/components/schemas/ControlMovement"
+            },
+            "type" : "array"
+          },
+          "pendingChanges" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ControlPendingChange"
+            },
+            "type" : "array"
+          },
+          "periodId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ready" : {
+            "description" : "The three answers are current and nothing is pending: the roster may be confirmed",
+            "type" : "boolean"
+          },
+          "roster" : {
+            "$ref" : "#/components/schemas/ControlRoster"
+          },
+          "rosterFingerprint" : {
+            "description" : "What the confirmation (UC-PRL-111) must carry as `seen`",
+            "type" : "string"
+          },
+          "windowFrom" : {
+            "description" : "The control's window (BR-PRL-075): first day",
+            "format" : "date",
+            "type" : "string"
+          },
+          "windowTo" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "cutoff", "declarations", "frequency", "gate", "history", "movements", "pendingChanges", "periodId", "ready", "roster", "rosterFingerprint", "windowFrom", "windowTo" ],
         "type" : "object"
       },
       "PettyCashFundRequest" : {
@@ -61305,6 +61654,126 @@
           }
         },
         "summary" : "UC-PRL-014: Record an employee's novedades of a period",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/periods/{id}/personnel-control" : {
+      "get" : {
+        "operationId" : "getPersonnelControl",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "frequency",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonnelControlResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-109: See a fortnight's control: declarations, movements, roster, pending items and fingerprints",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/periods/{id}/personnel-control/confirm" : {
+      "post" : {
+        "operationId" : "confirmPersonnelControl",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConfirmRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonnelControlResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-111: Confirm the roster and start recording the run (\"Confirmar personal e iniciar grabación\")",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/periods/{id}/personnel-control/declarations/{kind}" : {
+      "put" : {
+        "operationId" : "declarePersonnelControl",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "ALTA", "BAJA", "SUSPENSION" ],
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeclarationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonnelControlResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-110: Declare \"Sí\" or \"No\" for a kind of movement, on the fingerprint seen",
         "tags" : [ "PRL" ]
       }
     },
