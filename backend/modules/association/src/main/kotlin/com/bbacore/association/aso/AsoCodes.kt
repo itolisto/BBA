@@ -122,6 +122,24 @@ internal enum class AsoErrorCode(
 
     /** BR-ASO-019: the signing date is before the pagaré's issue, after the planned disbursement or after today; `params.reason`, `params.min` or `params.max`. UC-ASO-049. */
     ASO_SIGNING_DATE_INVALID(422),
+
+    /** BR-ASO-021: the amount or the date sent is not the order's, or the planned date is after today; `params.field` `AMOUNT` or `DATE`, `params.reason` `FUTURE` with `DATE`. UC-ASO-053. */
+    ASO_DISBURSEMENT_MISMATCH(422),
+
+    /** BR-ASO-021, BR-APR-007: the recorder signed the loan's release; `params.seat`. UC-ASO-053. */
+    ASO_DISBURSER_NOT_INDEPENDENT(422),
+
+    /** BR-ASO-004, BR-ASO-021: the member's bank details are not verified, so a transfer cannot pay the loan. UC-ASO-053. */
+    ASO_BANK_NOT_VERIFIED(422),
+
+    /** BR-ASO-021, BR-ASO-020: the member's bank details are no longer the ones frozen at the release; a transfer is refused. UC-ASO-053. */
+    ASO_PAYEE_CHANGED(409),
+
+    /** BR-PAY-042, BR-ASO-021: the member's bank and the paying account's do not fit the method; `params.method`, `params.reason` `UNKNOWN`, `SAME` or `DIFFERENT`. UC-ASO-053. */
+    ASO_DESTINATION_BANK(422),
+
+    /** BR-ASO-021: a payment is applied to the loan, so its disbursement is not voided. UC-ASO-054. */
+    ASO_DISBURSEMENT_HAS_PAYMENTS(409),
     ;
 
     override val code: String get() = name
@@ -133,6 +151,9 @@ internal enum class AsoPermission(
 ) : PermissionCode {
     CREDIT_APPROVE(AsoPermissions.CREDIT_APPROVE),
     CREDIT_APPROVE_UNLIMITED(AsoPermissions.CREDIT_APPROVE_UNLIMITED),
+    DISBURSEMENT_CREATE(AsoPermissions.DISBURSEMENT_CREATE),
+    DISBURSEMENT_READ(AsoPermissions.DISBURSEMENT_READ),
+    DISBURSEMENT_VOID(AsoPermissions.DISBURSEMENT_VOID),
     LOAN_ANALYZE(AsoPermissions.LOAN_ANALYZE),
     LOAN_CREATE(AsoPermissions.LOAN_CREATE),
     LOAN_READ(AsoPermissions.LOAN_READ),
@@ -153,6 +174,9 @@ internal enum class AsoPermission(
 internal object AsoPermissions {
     const val CREDIT_APPROVE = "association_credit.approve"
     const val CREDIT_APPROVE_UNLIMITED = "association_credit.approve_unlimited"
+    const val DISBURSEMENT_CREATE = "association_disbursement.create"
+    const val DISBURSEMENT_READ = "association_disbursement.read"
+    const val DISBURSEMENT_VOID = "association_disbursement.void"
     const val LOAN_ANALYZE = "association_loan.analyze"
     const val LOAN_CREATE = "association_loan.create"
     const val LOAN_READ = "association_loan.read"

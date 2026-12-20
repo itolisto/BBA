@@ -20,6 +20,9 @@ enum class PostingOrigin {
 
     /** Since slice 20d (ADR-0016 amendment 6): a payroll run's entry `PL`; since 20e and 20g its payments' entries `EG`. */
     PAYROLL,
+
+    /** Since T-ASOC S4 (BR-ASO-021): a loan's disbursement entry `EG`; S6's subledger entries `DI` join it. */
+    ASSOCIATION,
 }
 
 /** The kind of document an entry belongs to, and the origin that posts it. */
@@ -237,6 +240,13 @@ enum class DocumentType(
      * (BR-TRE-018, `bank_reference_document_kind_ck`: `STORE_CREDIT_BATCH` / `TRANSFERENCIA`).
      */
     STORE_CREDIT_BATCH(PostingOrigin.SALES),
+
+    /**
+     * An association loan's disbursement (UC-ASO-053, T-ASOC S4; BR-ASO-021): its entry `EG` debits the receivable account the recorder
+     * names (the product's `LOAN_*` default) and credits the bank's ledger account, one line each, for the amount, with no dimension. It
+     * copies no other entry's lines (so no exemption flag); the proof is the migration `aso_disbursement`. Voided by UC-ASO-054.
+     */
+    ASSOCIATION_DISBURSEMENT(PostingOrigin.ASSOCIATION),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

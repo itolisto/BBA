@@ -35,7 +35,7 @@ internal data class EntryDocumentResponse(
             "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION",
             "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN",
             "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "PAYROLL_BENEFIT_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE",
-            "SALE_NOTE",
+            "SALE_NOTE", "ASSOCIATION_DISBURSEMENT",
         ],
     )
     val type: String,
@@ -67,7 +67,9 @@ internal data class EntrySummaryResponse(
     val number: String,
     @field:Schema(allowableValues = ["DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP", "BAJ"])
     val type: String,
-    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY", "PAYROLL"])
+    @field:Schema(
+        allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY", "PAYROLL", "ASSOCIATION"],
+    )
     val origin: String,
     val date: LocalDate,
     val periodId: UUID,
@@ -126,7 +128,9 @@ internal data class EntryResponse(
     val number: String,
     @field:Schema(allowableValues = ["DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP", "BAJ"])
     val type: String,
-    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY", "PAYROLL"])
+    @field:Schema(
+        allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY", "PAYROLL", "ASSOCIATION"],
+    )
     val origin: String,
     val date: LocalDate,
     val periodId: UUID,

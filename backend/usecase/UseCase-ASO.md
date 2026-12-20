@@ -252,7 +252,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-040 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-041 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-042 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-043 | Backend implemented (S4 stages 1 and 2, the release's fields included); the disbursement joins the answer in S4 stage 3 (revised 2026-12-20, backend pending); web pending (stage 4) |
+| UC-ASO-043 | Backend implemented (S4 stages 1 and 2, the release's fields included); the disbursement joined the answer in S4 stage 3 (TC-ASO-043-08); web pending (stage 4) |
 | UC-ASO-044 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-045 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-046 | Backend implemented (S4 stage 1); web pending (stage 4) |
@@ -261,11 +261,11 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-049 | Backend implemented (S4 stage 2); web pending (stage 4) |
 | UC-ASO-050 | Backend implemented (S4 stage 2); web pending (stage 4) |
 | UC-ASO-051 | Backend implemented (S4 stage 2); web pending (stage 4) |
-| UC-ASO-052 | Specified (S4 stage 3, 2026-12-20); backend pending |
-| UC-ASO-053 | Specified (S4 stage 3, 2026-12-20); backend pending; the database side (`V20261219060700__aso_disbursement`, `AssociationDisbursementDatabaseTest`) is built |
-| UC-ASO-054 | Specified (S4 stage 3, 2026-12-20); backend pending; the database side is built |
+| UC-ASO-052 | Backend implemented (S4 stage 3); web pending (stage 4) |
+| UC-ASO-053 | Backend implemented (S4 stage 3); web pending (stage 4) |
+| UC-ASO-054 | Backend implemented (S4 stage 3); web pending (stage 4) |
 | UC-ASO-055 | Backend implemented (S4 stages 1 and 2, the releases' rows included); web pending (stage 4) |
-| UC-ASO-056 | Specified (S4 stage 3, 2026-12-20); backend pending |
+| UC-ASO-056 | Backend implemented (S4 stage 3); web pending (stage 4) |
 | UC-ASO-057 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-058 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-059 | Backend implemented (S4 stage 2); web pending (stage 4) |

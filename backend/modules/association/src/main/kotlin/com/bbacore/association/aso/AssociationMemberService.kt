@@ -679,8 +679,8 @@ internal class AssociationMemberService(
 
     private fun mask(number: String?): String? = number?.let { masked(it) }
 
-    /** At most the last [MASK_TAIL] characters, and never any of the first four: a short number shows nothing (BR-ASO-004). */
-    private fun masked(number: String): String = "****" + number.takeLast(minOf(MASK_TAIL, maxOf(0, number.length - MASK_TAIL)))
+    /** BR-ASO-004: the shared mask of [maskedAccountNumber]. */
+    private fun masked(number: String): String = maskedAccountNumber(number)
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
@@ -689,7 +689,6 @@ internal class AssociationMemberService(
         private const val EXTRA_CAP_BPS = 2_700
         private const val EMPLOYER_BPS = 300
         private const val MONTH_LENGTH = 7
-        private const val MASK_TAIL = 4
 
         private val COLUMNS =
             (

@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Specified (S4 stage 3, 2026-12-20); backend pending.
+**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.void`, `POST /api/v1/association/disbursements/{id}/void`, `AssociationDisbursementApiTest` (TC-ASO-054-01..09); web pending (stage 4).
 
 #### Main Success Scenario (Basic Flow)
 

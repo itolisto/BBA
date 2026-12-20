@@ -19,7 +19,7 @@
 
 **Counts:** none (one loan).
 
-**Implementation Status:** Specified (S4 stage 3, 2026-12-20); backend pending.
+**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementOrderService.document`, `GET /api/v1/association/disbursement-orders/{loanId}/document`, `AssociationDisbursementApiTest` (TC-ASO-056-01..06); web pending (stage 4).
 
 #### Main Success Scenario (Basic Flow)
 

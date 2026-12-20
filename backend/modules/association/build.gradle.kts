@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":modules:org"))
     implementation(project(":modules:approval"))
     implementation(project(":modules:ledger"))
+    implementation(project(":modules:treasury"))
 
     testImplementation(project(":modules:test-support"))
     // The store itself, to replace an object under the loan the way no client can (TC-ASO-050-06).
