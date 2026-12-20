@@ -206,8 +206,8 @@ internal class PayrollRunService(
                     "computed_at) " +
                     "VALUES (:id, :tenant, " +
                     ":number, :period, :end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, :validatedAt, :advance, " +
-                    ":gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, :account, :now, :user, :now, :user, " +
-                    ":computedAt)",
+                    ":gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, :account, :now, :user, :now, " +
+                    ":user, :computedAt)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("number", number)

@@ -80,6 +80,7 @@
 | TC-PRL-081-06 | A cut that pays nothing | A draft advance of one file | Omit it, submit, then confirm the zero | `422`, `200` | `PRL_ADVANCE_ZERO_UNCONFIRMED`; then the approval ends `PAGADA` with no line, no payment | api |
 | TC-PRL-081-07 | The database refuses the same | A draft advance | Insert a rule that does not fit its mode, a bad stamp, a delete or a cut change after the submission as the owner role | each refused | The guards and checks of the migration, not the service | api |
 | TC-PRL-081-09 | A draft over its ceiling from the start | A file with 20 days of approved unpaid absence (a ceiling of a third of the salary) | Prepare the advance; confirm the load; set an amount under the ceiling; confirm | `201`, `422`, `200`, `200` | The draft exists with the default advance; `PRL_ADVANCE_OVER_CEILING` at the seal; a rule mends it; a recomputation clears the seal | api |
+| TC-PRL-081-10 | A Baja registered after the draft (V338:Q10, HR-1) | A draft advance, its load sealed; a Baja of the 10th registered for the second file | Submit; set a rule for the second file; save the cut again; seal and submit | `409` `PRL_RUN_MOVEMENTS_CHANGED`; `422` `PRL_ADVANCE_RULE_INVALID`; `200`; `200` | The cut is computed anew (`computed_at` moves) and holds the first file only; the seal is cleared by the new cut; the sealed advance is sent | api |
 | TC-PRL-081-08 | On screen | Human resources opens an advance's draft | Sets a rule of each mode, the account and bank, the confirmations | The grid shows the amounts, the ceilings and the excess | | e2e |
 
 ---

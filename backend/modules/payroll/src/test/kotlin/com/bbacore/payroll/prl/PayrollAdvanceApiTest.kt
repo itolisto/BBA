@@ -1574,6 +1574,32 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-081-10 a Baja registered after the draft takes its person out of the cut, and the new figures are sendable`() {
+        val c = Company()
+        val (run, files) = draft(c, "AD-1" to 500_001, "AD-2" to 400_228)
+        c.setCut(run).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        // A Baja of the 10th is registered for the second file after the preparation: the cut is out of date (HR-1) and refused.
+        c.hr
+            .post(
+                "/api/v1/payroll/movements/terminations",
+                """{"employeeId":"${files.getValue("AD-2")}","terminationDate":"2026-11-10","reference":"Carta 33"}""",
+                key(),
+            ).andExpect(status().isCreated)
+        c.rawSubmit(run).expectError(409, "PRL_RUN_MOVEMENTS_CHANGED")
+        // The rule of a person the Baja took out is refused; the cut itself, saved again, is computed anew and leaves him out.
+        c.setCut(run, rules = rule(files.getValue("AD-2"), "MONTO", ""","amount":100000""")).expectError(422, "PRL_ADVANCE_RULE_INVALID")
+        // AD-1's half is a cent over what it earned to the 15th: the excess is confirmed.
+        c.setCut(run, excess = true).andExpect(status().isOk).andExpect(jsonPath("$.advance.loadConfirmedBy").doesNotExist())
+        assertEquals(listOf("AD-1"), c.hr.get("$runs/$run").read<List<String>>("$.advance.employees[*].employeeCode"))
+        assertEquals(setOf("ANTICIPO"), c.concepts(run, "AD-1").keys)
+        assertTrue(c.concepts(run, "AD-2").isEmpty())
+        // Its figures are current again (computed_at moved with the cut): sealed, the advance is sent.
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk).andExpect(jsonPath("$.status").value("EN_REVISION"))
+    }
+
+    @Test
     fun `TC-PRL-081-09 a file whose absences leave it less than the default advance still gets a draft that a rule mends`() {
         val c = Company()
         val file = c.file("AD-1", salary = 400_228)
