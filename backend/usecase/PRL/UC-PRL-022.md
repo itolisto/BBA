@@ -21,7 +21,7 @@
 
 **Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-051, BR-PRL-052, BR-PRL-053, BR-PRL-031, BR-PRL-054, BR-PRL-055, BR-PRL-071, BR-PRL-072, BR-PRL-075, BR-PRL-076, BR-PRL-057, BR-PRL-059, BR-PRL-061
 
-**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the approval refuses the same stale deductions (`PRL_DEDUCTION_CHANGED`).
+**Revised by T-PRL-RUN RUN-4 (built 2026-12-20, backend):** the approval refuses the same stale deductions (`PRL_DEDUCTION_CHANGED`).
 
 **Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19, backend; web pending). Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..47 (the database's guards one test each, TC-PRL-022-27, 30..45; the case salary 46, 47). Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): approves a `VALIDADA` run to `APROBADA`, posts nothing; the posting is UC-PRL-049's. `PayrollRunService.approve`; TC-PRL-022-02, TC-PRL-022-04, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): "Autorizar" on a `VALIDADA` run for `payroll.approve`; the run reads "Autorizada" (the status `APROBADA`) with its entry still a preview; TC-PRL-022-03. RUN-3 (2026-12-20): the approval re-checks both and integrates the entries (`MonthlyEntryService.integrate`); TC-PRL-022-70, 022-71.
 

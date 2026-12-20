@@ -1,5 +1,7 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.payroll.api.SalaryAdvanceDecision
+import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.payroll.prl.hr.DateSpan
 import com.bbacore.payroll.prl.hr.PersonnelControl
 import com.bbacore.payroll.prl.hr.PersonnelRoster
@@ -12,6 +14,7 @@ import com.bbacore.tax.api.LegalParameter
 import com.bbacore.tax.api.LegalParameters
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 import java.math.BigInteger
 import java.time.LocalDate
@@ -30,6 +33,10 @@ internal class RunLineRow(
     val projectId: UUID?,
     val adjustReason: String? = null,
     val salaryChanged: Boolean = false,
+    /** BR-PRL-059: only an `ANTICIPO_EXTRAORDINARIO` line names its salary advance: its id, number and the account its payment debited. */
+    val salaryAdvanceId: UUID? = null,
+    val salaryAdvanceNumber: String? = null,
+    val salaryAdvanceAccountId: UUID? = null,
 )
 
 /** A run's lines with the figures the run row stores (the database proves them again at commit, BR-PRL-030). */
@@ -75,6 +82,7 @@ internal class Computation(
                 PayrollCalculator.PRESTAMO_ABONO,
                 PayrollCalculator.CUOTA_ASOCIACION,
                 PayrollCalculator.RETENCION_JUDICIAL,
+                PayrollCalculator.ANTICIPO_EXTRAORDINARIO,
             )
         val EMPLOYER = setOf(PayrollCalculator.IGSS_PATRONAL, PayrollCalculator.INTECAP, PayrollCalculator.IRTRA)
         val PROVISIONS =
@@ -109,6 +117,7 @@ internal class Computation(
                 PayrollCalculator.PRESTAMO_ABONO,
                 PayrollCalculator.CUOTA_ASOCIACION,
                 PayrollCalculator.RETENCION_JUDICIAL,
+                PayrollCalculator.ANTICIPO_EXTRAORDINARIO,
                 PayrollCalculator.IGSS_PATRONAL,
                 PayrollCalculator.INTECAP,
                 PayrollCalculator.IRTRA,
@@ -133,9 +142,12 @@ internal class PayrollRunComputation(
     private val documents: StaffDocumentService,
     private val benefitReads: BenefitRunReads,
     private val control: PersonnelControl,
+    private val salaryAdvances: ObjectProvider<SalaryAdvances>,
 ) {
     private class FileRow(
         val id: UUID,
+        /** The `partners` employee's id: what the salary advances seam knows the person by (T-TRE). */
+        val partnerId: UUID,
         val code: String,
         val guard: Boolean,
         val hireDate: LocalDate,
@@ -218,6 +230,19 @@ internal class PayrollRunComputation(
         val isrEntries = if (facts.closesMonth && selfRun != null) isrRows(selfRun, fileIds) else emptyMap()
         val estimates = mutableMapOf<UUID, Long>()
         val badLoans = sortedSetOf<String>()
+        // BR-PRL-059: the salary advances this run discounts, by the employee's `partners` id: T-TRE's decisions of the run, read with no lock
+        // (the caller holds the run). Nothing before the run exists (a creation has no decisions) or with no implementation of the seam wired.
+        val discounted =
+            if (facts.closesMonth && selfRun != null) {
+                salaryAdvances
+                    .getIfAvailable()
+                    ?.open(files.map { it.partnerId }, selfRun)
+                    ?.filter { it.decision == SalaryAdvanceDecision.DESCONTAR }
+                    ?.groupBy { it.employeeId }
+                    .orEmpty()
+            } else {
+                emptyMap()
+            }
         val documentDays =
             documents
                 .approvedDays(
@@ -314,7 +339,8 @@ internal class PayrollRunComputation(
             val netted = if (advance > 0) listOf(ComputedLine(PayrollCalculator.ANTICIPO_APLICADO, null, advance)) else emptyList()
             // BR-PRL-058: the judicial deduction comes after the advance; what it leaves below 0 refuses the run (BR-PRL-026).
             val judicialAmount = deduction?.judicial ?: 0
-            if (judicialAmount > maxOf(available, 0) - advance) negative += file.code
+            val recovered = discounted[file.partnerId].orEmpty().sortedBy { it.number }
+            if (judicialAmount + recovered.sumOf { it.amount } > maxOf(available, 0) - advance) negative += file.code
             val judicial = if (judicialAmount > 0) listOf(ComputedLine(PayrollCalculator.RETENCION_JUDICIAL, null, judicialAmount)) else emptyList()
             (lines + netted + judicial)
                 .sortedBy { Computation.ORDER.indexOf(it.concept) }
@@ -336,6 +362,24 @@ internal class PayrollRunComputation(
                         first = false
                     }
                 }
+            // BR-PRL-059: the discounted salary advances come last (the judicial deduction before them), each whole, one line per advance, on the
+            // file's dimensions and its own project; it copies the advance's number and the account its payment debited.
+            recovered.forEach { advance ->
+                rows +=
+                    RunLineRow(
+                        fileId = file.id,
+                        concept = PayrollCalculator.ANTICIPO_EXTRAORDINARIO,
+                        quantity = null,
+                        amount = advance.amount,
+                        branchId = file.branchId,
+                        costCentreId = file.costCentreId,
+                        businessLineId = file.businessLineId,
+                        projectId = file.projectId,
+                        salaryAdvanceId = advance.advanceId,
+                        salaryAdvanceNumber = advance.number,
+                        salaryAdvanceAccountId = advance.accountId,
+                    )
+            }
         }
         // BR-PRL-060 (E5): a loan override above the loan's balance now (it fell since the save) is refused before anything else.
         if (badLoans.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_LOAN_OVERRIDE_INVALID, mapOf("employees" to badLoans.toList()))
@@ -845,7 +889,7 @@ internal class PayrollRunComputation(
             if (roster == null) "(f.frequency = :frequency OR f.id = ANY(:also))" else "f.id = ANY(:ids)"
         return jdbc
             .sql(
-                "SELECT f.id, f.employee_code, f.scheme, f.hire_date, f.termination_date, f.branch_id, f.cost_centre_id, " +
+                "SELECT f.id, f.employee_id, f.employee_code, f.scheme, f.hire_date, f.termination_date, f.branch_id, f.cost_centre_id, " +
                     "f.business_line_id, f.project_id, " +
                     "(SELECT s.monthly_salary FROM payroll_salary s WHERE s.tenant_id = f.tenant_id AND s.payroll_employee_id = f.id " +
                     "AND s.kind <> 'CASO' AND s.valid_from <= :end ORDER BY s.valid_from DESC LIMIT 1) AS salary, " +
@@ -869,6 +913,7 @@ internal class PayrollRunComputation(
                 val entry = entries[id]
                 FileRow(
                     id = id,
+                    partnerId = rs.getObject("employee_id", UUID::class.java),
                     code = rs.getString("employee_code"),
                     guard = rs.getString("scheme") == "TURNOS",
                     hireDate = rs.getObject("hire_date", LocalDate::class.java),

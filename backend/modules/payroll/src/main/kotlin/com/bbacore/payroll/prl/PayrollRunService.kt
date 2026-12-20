@@ -692,7 +692,7 @@ internal class PayrollRunService(
                 (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), run.kind)).map { group ->
                     EntryPreviewLine(
                         role = group.role,
-                        accountId = systemAccounts.accountFor(group.role),
+                        accountId = group.accountId ?: systemAccounts.accountFor(group.role),
                         debit = group.debit,
                         credit = group.credit,
                         branchId = group.branchId,
@@ -979,7 +979,8 @@ internal class PayrollRunService(
         // E9, E10 (RUN-3, BR-PRL-057): a monthly entry saved after the computation, or a line the file's permissions no longer allow.
         monthlyEntries.requireCurrent(run)
         monthlyEntries.requireAllowed(run)
-        deductions.requireCurrent(run) // E12, E13 (RUN-4, BR-PRL-058..061): the settlement's deductions and ISR entries
+        deductions.requireCurrent(run) // E12, E13 (RUN-4, BR-PRL-058..061): the settlement's deductions, salary advances and ISR entries
+        deductions.requireDecided(run) // E14 (BR-PRL-059): every salary advance due has its decision
         // E4: an advance has no entry to size; E8 (RUN-2): its load confirmed by the submitter, its month, account, bank and confirmations.
         if (run.kind ==
             RunKind.ANTICIPO
@@ -1072,7 +1073,7 @@ internal class PayrollRunService(
         requireRoster(run) // E13: before the authorisation below, so this approval's own movements never change the roster it checks
         monthlyEntries.requireCurrent(run) // E13 (RUN-3)
         monthlyEntries.requireAllowed(run)
-        deductions.requireCurrent(run) // E13, E14 (RUN-4)
+        deductions.requireCurrent(run) // E15, E16 (RUN-4)
         // E12: the ceilings and the accounts again (BR-PRL-054)
         if (run.kind == RunKind.ANTICIPO) advanceCut.requireReady(run, period, null)
         contributionHolds.refuse(run.id) // BR-PRL-035 (TC-PRL-032-03): a month whose contributions are paid takes no run with them
@@ -1175,7 +1176,21 @@ internal class PayrollRunService(
             session,
         )
         benefitReads.markNetted(run, netted, session.userId)
+        // BR-PRL-059: the zero-net run has no lot to pay, so its entry settles the salary advances it discounted (T-TRE's seam).
+        advances.getIfAvailable()?.settle(run.id, partnersOf(run.id), entry.id, session.userId)
     }
+
+    /** The `partners` ids of the run's employees (a labour file with a line in it). */
+    private fun partnersOf(runId: UUID): List<UUID> =
+        jdbc
+            .sql(
+                "SELECT DISTINCT f.employee_id FROM payroll_run_line l JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND " +
+                    "f.id = l.payroll_employee_id WHERE l.tenant_id = :tenant AND l.run_id = :run ORDER BY f.employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("run", runId)
+            .query(UUID::class.java)
+            .list()
+            .filterNotNull()
 
     /**
      * BR-PRL-033, BR-PRL-051: an approved run is `PAGADA` once a lot is paid, none is left to pay and no held case is open. Called by the
@@ -1231,7 +1246,8 @@ internal class PayrollRunService(
         return groups.map { group ->
             PostingLine(
                 accountId =
-                    systemAccounts.accountFor(group.role)
+                    group.accountId
+                        ?: systemAccounts.accountFor(group.role)
                         ?: throw ApiException(PrlErrorCode.PRL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to group.role)),
                 debit = group.debit,
                 credit = group.credit,
@@ -1248,10 +1264,11 @@ internal class PayrollRunService(
     private fun entrySums(runId: UUID): List<ConceptSum> =
         jdbc
             .sql(
-                "SELECT concept, branch_id, cost_centre_id, business_line_id, project_id, sum(amount) AS amount FROM payroll_run_line " +
+                "SELECT concept, branch_id, cost_centre_id, business_line_id, project_id, salary_advance_account_id, " +
+                    "sum(amount) AS amount FROM payroll_run_line " +
                     "WHERE tenant_id = :tenant AND run_id = :run GROUP BY concept, branch_id, cost_centre_id, " +
-                    "business_line_id, project_id " +
-                    "ORDER BY concept, branch_id, cost_centre_id, business_line_id, project_id",
+                    "business_line_id, project_id, salary_advance_account_id " +
+                    "ORDER BY concept, branch_id, cost_centre_id, business_line_id, project_id, salary_advance_account_id",
             ).param("tenant", TenantContext.require())
             .param("run", runId)
             .query { rs, _ ->
@@ -1262,6 +1279,7 @@ internal class PayrollRunService(
                     businessLineId = rs.getObject("business_line_id", UUID::class.java),
                     projectId = rs.getObject("project_id", UUID::class.java),
                     amount = rs.getLong("amount"),
+                    accountId = rs.getObject("salary_advance_account_id", UUID::class.java),
                 )
             }.list()
 
@@ -1472,6 +1490,8 @@ internal class PayrollRunService(
             // BR-PRL-036 (T-PRL P4): the applications the run netted are locked (id order, after the loans) to be freed below.
             netted = benefitReads.lockNetted(id)
             postings.voidFor(DocumentRef(DocumentType.PAYROLL_RUN, id), reason, session.userId)
+            // BR-PRL-059: the entry that settled the run's salary advances is void, so they are open again before the release below.
+            run.entryId?.let { advances.getIfAvailable()?.unsettle(it, session.userId) }
         }
         update(
             run,
@@ -1694,11 +1714,14 @@ internal class PayrollRunService(
         jdbc
             .sql(
                 "INSERT INTO payroll_run_line (tenant_id, run_id, line_no, payroll_employee_id, concept, quantity, amount, branch_id, " +
-                    "cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed) " +
+                    "cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed, salary_advance_id, " +
+                    "salary_advance_number, salary_advance_account_id) " +
                     "SELECT :tenant, :run, u.line_no, u.file, u.concept, u.quantity, u.amount, u.branch, u.cc, u.bl, " +
                     "u.project, u.reason, " +
-                    "u.changed FROM unnest(:lineNo, :file, :concept, :quantity, :amount, :branch, :cc, :bl, :project, :reason, :changed) " +
-                    "AS u(line_no, file, concept, quantity, amount, branch, cc, bl, project, reason, changed)",
+                    "u.changed, u.advance, u.advanceNumber, u.advanceAccount FROM unnest(:lineNo, :file, :concept, :quantity, :amount, " +
+                    ":branch, :cc, :bl, :project, :reason, :changed, :advance, :advanceNumber, :advanceAccount) " +
+                    "AS u(line_no, file, concept, quantity, amount, branch, cc, bl, project, reason, changed, advance, advanceNumber, " +
+                    "advanceAccount)",
             ).param("tenant", TenantContext.require())
             .param("run", runId)
             .param("lineNo", sqlArray("int4", rows.indices.map { it + 1 }))
@@ -1712,6 +1735,9 @@ internal class PayrollRunService(
             .param("project", sqlArray("uuid", rows.map { it.projectId }))
             .param("reason", sqlArray("text", rows.map { it.adjustReason }))
             .param("changed", sqlArray("bool", rows.map { it.salaryChanged }))
+            .param("advance", sqlArray("uuid", rows.map { it.salaryAdvanceId }))
+            .param("advanceNumber", sqlArray("text", rows.map { it.salaryAdvanceNumber }))
+            .param("advanceAccount", sqlArray("uuid", rows.map { it.salaryAdvanceAccountId }))
             .update()
     }
 

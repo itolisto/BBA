@@ -968,7 +968,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             """{"feeMode":"TASA"}""",
             """{"feeMode":"TASA","feeAmount":100,"feeReference":"Autorización 1"}""",
             """{"feeMode":"MONTO","feeReference":"Autorización 1"}""",
-            """{"advances":[]}""",
+            """{"advances":{}}""",
         ).forEach { body -> c.deduct(run, file, body).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED")) }
         assertEquals(0L, c.rows("payroll_run_deduction"), "nothing is written")
     }
@@ -1007,6 +1007,20 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         c.deduct(run, file, "{}", c.reviewer).andExpect(status().isForbidden)
         c.deduct(run, UUID.randomUUID().toString(), "{}").andExpect(status().isNotFound)
         c.hr.put("$runs/$run/deductions/$file", "{}", "\"999\"").andExpect(status().isPreconditionFailed)
+    }
+
+    @Test
+    fun `TC-PRL-090-02 with no salary advance seam wired the run's employees are listed with no advance, TC-PRL-090-03 another company, no permission`() {
+        val c = Company()
+        c.file("RD-9")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val listed = c.hr.get("$runs/$run/salary-advances").andExpect(status().isOk)
+        assertEquals(listOf("RD-9"), listed.read<List<String>>("$.items[*].code"))
+        assertEquals(0, listed.read<List<Any?>>("$.items[0].advances").size)
+        // A decision cannot be taken with no seam: nothing is open to choose from (UC-PRL-088 E6).
+        val other = Company()
+        other.hr.get("$runs/$run/salary-advances").andExpect(status().isNotFound)
+        signedIn(c.tenant, "employee.read").get("$runs/$run/salary-advances").andExpect(status().isForbidden)
     }
 
     private fun act(

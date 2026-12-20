@@ -573,6 +573,8 @@
       "PRL_RUN_CONTRIBUTIONS_PAID": "Las cuotas del mes de la planilla están pagadas ({{payment}}): anule ese pago para cerrar o anular la planilla.",
       "PRL_RUN_PAID": "La planilla ya tiene pagos.",
       "PRL_RUN_STATUS_INVALID": "La acción no está permitida en el estado actual de la planilla.",
+      "PRL_SALARY_ADVANCE_REFUSED": "No se puede decidir sobre el anticipo de sueldo: no está abierto, aún no tiene referencia bancaria, no vence en el mes o otra planilla lo cuenta.",
+      "PRL_SALARY_ADVANCE_UNDECIDED": "Falta decidir el anticipo de sueldo de: {{employees}}. Descuéntelo o difiéralo con un motivo antes de enviar la planilla.",
       "PRL_SALARY_BELOW_MINIMUM": "El salario es menor que el salario mínimo vigente.",
       "PRL_SETTLEMENT_INVALID": "El proyecto de finiquito no se puede calcular: revise los importes pagados, los días de vacaciones, los meses del promedio y la base de indemnización.",
       "PRL_MOVEMENT_PERIOD_CLOSED": "No hay una quincena abierta para este movimiento: la planilla de ese periodo ya salió de borrador, o no hay periodo abierto.",

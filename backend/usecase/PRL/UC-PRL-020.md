@@ -19,7 +19,7 @@
 
 **Rules:** BR-PRL-030, BR-PRL-036, BR-PRL-050, BR-PRL-026, BR-PRL-056, BR-PRL-054, BR-PRL-075, BR-PRL-076, BR-PRL-057, BR-PRL-058, BR-PRL-059, BR-PRL-060, BR-PRL-061
 
-**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the recomputation applies the rows of UC-PRL-088 and UC-PRL-089 in the same order; it moves `computed_at`, so the rows saved before it are current.
+**Revised by T-PRL-RUN RUN-4 (built 2026-12-20, backend):** the recomputation applies the rows of UC-PRL-088 and UC-PRL-089 in the same order; it moves `computed_at`, so the rows saved before it are current.
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the recompute reads the paid applications again (`PayrollRunComputation`; TC-PRL-020-03 in `PayrollRunApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)). RUN-3 (2026-12-20): a recomputation reads the entries saved after the preparation; TC-PRL-020-07.
 

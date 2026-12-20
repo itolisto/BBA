@@ -4,12 +4,16 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
+import com.bbacore.payroll.api.OpenSalaryAdvance
+import com.bbacore.payroll.api.SalaryAdvanceChoice
+import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.persistence.instant
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -33,9 +37,12 @@ internal class RunDeductionService(
     private val audit: AuditWriter,
     private val clock: Clock,
     private val runs: PayrollRunService,
+    private val salaryAdvances: ObjectProvider<SalaryAdvances>,
 ) {
     private class File(
         val id: UUID,
+        /** The `partners` employee's id, which T-TRE's seam knows the person by. */
+        val partnerId: UUID,
         val code: String,
     )
 
@@ -67,7 +74,10 @@ internal class RunDeductionService(
         }
         val live = storedDeduction(run.id, file.id)
         val before = live?.deduction ?: RunDeductionRequest()
-        if (request != before) {
+        val row = request.copy(advances = null)
+        // BR-PRL-059: with advances sent, T-TRE's decisions are replaced through the seam first (inside this transaction: a refusal rolls it back).
+        val advancesChanged = request.advances?.let { decide(run, file, it, session) } ?: false
+        if (row != before || advancesChanged) {
             val now = clock.instant()
             if (live == null) {
                 jdbc
@@ -80,7 +90,7 @@ internal class RunDeductionService(
                     .param("tenant", TenantContext.require())
                     .param("run", run.id)
                     .param("file", file.id)
-                    .params(values(request))
+                    .params(values(row))
                     .param("user", session.userId)
                     .param("now", now.toSqlTimestamp())
                     .update()
@@ -94,7 +104,7 @@ internal class RunDeductionService(
                                 "WHERE tenant_id = :tenant AND id = :id",
                         ).param("id", live.id)
                         .param("tenant", TenantContext.require())
-                        .params(values(request))
+                        .params(values(row))
                         .param("user", session.userId)
                         .param("now", now.toSqlTimestamp())
                         .update()
@@ -107,7 +117,9 @@ internal class RunDeductionService(
                     entityType = ENTITY,
                     entityId = run.id,
                     before = auditOf(before, file.code),
-                    after = auditOf(request, file.code),
+                    after =
+                        auditOf(row, file.code) +
+                            if (advancesChanged) mapOf("advances" to decisionsOf(run, file).map { "${it.number}:${it.decision}" }) else emptyMap(),
                 ),
             )
         }
@@ -121,11 +133,122 @@ internal class RunDeductionService(
             request.feeMode,
             request.feeAmount,
             request.feeReference,
+            decisionsOf(run, file),
             saved?.savedBy,
             saved?.savedAt,
             run.version,
         )
     }
+
+    // ---- the salary advances (BR-PRL-059) -------------------------------------------------------------------------------------
+
+    /** The `partners` ids of the run's employees (a labour file with a line in it): what `open` and `decide` are given. */
+    private fun partnersOf(runId: UUID): List<UUID> =
+        jdbc
+            .sql(
+                "SELECT DISTINCT f.employee_id FROM payroll_run_line l JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND " +
+                    "f.id = l.payroll_employee_id WHERE l.tenant_id = :tenant AND l.run_id = :run ORDER BY f.employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("run", runId)
+            .query(UUID::class.java)
+            .list()
+            .filterNotNull()
+
+    private fun decisionsOf(
+        run: PayrollRunService.Run,
+        file: File,
+    ): List<AdvanceDecisionResponse> =
+        salaryAdvances
+            .getIfAvailable()
+            ?.open(listOf(file.partnerId), run.id)
+            ?.filter { it.employeeId == file.partnerId && it.decision != null }
+            ?.sortedBy { it.number }
+            ?.map { AdvanceDecisionResponse(it.advanceId, it.number, checkNotNull(it.decision), it.reason) }
+            .orEmpty()
+
+    /**
+     * UC-PRL-088 step 5: replaces this employee's decisions, and only this employee's, in T-TRE's set of the run. The run is locked already, so
+     * the set read by `open` is the one `decide` replaces whole; an advance `open` does not list for the employee is refused (`NOT_OPEN`), and so
+     * is whatever T-TRE refuses. Answers whether the employee's decisions changed (nothing is sent when they did not).
+     */
+    private fun decide(
+        run: PayrollRunService.Run,
+        file: File,
+        wanted: List<AdvanceDecisionRequest>,
+        session: CurrentSession,
+    ): Boolean {
+        val seam = salaryAdvances.getIfAvailable()
+        val current = seam?.open(partnersOf(run.id), run.id).orEmpty()
+        val mine = current.filter { it.employeeId == file.partnerId }
+        val unknown = wanted.filter { w -> mine.none { it.advanceId == w.advanceId } }
+        if (unknown.isNotEmpty()) refused(unknown.map { it.advanceId }, "NOT_OPEN")
+        val held = mine.filter { it.decision != null }.associate { it.advanceId to (it.decision to it.reason) }
+        val asked = wanted.associate { it.advanceId to (it.decision to it.reason) }
+        if (held == asked) return false
+        val kept =
+            current.filter { it.employeeId != file.partnerId && it.decision != null }.map {
+                SalaryAdvanceChoice(it.advanceId, checkNotNull(it.decision), it.reason)
+            }
+        val refusals =
+            checkNotNull(seam).decide(
+                run.id,
+                run.number,
+                run.periodMonth.atEndOfMonth(),
+                kept + wanted.map { SalaryAdvanceChoice(it.advanceId, it.decision, it.reason) },
+                session.userId,
+            )
+        if (refusals.isNotEmpty()) refused(refusals.map { it.advanceId }, refusals.first().reason.name)
+        return true
+    }
+
+    private fun refused(
+        advances: List<UUID>,
+        reason: String,
+    ): Nothing = throw ApiException(PrlErrorCode.PRL_SALARY_ADVANCE_REFUSED, mapOf("advances" to advances, "reason" to reason))
+
+    /** UC-PRL-090: the salary advances due for the settlement's employees, with this run's decision (a read, no lock). */
+    @Transactional(readOnly = true)
+    fun openAdvances(runId: UUID): RunSalaryAdvancesResponse {
+        val run = runs.read(runId, false) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        if (run.kind != RunKind.ORDINARIA || run.periodKind == PayrollPeriodKind.Q1) return RunSalaryAdvancesResponse(emptyList())
+        val files =
+            jdbc
+                .sql(
+                    "SELECT DISTINCT f.id, f.employee_id, f.employee_code FROM payroll_run_line l JOIN payroll_employee f ON " +
+                        "f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id WHERE l.tenant_id = :tenant AND l.run_id = :run " +
+                        "ORDER BY f.employee_code, f.id",
+                ).param("tenant", TenantContext.require())
+                .param("run", run.id)
+                .query { rs, _ ->
+                    Triple(rs.getObject("id", UUID::class.java), rs.getObject("employee_id", UUID::class.java), rs.getString("employee_code"))
+                }.list()
+        val monthEnd = run.periodMonth.atEndOfMonth()
+        val open =
+            salaryAdvances
+                .getIfAvailable()
+                ?.open(files.map { it.second }, run.id)
+                ?.filter { it.confirmed && !it.discountDate.isAfter(monthEnd) }
+                ?.groupBy { it.employeeId }
+                .orEmpty()
+        return RunSalaryAdvancesResponse(
+            files.map { (fileId, partnerId, code) ->
+                RunSalaryAdvanceEmployee(fileId, code, open[partnerId].orEmpty().sortedBy { it.number }.map { advanceOf(it) })
+            },
+        )
+    }
+
+    private fun advanceOf(open: OpenSalaryAdvance) =
+        RunSalaryAdvanceResponse(
+            open.advanceId,
+            open.number,
+            open.amount,
+            open.discountDate,
+            open.accountId,
+            open.paymentNumber,
+            open.decision,
+            open.reason,
+            open.claimedByRunNumber,
+        )
 
     // ---- UC-PRL-089 ---------------------------------------------------------------------------------------------------------
 
@@ -220,12 +343,14 @@ internal class RunDeductionService(
     ): File =
         jdbc
             .sql(
-                "SELECT f.id, f.employee_code FROM payroll_employee f WHERE f.tenant_id = :tenant AND f.id = :id AND EXISTS " +
+                "SELECT f.id, f.employee_id, f.employee_code FROM payroll_employee f WHERE f.tenant_id = :tenant AND f.id = :id AND EXISTS " +
                     "(SELECT 1 FROM payroll_run_line l WHERE l.tenant_id = f.tenant_id AND l.run_id = :run AND l.payroll_employee_id = f.id)",
             ).param("tenant", TenantContext.require())
             .param("id", fileId)
             .param("run", run.id)
-            .query { rs, _ -> File(rs.getObject("id", UUID::class.java), rs.getString("employee_code")) }
+            .query { rs, _ ->
+                File(rs.getObject("id", UUID::class.java), rs.getObject("employee_id", UUID::class.java), rs.getString("employee_code"))
+            }
             .optional()
             .orElseThrow { ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
 

@@ -52,13 +52,15 @@ internal data class PayrollFigures(
     val associationFee: Long,
     @field:Schema(description = "A court-ordered withholding of the settlement (RETENCION_JUDICIAL, BR-PRL-058)")
     val judicial: Long,
+    @field:Schema(description = "A salary advance recovered whole in the settlement (ANTICIPO_EXTRAORDINARIO, BR-PRL-059)")
+    val salaryAdvance: Long,
     @field:Schema(
         description =
             "The advance a month's settlement nets (ANTICIPO_APLICADO); it is in neither `gross` nor `deductions`, " +
                 "so that the year's totals count the advance once (it is subtracted from `net`)",
     )
     val advanceApplied: Long,
-    @field:Schema(description = "The IGSS, the ISR, the loan, the fee and the judicial withholding; the advance netted is `advanceApplied`")
+    @field:Schema(description = "The IGSS, the ISR, the loan, the fee, the judicial withholding and the salary advance recovered; the advance netted is `advanceApplied`")
     val deductions: Long,
     @field:Schema(description = "`gross - deductions + advance - advanceApplied`: the run line's own net, and across a year what is paid")
     val net: Long,

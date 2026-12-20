@@ -193,6 +193,12 @@ internal enum class PrlErrorCode(
     /** BR-PRL-061 (RUN-4): a file whose ISR method is `OPERADOR` has no entry for the month; `params.employees` (their codes). */
     PRL_ISR_ENTRY_MISSING(422),
 
+    /** BR-PRL-059 (RUN-4): T-TRE refuses a decision on a salary advance; `params.advances` (their ids), `params.reason` (`NOT_OPEN`, `NOT_CONFIRMED`, `NOT_DUE` or `CLAIMED`). */
+    PRL_SALARY_ADVANCE_REFUSED(422),
+
+    /** BR-PRL-059 (RUN-4): an employee has a salary advance due in the settlement and no decision on it; `params.employees` (their codes). */
+    PRL_SALARY_ADVANCE_UNDECIDED(422),
+
     /** BR-PRL-048 (T-PRL P4): a live (`PENDIENTE` or `APROBADO`) opening exists for the benefit and cycle; `params.opening` (its id). */
     PRL_OPENING_EXISTS(409),
 

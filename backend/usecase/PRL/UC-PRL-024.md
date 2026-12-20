@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-030, BR-PRL-059
 
-**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** a discard of the draft calls `SalaryAdvances.release(runId, actor)`: the decisions of the run are dropped.
+**Revised by T-PRL-RUN RUN-4 (built 2026-12-20, backend):** a discard of the draft calls `SalaryAdvances.release(runId, actor)`: the decisions of the run are dropped.
 
 #### Main Success Scenario (Basic Flow)
 

@@ -1,23 +1,28 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.payroll.api.SalaryAdvanceDecision
+import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.util.UUID
 
 /**
- * UC-PRL-021 E12 and E13, UC-PRL-022 E13 and E14, UC-PRL-017 (T-PRL-RUN RUN-4; BR-PRL-058, BR-PRL-060, BR-PRL-061): what the run's own steps do
- * with the settlement's deductions and ISR entries: the checks that the figures are not stale and that every operator-set file has its entry,
- * and the write of the rule's ISR beside the typed one. It depends on no run service, so [PayrollRunService] can use it.
+ * UC-PRL-021 E12 to E14, UC-PRL-022 E15 and E16, UC-PRL-017 (T-PRL-RUN RUN-4; BR-PRL-058 to BR-PRL-061): what the run's own steps do with the
+ * settlement's deductions, ISR entries and salary advances: the checks that the figures are not stale, that every operator-set file has its
+ * entry and that every salary advance due has a decision, and the write of the rule's ISR beside the typed one. It depends on no run service,
+ * so [PayrollRunService] can use it.
  */
 @Service
 internal class RunDeductionChecks(
     private val jdbc: JdbcClient,
     private val clock: Clock,
+    private val salaryAdvances: ObjectProvider<SalaryAdvances>,
 ) {
     /** A deduction or an ISR entry belongs to the ordinary run that closes the month: a `Q2` or a `MES` period. */
     private fun settlement(run: PayrollRunService.Run): Boolean = run.kind == RunKind.ORDINARIA && run.periodKind != PayrollPeriodKind.Q1
@@ -25,7 +30,9 @@ internal class RunDeductionChecks(
     /**
      * UC-PRL-021 E12, UC-PRL-022 E13: a deduction or an ISR entry saved after the run was computed (its `saved_at` is later than the run's
      * `computed_at`; a tombstone keeps its mark, so a change back to the defaults counts too) leaves the figures stale: `PRL_DEDUCTION_CHANGED`.
-     * UC-PRL-021 E13, UC-PRL-022 E14: a file whose ISR method is `OPERADOR` with no entry of the operator in the run: `PRL_ISR_ENTRY_MISSING`.
+     * UC-PRL-021 E13, UC-PRL-022 E16: a file whose ISR method is `OPERADOR` with no entry of the operator in the run: `PRL_ISR_ENTRY_MISSING`.
+     * BR-PRL-059: the run's lines of salary advances are the decisions T-TRE holds now (an advance changed or released after the computation is a
+     * change of its own: `PRL_DEDUCTION_CHANGED`), checked before the ISR's.
      */
     fun requireCurrent(run: PayrollRunService.Run) {
         if (!settlement(run)) return
@@ -44,6 +51,8 @@ internal class RunDeductionChecks(
                 .query(String::class.java)
                 .list()
         if (changed.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, mapOf("employees" to changed))
+        val moved = advancesMoved(run)
+        if (moved.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, mapOf("employees" to moved))
         val missing =
             jdbc
                 .sql(
@@ -58,6 +67,71 @@ internal class RunDeductionChecks(
                 .query(String::class.java)
                 .list()
         if (missing.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_ISR_ENTRY_MISSING, mapOf("employees" to missing))
+    }
+
+    /**
+     * UC-PRL-021 E14 (BR-PRL-059), at the submission only: an employee with a salary advance confirmed, due by the month's end and counted by no
+     * other live run, and no decision on it: `PRL_SALARY_ADVANCE_UNDECIDED`, `params.employees` (their codes).
+     */
+    fun requireDecided(run: PayrollRunService.Run) {
+        if (!settlement(run)) return
+        val seam = salaryAdvances.getIfAvailable() ?: return
+        val monthEnd = run.periodMonth.atEndOfMonth()
+        val people = peopleOf(run)
+        val undecided =
+            seam
+                .open(people.keys, run.id)
+                .filter { it.decision == null && it.confirmed && !it.discountDate.isAfter(monthEnd) && it.claimedByRunNumber == null }
+                .mapNotNull { people[it.employeeId] }
+                .distinct()
+                .sorted()
+                .take(MAX_LISTED)
+        if (undecided.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_SALARY_ADVANCE_UNDECIDED, mapOf("employees" to undecided))
+    }
+
+    /** The run's people: the `partners` employee's id and the labour file's code, of every file with a line in it. */
+    private fun peopleOf(run: PayrollRunService.Run): Map<UUID, String> =
+        jdbc
+            .sql(
+                "SELECT DISTINCT f.employee_id, f.employee_code FROM payroll_run_line l JOIN payroll_employee f ON " +
+                    "f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id WHERE l.tenant_id = :tenant AND l.run_id = :run " +
+                    "ORDER BY f.employee_code",
+            ).param("tenant", TenantContext.require())
+            .param("run", run.id)
+            .query { rs, _ -> rs.getObject("employee_id", UUID::class.java) to rs.getString("employee_code") }
+            .list()
+            .toMap()
+
+    /** The codes of the employees whose lines `ANTICIPO_EXTRAORDINARIO` are not exactly the `DESCONTAR` decisions T-TRE holds in the run now. */
+    private fun advancesMoved(run: PayrollRunService.Run): List<String> {
+        val people = peopleOf(run)
+        val decided =
+            salaryAdvances
+                .getIfAvailable()
+                ?.open(people.keys, run.id)
+                ?.filter { it.decision == SalaryAdvanceDecision.DESCONTAR }
+                ?.groupBy({ it.employeeId }, { it.advanceId to it.amount })
+                ?.mapValues { it.value.toSet() }
+                .orEmpty()
+        val lines =
+            jdbc
+                .sql(
+                    "SELECT f.employee_id, l.salary_advance_id, l.amount FROM payroll_run_line l JOIN payroll_employee f ON " +
+                        "f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id WHERE l.tenant_id = :tenant AND l.run_id = :run " +
+                        "AND l.concept = 'ANTICIPO_EXTRAORDINARIO'",
+                ).param("tenant", TenantContext.require())
+                .param("run", run.id)
+                .query { rs, _ ->
+                    rs.getObject("employee_id", UUID::class.java) to
+                        (rs.getObject("salary_advance_id", UUID::class.java) to rs.getLong("amount"))
+                }.list()
+                .groupBy({ it.first }, { it.second })
+                .mapValues { it.value.toSet() }
+        return (decided.keys + lines.keys)
+            .filter { decided[it].orEmpty() != lines[it].orEmpty() }
+            .mapNotNull { people[it] }
+            .sorted()
+            .take(MAX_LISTED)
     }
 
     /**

@@ -8,6 +8,7 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.tenant.TenantContext
 import io.swagger.v3.oas.annotations.media.Schema
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
@@ -234,14 +235,53 @@ internal class PayrollAdvanceLedger(
                 .param("exclude", exclude)
                 .query { rs, _ -> rs.getObject("account", UUID::class.java) to rs.getObject("entry_id", UUID::class.java) }
                 .list()
+        // BR-PRL-059: an entry may also credit a salary advance's stored account (`ANTICIPO_EXTRAORDINARIO`, T-TRE's advances recovered whole): those
+        // credits are not payroll's `ANTICIPO` or `ANTICIPO_APLICADO` figures, so they are added back to the books of the account they credit.
+        val recovered =
+            if (entries.isEmpty()) {
+                emptyMap()
+            } else {
+                recoveredIn(entries.map { it.second }.distinct())
+            }
         return own.map { (account, advanced, applied) ->
             val books =
                 entries
                     .filter { it.first == account }
-                    .sumOf { (_, entry) -> postings.lines(entry).filter { it.accountId == account }.sumOf { it.debit - it.credit } }
+                    .sumOf { (_, entry) ->
+                        postings.lines(entry).filter { it.accountId == account }.sumOf { it.debit - it.credit } +
+                            (recovered[entry to account] ?: 0L)
+                    }
             Figures(checkNotNull(account), advanced, applied, books)
         }
     }
+
+    /**
+     * What each of [entries] credits to the accounts of the salary advances it recovered (BR-PRL-059): the posted lines `ANTICIPO_EXTRAORDINARIO` of
+     * the lot or run the entry belongs to (a lot's payment, a zero-net run's entry, a zero lot's entry), by entry and stored account.
+     */
+    private fun recoveredIn(entries: List<UUID>): Map<Pair<UUID, UUID>, Long> =
+        jdbc
+            .sql(
+                "SELECT entry_id, account, sum(amount) AS amount FROM (" +
+                    "SELECT pm.entry_id AS entry_id, x.salary_advance_account_id AS account, x.amount AS amount FROM payroll_payment pm " +
+                    "JOIN payroll_posted_line x ON x.tenant_id = pm.tenant_id AND x.run_id = pm.run_id " +
+                    "AND x.lot_id IS NOT DISTINCT FROM pm.lot_id " +
+                    "WHERE pm.tenant_id = :tenant AND pm.entry_id = ANY(:entries) AND x.concept = 'ANTICIPO_EXTRAORDINARIO' " +
+                    "UNION ALL " +
+                    "SELECT r.entry_id, x.salary_advance_account_id, x.amount FROM payroll_run r " +
+                    "JOIN payroll_posted_line x ON x.tenant_id = r.tenant_id AND x.run_id = r.id AND x.lot_id IS NULL " +
+                    "WHERE r.tenant_id = :tenant AND r.entry_id = ANY(:entries) AND x.concept = 'ANTICIPO_EXTRAORDINARIO' " +
+                    "UNION ALL " +
+                    "SELECT je.id, x.salary_advance_account_id, x.amount FROM journal_entry je " +
+                    "JOIN payroll_posted_line x ON x.tenant_id = je.tenant_id AND x.lot_id = je.document_id " +
+                    "WHERE je.tenant_id = :tenant AND je.id = ANY(:entries) AND je.document_type = 'PAYROLL_LOT' " +
+                    "AND x.concept = 'ANTICIPO_EXTRAORDINARIO') u GROUP BY entry_id, account",
+            ).param("tenant", TenantContext.require())
+            .param("entries", SqlArrayValue("uuid", *entries.toTypedArray()))
+            .query { rs, _ ->
+                (rs.getObject("entry_id", UUID::class.java) to rs.getObject("account", UUID::class.java)) to rs.getLong("amount")
+            }.list()
+            .toMap()
 
     private companion object {
         const val PAYROLL_ADVANCES = "PAYROLL_ADVANCES"

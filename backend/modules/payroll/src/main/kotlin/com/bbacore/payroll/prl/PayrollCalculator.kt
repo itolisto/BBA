@@ -189,6 +189,9 @@ internal object PayrollCalculator {
     /** T-PRL-RUN RUN-4 (BR-PRL-058): a court-ordered withholding, a positive deduction taken after the advance. */
     const val RETENCION_JUDICIAL = "RETENCION_JUDICIAL"
 
+    /** BR-PRL-059: a salary advance recovered whole in the settlement (T-TRE's, never the fortnight advance of [ANTICIPO_APLICADO]). */
+    const val ANTICIPO_EXTRAORDINARIO = "ANTICIPO_EXTRAORDINARIO"
+
     /** BR-PRL-060 (V338 L35213): the association fee's `TASA` mode, 3 % in basis points. */
     const val FEE_RATE_BP = 300L
 

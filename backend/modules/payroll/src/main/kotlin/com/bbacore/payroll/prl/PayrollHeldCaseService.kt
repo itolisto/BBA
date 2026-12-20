@@ -692,7 +692,8 @@ internal class PayrollHeldCaseService(
         jdbc
             .sql(
                 "SELECT payroll_employee_id, concept, quantity, amount, branch_id, cost_centre_id, business_line_id, project_id, " +
-                    "adjust_reason, salary_changed FROM payroll_held_case_line WHERE tenant_id = :tenant AND held_case_id = :case ORDER BY line_no",
+                    "adjust_reason, salary_changed, salary_advance_id, salary_advance_number, salary_advance_account_id " +
+                    "FROM payroll_held_case_line WHERE tenant_id = :tenant AND held_case_id = :case ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("case", caseId)
             .query { rs, _ -> lineOf(rs, rs.getObject("payroll_employee_id", UUID::class.java)) }
@@ -712,6 +713,9 @@ internal class PayrollHeldCaseService(
         projectId = rs.getObject("project_id", UUID::class.java),
         adjustReason = rs.getString("adjust_reason"),
         salaryChanged = rs.getBoolean("salary_changed"),
+        salaryAdvanceId = rs.getObject("salary_advance_id", UUID::class.java),
+        salaryAdvanceNumber = rs.getString("salary_advance_number"),
+        salaryAdvanceAccountId = rs.getObject("salary_advance_account_id", UUID::class.java),
     )
 
     private fun insertLines(
@@ -723,9 +727,11 @@ internal class PayrollHeldCaseService(
                 .sql(
                     "INSERT INTO payroll_held_case_line (tenant_id, held_case_id, line_no, payroll_employee_id, concept, " +
                         "quantity, amount, " +
-                        "branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed) VALUES " +
+                        "branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed, salary_advance_id, " +
+                        "salary_advance_number, salary_advance_account_id) VALUES " +
                         "(:tenant, :case, :no, " +
-                        ":file, :concept, :quantity, :amount, :branch, :cc, :bl, :project, :reason, :changed)",
+                        ":file, :concept, :quantity, :amount, :branch, :cc, :bl, :project, :reason, :changed, :advance, " +
+                        ":advanceNumber, :advanceAccount)",
                 ).param("tenant", TenantContext.require())
                 .param("case", caseId)
                 .param("no", index + 1)
@@ -739,6 +745,9 @@ internal class PayrollHeldCaseService(
                 .param("project", line.projectId)
                 .param("reason", line.adjustReason)
                 .param("changed", line.salaryChanged)
+                .param("advance", line.salaryAdvanceId)
+                .param("advanceNumber", line.salaryAdvanceNumber)
+                .param("advanceAccount", line.salaryAdvanceAccountId)
                 .update()
         }
     }
@@ -751,7 +760,8 @@ internal class PayrollHeldCaseService(
     private fun signature(lines: List<RunLineRow>): List<String> =
         lines
             .map {
-                listOf(it.concept, it.quantity, it.amount, it.branchId, it.costCentreId, it.businessLineId, it.projectId).joinToString("|")
+                listOf(it.concept, it.quantity, it.amount, it.branchId, it.costCentreId, it.businessLineId, it.projectId, it.salaryAdvanceId)
+                    .joinToString("|")
             }.sorted()
 
     // ---- shared -------------------------------------------------------------------------------------------------------------

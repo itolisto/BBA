@@ -644,6 +644,44 @@
         "required" : [ "employees", "excessConfirmed", "generalRateBp", "loadCurrent", "monthConfirmed", "revisions", "zeroConfirmed" ],
         "type" : "object"
       },
+      "AdvanceDecisionRequest" : {
+        "properties" : {
+          "advanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "decision" : {
+            "enum" : [ "DESCONTAR", "DIFERIR" ],
+            "type" : "string"
+          },
+          "reason" : {
+            "description" : "3 to 160 characters, one line; required with `DIFERIR` and only then",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "advanceId", "decision" ],
+        "type" : "object"
+      },
+      "AdvanceDecisionResponse" : {
+        "properties" : {
+          "advanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "decision" : {
+            "enum" : [ "DESCONTAR", "DIFERIR" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "advanceId", "decision", "number" ],
+        "type" : "object"
+      },
       "AdvanceInvoiceRef" : {
         "description" : "A supplier invoice that applies the advance (UC-PAY-028, BR-PAY-032; slice 14c-1)",
         "properties" : {
@@ -28527,7 +28565,7 @@
             "type" : "integer"
           },
           "deductions" : {
-            "description" : "The IGSS, the ISR, the loan, the fee and the judicial withholding; the advance netted is `advanceApplied`",
+            "description" : "The IGSS, the ISR, the loan, the fee, the judicial withholding and the salary advance recovered; the advance netted is `advanceApplied`",
             "format" : "int64",
             "type" : "integer"
           },
@@ -28592,12 +28630,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "salaryAdvance" : {
+            "description" : "A salary advance recovered whole in the settlement (ANTICIPO_EXTRAORDINARIO, BR-PRL-059)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "vacation" : {
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "absence", "adjustment", "advance", "advanceApplied", "aguinaldo", "associationFee", "bono14", "bonus", "commission", "deductions", "doubleTime", "extraBonus", "gross", "igss", "isr", "judicial", "loan", "net", "nettedApplication", "overtime", "productivityIncentive", "relief", "salary", "vacation" ],
+        "required" : [ "absence", "adjustment", "advance", "advanceApplied", "aguinaldo", "associationFee", "bono14", "bonus", "commission", "deductions", "doubleTime", "extraBonus", "gross", "igss", "isr", "judicial", "loan", "net", "nettedApplication", "overtime", "productivityIncentive", "relief", "salary", "salaryAdvance", "vacation" ],
         "type" : "object"
       },
       "PayrollLotResponse" : {
@@ -34839,6 +34882,13 @@
       },
       "RunDeductionRequest" : {
         "properties" : {
+          "advances" : {
+            "description" : "The employee's whole set of decisions on salary advances: absent leaves the run's decisions as they are, a list replaces this employee's (an empty one clears them). Each advance must be one UC-PRL-090 lists for the employee",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceDecisionRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
           "courtOrder" : {
             "description" : "3 to 120 characters; with a judicial amount above 0 and only then",
             "type" : [ "string", "null" ]
@@ -34877,6 +34927,13 @@
       },
       "RunDeductionResponse" : {
         "properties" : {
+          "advances" : {
+            "description" : "The employee's decisions on salary advances in this run, by advance number",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceDecisionResponse"
+            },
+            "type" : "array"
+          },
           "courtOrder" : {
             "type" : [ "string", "null" ]
           },
@@ -34920,7 +34977,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "employeeId", "judicialAmount", "runVersion" ],
+        "required" : [ "advances", "employeeId", "judicialAmount", "runVersion" ],
         "type" : "object"
       },
       "RunEmployeeChoice" : {
@@ -35190,6 +35247,77 @@
           }
         },
         "required" : [ "amount", "bankAccountId", "cheques", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status", "transferAmount" ],
+        "type" : "object"
+      },
+      "RunSalaryAdvanceEmployee" : {
+        "properties" : {
+          "advances" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunSalaryAdvanceResponse"
+            },
+            "type" : "array"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "advances", "code", "employeeId" ],
+        "type" : "object"
+      },
+      "RunSalaryAdvanceResponse" : {
+        "properties" : {
+          "accountId" : {
+            "description" : "The account the advance's payment debited: the settlement credits it as stored",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "advanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "claimedByRunNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "decision" : {
+            "enum" : [ "DESCONTAR", "DIFERIR" ],
+            "type" : [ "string", "null" ]
+          },
+          "discountDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "paymentNumber" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "accountId", "advanceId", "amount", "discountDate", "number", "paymentNumber" ],
+        "type" : "object"
+      },
+      "RunSalaryAdvancesResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunSalaryAdvanceEmployee"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
         "type" : "object"
       },
       "SalaryAdvanceEmployeesResponse" : {
@@ -63691,6 +63819,34 @@
           }
         },
         "summary" : "UC-PRL-048: Review a submitted payroll run (the accountant's validation)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/salary-advances" : {
+      "get" : {
+        "operationId" : "listRunSalaryAdvances",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunSalaryAdvancesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-090: The salary advances open for a settlement",
         "tags" : [ "PRL" ]
       }
     },

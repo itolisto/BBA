@@ -18,8 +18,13 @@
 -- admitted by V20261219000000, its account 211020113 is the seed's):
 --   payroll_run_line_concept_ck (V20261214580200), payroll_run_totals_agree and payroll_lot_entry_lines (V20261219060700),
 --   payroll_payment_cheques_agree, payroll_payment_agrees and payroll_lot_agrees (V20261219050000).
--- The salary advances' concept (ANTICIPO_EXTRAORDINARIO) and the three columns of the line that name its advance join with RUN-4's second
--- stage, which restates the same functions then.
+-- Stage 2 (the salary advances, BR-PRL-059; the seam payroll.api.SalaryAdvances, T-TRE V20261219061700): the concept ANTICIPO_EXTRAORDINARIO, a
+-- salary advance recovered whole in the settlement, with its own three columns on payroll_run_line and payroll_held_case_line (the advance's
+-- id, number and stored account; no foreign key: the advance is purchasing's) and the same functions restated with it (payroll_lot_lines,
+-- payroll_lot_entry_lines, the view payroll_posted_line), so the NOM credits the advance's STORED account and not the role read again;
+-- payroll_run_totals_agree also proves each such line against the advance and a live DESCONTAR decision of the run; and
+-- salary_advance_decision_guard (V20261219061700) is restated so that a DESCONTAR decision is released only while its run is a draft,
+-- discarded or voided (T-TRE proved the draft on the insert and on a change of a live decision, not on every move).
 
 -- ---- the deductions of a settlement ---------------------------------------------------------------------------------------------------
 
@@ -212,7 +217,7 @@ GRANT UPDATE (mode, amount, reference, estimated, saved_by, saved_at, updated_at
 
 -- ---- the new concept -------------------------------------------------------------------------------------------------------------------
 
--- Restated whole from V20261214580200 (its newest text), with RETENCION_JUDICIAL.
+-- Restated whole from V20261214580200 (its newest text), with RETENCION_JUDICIAL and ANTICIPO_EXTRAORDINARIO.
 ALTER TABLE payroll_run_line DROP CONSTRAINT payroll_run_line_concept_ck;
 ALTER TABLE payroll_run_line ADD CONSTRAINT payroll_run_line_concept_ck CHECK (concept IN (
   'SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION', 'BONIFICACION',
@@ -220,8 +225,32 @@ ALTER TABLE payroll_run_line ADD CONSTRAINT payroll_run_line_concept_ck CHECK (c
   'PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE', 'PROVISION_VACATION',
   'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO', 'ANTICIPO_APLICADO',
   'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'APLICACION_NETEADA',
-  'RETENCION_JUDICIAL')) NOT VALID;
+  'RETENCION_JUDICIAL', 'ANTICIPO_EXTRAORDINARIO')) NOT VALID;
 ALTER TABLE payroll_run_line VALIDATE CONSTRAINT payroll_run_line_concept_ck;
+
+-- The line of a salary advance names it (BR-PRL-059): its id, number and the account its payment debited, copied at the computation; a line
+-- of no other concept names one. The NOM credits that stored account. One line per advance in a run.
+ALTER TABLE payroll_run_line
+  ADD COLUMN salary_advance_id         uuid,
+  ADD COLUMN salary_advance_number     text COLLATE "C",
+  ADD COLUMN salary_advance_account_id uuid,
+  ADD CONSTRAINT payroll_run_line_salary_advance_ck CHECK (
+    (concept = 'ANTICIPO_EXTRAORDINARIO') = (salary_advance_id IS NOT NULL)
+    AND (salary_advance_id IS NULL) = (salary_advance_number IS NULL)
+    AND (salary_advance_id IS NULL) = (salary_advance_account_id IS NULL)
+    AND (salary_advance_number IS NULL OR char_length(salary_advance_number) BETWEEN 1 AND 40));
+CREATE UNIQUE INDEX payroll_run_line_salary_advance_uq ON payroll_run_line (tenant_id, run_id, salary_advance_id)
+  WHERE salary_advance_id IS NOT NULL;
+ALTER TABLE payroll_held_case_line
+  ADD COLUMN salary_advance_id         uuid,
+  ADD COLUMN salary_advance_number     text COLLATE "C",
+  ADD COLUMN salary_advance_account_id uuid,
+  ADD CONSTRAINT payroll_held_case_line_salary_advance_ck CHECK (
+    (concept = 'ANTICIPO_EXTRAORDINARIO') = (salary_advance_id IS NOT NULL)
+    AND (salary_advance_id IS NULL) = (salary_advance_number IS NULL)
+    AND (salary_advance_id IS NULL) = (salary_advance_account_id IS NULL)
+    AND (salary_advance_number IS NULL OR char_length(salary_advance_number) BETWEEN 1 AND 40));
+GRANT INSERT (salary_advance_id, salary_advance_number, salary_advance_account_id) ON payroll_held_case_line TO bba_app;
 
 -- ---- the functions that list the deductions ------------------------------------------------------------------------------------------
 
@@ -242,7 +271,8 @@ BEGIN
                                                          'VACACION', 'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO',
                                                          'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA')), 0) AS gross,
          coalesce(sum(amount) FILTER (WHERE concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO',
-                                                         'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'RETENCION_JUDICIAL')), 0) AS deductions,
+                                                         'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'RETENCION_JUDICIAL',
+                                                         'ANTICIPO_EXTRAORDINARIO')), 0) AS deductions,
          coalesce(sum(amount) FILTER (WHERE concept IN ('IGSS_PATRONAL', 'INTECAP', 'IRTRA')), 0) AS employer,
          coalesce(sum(amount) FILTER (WHERE concept IN ('PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE',
                                                          'PROVISION_VACATION')), 0) AS provisions,
@@ -286,6 +316,18 @@ BEGIN
     RAISE EXCEPTION 'payroll_run %: its ANTICIPO_APLICADO lines are at most the advance it names and the balance carried, employee by employee (BR-PRL-021, BR-PRL-026, BR-PRL-056)',
       r.number USING ERRCODE = 'check_violation';
   END IF;
+  -- RUN-4 (BR-PRL-059): a salary advance's line of a live run is the whole advance, with its number and stored account, and the run holds a live
+  -- DESCONTAR decision of it (T-TRE's table): the amount is the advance's, never typed. A discarded or voided run keeps its lines as they were.
+  IF r.status NOT IN ('DESCARTADA', 'ANULADA') AND EXISTS (
+       SELECT 1 FROM public.payroll_run_line l
+        WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id AND l.concept = 'ANTICIPO_EXTRAORDINARIO'
+          AND NOT EXISTS (SELECT 1 FROM public.advance a JOIN public.salary_advance_decision d ON d.tenant_id = a.tenant_id AND d.advance_id = a.id
+                           WHERE a.tenant_id = l.tenant_id AND a.id = l.salary_advance_id AND a.kind = 'SUELDO'
+                             AND a.amount = l.amount AND a.number = l.salary_advance_number AND a.account_id = l.salary_advance_account_id
+                             AND d.payroll_run_id = r.id AND d.decision = 'DESCONTAR' AND d.status <> 'LIBERADA')) THEN
+    RAISE EXCEPTION 'payroll_run %: a salary advance''s line is the whole advance, with its number and account, under a live DESCONTAR decision of the run (BR-PRL-059)',
+      r.number USING ERRCODE = 'check_violation';
+  END IF;
   -- A benefit run's provision line is only the shortfall of its employee's payment (BR-PRL-036): never more than it.
   IF r.kind IN ('AGUINALDO', 'BONO14') AND EXISTS (
        SELECT 1 FROM public.payroll_run_line
@@ -314,6 +356,57 @@ END
 $$;
 
 
+-- payroll_lot_lines (V20261219050000): the same lines with the three columns of a salary advance's line. The return type changes, so the function is
+-- dropped and made again (nothing depends on it by catalogue: its readers are plpgsql and SQL functions); its grant is given again.
+DROP FUNCTION payroll_lot_lines(uuid, uuid);
+CREATE FUNCTION payroll_lot_lines(p_tenant uuid, p_lot uuid)
+RETURNS TABLE (payroll_employee_id uuid, concept text, quantity bigint, amount bigint, branch_id uuid, cost_centre_id uuid,
+               business_line_id uuid, project_id uuid, salary_advance_id uuid, salary_advance_number text, salary_advance_account_id uuid)
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+  SELECT l.payroll_employee_id, l.concept, l.quantity, l.amount, l.branch_id, l.cost_centre_id, l.business_line_id, l.project_id,
+         l.salary_advance_id, l.salary_advance_number, l.salary_advance_account_id
+    FROM public.payroll_lot t
+    JOIN public.payroll_lot_line x ON x.tenant_id = t.tenant_id AND x.lot_id = t.id AND x.source = 'RUN'
+    JOIN public.payroll_run_line l ON l.tenant_id = t.tenant_id AND l.run_id = t.run_id AND l.payroll_employee_id = x.payroll_employee_id
+   WHERE t.tenant_id = p_tenant AND t.id = p_lot
+  UNION ALL
+  SELECT c.payroll_employee_id, c.concept, c.quantity, c.amount, c.branch_id, c.cost_centre_id, c.business_line_id, c.project_id,
+         c.salary_advance_id, c.salary_advance_number, c.salary_advance_account_id
+    FROM public.payroll_lot_line x
+    JOIN public.payroll_held_case_line c ON c.tenant_id = x.tenant_id AND c.held_case_id = x.held_case_id
+   WHERE x.tenant_id = p_tenant AND x.lot_id = p_lot AND x.source = 'CASE'
+$$;
+GRANT EXECUTE ON FUNCTION payroll_lot_lines(uuid, uuid) TO bba_app;
+
+-- payroll_posted_line (V20261219050000) with the same three columns at its end (the advances' books check subtracts the recovered advances' credits per
+-- account, PayrollAdvanceLedger).
+CREATE OR REPLACE VIEW payroll_posted_line WITH (security_invoker = true) AS
+SELECT l.tenant_id, l.run_id, NULL::uuid AS lot_id, l.line_no, l.payroll_employee_id, l.concept, l.quantity, l.amount, l.branch_id,
+       l.cost_centre_id, l.business_line_id, l.project_id, l.adjust_reason, l.salary_changed,
+       l.salary_advance_id, l.salary_advance_number, l.salary_advance_account_id
+  FROM payroll_run_line l
+  JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id
+ WHERE r.status IN ('CERRADA', 'PAGADA') AND (r.entry_id IS NOT NULL OR r.kind = 'ANTICIPO')
+UNION ALL
+SELECT l.tenant_id, l.run_id, x.lot_id, l.line_no, l.payroll_employee_id, l.concept, l.quantity, l.amount, l.branch_id,
+       l.cost_centre_id, l.business_line_id, l.project_id, l.adjust_reason, l.salary_changed,
+       l.salary_advance_id, l.salary_advance_number, l.salary_advance_account_id
+  FROM payroll_lot_line x
+  JOIN payroll_lot t ON t.tenant_id = x.tenant_id AND t.id = x.lot_id
+  JOIN payroll_run r ON r.tenant_id = t.tenant_id AND r.id = t.run_id
+  JOIN payroll_run_line l ON l.tenant_id = r.tenant_id AND l.run_id = r.id AND l.payroll_employee_id = x.payroll_employee_id
+ WHERE t.status = 'PAGADO' AND x.source = 'RUN' AND r.kind <> 'ANTICIPO' AND r.entry_id IS NULL
+UNION ALL
+SELECT c.tenant_id, t.run_id, x.lot_id, c.line_no, c.payroll_employee_id, c.concept, c.quantity, c.amount, c.branch_id,
+       c.cost_centre_id, c.business_line_id, c.project_id, c.adjust_reason, c.salary_changed,
+       c.salary_advance_id, c.salary_advance_number, c.salary_advance_account_id
+  FROM payroll_lot_line x
+  JOIN payroll_lot t ON t.tenant_id = x.tenant_id AND t.id = x.lot_id
+  JOIN payroll_held_case_line c ON c.tenant_id = x.tenant_id AND c.held_case_id = x.held_case_id
+ WHERE t.status = 'PAGADO' AND x.source = 'CASE';
+
 CREATE OR REPLACE FUNCTION payroll_lot_entry_lines(p_tenant uuid, p_lot uuid, p_provisions boolean)
 RETURNS TABLE (role text, account_id uuid, debit bigint, credit bigint, branch_id uuid, cost_centre_id uuid, business_line_id uuid,
                project_id uuid)
@@ -321,11 +414,11 @@ LANGUAGE sql STABLE
 SET search_path = pg_catalog, public, pg_temp
 AS $$
   WITH sums AS (
-    SELECT q.concept, q.branch_id, q.cost_centre_id, q.business_line_id, q.project_id, sum(q.amount) AS amount
+    SELECT q.concept, q.branch_id, q.cost_centre_id, q.business_line_id, q.project_id, q.salary_advance_account_id, sum(q.amount) AS amount
       FROM public.payroll_lot_lines(p_tenant, p_lot) q
      WHERE p_provisions IS NULL
         OR (q.concept IN ('PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE', 'PROVISION_VACATION')) = p_provisions
-     GROUP BY q.concept, q.branch_id, q.cost_centre_id, q.business_line_id, q.project_id),
+     GROUP BY q.concept, q.branch_id, q.cost_centre_id, q.business_line_id, q.project_id, q.salary_advance_account_id),
   debit_role(concept, role) AS (VALUES
     ('SALARIO', 'PAYROLL_SALARIES'), ('AUSENCIA', 'PAYROLL_SALARIES'), ('RELEVO_ORDINARIO', 'PAYROLL_SALARIES'),
     ('HORAS_EXTRA', 'PAYROLL_SALARIES'), ('HORAS_DOBLES', 'PAYROLL_SALARIES'), ('AJUSTE', 'PAYROLL_SALARIES'),
@@ -345,28 +438,32 @@ AS $$
     -- BR-PRL-036: the application netted (-A) takes from the debit of the payment line on the same role and dimensions.
     SELECT CASE WHEN (SELECT r.kind FROM public.payroll_lot t JOIN public.payroll_run r ON r.tenant_id = t.tenant_id AND r.id = t.run_id
                        WHERE t.tenant_id = p_tenant AND t.id = p_lot) = 'BONO14' THEN 'PROVISION_BONO14' ELSE 'PROVISION_AGUINALDO' END AS role,
-           false AS is_credit, s.branch_id, s.cost_centre_id, s.business_line_id, s.project_id, s.amount
+           false AS is_credit, s.branch_id, s.cost_centre_id, s.business_line_id, s.project_id, s.amount, NULL::uuid AS account_id
       FROM sums s WHERE s.concept = 'APLICACION_NETEADA'
     UNION ALL
-    SELECT d.role, false, s.branch_id, s.cost_centre_id, s.business_line_id, s.project_id, s.amount
+    SELECT d.role, false, s.branch_id, s.cost_centre_id, s.business_line_id, s.project_id, s.amount, NULL::uuid
       FROM sums s JOIN debit_role d ON d.concept = s.concept
     UNION ALL
-    SELECT c.role, true, s.branch_id, s.cost_centre_id, s.business_line_id, NULL::uuid, s.amount
+    SELECT c.role, true, s.branch_id, s.cost_centre_id, s.business_line_id, NULL::uuid, s.amount, NULL::uuid
       FROM sums s JOIN credit_role c ON c.concept = s.concept
+    UNION ALL
+    -- RUN-4 (BR-PRL-059): the salary advance recovered clears the account its payment debited, the one stored with the advance (not a role).
+    SELECT 'SALARY_ADVANCES', true, s.branch_id, s.cost_centre_id, s.business_line_id, NULL::uuid, s.amount, s.salary_advance_account_id
+      FROM sums s WHERE s.concept = 'ANTICIPO_EXTRAORDINARIO'
     UNION ALL
     SELECT 'SALARIES_PAYABLE', true, s.branch_id, s.cost_centre_id, s.business_line_id, NULL::uuid,
            CASE WHEN s.concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION', 'BONIFICACION',
                                    'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'AGUINALDO_PAGO', 'BONO14_PAGO',
                                    'APLICACION_NETEADA', 'AJUSTE', 'ANTICIPO') THEN s.amount
                 WHEN s.concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION',
-                                   'RETENCION_JUDICIAL') THEN -s.amount
-                ELSE 0 END
+                                   'RETENCION_JUDICIAL', 'ANTICIPO_EXTRAORDINARIO') THEN -s.amount
+                ELSE 0 END, NULL::uuid
       FROM sums s),
   total AS (
-    SELECT p.role, p.is_credit, p.branch_id, p.cost_centre_id, p.business_line_id, p.project_id, sum(p.amount) AS amount
-      FROM parts p GROUP BY p.role, p.is_credit, p.branch_id, p.cost_centre_id, p.business_line_id, p.project_id
+    SELECT p.role, p.is_credit, p.branch_id, p.cost_centre_id, p.business_line_id, p.project_id, p.account_id, sum(p.amount) AS amount
+      FROM parts p GROUP BY p.role, p.is_credit, p.branch_id, p.cost_centre_id, p.business_line_id, p.project_id, p.account_id
     HAVING sum(p.amount) <> 0)
-  SELECT t.role, coalesce(cut.advance_account_id, a.account_id),
+  SELECT t.role, coalesce(t.account_id, cut.advance_account_id, a.account_id),
          CASE WHEN t.is_credit THEN 0 ELSE t.amount END, CASE WHEN t.is_credit THEN t.amount ELSE 0 END,
          t.branch_id, t.cost_centre_id, t.business_line_id, t.project_id
     FROM total t
@@ -382,8 +479,9 @@ AS $$
                                  'PAYROLL_AGUINALDO', 'PAYROLL_BONO14', 'PAYROLL_SEVERANCE', 'PAYROLL_VACATION', 'PROVISION_AGUINALDO',
                                  'PROVISION_BONO14', 'PROVISION_VACATION', 'SALARIES_PAYABLE', 'IGSS_EMPLOYEE_PAYABLE',
                                  'ISR_SALARIES_WITHHELD', 'IGSS_EMPLOYER_PAYABLE', 'IRTRA_PAYABLE', 'PROVISION_SEVERANCE',
-                                 'PAYROLL_ADVANCES', 'EMPLOYEE_LOANS', 'ASSOCIATION_FEES_PAYABLE', 'JUDICIAL_WITHHOLDINGS_PAYABLE'], t.role),
-            t.branch_id NULLS FIRST, t.cost_centre_id NULLS FIRST, t.business_line_id NULLS FIRST, t.project_id NULLS FIRST
+                                 'PAYROLL_ADVANCES', 'EMPLOYEE_LOANS', 'ASSOCIATION_FEES_PAYABLE', 'JUDICIAL_WITHHOLDINGS_PAYABLE', 'SALARY_ADVANCES'], t.role),
+            t.branch_id NULLS FIRST, t.cost_centre_id NULLS FIRST, t.business_line_id NULLS FIRST, t.project_id NULLS FIRST,
+            t.account_id NULLS FIRST
 $$;
 
 
@@ -450,7 +548,7 @@ BEGIN
                                                  'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO',
                                                  'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA') THEN q.amount
                                 WHEN q.concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION',
-                                       'RETENCION_JUDICIAL') THEN -q.amount
+                                       'RETENCION_JUDICIAL', 'ANTICIPO_EXTRAORDINARIO') THEN -q.amount
                                 ELSE 0 END), 0)
       INTO lotnet FROM public.payroll_lot_lines(y.tenant_id, y.lot_id) q;
     IF lotnet <> y.amount THEN
@@ -511,7 +609,7 @@ BEGIN
                                            'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO',
                                            'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA') THEN amount
                           WHEN concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO',
-                                           'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'RETENCION_JUDICIAL') THEN -amount ELSE 0 END) AS net
+                                           'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'RETENCION_JUDICIAL', 'ANTICIPO_EXTRAORDINARIO') THEN -amount ELSE 0 END) AS net
             FROM (SELECT concept, amount, branch_id, cost_centre_id, business_line_id FROM public.payroll_lot_lines(y.tenant_id, y.lot_id)
                    WHERE y.lot_id IS NOT NULL
                   UNION ALL
@@ -592,7 +690,7 @@ BEGIN
                                            'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO',
                                            'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA') THEN amount
                           WHEN concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO',
-                                           'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'RETENCION_JUDICIAL') THEN -amount ELSE 0 END) AS net
+                                           'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'RETENCION_JUDICIAL', 'ANTICIPO_EXTRAORDINARIO') THEN -amount ELSE 0 END) AS net
             FROM public.payroll_run_line WHERE tenant_id = p_tenant AND run_id = y.run_id GROUP BY payroll_employee_id)
        SELECT 1 FROM public.payroll_payment_cheque c
         WHERE c.tenant_id = p_tenant AND c.payment_id = p_payment
@@ -635,12 +733,28 @@ BEGIN
                  sum(CASE WHEN q.concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION',
                                              'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO', 'COMISION',
                                              'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA') THEN q.amount
-                          WHEN q.concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'RETENCION_JUDICIAL')
+                          WHEN q.concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'RETENCION_JUDICIAL',
+                                           'ANTICIPO_EXTRAORDINARIO')
                           THEN -q.amount ELSE 0 END) AS net
             FROM public.payroll_lot_lines(p_tenant, p_lot) q GROUP BY q.payroll_employee_id)
        SELECT 1 FROM public.payroll_lot_line x LEFT JOIN nets n ON n.payroll_employee_id = x.payroll_employee_id
         WHERE x.tenant_id = p_tenant AND x.lot_id = p_lot AND x.net <> coalesce(n.net, 0)) THEN
     RAISE EXCEPTION 'payroll_lot %: each line''s net is its employee''s lines'' net (BR-PRL-051)', t.number USING ERRCODE = 'check_violation';
+  END IF;
+  -- RUN-4 (BR-PRL-059): a recovered salary advance, in the run's own line or in a released case's, is the advance of purchasing's row (kind SUELDO,
+  -- its amount, number and account) and the run holds a decision to discount it that stands. The case lines are written by the accountant and
+  -- nothing else proves their account, which the lot's entry credits.
+  IF EXISTS (
+       SELECT 1 FROM public.payroll_lot_lines(p_tenant, p_lot) q
+        WHERE q.concept = 'ANTICIPO_EXTRAORDINARIO'
+          AND (NOT EXISTS (SELECT 1 FROM public.advance v
+                            WHERE v.tenant_id = p_tenant AND v.id = q.salary_advance_id AND v.kind = 'SUELDO' AND v.amount = q.amount
+                              AND v.number = q.salary_advance_number AND v.account_id = q.salary_advance_account_id)
+               OR NOT EXISTS (SELECT 1 FROM public.salary_advance_decision d
+                               WHERE d.tenant_id = p_tenant AND d.payroll_run_id = t.run_id AND d.advance_id = q.salary_advance_id
+                                 AND d.decision = 'DESCONTAR' AND d.status <> 'LIBERADA'))) THEN
+    RAISE EXCEPTION 'payroll_lot %: a recovered salary advance is the advance itself and a decision of the run discounts it (BR-PRL-059)', t.number
+      USING ERRCODE = 'check_violation';
   END IF;
   IF (t.status = 'PAGADO' AND t.amount > 0) <> EXISTS (SELECT 1 FROM public.payroll_payment y WHERE y.tenant_id = p_tenant AND y.lot_id = p_lot
                                                        AND y.status = 'PAGADO') THEN
@@ -655,3 +769,73 @@ BEGIN
 END
 $$;
 
+-- ---- the decision guard, restated (T-TRE's V20261219061700, whole) --------------------------------------------------------------------
+-- The one addition is the release clause marked RUN-4; every other clause is T-TRE's text. CREATE OR REPLACE keeps its trigger and grants.
+CREATE OR REPLACE FUNCTION salary_advance_decision_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  a  record;
+  r  record;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status <> 'VIGENTE' OR NEW.version <> 1 OR NEW.entry_id IS NOT NULL OR NEW.released_at IS NOT NULL THEN
+      RAISE EXCEPTION 'salary_advance_decision: inserted VIGENTE at version 1, with no entry and no release (BR-PAY-054)'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    SELECT kind, status INTO a FROM public.advance WHERE tenant_id = NEW.tenant_id AND id = NEW.advance_id;
+    IF a.kind IS DISTINCT FROM 'SUELDO' OR a.status IS DISTINCT FROM 'PAGADO' THEN
+      RAISE EXCEPTION 'salary_advance_decision: a decision is taken on a paid salary advance (BR-PAY-054)'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    -- The run held FOR SHARE (payroll has it already when it decides): it cannot leave BORRADOR under this insert.
+    SELECT number, status INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.payroll_run_id FOR SHARE;
+    IF r.status IS DISTINCT FROM 'BORRADOR' OR r.number IS DISTINCT FROM NEW.run_number THEN
+      RAISE EXCEPTION 'salary_advance_decision: a decision is taken in a draft run, under its own number (BR-PAY-054)'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF (to_jsonb(NEW) - ARRAY['decision', 'reason', 'status', 'entry_id', 'decided_by', 'decided_at', 'released_by', 'released_at',
+                            'settled_by', 'settled_at', 'updated_at', 'updated_by', 'version'])
+     IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['decision', 'reason', 'status', 'entry_id', 'decided_by', 'decided_at', 'released_by',
+                                             'released_at', 'settled_by', 'settled_at', 'updated_at', 'updated_by', 'version']) THEN
+    RAISE EXCEPTION 'salary_advance_decision: only the decision, its state and the update trace change (BR-PAY-054)'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.version <> OLD.version + 1 THEN
+    RAISE EXCEPTION 'salary_advance_decision: version goes up by one' USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.status = 'VIGENTE' AND NEW.status = 'VIGENTE' THEN
+    -- Payroll changes its mind inside the draft run: DESCONTAR <-> DIFERIR, the reason following (salary_advance_decision_reason_for_ck).
+    IF NEW.decision = OLD.decision AND NEW.reason IS NOT DISTINCT FROM OLD.reason THEN
+      RAISE EXCEPTION 'salary_advance_decision: a change of a live decision changes it (BR-PAY-054)' USING ERRCODE = 'check_violation';
+    END IF;
+    -- ... and only while the run is still a draft under the number the decision names (held FOR SHARE, as the insert does).
+    SELECT number, status INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.payroll_run_id FOR SHARE;
+    IF r.status IS DISTINCT FROM 'BORRADOR' OR r.number IS DISTINCT FROM NEW.run_number THEN
+      RAISE EXCEPTION 'salary_advance_decision: a live decision is changed in a draft run only (BR-PAY-054)' USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF OLD.status = 'VIGENTE' AND NEW.status IN ('LIBERADA', 'LIQUIDADA')
+        OR OLD.status = 'LIQUIDADA' AND NEW.status = 'VIGENTE' THEN
+    IF NEW.decision <> OLD.decision OR NEW.reason IS DISTINCT FROM OLD.reason THEN
+      RAISE EXCEPTION 'salary_advance_decision: a release or a settlement keeps the decision (BR-PAY-054)'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    -- RUN-4 (BR-PRL-059): a DESCONTAR decision is a claim on the advance; it is released only while its run is a draft (payroll replaces the run's
+    -- set), discarded or voided. A DIFERIR row is a record, not a claim: settle releases a run's deferrals of the paid employees at any status.
+    IF OLD.status = 'VIGENTE' AND NEW.status = 'LIBERADA' AND OLD.decision = 'DESCONTAR' THEN
+      SELECT number, status INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.payroll_run_id FOR SHARE;
+      IF r.status IS NULL OR r.status NOT IN ('BORRADOR', 'DESCARTADA', 'ANULADA') THEN
+        RAISE EXCEPTION 'salary_advance_decision: a discount is released while its run is a draft, discarded or voided (BR-PRL-059)'
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'salary_advance_decision: % to % is not a transition of BR-PAY-054', OLD.status, NEW.status
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
