@@ -39,6 +39,7 @@ FROM (VALUES
   ('cajero2@example.test'),
   ('admin3@example.test'),
   ('operaciones3@example.test'),
+  ('analista3@example.test'),
   ('gerencia3@example.test'),
   ('junta3@example.test'),
   ('presidencia3@example.test'),
@@ -72,9 +73,10 @@ ON CONFLICT (email) DO NOTHING;
 --   Asociación, T-UI U2, UC-AUTH-020): the person who shows "Cambiar empresa"; sign-in asks which company, then the switch asks the password again.
 --   admin3, contador3 and auditor3 are the Asociación Solidarista's (slice 23a): its own people, so no demo user of the
 --   first two companies is asked to choose a company at sign-in.
---   operaciones3, gerencia3, junta3, presidencia3, vicepresidencia3, tesoreriajd3 and tesoreria3 are the association's member-services
---   people (T-ASOC S1, ADR-0030; profiles in 025_demo_asoc_profiles.sql): presidencia3 and tesoreriajd3 are the two different people
---   whose signatures a release takes (admin3 signs once and is refused the second).
+--   operaciones3, analista3, gerencia3, junta3, presidencia3, vicepresidencia3, tesoreriajd3 and tesoreria3 are the association's
+--   member-services people (T-ASOC S1, S4, ADR-0030; profiles in 025_demo_asoc_profiles.sql): presidencia3 and tesoreriajd3 are the two
+--   different people whose signatures a release takes (admin3 signs once and is refused the second). A credit takes three distinct people
+--   (BR-ASO-017): operaciones3 quotes, analista3 analyses (both ASO_OPERACIONES), gerencia3 approves up to the limit and junta3 above it.
 --   cajero4, supervisor4 and precios4 are the practice company's (T-PRICE, N-4 b): the cashier sells at the counter, the
 --   supervisor co-signs a price off the list (SUPERVISOR_TIENDA since slice 15b, D8; COM_GER before), the price manager sets
 --   prices (FIN_GER, `sale_price.update`).
@@ -114,6 +116,7 @@ INSERT INTO seed_user (tenant_id, email, name, profile_code, active) VALUES
   ('0193a5c2-7d10-7001-8a00-000000000003', 'contador3@example.test', 'Contador Asociación', 'CONTADOR', true),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'auditor3@example.test',  'Auditora Asociación', 'AUDITOR',  true),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'operaciones3@example.test', 'Operaciones Asociación', 'ASO_OPERACIONES', true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'analista3@example.test', 'Analista de Crédito Asociación', 'ASO_OPERACIONES', true),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'gerencia3@example.test', 'Gerencia Asociación', 'ASO_GERENCIA', true),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'junta3@example.test', 'Junta Directiva Asociación', 'ASO_JUNTA', true),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'presidencia3@example.test', 'Presidencia Asociación', 'ASO_PRESIDENCIA', true),

@@ -477,17 +477,19 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         assertNull(
             org.refused(org.round(round, loan), org.step(round, "SUBMIT", org.analyst), org.step(round, "EDIT", org.creator), review),
         )
-        // The creator is noted on the round as its editor, so the engine bars them from the decision; the analyst's own submission bars
-        // them already when they are the same person.
+        // The creator is noted on the round as its editor, so the engine bars them from the decision.
         refused(
             arrayOf(org.round(round, loan), org.step(round, "SUBMIT", org.analyst), review),
             "every author of the quote is noted on the round",
         )
+        // The analyst is not the quote's creator (BR-ASO-017): three distinct people, with the service's check bypassed.
         val own = UUID.randomUUID().toString()
         val ownRound = UUID.randomUUID().toString()
         org.exec(org.insertLoan(id = own, createdBy = org.analyst))
-        assertNull(
-            org.refused(org.round(ownRound, own), org.step(ownRound, "SUBMIT", org.analyst), org.update(own, org.review(ownRound), 2)),
+        assertTrue(
+            org
+                .refused(org.round(ownRound, own), org.step(ownRound, "SUBMIT", org.analyst), org.update(own, org.review(ownRound), 2))!!
+                .contains("the analyst is not an author of the quote"),
         )
         // The analysis is the caller's: the analyst writes it.
         refused(
@@ -532,6 +534,53 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         }
         assertTrue(org.refused(org.update(first, "status = 'DESCARTADO'", 3))!!.contains("cannot go DESCARTADO"))
         assertTrue(org.refused(org.update(first, "status = 'COTIZACION'", 3))!!.contains("cannot go COTIZACION"))
+    }
+
+    @Test
+    fun `TC-ASO-044-16 the database keeps the analyst none of the quote's authors`() {
+        val org = Org()
+        val notAuthor = "the analyst is not an author of the quote"
+
+        // The creator analyses: a favourable analysis, and an unfavourable one that opens no round (BR-ASO-017).
+        val (favourable, favourableRound) = org.quote().let { it to UUID.randomUUID().toString() }
+        val asCreator = org.review(favourableRound).replace("analyst_id = '${org.analyst}'", "analyst_id = '${org.creator}'")
+        assertTrue(
+            org
+                .refused(
+                    org.round(favourableRound, favourable),
+                    org.step(favourableRound, "SUBMIT", org.creator),
+                    org.update(favourable, asCreator, 2, by = org.creator),
+                )!!
+                .contains(notAuthor),
+        )
+        val unfavourable =
+            "status = 'RECHAZADO', request_reference = 'SOL-1', analysis_result = 'DESFAVORABLE', analysis_text = 'No cumple', analyst_id = "
+        val creatorQuote = org.quote()
+        assertTrue(org.refused(org.update(creatorQuote, "$unfavourable'${org.creator}'", 2, by = org.creator))!!.contains(notAuthor))
+
+        // Someone who only changed the quote is an author too: the guard adds them to `authors`, so they may not analyse it.
+        org.exec(org.update(creatorQuote, "purpose = 'Otro destino'", 2, by = org.other))
+        assertTrue(org.refused(org.update(creatorQuote, "$unfavourable'${org.other}'", 3, by = org.other))!!.contains(notAuthor))
+        val editedRound = UUID.randomUUID().toString()
+        val asEditor = org.review(editedRound).replace("analyst_id = '${org.analyst}'", "analyst_id = '${org.other}'")
+        assertTrue(
+            org
+                .refused(
+                    org.round(editedRound, creatorQuote),
+                    org.step(editedRound, "SUBMIT", org.other),
+                    org.step(editedRound, "EDIT", org.creator),
+                    org.step(editedRound, "EDIT", org.other),
+                    org.update(creatorQuote, asEditor, 3, by = org.other),
+                )!!
+                .contains(notAuthor),
+        )
+
+        // A stranger to the quote analyses it, both ways: the creator's and the editor's authorship stands, theirs is new.
+        assertNull(org.refused(org.update(creatorQuote, "$unfavourable'${org.analyst}'", 3)))
+        assertEquals(
+            "{${org.creator},${org.other}}",
+            org.query("SELECT authors::text AS a FROM association_loan WHERE id = '$creatorQuote'"),
+        )
     }
 
     @Test

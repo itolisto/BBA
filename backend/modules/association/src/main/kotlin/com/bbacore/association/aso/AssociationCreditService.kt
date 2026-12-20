@@ -2,8 +2,11 @@ package com.bbacore.association.aso
 
 import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.OpenRound
+import com.bbacore.approval.api.RoundRole
+import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.segregationOfDuties
 import com.bbacore.association.loan.LoanBands
 import com.bbacore.association.loan.LoanProduct
 import com.bbacore.platform.api.error.AccessErrorCode
@@ -58,6 +61,11 @@ internal class AssociationCreditService(
         val row = store.require(id, lock = true)
         checkLoanVersion(row, expectedVersion)
         if (row.status != "COTIZACION") throw loanStatusInvalid(row, "RECEIVE")
+        // Three distinct people (BR-ASO-017, BR-APR-007): whoever created or changed the quote may not analyse it, whatever the result
+        // (an unfavourable analysis opens no round, so this and the database's guard are its only bars).
+        if (session.userId == row.createdBy || session.userId in quoteAuthors(id)) {
+            throw segregationOfDuties(StepKind.VALIDATE, RoundRole.EDITOR)
+        }
         val favourable = result == FAVORABLE
         val member = if (favourable) checkTermsStillHold(row) else null
         if (referenceTaken(reference, id)) throw ApiException(AsoErrorCode.ASO_REQUEST_REFERENCE_DUPLICATE)
@@ -66,7 +74,7 @@ internal class AssociationCreditService(
             if (favourable) {
                 val round = approvals.submit(Subject(SubjectType.ASOC_CREDIT, id), session.userId)
                 // Whoever created the quote and whoever changed it are the round's editors, so the engine bars each of them from the
-                // decision (BR-ASO-017); the analyst may be one of them. The authors are the loan's `authors`, which its guard keeps.
+                // decision (BR-ASO-017); the analyst is none of them (checked above). The authors are the loan's `authors`, which its guard keeps.
                 (listOf(row.createdBy) + quoteAuthors(id)).distinct().forEach { approvals.recordEdit(round.id, it) }
                 round.id
             } else {

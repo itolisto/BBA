@@ -58,17 +58,18 @@ INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
   ('CONTADOR', 'association_member.read'),
   ('CONTADOR', 'association_settings.update'),
   ('AUDITOR', 'association_member.read');
--- Slice S4's three (T-ASOC): association_loan.create: ASO_OPERACIONES, so the person who quotes is not the analyst or the approver;
--- association_loan.analyze: ASO_GERENCIA (PROVISIONAL, T-ASOC S4); association_loan.read: the association's profiles that read the book, CONTADOR
--- and AUDITOR. ADMIN holds all three and is bound by segregation of duties like anyone (BR-APR-002).
+-- Slice S4's three (T-ASOC): association_loan.create and association_loan.analyze: ASO_OPERACIONES (V338 gives the analysis to the Operaciones
+-- seat, ASOC338 L42469; the quote's creator and its analyst are two different people of that profile, BR-ASO-017, so the demo has operaciones3
+-- and analista3), the approval staying with ASO_GERENCIA and ASO_JUNTA (association_credit.approve); association_loan.read: the association's
+-- profiles that read the book, CONTADOR and AUDITOR. ADMIN holds all three and is bound by segregation of duties like anyone (BR-APR-002).
 INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
   ('ADMIN', 'association_loan.read'),
   ('ADMIN', 'association_loan.create'),
   ('ADMIN', 'association_loan.analyze'),
   ('ASO_OPERACIONES', 'association_loan.read'),
   ('ASO_OPERACIONES', 'association_loan.create'),
+  ('ASO_OPERACIONES', 'association_loan.analyze'),
   ('ASO_GERENCIA', 'association_loan.read'),
-  ('ASO_GERENCIA', 'association_loan.analyze'),
   ('ASO_JUNTA', 'association_loan.read'),
   ('ASO_PRESIDENCIA', 'association_loan.read'),
   ('ASO_VICEPRESIDENCIA', 'association_loan.read'),

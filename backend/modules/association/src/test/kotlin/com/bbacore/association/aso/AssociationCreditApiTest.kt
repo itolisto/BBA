@@ -67,6 +67,8 @@ class AssociationCreditApiTest : AbstractApiTest() {
         val unlimitedOnly by lazy { person(READ, UNLIMITED) }
         val creatorApprover by lazy { person(READ, CREATE, APPROVE) }
         val analystApprover by lazy { person(READ, ANALYZE, APPROVE) }
+        val creatorAnalyst by lazy { person(READ, CREATE, ANALYZE) }
+        val editorAnalyst by lazy { person(READ, CREATE, ANALYZE) }
         val admin by lazy { person(*EVERY) }
         val admin2 by lazy { person(*EVERY) }
 
@@ -471,13 +473,55 @@ class AssociationCreditApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-ASO-044-09 the analyst may be the creator and the engine then bars one person`() {
+    fun `TC-ASO-044-09 the creator is barred from analysing, whatever the result, and nothing changes`() {
         val org = Org()
-        val id = org.quote(by = org.admin)
-        org.receive(id, org.admin).ok()
-        assertEquals(listOf("SUBMIT" to org.admin.id, "EDIT" to org.admin.id), org.steps(id))
-        barred(org.approve(id, org.admin), "APPROVE", "SUBMITTER")
-        org.approve(id, org.admin2).ok()
+        val id = org.quote(by = org.creatorAnalyst)
+        val before = org.version(id)
+        barred(org.receive(id, org.creatorAnalyst), "VALIDATE", "EDITOR")
+        barred(org.receive(id, org.creatorAnalyst, result = "DESFAVORABLE"), "VALIDATE", "EDITOR")
+        assertEquals("COTIZACION", org.statusOf(id))
+        assertEquals(before, org.version(id))
+        assertTrue(org.query("SELECT 1 FROM approval_round WHERE subject_id = ?::uuid", id).isEmpty())
+        assertTrue(org.query("SELECT 1 FROM association_loan WHERE id = ?::uuid AND analyst_id IS NOT NULL", id).isEmpty())
+        // An administrator holding every code is bound like anyone: as the creator, not as a stranger.
+        val own = org.quote(by = org.admin)
+        barred(org.receive(own, org.admin), "VALIDATE", "EDITOR")
+        assertEquals("COTIZACION", org.statusOf(own))
+        org.receive(own, org.admin2).ok()
+    }
+
+    @Test
+    fun `TC-ASO-044-13 whoever changed the quote is barred from analysing it`() {
+        val org = Org()
+        val id = org.changed(org.editorAnalyst)
+        barred(org.receive(id, org.editorAnalyst), "VALIDATE", "EDITOR")
+        barred(org.receive(id, org.editorAnalyst, result = "DESFAVORABLE"), "VALIDATE", "EDITOR")
+        assertEquals("COTIZACION", org.statusOf(id))
+        assertTrue(org.query("SELECT 1 FROM approval_round WHERE subject_id = ?::uuid", id).isEmpty())
+        // A stranger to the quote analyses it, and the other order of the same two people works too.
+        org.receive(id, org.analyst).ok()
+        assertEquals("EN_APROBACION", org.statusOf(id))
+        val reversed = org.changed(org.creatorAnalyst, by = org.editorAnalyst)
+        barred(org.receive(reversed, org.creatorAnalyst), "VALIDATE", "EDITOR")
+        barred(org.receive(reversed, org.editorAnalyst), "VALIDATE", "EDITOR")
+    }
+
+    @Test
+    fun `TC-ASO-044-14 a wrong status answers its own code before the segregation check`() {
+        val org = Org()
+        val id = org.quote(by = org.creatorAnalyst)
+        org.exec("UPDATE association_loan SET status = 'DESCARTADO', version = version + 1 WHERE id = '$id'")
+        statusInvalid(org.receive(id, org.creatorAnalyst), "DESCARTADO", "RECEIVE")
+    }
+
+    @Test
+    fun `TC-ASO-044-15 creator, analyst and approver are three distinct people, and each pair is barred`() {
+        val org = Org()
+        val id = org.review(creator = org.creatorApprover, analyst = org.analystApprover)
+        assertEquals(setOf(org.creatorApprover.id, org.analystApprover.id, org.gerencia.id).size, 3)
+        barred(org.approve(id, org.creatorApprover), "APPROVE", "EDITOR")
+        barred(org.approve(id, org.analystApprover), "APPROVE", "SUBMITTER")
+        org.approve(id, org.gerencia).ok()
     }
 
     @Test

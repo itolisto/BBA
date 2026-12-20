@@ -45,7 +45,7 @@ New with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1 and S2; design
 |---|---|
 | `association_credit.approve` | Approve or reject a credit up to the Gerencia's limit, inclusive: the seat of the Gerencia administrativa (BR-ASO-016, BR-ASO-017, BR-ASO-033; UC-ASO-045, UC-ASO-046, UC-ASO-055 from slice S4; held and listed in the matrix from S1) |
 | `association_credit.approve_unlimited` | Approve or reject a credit above the Gerencia's limit: the Junta's seat; a holder may decide any amount, below the limit too (provisional; BR-ASO-016, BR-ASO-017, BR-ASO-033; UC-ASO-045, UC-ASO-046, UC-ASO-055 from slice S4) |
-| `association_loan.analyze` | Receive a loan request's signed document and record its analysis; a favourable one submits the credit's approval round (UC-ASO-044; BR-ASO-015, BR-ASO-017). Held by `ASO_GERENCIA` and `ADMIN` (provisional: it decides which demo users run the whole flow). Whoever analyses is barred from deciding the credit (BR-APR-002) |
+| `association_loan.analyze` | Receive a loan request's signed document and record its analysis; a favourable one submits the credit's approval round (UC-ASO-044; BR-ASO-015, BR-ASO-017). Held by `ASO_OPERACIONES` (V338's Operaciones seat, ASOC338 L42469) and `ADMIN` (provisional: it decides which demo users run the whole flow). Whoever created or changed the quote may not analyse it (`APR_SEGREGATION_OF_DUTIES`, BR-ASO-017), and whoever analyses is barred from deciding the credit (BR-APR-002) |
 | `association_loan.create` | Save, change and discard a loan quote and issue a loan's pagaré (UC-ASO-040, UC-ASO-041, UC-ASO-047, UC-ASO-058; BR-ASO-015, BR-ASO-018). Held by `ASO_OPERACIONES` and `ADMIN`. Whoever creates a request never decides its credit (BR-APR-002) |
 | `association_loan.read` | Read the loans, their plan and history, print their documents and export their plan (UC-ASO-042, UC-ASO-043, UC-ASO-048, UC-ASO-057; BR-ASO-015, BR-ASO-018). Held by every association profile, `CONTADOR`, `AUDITOR` and `ADMIN` |
 | `association_member.bank_read` | Read a member's whole bank account number; `association_member.read` shows it masked to its last four (UC-ASO-004, BR-ASO-004) |
@@ -636,8 +636,8 @@ Added with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1), seeded **o
 
 | Profile | Permissions |
 |---|---|
-| `ASO_OPERACIONES` | `association_member.read`, `association_member.create`, `association_member.update`, `association_member.bank_read`, `association_saving.create`, `association_loan.read`, `association_loan.create` |
-| `ASO_GERENCIA` | `association_member.read`, `association_member.verify`, `association_member.bank_read`, `association_credit.approve`, `association_saving.void`, `association_loan.read`, `association_loan.analyze` |
+| `ASO_OPERACIONES` | `association_member.read`, `association_member.create`, `association_member.update`, `association_member.bank_read`, `association_saving.create`, `association_loan.read`, `association_loan.create`, `association_loan.analyze` |
+| `ASO_GERENCIA` | `association_member.read`, `association_member.verify`, `association_member.bank_read`, `association_credit.approve`, `association_saving.void`, `association_loan.read` |
 | `ASO_JUNTA` | `association_member.read`, `association_policy.update`, `association_credit.approve`, `association_credit.approve_unlimited`, `association_loan.read` |
 | `ASO_PRESIDENCIA` | `association_member.read`, `association_release.sign_presidency`, `association_loan.read` |
 | `ASO_VICEPRESIDENCIA` | `association_member.read`, `association_release.sign_vice_presidency`, `association_loan.read` |

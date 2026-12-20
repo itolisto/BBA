@@ -24,6 +24,7 @@
 --       COTIZACION -> DESCARTADO,
 --       COTIZACION -> RECHAZADO    (an unfavourable analysis: no round),
 --       COTIZACION -> EN_APROBACION (a favourable analysis; the loan's own OPEN `ASOC_CREDIT` round, submitted by the analyst),
+--         both analyses by someone who is not in `authors`: creator, analyst and approver are three distinct people (BR-ASO-017),
 --       EN_APROBACION -> APROBADO  (the round APPROVED by `approved_by`; the stored plan complete: one instalment per term, its capital the amount),
 --       EN_APROBACION -> RECHAZADO (the round REJECTED by `rejected_by`),
 --       APROBADO -> APROBADO       (the pagaré's issue, once),
@@ -263,12 +264,20 @@ BEGIN
       RAISE EXCEPTION 'association_loan %: a quote is rejected by an unfavourable analysis of the person who records it (BR-ASO-015)', OLD.folio
         USING ERRCODE = 'check_violation';
     END IF;
+    -- Three distinct people (BR-ASO-017, BR-APR-007): the analyst is none of the quote's authors, its creator and everyone who changed it.
+    IF NEW.analyst_id = ANY (OLD.authors) THEN
+      RAISE EXCEPTION 'association_loan %: the analyst is not an author of the quote (BR-ASO-017)', OLD.folio USING ERRCODE = 'check_violation';
+    END IF;
 
   ELSIF OLD.status = 'COTIZACION' AND NEW.status = 'EN_APROBACION' THEN
     own := own || review || ARRAY['member_fingerprint', 'credit_round_id'];
     IF NEW.analysis_result IS DISTINCT FROM 'FAVORABLE' OR NEW.analyst_id IS DISTINCT FROM NEW.updated_by THEN
       RAISE EXCEPTION 'association_loan %: a credit is submitted by a favourable analysis of the person who records it (BR-ASO-015)', OLD.folio
         USING ERRCODE = 'check_violation';
+    END IF;
+    -- Three distinct people (BR-ASO-017, BR-APR-007): the analyst is none of the quote's authors, its creator and everyone who changed it.
+    IF NEW.analyst_id = ANY (OLD.authors) THEN
+      RAISE EXCEPTION 'association_loan %: the analyst is not an author of the quote (BR-ASO-017)', OLD.folio USING ERRCODE = 'check_violation';
     END IF;
     -- The member's row first (as the quote's insert does): the reception takes the member as it is now (BR-ASO-015).
     SELECT * INTO m FROM public.association_member WHERE tenant_id = NEW.tenant_id AND id = NEW.member_id FOR SHARE;
