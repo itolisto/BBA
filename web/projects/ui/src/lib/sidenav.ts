@@ -7,6 +7,11 @@ import type { RailGroup, RailGroupId, RailHeading, RailLink, RailSoon, RailSubme
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { filter, map } from 'rxjs';
 
+/** The path of an address, without its query string and fragment: a navigation that keeps it is the same page. */
+function pathOf(url: string): string {
+  return url.split(/[?#]/, 1)[0];
+}
+
 /** The entry that is active and the group it is shown in (an id listed in two groups is active in one only). */
 export interface ActiveEntry {
   readonly group: RailGroupId;
@@ -657,8 +662,16 @@ export class SidenavComponent {
   });
 
   constructor() {
-    // Choosing an entry (or any navigation) closes the panel and the search.
-    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => this.close(true));
+    // Choosing an entry (or any navigation to another page) closes the panel and the search. A navigation that stays on the
+    // page's path (a screen keeping its filters or selection in the query string, `replaceUrl`) is not a choice: it can land a moment
+    // after the person opened a panel, and must not close it.
+    let current = pathOf(this.router.url);
+    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe((event) => {
+      const next = pathOf(event.urlAfterRedirects);
+      if (next === current) return;
+      current = next;
+      this.close(true);
+    });
   }
 
   protected toggle(group: RailGroup): void {

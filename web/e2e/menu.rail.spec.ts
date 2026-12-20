@@ -37,6 +37,22 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     }
   );
 
+  test('UC-AUTH-004 a page that syncs its query string after the panel opened does not close it', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    // `page.route` only to reach a slow machine's timing: the chart's accounts arrive late, so its `replaceUrl` navigation (the
+    // drawer and the account in the query string) lands after the person has opened another group's panel.
+    await page.route('**/api/v1/accounts?*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await route.continue();
+    });
+    await openMenuEntry(page, 'chart-of-accounts');
+    await head(page, 'payables').click();
+    await expect(head(page, 'payables')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page).toHaveURL(/familia=/); // the late navigation has happened
+    await expect(head(page, 'payables')).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel(page, 'payables').locator('[data-menu="payables"]')).toBeVisible();
+  });
+
   test('UC-AUTH-004 the panel sits beside the rail, over the page and yields to a dialog above them', async ({ page }) => {
     await signIn(page, USERS.admin);
     await head(page, 'finance').click();
