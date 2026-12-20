@@ -811,7 +811,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     fun `TC-PRL-053-07 the date moves at approval`() {
         val c = Company()
         c.file("CR-20")
-        // Not one of the run's employees: a file the roster leaves out (an IGSS suspension in force on the period's end, BR-PRL-075), so
+        // Not one of the run's employees: a file the roster leaves out (an IGSS suspension in force on the period's end that began before the period, so no day to pay, BR-PRL-075), so
         // that the roster, which any new file of the frequency would change, stays the one the run was computed on (V338 HR-2).
         val late = c.file("CR-21")
         val period = c.validated("MES")
@@ -819,7 +819,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
                 "effective_from, effective_to, reference, salary_adjustment, proof_key, proof_name, proof_mime, proof_size, " +
                 "recorded_by, created_by) VALUES ('${UUID.randomUUID()}', '${c.tenant}', 'MOV-2026-900053', 'SUSPENSION', 'REGISTRADA', " +
-                "'$period', 'MENSUAL', '$late', '2026-11-20', '2026-11-30', 'Constancia 53', 0, 'k/53', 'c.pdf', 'application/pdf', 10, " +
+                "'$period', 'MENSUAL', '$late', '2026-10-20', '2026-11-30', 'Constancia 53', 0, 'k/53', 'c.pdf', 'application/pdf', 10, " +
                 "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
         )
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
