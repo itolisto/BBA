@@ -17,7 +17,8 @@
 -- QUINCENAL; MES: MENSUAL and MENSUAL_ANTICIPO) and a value of hours or productivity above 0 needs the file's permission (BR-PRL-070).
 --
 -- Lock order (the application's, backend/CLAUDE.md): a write of an entry holds the period FOR SHARE (as a movement write does), then the
--- file; a run's preparation holds the period FOR NO KEY UPDATE, so the two are ordered. The guard reads the period, then the file, then the
+-- file; a run's preparation, recomputation, submission, approval, return and void hold the period FOR NO KEY UPDATE (`lockRun`), so the two
+-- are ordered. The guard reads the period, then the file, then the
 -- run, FOR SHARE, only as the last reader of rows the application already holds.
 
 CREATE TABLE payroll_monthly_entry (
@@ -63,7 +64,7 @@ CREATE UNIQUE INDEX payroll_monthly_entry_live_uq ON payroll_monthly_entry (tena
 CREATE INDEX payroll_monthly_entry_period_idx ON payroll_monthly_entry (tenant_id, period_id);
 -- The run's makers and the thaw read the entries frozen into a run.
 CREATE INDEX payroll_monthly_entry_run_idx ON payroll_monthly_entry (tenant_id, run_id) WHERE run_id IS NOT NULL;
--- A file's entries (the file's page, the file guard's reads).
+-- Serves the foreign key to the labour file (its row's update or delete looks the entries up).
 CREATE INDEX payroll_monthly_entry_employee_idx ON payroll_monthly_entry (tenant_id, payroll_employee_id);
 
 CREATE FUNCTION payroll_monthly_entry_guard() RETURNS trigger
