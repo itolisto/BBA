@@ -39,7 +39,7 @@ The answer also lists the run's **lots** (`number`, `sequence`, `status`, `amoun
 
 **Prototype:** V338 `managementReport` L39183-39215 (the context group, the people, the table "Autorizado y registrado por empleado" with its total row; the personnel-annex columns of V338's report, `annexView`, are the run's annex, UC-PRL-126, and are not repeated here), `mayReadPaymentControl` L39133.
 
-**Implementation Status:** Not built (designed 2026-12-20, T-PRL-RUN RUN-5)
+**Implementation Status:** Built, backend (T-PRL-RUN RUN-5 read-only half, 2026-12-20): `prl.control.PaymentControlController`, `PaymentControlReport` and the pure `PaymentControlFigures`, the permission `payroll.payment_control` (seeded in `020_demo_profiles.sql`), `PaymentControlApiTest` (TC-PRL-094-01..09) and `PaymentControlFiguresTest`; web (TC-PRL-094-10) pending
 
 #### Main Success Scenario (Basic Flow)
 

@@ -643,7 +643,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | For one run, a holder of `payroll.payment_control` reads, per employee, the net authorised (the recipients' snapshot of the submission), the net in the run's lots, the net the books hold as paid (read per lot from `payroll_posted_line`) and the difference between authorised and posted, with the run's lots and their references, the held cases and the people who acted (T-PRL-RUN RUN-5; C-L5; V338 L39183-39215; provisional). The permission is new and is checked by its code, never by a profile's name (BR-APR-005); the seeded profiles `ADMIN`, `FIN_GER`, `CONTADOR` and `AUDITOR` hold it (V338 L39133). It is not implied by `payroll.read`: the report names every employee with a net. A held employee's difference is explained by the open case, which is listed. The report reads and writes nothing. |
 | Source | V338:Q6; C-L5; ASTRA338 L39133, L39183-39215; `docs/decisions/lists/v338/T-PRL-RUN.md`, RUN-5 |
 | Status | Draft (provisional: V338 wins outside the invariants, V338:Q6) |
-| Enforced by | UC-PRL-094 (T-PRL-RUN RUN-5, designed 2026-12-20; not built) |
+| Enforced by | UC-PRL-094 (T-PRL-RUN RUN-5 read-only half, backend built 2026-12-20: `PaymentControlController`, TC-PRL-094-01..09; web pending) |
 | Related / Conflicts | BR-PRL-051 (the lots and the recipients' snapshot), BR-PRL-031 (the lines the books hold), BR-PRL-052 (the held cases), BR-APR-005 (permissions by code). No Open conflict |
 | Last reviewed | 2026-12-20 |
 

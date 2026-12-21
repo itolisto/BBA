@@ -1,6 +1,7 @@
 package com.bbacore.payroll.prl
 
 import com.bbacore.approval.api.RoundStatus
+import com.bbacore.payroll.prl.control.EntryDimensionRow
 import com.bbacore.platform.api.list.PageInfo
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -244,6 +245,14 @@ internal data class PayrollRunResponse(
     )
     val pendingEmployees: List<String>,
     val entryPreview: List<EntryPreviewLine>,
+    @field:Schema(
+        description =
+            "UC-PRL-019 (V3-C11): the NOM and the PROV the run would post, netted per branch, cost centre, business line and project: a " +
+                "readout that refuses nothing (BR-PRL-041 stays per pair); empty for an `ANTICIPO` and a benefit run",
+    )
+    val dimensionBalance: List<EntryDimensionRow>,
+    @field:Schema(description = "True when every row of `dimensionBalance` nets")
+    val dimensionBalanced: Boolean,
     @field:Schema(description = "The run's payments, oldest first: at most one `PAGADO` for each lot (BR-PRL-033)")
     val payments: List<RunPaymentResponse>,
     @field:Schema(description = "The bank of the run's first paid lot, which every later lot is paid from (BR-PRL-051); null before")

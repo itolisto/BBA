@@ -25,6 +25,7 @@ import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.Employees
 import com.bbacore.payroll.api.SalaryAdvances
+import com.bbacore.payroll.prl.control.EntryDimensionBalance
 import com.bbacore.payroll.prl.hr.ControlRefusal
 import com.bbacore.payroll.prl.hr.MovementViews
 import com.bbacore.payroll.prl.hr.PersonnelAnnexes
@@ -627,6 +628,23 @@ internal class PayrollRunService(
                     round?.closedBy,
                 ),
             )
+        // An advance has no run entry: its EG is its payment's (BR-PRL-031).
+        val preview =
+            (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), run.kind)).map { group ->
+                EntryPreviewLine(
+                    role = group.role,
+                    accountId = group.accountId ?: systemAccounts.accountFor(group.role),
+                    debit = group.debit,
+                    credit = group.credit,
+                    branchId = group.branchId,
+                    costCenterId = group.costCentreId,
+                    businessLineId = group.businessLineId,
+                    projectId = group.projectId,
+                )
+            }
+        // UC-PRL-019 (V3-C11): the four-dimension readout, a function of the same preview lines; the runs that post a NOM and a PROV only.
+        val dimensions =
+            if (run.kind == RunKind.ORDINARIA || run.kind == RunKind.COMPLEMENTARIA) EntryDimensionBalance.of(preview) else emptyList()
         return PayrollRunResponse(
             id = run.id,
             number = run.number,
@@ -689,20 +707,9 @@ internal class PayrollRunService(
                 },
             lots = lotsOf(run.id),
             heldCases = casesOf(run.id),
-            // An advance has no run entry: its EG is its payment's (BR-PRL-031).
-            entryPreview =
-                (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), run.kind)).map { group ->
-                    EntryPreviewLine(
-                        role = group.role,
-                        accountId = group.accountId ?: systemAccounts.accountFor(group.role),
-                        debit = group.debit,
-                        credit = group.credit,
-                        branchId = group.branchId,
-                        costCenterId = group.costCentreId,
-                        businessLineId = group.businessLineId,
-                        projectId = group.projectId,
-                    )
-                },
+            entryPreview = preview,
+            dimensionBalance = dimensions,
+            dimensionBalanced = EntryDimensionBalance.balanced(dimensions),
             version = run.version,
         )
     }

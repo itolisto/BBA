@@ -336,6 +336,7 @@ internal enum class PrlPermission(
     CHANGE_APPROVE(PrlPermissions.CHANGE_APPROVE),
     EMPLOYEE(PrlPermissions.EMPLOYEE),
     PAY(PrlPermissions.PAY),
+    PAYMENT_CONTROL(PrlPermissions.PAYMENT_CONTROL),
     PREPARE(PrlPermissions.PREPARE),
     READ(PrlPermissions.READ),
     REVIEW(PrlPermissions.REVIEW),
@@ -350,6 +351,7 @@ internal object PrlPermissions {
     const val CHANGE_APPROVE = "payroll_change.approve"
     const val EMPLOYEE = "payroll.employee"
     const val PAY = "payroll.pay"
+    const val PAYMENT_CONTROL = "payroll.payment_control"
     const val PREPARE = "payroll.prepare"
     const val READ = "payroll.read"
     const val REVIEW = "payroll.review"
