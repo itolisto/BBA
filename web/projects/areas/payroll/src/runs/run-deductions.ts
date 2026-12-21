@@ -27,8 +27,15 @@ import { DeductionDialog, type DeductionDialogData } from './deduction-dialog';
 import { type AdvanceSummary, amountOf, canEditDeductions, showsDeductions, summarize } from './deduction-rules';
 import { IsrDialog, type IsrDialogData } from './isr-dialog';
 
-type Load =
-  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; advances: ReadonlyMap<string, RunSalaryAdvanceEmployee> };
+interface Ready {
+  readonly state: 'ready';
+  readonly advances: ReadonlyMap<string, RunSalaryAdvanceEmployee>;
+  /** What the run stores, by labour file (UC-PRL-127): the dialogs start from it, so a save never replaces what the person did not see. */
+  readonly deductions: ReadonlyMap<string, RunDeductionResponse>;
+  readonly isr: ReadonlyMap<string, RunIsrEntryResponse>;
+}
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | Ready;
 
 const NO_ADVANCES: AdvanceSummary = { discounted: 0, deferred: 0, undecided: 0, claimed: 0 };
 
@@ -37,8 +44,8 @@ const NO_ADVANCES: AdvanceSummary = { discounted: 0, deferred: 0, undecided: 0, 
  * employee the judicial withholding, the loan's instalment, the association fee and the ISR the run holds now, and what stands of the
  * salary advances open for the month. While the run is a draft the preparer opens "Descuentos" (the judicial amount, the loan and fee
  * overrides, the decision on each advance) or "ISR del mes" (the operator's amount) of an employee; the run is recomputed afterwards, since
- * a change saved after the computation holds the submission back. The API reads no stored row back: what the figures show is the run's
- * lines as last computed, and the dialogs start from what was saved in this visit.
+ * a change saved after the computation holds the submission back. The figures are the run's lines as last computed; the dialogs start from
+ * the rows the run stores (UC-PRL-127), since a save replaces the employee's whole row.
  */
 @Component({
   selector: 'bba-run-deductions-panel',
@@ -139,14 +146,14 @@ const NO_ADVANCES: AdvanceSummary = { discounted: 0, deferred: 0, undecided: 0, 
                               variant="text"
                               icon="edit"
                               [label]="'payroll.runs.deductions.edit' | translate"
-                              (clicked)="edit(employee, state.advances)"
+                              (clicked)="edit(employee, state)"
                             />
                             <bba-button
                               data-testid="isr-edit"
                               variant="text"
                               icon="receipt_long"
                               [label]="'payroll.runs.isr.edit' | translate"
-                              (clicked)="editIsr(employee)"
+                              (clicked)="editIsr(employee, state)"
                             />
                           }
                         </td>
@@ -201,11 +208,6 @@ export class RunDeductionsPanel {
   protected readonly editing = computed(() => canEditDeductions(this.run(), this.session.can('payroll.prepare')));
 
   private readonly version = computed(() => this.run().version);
-  /** What was saved in this visit, by labour file: the API reads no row back, so the dialogs start from it. */
-  private readonly savedRows = new Map<string, RunDeductionResponse>();
-  private readonly savedIsr = new Map<string, RunIsrEntryResponse>();
-  private savedFor: string | null = null;
-
   constructor() {
     // Read again whenever the run moves (a recomputation, a submission, a return).
     effect(() => {
@@ -237,43 +239,44 @@ export class RunDeductionsPanel {
 
   protected async reload(): Promise<void> {
     const run = this.run();
-    if (this.savedFor !== run.id) {
-      this.savedRows.clear();
-      this.savedIsr.clear();
-      this.savedFor = run.id;
-    }
     try {
-      const answer = await firstValueFrom(this.api.listRunSalaryAdvances({ path: { id: run.id } }));
-      this.load.set({ state: 'ready', advances: new Map(answer.items.map((item) => [item.employeeId, item])) });
+      const [advances, stored] = await Promise.all([
+        firstValueFrom(this.api.listRunSalaryAdvances({ path: { id: run.id } })),
+        firstValueFrom(this.api.listRunDeductions({ path: { id: run.id } }))
+      ]);
+      this.load.set({
+        state: 'ready',
+        advances: new Map(advances.items.map((item) => [item.employeeId, item])),
+        deductions: new Map(stored.deductions.map((row) => [row.employeeId, row])),
+        isr: new Map(stored.isrEntries.map((entry) => [entry.employeeId, entry]))
+      });
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
   }
 
-  protected edit(employee: RunEmployeeResponse, advances: ReadonlyMap<string, RunSalaryAdvanceEmployee>): void {
+  protected edit(employee: RunEmployeeResponse, state: Ready): void {
     const run = this.run();
     const data: DeductionDialogData = {
       runId: run.id,
       runVersion: run.version,
       code: employee.employeeCode,
       employeeId: employee.fileId,
-      judicialNow: amountOf(employee, 'RETENCION_JUDICIAL'),
-      saved: this.savedRows.get(employee.fileId) ?? null,
-      advances: advances.get(employee.fileId)?.advances ?? []
+      saved: state.deductions.get(employee.fileId) ?? null,
+      advances: state.advances.get(employee.fileId)?.advances ?? []
     };
     this.dialog
       .open(DeductionDialog, { ...dialogSize('md'), data })
       .afterClosed()
       .subscribe((saved?: RunDeductionResponse) => {
         if (!saved) return;
-        this.savedRows.set(employee.fileId, saved);
         this.toast.success(this.translate.instant('payroll.runs.deductions.saved'));
         void this.reload();
         this.changed.emit();
       });
   }
 
-  protected editIsr(employee: RunEmployeeResponse): void {
+  protected editIsr(employee: RunEmployeeResponse, state: Ready): void {
     const run = this.run();
     const data: IsrDialogData = {
       runId: run.id,
@@ -281,14 +284,13 @@ export class RunDeductionsPanel {
       code: employee.employeeCode,
       employeeId: employee.fileId,
       isrNow: amountOf(employee, 'ISR'),
-      saved: this.savedIsr.get(employee.fileId) ?? null
+      saved: state.isr.get(employee.fileId) ?? null
     };
     this.dialog
       .open(IsrDialog, { ...dialogSize('md'), data })
       .afterClosed()
       .subscribe((saved?: RunIsrEntryResponse) => {
         if (!saved) return;
-        this.savedIsr.set(employee.fileId, saved);
         this.toast.success(this.translate.instant('payroll.runs.isr.saved'));
         this.changed.emit();
       });

@@ -979,7 +979,7 @@
         },
         "dialog": {
           "title": "Descuentos del mes de {{code}}",
-          "intro": "Guardar reemplaza los descuentos de este empleado en esta planilla: lo que quede vacío vuelve al valor vigente. La planilla no devuelve lo ya guardado, así que revise cada campo.",
+          "intro": "Guardar reemplaza los descuentos de este empleado en esta planilla: lo que quede vacío vuelve al valor vigente.",
           "judicial": "Retención judicial",
           "judicialHint": "Se descuenta después del anticipo. Con un monto va la orden del juzgado.",
           "loan": "Préstamo",

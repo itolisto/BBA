@@ -81,6 +81,15 @@ internal class RunDeductionController(
         return deductions.saveDeductions(runId, fileId, version, request, session)
     }
 
+    // ---- UC-PRL-127 ---------------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(PrlPermissions.READ)
+    @GetMapping("/{id}/deductions")
+    @Operation(operationId = "listRunDeductions", summary = "UC-PRL-127: What a settlement has stored of the deductions and the ISR")
+    fun storedDeductions(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+    ): RunDeductionsResponse = deductions.readDeductions(uuid(id))
+
     // ---- UC-PRL-090 ---------------------------------------------------------------------------------------------------------
 
     @RequiresPermission(PrlPermissions.READ)

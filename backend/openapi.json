@@ -35866,6 +35866,31 @@
         "required" : [ "advances", "employeeId", "judicialAmount", "runVersion" ],
         "type" : "object"
       },
+      "RunDeductionsResponse" : {
+        "properties" : {
+          "deductions" : {
+            "description" : "The stored deductions rows (UC-PRL-088), by employee code",
+            "items" : {
+              "$ref" : "#/components/schemas/RunDeductionResponse"
+            },
+            "type" : "array"
+          },
+          "isrEntries" : {
+            "description" : "The stored ISR entries (UC-PRL-089), by employee code",
+            "items" : {
+              "$ref" : "#/components/schemas/RunIsrEntryResponse"
+            },
+            "type" : "array"
+          },
+          "runVersion" : {
+            "description" : "The run's version, which a following change sends as If-Match",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "deductions", "isrEntries", "runVersion" ],
+        "type" : "object"
+      },
       "RunEmployeeChoice" : {
         "properties" : {
           "employeeId" : {
@@ -64982,6 +65007,34 @@
           }
         },
         "summary" : "UC-PRL-022: Approve a reviewed payroll run (Gerencia's final step)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/deductions" : {
+      "get" : {
+        "operationId" : "listRunDeductions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunDeductionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-127: What a settlement has stored of the deductions and the ISR",
         "tags" : [ "PRL" ]
       }
     },

@@ -17,7 +17,7 @@ export interface IsrDialogData {
   readonly employeeId: string;
   /** The ISR line the last computation holds for the employee (the rule's figure, or the typed one once it was saved). */
   readonly isrNow: number;
-  /** The entry saved earlier in this visit, if any. */
+  /** The entry the run stores for the employee (UC-PRL-127), if any. */
   readonly saved: RunIsrEntryResponse | null;
 }
 

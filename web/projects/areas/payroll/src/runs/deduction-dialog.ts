@@ -15,9 +15,7 @@ export interface DeductionDialogData {
   readonly runVersion: number;
   readonly code: string;
   readonly employeeId: string;
-  /** What the run's lines hold now: the judicial amount stands in for the stored row, which the API does not read back. */
-  readonly judicialNow: number;
-  /** The row saved earlier in this visit, if any. */
+  /** The row the run stores for the employee (UC-PRL-127), if any. */
   readonly saved: RunDeductionResponse | null;
   readonly advances: readonly RunSalaryAdvanceResponse[];
 }
@@ -218,7 +216,7 @@ export class DeductionDialog {
 
   private readonly start = this.data.saved;
   protected readonly form = new FormGroup({
-    judicial: new FormControl<number | null>(this.start ? this.start.judicialAmount || null : this.data.judicialNow || null),
+    judicial: new FormControl<number | null>(this.start?.judicialAmount || null),
     courtOrder: new FormControl(this.start?.courtOrder ?? '', { nonNullable: true }),
     loan: new FormControl<number | null>(this.start?.loanAmount ?? null),
     loanReference: new FormControl(this.start?.loanReference ?? '', { nonNullable: true }),

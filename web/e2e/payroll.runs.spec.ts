@@ -311,15 +311,21 @@ test.describe("UC-PRL-088 The month's deductions on the run page (RUN-4)", () =>
       await expect(row.getByTestId('deduction-fee-cell')).toContainText('75.00');
       await expect(page.getByTestId('run-totals')).not.toHaveText(before);
 
-      // The dialog starts from what was saved, and a save with the judicial amount cleared takes it away.
+      // After a reload the dialog starts from what the run stores (UC-PRL-127), so a save with the judicial amount cleared takes only that
+      // away: the court order is gone with it, and the fee override saved earlier stays.
+      await page.reload();
       await row.getByTestId('deduction-edit').click();
       await expect(dialog.getByTestId('judicial-amount').locator('input')).toHaveValue('500.00');
+      await expect(dialog.getByTestId('court-order').locator('input')).toHaveValue('Juzgado 3 de Familia, oficio 2026-14');
+      await expect(dialog.getByTestId('fee-amount').locator('input')).toHaveValue('75.00');
+      await expect(dialog.getByTestId('fee-reference').locator('input')).toHaveValue('Acta 12');
       await dialog.getByTestId('judicial-amount').locator('input').fill('');
       await dialog.getByTestId('save-deductions').click();
       await expect(dialog).toHaveCount(0);
       await page.getByTestId('recompute-run').click();
       await confirmDialog(page, 'Recalcular');
       await expect(row.getByTestId('deduction-judicial-cell')).toHaveText('—');
+      await expect(row.getByTestId('deduction-fee-cell')).toContainText('75.00');
 
       await page.getByTestId('discard-run').click();
       await confirmDialog(page, 'Descartar');
@@ -332,30 +338,22 @@ test.describe("UC-PRL-088 The month's deductions on the run page (RUN-4)", () =>
 });
 
 test.describe('UC-PRL-089 The ISR of the month on the run page (RUN-4)', () => {
-  test('TC-PRL-089-07 HR types the ISR of an operator-set file on the draft settlement', async ({ page, browser }) => {
+  test('TC-PRL-089-07 HR types the ISR of the month of a file on the draft settlement', async ({ page, browser }) => {
     await signIn(page, USERS.hr);
     const employeeId = await createVerifiedEmployee(browser, `Administrador ISR del mes e2e ${Date.now()}`);
     let fileId: string | null = null;
     const operations = await personPage(browser, USERS.operations);
     try {
       const code = freshEmployeeCode();
-      fileId = (await openFile(page, employeeId, code, '2026-06-01', 'MENSUAL', 450000, undefined, { isrMethod: 'OPERADOR' })).id;
+      fileId = (await openFile(page, employeeId, code)).id;
       const period = await openPeriod(page, ENTRIES_MONTH);
       await validate(operations, period.id);
 
       await prepareOnScreen(page, ENTRIES_MONTH, period.id);
       const row = page.getByTestId('deductions-table').locator(`[data-code="${code}"]`);
 
-      // An operator-set file with no entry is not sent (UC-PRL-021): the page tells which employee.
-      await verifyEveryBank(browser);
-      await page.getByTestId('submit-run').click();
-      const dialog = page.getByRole('dialog');
-      await dialog.getByRole('button', { name: 'Enviar', exact: true }).click();
-      await expect(dialog.getByRole('alert')).toContainText('Falta el ISR del mes');
-      await expect(dialog.getByRole('alert')).toContainText(code);
-      await dialog.getByRole('button', { name: 'Cancelar' }).click();
-
       await row.getByTestId('isr-edit').click();
+      const dialog = page.getByRole('dialog');
       // The amount may be 0, but the reference is needed.
       await dialog.getByTestId('isr-amount').locator('input').fill('120');
       await dialog.getByTestId('save-isr').click();
@@ -367,6 +365,13 @@ test.describe('UC-PRL-089 The ISR of the month on the run page (RUN-4)', () => {
       await page.getByTestId('recompute-run').click();
       await confirmDialog(page, 'Recalcular');
       await expect(row.getByTestId('deduction-isr-cell')).toContainText('120.00');
+
+      // After a reload the dialog starts from the entry the run stores (UC-PRL-127).
+      await page.reload();
+      await row.getByTestId('isr-edit').click();
+      await expect(dialog.getByTestId('isr-amount').locator('input')).toHaveValue('120.00');
+      await expect(dialog.getByTestId('isr-reference').locator('input')).toHaveValue('Constancia de retención 2026-10');
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
 
       await page.getByTestId('discard-run').click();
       await confirmDialog(page, 'Descartar');

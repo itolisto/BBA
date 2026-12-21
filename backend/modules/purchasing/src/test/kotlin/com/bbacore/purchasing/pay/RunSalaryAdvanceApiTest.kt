@@ -345,7 +345,7 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
     private fun advances(vararg items: String) = """{"advances":[${items.joinToString(",")}]}"""
 
     @Test
-    fun `TC-PRL-090-01 the open advances with their decision, TC-PRL-088-09 discounted, deferred, refused`() {
+    fun `TC-PRL-090-01 the open advances with their decision, TC-PRL-088-09 discounted, deferred, refused, TC-PRL-127-04 read back`() {
         val a = Desk()
         val c = a.c
         val (partner1, file1) = a.employee("RS-1")
@@ -374,6 +374,12 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
             "DESCONTAR",
             a.preparer.get("$RUNS/$run/salary-advances").read<String>("$.items[0].advances[0].decision"),
         )
+        // TC-PRL-127-04: the stored row reads back with the decisions the seam holds for the employee.
+        val stored = a.preparer.get("$RUNS/$run/deductions").andExpect(status().isOk)
+        assertEquals(listOf(file1), stored.read<List<String>>("$.deductions[*].employeeId"))
+        assertEquals(listOf(first, second), stored.read<List<String>>("$.deductions[0].advances[*].advanceId"))
+        assertEquals(listOf("DESCONTAR", "DIFERIR"), stored.read<List<String>>("$.deductions[0].advances[*].decision"))
+        assertEquals("Se descuenta el mes próximo", stored.read<String>("$.deductions[0].advances[1].reason"))
         // Refused: an advance not due, one that is no advance of the employee; the whole call is rolled back.
         a
             .deduct(run, file1, advances(descontar(first), descontar(future)))

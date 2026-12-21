@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35124-L35139 (the ISR method and the operator's amount).
 
-**Implementation Status:** Built (T-PRL-RUN RUN-4 stage 1, 2026-12-20; stage 3 added the screen: "ISR del mes" on each row of the "Descuentos del mes" panel, `isr-dialog.ts`, whose amount starts from the run's ISR line, TC-PRL-089-07 in `web/e2e/payroll.runs.spec.ts`; whoever saves an ISR entry is recorded as a maker of the run, source `ISR`, BR-PRL-053, and can neither approve it nor release a held case of it): `RunDeductionService.saveIsr`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219062100__prl_run_deductions` (`payroll_run_isr_entry`, its guard); TC-PRL-089-01..06 (the screen, 089-07, is stage 3).
+**Implementation Status:** Built (T-PRL-RUN RUN-4 stage 1, 2026-12-20; stage 3 added the screen: "ISR del mes" on each row of the "Descuentos del mes" panel, `isr-dialog.ts`, which starts from the entry the run stores (UC-PRL-127) or, with none, from the run's ISR line, TC-PRL-089-07 in `web/e2e/payroll.runs.spec.ts`; whoever saves an ISR entry is recorded as a maker of the run, source `ISR`, BR-PRL-053, and can neither approve it nor release a held case of it): `RunDeductionService.saveIsr`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219062100__prl_run_deductions` (`payroll_run_isr_entry`, its guard); TC-PRL-089-01..06 (the screen, 089-07, is stage 3).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -79,6 +79,6 @@
 | TC-PRL-089-04 | The body | The same | No amount; a reference of 2 characters; an amount of Q1,000,000.01 | `400` | Nothing written | api |
 | TC-PRL-089-05 | The run is not a draft; stale | A submitted run; another save | Each | `409`; `412` | Row unchanged | api |
 | TC-PRL-089-06 | Another company's run; no permission | Two companies | Each | `404`; `403` | Nothing written | api |
-| TC-PRL-089-07 | On screen | A draft settlement with an `OPERADOR` file | "ISR del mes": an amount and a reference | The row shows the typed ISR | | e2e |
+| TC-PRL-089-07 | On screen | A draft settlement | "ISR del mes": an amount and a reference | The row shows the typed ISR | | e2e |
 
 ---
