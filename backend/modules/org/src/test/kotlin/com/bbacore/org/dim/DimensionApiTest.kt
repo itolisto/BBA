@@ -81,6 +81,22 @@ class DimensionApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-DIM-001-14 a lookup-only holder does not read the dimension screen's endpoint`() {
+        val tenant = TestTenants.create()
+        val region = TestDimensions.region(tenant, "01")
+        TestDimensions.branch(tenant, region, "0101")
+        val cashier = signedIn(tenant, "dimension.lookup")
+        listOf("branches", "regions").forEach { kind ->
+            cashier
+                .get("/api/v1/dimensions/$kind")
+                .expectError(403, "AUTH_FORBIDDEN")
+                .andExpect(jsonPath("$.params.permission").value(read))
+            signedIn(tenant, read).get("/api/v1/dimensions/$kind").andExpect(status().isOk)
+        }
+        cashier.get("/api/v1/dimension-lookup/branches").andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(1))
+    }
+
+    @Test
     fun `TC-DIM-001-03 sort by name and an invalid sort`() {
         val tenant = TestTenants.create()
         val b = TestDimensions.project(tenant, "002", "Mismo")

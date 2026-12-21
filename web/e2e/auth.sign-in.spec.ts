@@ -4,6 +4,27 @@ import { USERS, fillSignIn, password, signIn } from './support/session';
 import { menuIds } from './support/menu';
 
 test.describe('UC-AUTH-001 Sign in', () => {
+  test("TC-AUTH-001-33 the entry page's theme toggle works before signing in and carries into the app", async ({ page }) => {
+    await page.goto('/ingresar');
+    const body = page.locator('body');
+    const toggle = page.getByTestId('theme-toggle').getByRole('button');
+    const startedDark = (await body.getAttribute('class'))?.includes('dark-theme') ?? false;
+    const next = startedDark ? 'light' : 'dark';
+    await expect(toggle).toHaveAccessibleName(startedDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
+    await toggle.click();
+    await expect(body).toHaveClass(new RegExp(`${next}-theme`));
+    await page.reload();
+    await expect(body).toHaveClass(new RegExp(`${next}-theme`));
+    await fillSignIn(page, USERS.admin);
+    await expect(page.getByTestId('user-name')).toBeVisible();
+    await expect(body).toHaveClass(new RegExp(`${next}-theme`));
+    // The rail footer's toggle names the way back; the page is left as it was found.
+    const railToggle = page.getByTestId('theme-toggle').getByRole('button');
+    await expect(railToggle).toHaveAccessibleName(startedDark ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro');
+    await railToggle.click();
+    await expect(body).toHaveClass(new RegExp(`${startedDark ? 'dark' : 'light'}-theme`));
+  });
+
   test('TC-AUTH-001-01 sign in and land on home', async ({ page }) => {
     // The landing is V231's splash (ADR-0024, 1a), whose h1 is the product's name.
     await page.goto('/');

@@ -20,7 +20,7 @@ import {
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
-import { loadDimensionOptions } from '@bba/widgets';
+import { canLookUpDimensions, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, map } from 'rxjs';
 import { CUSTOMER_NOTE_REASON_LENGTH, feeRequestBody } from '../customer-note-rules';
@@ -180,7 +180,7 @@ export class FeeDialog implements OnInit {
 
   protected readonly receipt = this.data.receipt;
   protected readonly today = todayInGuatemala();
-  protected readonly canDimensions = this.session.can('dimension.read');
+  protected readonly canDimensions = canLookUpDimensions((code) => this.session.can(code));
   protected readonly reasonLength = CUSTOMER_NOTE_REASON_LENGTH;
   protected readonly movementId = new FormControl<string | null>(null, Validators.required);
   protected readonly noteDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });

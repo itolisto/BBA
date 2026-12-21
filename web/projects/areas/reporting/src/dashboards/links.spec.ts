@@ -1,6 +1,7 @@
 import {
   type PendingKind,
   approvalLink,
+  approvalLinkFor,
   batchLink,
   boardsLinks,
   controlCentreLink,
@@ -157,5 +158,28 @@ describe('the control centre and the tiles', () => {
       ['business-lines', '/tableros/lineas-de-negocio', { anio: '2026', mes: '3' }]
     ]);
     expect(controlCentreLink()).toEqual({ route: '/reportes/centro-de-control', query: {} });
+  });
+});
+
+describe('approvalLinkFor', () => {
+  const only =
+    (...codes: string[]) =>
+    (code: string) =>
+      codes.includes(code);
+
+  it('opens the customers’ tray only for who may work it (UC-CLI-001 A5)', () => {
+    const tray = { route: '/socios/clientes/aprobaciones', query: {} };
+    expect(approvalLinkFor('CUSTOMER', only('customer.review'))).toEqual(tray);
+    expect(approvalLinkFor('CUSTOMER', only('customer.approve'))).toEqual(tray);
+    expect(approvalLinkFor('CUSTOMER', only('customer.create'))).toEqual(tray);
+  });
+
+  it('gives a customer.read holder the count with no link', () => {
+    expect(approvalLinkFor('CUSTOMER', only('customer.read', 'report.read'))).toBeNull();
+  });
+
+  it('leaves every other subject as it was', () => {
+    expect(approvalLinkFor('SUPPLIER', only())).toEqual(approvalLink('SUPPLIER'));
+    expect(approvalLinkFor('PAYMENT', only())).toEqual(approvalLink('PAYMENT'));
   });
 });

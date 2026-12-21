@@ -41,6 +41,10 @@
       "off": "No",
       "on": "Sí"
     },
+    "themeToggle": {
+      "toDark": "Cambiar a tema oscuro",
+      "toLight": "Cambiar a tema claro"
+    },
     "filters": {
       "clear": "Limpiar filtros"
     },

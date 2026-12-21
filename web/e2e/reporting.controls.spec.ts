@@ -71,5 +71,10 @@ test.describe('UC-REP-006 Control centre', () => {
     await expect(waiting.locator('li[data-row="bankStatements"]')).toHaveCount(0);
     await expect(page.locator('bba-controls-page').getByText('Estados de cuenta abiertos')).toHaveCount(0);
     await expect(sale.getByRole('link')).toHaveAttribute('href', '/ventas?fel=PENDIENTE');
+    // The customers' round counts for any customer.read holder, but CONTADOR cannot open the approvals tray (UC-CLI-001 A5): count, no link.
+    const customers = waiting.locator('li[data-row="approvals-CUSTOMER"]');
+    await expect(customers).toContainText('Clientes en aprobación');
+    await expect(customers.getByTestId('waiting-count')).toBeVisible();
+    await expect(customers.getByRole('link')).toHaveCount(0);
   });
 });

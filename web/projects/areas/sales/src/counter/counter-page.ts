@@ -3,7 +3,14 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import type { AccountResponse, BankAccountResponse, CashSessionResponse, CustomerResponse, ProductResponse, SaleResponse } from '@bba/api';
+import type {
+  AccountLookupResponse,
+  BankAccountResponse,
+  CashSessionResponse,
+  CustomerResponse,
+  ProductResponse,
+  SaleResponse
+} from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
@@ -34,7 +41,14 @@ import {
   quantityText,
   todayInGuatemala
 } from '@bba/ui';
-import { NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
+import {
+  NO_DIMENSIONS,
+  canLookUpAccounts,
+  canLookUpDimensions,
+  loadDimensionOptions,
+  lookUpAccountsById,
+  lookUpAccountsByRole
+} from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
@@ -69,7 +83,7 @@ import {
   saleTotals,
   vatRateOn
 } from '../sale-rules';
-import { loadAccounts, loadBankAccounts, loadCustomers, loadProducts } from '../sales/sale-choices';
+import { loadBankAccounts, loadCustomers, loadProducts } from '../sales/sale-choices';
 
 /** The payment forms of the counter (BR-POS-003): "Transferencia" only for `bank.read` (UC-SAL-003 E17). */
 type Method = 'CASH' | 'CARD' | 'MIXED' | 'BANK_ACCOUNT' | 'CREDIT';
@@ -81,9 +95,13 @@ interface Choices {
   readonly productOptions: ComboOption[];
   readonly dimensionOptions: Readonly<Record<DimensionField, readonly ComboOption[]>>;
   readonly bankAccounts: readonly BankAccountResponse[];
-  readonly accounts: ReadonlyMap<string, AccountResponse>;
+  /** UC-COA-010: the accounts the preview names, by id: the system roles' (read at the start) and the ones a customer or a bank account names (read at the issue). */
+  readonly accounts: ReadonlyMap<string, AccountLookupResponse>;
   readonly roles: ReadonlyMap<string, PreviewAccount>;
 }
+
+/** The system roles the counter's entry posts by (BR-SAL-014, BR-POS-003, BR-POS-012): the debit, the IVA, the sales, the cost and the stock. */
+const COUNTER_ROLES = ['CASH', 'CARD_RECEIVABLES', 'RECEIVABLES', 'SALES', 'VAT_DEBIT', 'COST_OF_SALES', 'INVENTORY'];
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sessions: CashSessionResponse[]; choices: Choices };
@@ -333,22 +351,22 @@ export class CounterPage implements OnInit {
   protected async start(): Promise<void> {
     this.load.set({ state: 'loading' });
     try {
-      const canAccounts = this.store.can('account.read');
-      const [sessions, customers, products, dimensions, accounts, roles, banks] = await Promise.all([
+      // UC-COA-010: one request for the roles the entry posts by; the accounts a customer or a bank account names are asked at the issue.
+      const canAccounts = canLookUpAccounts((code) => this.store.can(code));
+      const [sessions, customers, products, dimensions, roleAccountList, banks] = await Promise.all([
         myOpenSessions(this.pos),
         loadCustomers(this.customersApi, 'ACTIVO'),
         this.store.can('product.read') ? loadProducts(this.inventory) : Promise.resolve([]),
-        this.store.can('dimension.read') ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
-        canAccounts ? loadAccounts(this.coa) : Promise.resolve([]),
-        canAccounts ? firstValueFrom(this.coa.listSystemAccounts()) : Promise.resolve({ items: [] }),
+        canLookUpDimensions((code) => this.store.can(code)) ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
+        canAccounts ? lookUpAccountsByRole(this.coa, COUNTER_ROLES) : Promise.resolve([]),
         this.canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([])
       ]);
       if (this.store.can('product.read')) {
         this.rates.set(await firstValueFrom(this.inventory.getPriceSettings()).catch(() => null));
       }
       const roleAccounts = new Map<string, PreviewAccount>();
-      for (const item of roles.items) {
-        if (item.account) roleAccounts.set(item.role, { id: item.account.id, code: item.account.code, name: item.account.name });
+      for (const account of roleAccountList) {
+        for (const role of account.systemRoles) roleAccounts.set(role, { id: account.id, code: account.code, name: account.name });
       }
       this.load.set({
         state: 'ready',
@@ -372,7 +390,7 @@ export class CounterPage implements OnInit {
             projectId: dimensions.projects
           },
           bankAccounts: banks,
-          accounts: new Map(accounts.map((account) => [account.id, account])),
+          accounts: new Map(roleAccountList.map((account) => [account.id, account])),
           roles: roleAccounts
         }
       });
@@ -702,6 +720,13 @@ export class CounterPage implements OnInit {
       if (!sure) return;
       this.repriced.set(null);
     }
+    try {
+      await this.loadNamedAccounts(customer, method);
+    } catch (error) {
+      // A lookup that is refused or fails is said, never read as "no account" (BR-AUTH-017).
+      await this.refused(toApiError(error));
+      return;
+    }
     const dims = this.dimensionsFor(customer, method);
     if (dims.missing.length > 0) {
       this.failure.set({
@@ -759,6 +784,26 @@ export class CounterPage implements OnInit {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /**
+   * UC-COA-010 A2: the accounts the entry's preview takes from the customer (`salesAccount`, `receivablesAccount`, `vatDebitAccount`) and,
+   * for a bank receipt, from the chosen bank account (`ledgerAccount`), with their flags and default dimensions, in one request by id.
+   * Those already read (a role's account, an earlier issue) are not asked again.
+   */
+  private async loadNamedAccounts(customer: CustomerResponse, method: Method): Promise<void> {
+    const choices = this.choices();
+    if (!choices || !canLookUpAccounts((code) => this.store.can(code))) return;
+    const bank = method === 'BANK_ACCOUNT' ? choices.bankAccounts.find((account) => account.id === this.bankAccountId.value) : null;
+    const named = [customer.salesAccount, customer.receivablesAccount, customer.vatDebitAccount, bank?.ledgerAccount];
+    const missing = named.flatMap((account) => (account && !choices.accounts.has(account.id) ? [account.id] : []));
+    if (missing.length === 0) return;
+    const found = await lookUpAccountsById(this.coa, missing);
+    const load = this.load();
+    if (load.state !== 'ready') return;
+    const accounts = new Map(load.choices.accounts);
+    for (const account of found) accounts.set(account.id, account);
+    this.load.set({ ...load, choices: { ...load.choices, accounts } });
   }
 
   /** The cost centre, business line and project proposed (BR-DIM-002, as "Nueva factura"), and those an account requires but none gives. */

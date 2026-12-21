@@ -2,6 +2,8 @@
 // "Workspace layout". A piece moves here when a second area needs what the first one built.
 export * from './lib/bank-institutions';
 export * from './lib/dimension-options';
+// The form pickers' account lookup (UC-COA-010) and the gates of the lookups (BR-AUTH-017).
+export * from './lib/lookups';
 // The company's legal name and NIT heading a printed document (the reports' paper and the entry's voucher).
 export * from './lib/print-issuer';
 export * from './lib/reconciled-void';

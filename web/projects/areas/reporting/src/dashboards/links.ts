@@ -137,6 +137,19 @@ export function othersWaiting(line: Pick<PendingLine, 'count' | 'waiting'>): num
 }
 
 /**
+ * [approvalLink] for a person who may open it, or null (count only). The control centre counts the customers' round for any
+ * `customer.read` holder (UC-REP-006), but the customers' approvals tray opens only for `customer.review`, `customer.approve` or
+ * `customer.create` (UC-CLI-001 A5), and the customer list filters one status at a time, not both steps of a round: so a person who
+ * cannot open the tray sees the count with no link. `reporting` never imports `partners`, so the codes are named here.
+ */
+export function approvalLinkFor(subject: ApprovalSubject, can: (permission: string) => boolean): ScreenLink | null {
+  if (subject === 'CUSTOMER' && !CUSTOMER_TRAY_CODES.some(can)) return null;
+  return approvalLink(subject);
+}
+
+const CUSTOMER_TRAY_CODES = ['customer.review', 'customer.approve', 'customer.create'];
+
+/**
  * The approval list of each subject the control centre counts (UC-REP-006 "Documentos en espera"). Its count covers both steps of a
  * round, so suppliers and customers open their approvals screen (the "Por revisar" tab first) and purchase orders open both
  * pending statuses at once.

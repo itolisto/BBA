@@ -25,15 +25,15 @@
 -- UC-SAL-009 E4); receipt.void for ADMIN and FIN_GER. The sales profiles get none.
 -- The cash-session codes (user decision 2026-11-26 with the 7d list, increment 7d): cash.read for ADMIN, TESORERIA, CONTADOR,
 -- FIN_GER and AUDITOR; cash.operate for ADMIN, CAJERO, VENTAS_AUX, CONTADOR and TESORERIA; and the new profile CAJERO
--- (cash.operate, sale.create, sale.read, customer.read, product.read, stock.read, account.read, dimension.read, receipt.create,
--- receipt.read), PERMISSIONS.md, "Seeded profiles".
+-- (cash.operate, sale.create, sale.read, customer.read, product.read, stock.read, account.lookup, dimension.lookup, receipt.create,
+-- receipt.read), PERMISSIONS.md, "Seeded profiles"; the lookup codes replaced account.read and dimension.read on 2026-12-21 (below).
 -- The fix round of 7d (2026-11-26): cash.configure, the company's cash-difference limit (UC-POS-009), for ADMIN only.
 -- The price code (slice 12d, c-64 a, the user's approved list of 2026-12-07, stage 1): sale_price.update for ADMIN and FIN_GER.
 -- The co-signature codes (slice 12d stage 3, decision 2): price_override.approve for ADMIN, FIN_GER and COM_GER (until slice 15);
 -- price_override.read for ADMIN, FIN_GER, AUDITOR and COM_GER.
 -- The store supervisor (slice 15b, D8, user 2026-12-10): the new profile SUPERVISOR_TIENDA (cash.read, cash.operate,
--- price_override.approve, price_override.read, sale.read, receipt.read, customer.read, product.read, stock.read, account.read,
--- dimension.read), supervisors company-wide; COM_GER loses price_override.approve (it keeps price_override.read). A database seeded
+-- price_override.approve, price_override.read, sale.read, receipt.read, customer.read, product.read, stock.read, account.lookup,
+-- dimension.lookup), supervisors company-wide; COM_GER loses price_override.approve (it keeps price_override.read). A database seeded
 -- before keeps COM_GER's grant (seeds only add): recreate it (README.md).
 -- The catalogue codes (user decision 2026-12-01, slice 12a stage 1): item_class.create and item_class.update for ADMIN and LOG_GER;
 -- item_account.update, which names the accounts steering the postings, for ADMIN only (as the system accounts, 2026-11-20).
@@ -69,6 +69,11 @@
 -- employee.verify and employee.block for ADMIN and FIN_GER (UC-SUP-010..015, BR-SUP-023).
 -- The non-FEL document (slice 14b stage 2, the 14-rest list's decision 3): supplier_invoice.post also for TESORERIA, for
 -- "Registrar factura y pagar" (UC-PAY-003 A6) and a support's upload and review (UC-PAY-035..037).
+-- The pickers' lookups (user decision 2026-12-21, register GEN-8, BR-AUTH-017, UC-COA-010, UC-DIM-005): account.lookup and
+-- dimension.lookup for CAJERO and SUPERVISOR_TIENDA, in place of the account.read and dimension.read they held only so their forms'
+-- pickers loaded (they no longer open the chart of accounts or the dimension screen), and for ADMIN, who holds every code. Every other
+-- profile that holds the read code needs no lookup code: the lookups accept either. A database seeded before keeps the old
+-- grants (seeds only add): recreate it (README.md).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -99,6 +104,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'customer_note.create'),
   ('ADMIN', 'numbering.read'),
   ('ADMIN', 'account.create'),
+  ('ADMIN', 'account.lookup'),
   ('ADMIN', 'account.read'),
   ('ADMIN', 'account.update'),
   ('ADMIN', 'approval_plan.read'),
@@ -124,6 +130,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'customer.update'),
   ('ADMIN', 'dimension.create'),
   ('ADMIN', 'dimension.delete'),
+  ('ADMIN', 'dimension.lookup'),
   ('ADMIN', 'dimension.read'),
   ('ADMIN', 'dimension.update'),
   ('ADMIN', 'isr_withholding.update'),
@@ -410,10 +417,10 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('COM_GER', 'sale.approve'),
   ('COM_GER', 'sale.read'),
   -- CAJERO (7d)
-  ('CAJERO', 'account.read'),
+  ('CAJERO', 'account.lookup'),
   ('CAJERO', 'cash.operate'),
   ('CAJERO', 'customer.read'),
-  ('CAJERO', 'dimension.read'),
+  ('CAJERO', 'dimension.lookup'),
   ('CAJERO', 'product.read'),
   ('CAJERO', 'receipt.create'),
   ('CAJERO', 'receipt.read'),
@@ -422,11 +429,11 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CAJERO', 'sale_note.create'),
   ('CAJERO', 'stock.read'),
   -- SUPERVISOR_TIENDA (slice 15b, D8, user 2026-12-10)
-  ('SUPERVISOR_TIENDA', 'account.read'),
+  ('SUPERVISOR_TIENDA', 'account.lookup'),
   ('SUPERVISOR_TIENDA', 'cash.operate'),
   ('SUPERVISOR_TIENDA', 'cash.read'),
   ('SUPERVISOR_TIENDA', 'customer.read'),
-  ('SUPERVISOR_TIENDA', 'dimension.read'),
+  ('SUPERVISOR_TIENDA', 'dimension.lookup'),
   ('SUPERVISOR_TIENDA', 'price_override.approve'),
   ('SUPERVISOR_TIENDA', 'price_override.read'),
   ('SUPERVISOR_TIENDA', 'product.read'),

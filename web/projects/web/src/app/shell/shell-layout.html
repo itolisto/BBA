@@ -15,9 +15,12 @@
             (clicked)="changeCompany()"
           />
         }
-        <!-- V231's footer (ADR-0024, 1c): the name, the profile and "Cerrar sesión"; the rest is on "Mi cuenta". -->
+        <!-- V231's footer (ADR-0024, 1c): the name, the profile and "Cerrar sesión"; the rest is on "Mi cuenta". The light/dark toggle sits on the name's row (ADR-0024, amendment 2026-12-21); "Mi cuenta" keeps its switch. -->
         <div footer class="user">
-          <span class="name" data-testid="user-name">{{ me.user.name }}</span>
+          <div class="identity">
+            <span class="name" data-testid="user-name">{{ me.user.name }}</span>
+            <bba-theme-toggle class="theme-toggle" tone="navy" />
+          </div>
           <span class="profile" data-testid="user-profile">{{ me.profile?.name ?? ('web.shell.noProfile' | translate) }}</span>
           <bba-button
             variant="outlined"

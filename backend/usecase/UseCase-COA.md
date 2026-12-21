@@ -13,7 +13,7 @@ Not written yet, with where each belongs:
 - A default branch per account: not ported. The branch of a line comes from the entry (UC-JRN-001), and the prototype's account card offers it only as "Según usuario y documento" (L11687); a user's default branch is not ported (decided with the design of increment 7d, 2026-11-26: a cash sale's branch is its cash session's, `UseCase-POS.md`).
 - The account nature (BR-COA-003) on the card. The statements do not need it: they classify by code prefix (BR-FIN-004..006).
 - Locking the accounts a system role names against a change of their status: done, UC-COA-008 E4 refuses it and the database's `account_system_role_guard` keeps it.
-- Account lookup for pickers in other screens (server-side search).
+- Account lookup for pickers in other screens (server-side search): written 2026-12-21 as UC-COA-010 (BR-AUTH-017): active posting accounts, strict for a holder of `account.lookup` without `account.read`.
 
 Never ported: opening the chart in the prototype can empty sales, purchases, entries and the audit log (`backupDemo41` L11415-11429, reached from `openPlan41` L11712). Here, reading the chart writes nothing.
 
@@ -94,6 +94,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | UC-COA-007 | Change a system account | `PUT /api/v1/system-accounts/{role}` | `account.update` | BR-COA-007, BR-TRE-007, BR-INV-015, BR-APR-005 |
 | UC-COA-008 | Inactivate an account, with a reason | `POST /api/v1/accounts/{id}/deactivate` | `account.update` | BR-COA-009 |
 | UC-COA-009 | Reactivate an account | `POST /api/v1/accounts/{id}/reactivate` | `account.update` | BR-COA-009 |
+| UC-COA-010 | Look up accounts for a form's pickers | `GET /api/v1/account-lookup` | `account.lookup` or `account.read` (decided by the service) | BR-AUTH-017, BR-COA-007, BR-INV-032, BR-APR-005 |
 
 ---
 
@@ -120,18 +121,21 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 - [UC-COA-009: Reactivate an account](COA/UC-COA-009.md)
 
+- [UC-COA-010: Look up accounts for a form's pickers](COA/UC-COA-010.md)
+
 ## Implementation Status
 
 | UC | Status |
 |---|---|
 | UC-COA-001 | Implemented (backend and web). Revised 2026-12-19 (T-ASOC S1): the family is the account's own `chart_family` when it names one (BR-COA-005); `family` is `COALESCE(chart_family, <first digit>)`, so a V41 company's counts do not move |
-| UC-COA-002 | Implemented (backend and web) |
+| UC-COA-002 | Implemented (backend and web); 2026-12-21 (BR-AUTH-017): a holder of `account.lookup` alone answers `403` with `account.read`; TC-COA-002-13 (`AccountListApiTest`) |
 | UC-COA-003 | Implemented (backend and web). Revision designed and built 2026-12-08 (slice 18c, web only; stage 5): A1, the annual budget in force on the card (`chart/account-card.ts`, UC-REP-010 with `accountId` through `@bba/api/rep`), for a posting account of families 4 to 6 and `budget.read`; e2e TC-COA-003-11 (`web/e2e/reporting.budget.spec.ts`). Departure from the test case as designed: the e2e stack seeds no budget, so the spec marks its accounts budgetable as `admin@` and approves a first version of the current year when there is none (an approved version is never undone; no other spec reads it). |
 | UC-COA-004 | Implemented (backend and web); slice 12e: `partnerKind` (BR-COA-008), backend built (stage 1), web built (stage 2: "Tipo de socio requerido" on the account card) |
 | UC-COA-005 | Implemented (backend and web); revised 2026-12-19 (V338 F3, C-COA1 and C-COA2): A3 from the chart's header with a parent picker, A4 the three "Exigir" flags and three defaults at creation (E9 to E11, TC-COA-005-19..24), migration `V20261219030000__coa_account_create_settings`; and revised and built 2026-12-19 (T-ASOC S1 stage 1, V338:Q8 and Q14): A5, the role chosen in a company with its own chart, migration `V20261219040000__coa_own_chart` (`account.chart_family`, `account.result_section`, `ledger_chart_setting`), `AccountOwnChartApiTest` (TC-COA-005-25..28) |
 | UC-COA-006 | Revised, built 2026-12-14 (T-PRL P2: the fifty-first role `PAYROLL_ADVANCES` on 112040113, BR-COA-007); as built before it: built (backend and web); the role `YEAR_RESULT` built with slice 22 (2026-12-12; provisional on a-55, V41's 311040101, its label on "Cuentas del sistema" with it); the thirtieth and thirty-first roles `CUSTOMER_ADVANCES` and `VAT_WITHHELD_RECEIVED` built with slice 14f stage 1 (2026-12-11; provisional on a-63 and a-39, their labels on "Cuentas del sistema" with them); the twenty-eighth role `ADVANCES` built with slice 14c-1 (2026-12-11; provisional on a-52, its label on "Cuentas del sistema" with it); the twenty-third to twenty-seventh roles, the five tax roles of BR-TAX-026, built with slice 14h (2026-12-11; provisional on N-9, their labels on "Cuentas del sistema" with them); the twenty-first and twenty-second roles `CASH_SHORTAGE_RECEIVABLE` and `CASH_OVERAGE` built with slice 15b stage 4 (2026-12-11; provisional on a-32, their labels on "Cuentas del sistema" with them); the twentieth role `FUEL_IDP` built with slice 17-rest stage 5 (2026-12-10; provisional on a-66, its label on "Cuentas del sistema" with it); the eighteenth and nineteenth roles `ASSET_SALE_REVENUE` and `ASSET_SALE_COST` built with slice 19c stage 1 (2026-12-09; their labels on "Cuentas del sistema" with them); the seventeenth role `INVENTORY_ADJUSTMENT` built with slice 17-adj stage 2 (2026-12-08; its label on "Cuentas del sistema" with it); the sixteenth role `ASSET_WRITE_OFF` built with slice 19b stage 2 (2026-12-08); the fifteenth role `SUPPLIERS_FOREIGN` built with slice T-SUP stage 2 (2026-12-08; its label on "Cuentas del sistema" with it; TC-COA-007-16); the two roles of increment 7d built 2026-11-26 (`CASH_DIFFERENCE`, `CARD_RECEIVABLES`; TC-POS-003-12; migration `coa_cash_roles`), their labels on "Cuentas del sistema" with it (web 2026-11-26); the fourteenth role `CARD_FEES` designed with increment 10a (2026-11-26; TC-TRE-015-04; migration `coa_card_fees_role`), backend built 2026-11-26 (10a stage 2, `V20261126140000__coa_card_fees_role`; TC-COA-006-02 counts fourteen; seeded on the provisional company sub-account 613010109 until the fix round of 10a, 2026-11-27, then on V41's 613010104, a-33 asking the accountant to confirm it; a database seeded before keeps 613010109 until the role is moved through UC-COA-007); its label on "Cuentas del sistema" added to the web's translations, the e2e TC-COA-006-01 counting fourteen |
 | UC-COA-008 | Implemented (backend and web); slice T1-inact, 2026-12-12 (`V20261212075000__coa_account_inactivation`, `account_status_guard`; holds through `ledger.api.AccountInactivationHolds`, answered by `treasury`, `inventory`, `partners` and `assets`) |
 | UC-COA-009 | Implemented (backend and web); slice T1-inact, 2026-12-12 |
+| UC-COA-010 | Implemented (backend and web) 2026-12-21 (BR-AUTH-017, register GEN-8): `ledger.coa`'s `AccountLookupController`/`AccountLookupService`, `GET /api/v1/account-lookup`; BR-INV-032's test moved to `ledger.api.ConsumptionAccounts` (one copy, called by `inventory`'s `StockAdjustmentService` as well); web: `lookUpAccountsByRole`/`lookUpAccountsById`/`lookUpConsumptionAccounts` in `widgets`; TC-COA-010-01..06 in `AccountLookupApiTest` (`ledger`), TC-COA-010-07 in `AccountLookupConsumptionApiTest` (`inventory`, which sees both paths) |
 | UC-COA-007 | Implemented (backend and web); sets the two roles of increment 7d, built 2026-11-26; one role per account (E7, A2, TC-COA-007-14), fix round of 7d 2026-11-26 (backend and web); slice 12a stage 3 (2026-12-02): the accounts of catalogue nodes and products controlled (BR-INV-015) through `ledger.api.ControlledAccounts`, answered by `inventory` (E6, TC-COA-007-15) |
 
 Backend built on 2026-11-13 in `backend/modules/ledger` (package `ledger.coa`); every `api` test case above is a test named by its `TC` id, run against the real V41 chart. Web built on 2026-11-14 in `web/projects/areas/ledger` (route `/contabilidad/plan-de-cuentas?familia=<family>&cuenta=<id>`); every `e2e` test case above is a Playwright spec named by its `TC` id (`web/e2e/coa.chart.spec.ts`), run against the seeded V41 chart. TC-COA-004-14 signs in as the seeded `AUDITOR`, who holds `account.read` without `account.update`; the server's refusal of a write is TC-COA-004-13. Below md the account card follows the tree instead of opening as a drawer (design-system skill, `components.md`, "Built").
@@ -144,8 +148,8 @@ UC-COA-005 (2026-11-20): backend in `ledger.coa` (`AccountService.create`), the 
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-COA-001..007 (UC-COA-005 also for `account.update`, E9) |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-COA-001..007 |
+| `AUTH_FORBIDDEN` | 403 | UC-COA-001..007 (UC-COA-005 also for `account.update`, E9), UC-COA-010 (E1, and E2 with `params.permission` `account.read`) |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-COA-001..007, UC-COA-010 |
 | `COA_ACCOUNT_HELD` | 422 | UC-COA-007 |
 | `COA_ACCOUNT_ROLE_TAKEN` | 422 | UC-COA-007 (fix round of 7d, 2026-11-26) |
 | `COA_ACCOUNT_INACTIVE` | 422 | UC-COA-007 |
@@ -161,10 +165,10 @@ UC-COA-005 (2026-11-20): backend in `ledger.coa` (`AccountService.create`), the 
 | `CSRF_TOKEN_INVALID` | 403 | UC-COA-004, UC-COA-005, UC-COA-007 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-COA-005 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-COA-005 |
-| `PAGE_SIZE_INVALID` | 400 | UC-COA-002 |
-| `QUERY_PARAM_INVALID` | 400 | UC-COA-001, UC-COA-002, UC-COA-006 |
+| `PAGE_SIZE_INVALID` | 400 | UC-COA-002, UC-COA-010 |
+| `QUERY_PARAM_INVALID` | 400 | UC-COA-001, UC-COA-002, UC-COA-006, UC-COA-010 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-COA-003, UC-COA-004, UC-COA-007 |
-| `SORT_FIELD_INVALID` | 400 | UC-COA-001, UC-COA-002 |
+| `SORT_FIELD_INVALID` | 400 | UC-COA-001, UC-COA-002, UC-COA-010 |
 | `VALIDATION_FAILED` | 400 | UC-COA-004 (field codes `INVALID_FORMAT`, `REQUIRED`, `UNKNOWN_FIELD`), UC-COA-005 (also `TOO_LONG`, `REFERENCE_NOT_FOUND`), UC-COA-007 |
 | `VERSION_CONFLICT` | 412 | UC-COA-004, UC-COA-007 |
 | `VERSION_REQUIRED` | 428 | UC-COA-004, UC-COA-007 |
@@ -173,7 +177,8 @@ UC-COA-005 (2026-11-20): backend in `ledger.coa` (`AccountService.create`), the 
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `account.read` | UC-COA-001, UC-COA-002, UC-COA-003, UC-COA-006 | `ADMIN`, `AUDITOR`, `CONTADOR`, `FIN_GER` (confirmed 2026-11-16 and 2026-11-18) |
+| `account.read` | UC-COA-001, UC-COA-002, UC-COA-003, UC-COA-006; also opens UC-COA-010 with any filter | `ADMIN`, `AUDITOR`, `CONTADOR`, `FIN_GER` (confirmed 2026-11-16 and 2026-11-18), and the profiles `PERMISSIONS.md` lists; no longer `CAJERO` nor `SUPERVISOR_TIENDA` (2026-12-21) |
+| `account.lookup` | UC-COA-010 (a targeted question: `systemRole`, `id` or `purpose`) | `ADMIN` (every code), `CAJERO`, `SUPERVISOR_TIENDA` (user decision 2026-12-21) |
 | `account.update` | UC-COA-004, UC-COA-007, UC-COA-008, UC-COA-009 | `ADMIN` only (user decision 2026-11-20) |
 | `account.create` | UC-COA-005 | `ADMIN` only (user decision 2026-11-20) |
 

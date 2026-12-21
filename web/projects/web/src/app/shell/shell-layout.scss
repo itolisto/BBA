@@ -16,7 +16,18 @@
   }
 }
 
+// The name's row: the name takes the width and wraps (long names), the theme toggle stays at its right, top-aligned. The compact
+// button's negative block margin makes it no taller than the name's line, so the footer gains no height (ADR-0024, amendment 2026-12-21).
+.identity {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .name {
+  flex: 1;
+  min-width: 0;
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-overline);
@@ -24,8 +35,10 @@
   overflow-wrap: anywhere;
 }
 
-.profile {
-  font-size: var(--font-size-caption);
+// The theme toggle on the navy footer (`bba-theme-toggle` tone navy): its own colours; here only its place, no taller than the name's line.
+.theme-toggle {
+  flex: none;
+  margin-block: calc(-1 * var(--space-2));
 }
 
 // No top bar (ADR-0024, 1f): below md the menu button floats at the page's corner, on a surface so it reads on any page.

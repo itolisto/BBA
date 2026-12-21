@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { BalanceCheckSection, ControlsResponse } from '@bba/api';
+import { SessionStore } from '@bba/core';
 import {
   BannerComponent,
   CardComponent,
@@ -19,7 +20,7 @@ import { DashboardsApi } from '../dashboards/dashboards-api';
 import { plural } from '../dashboards/figures';
 import {
   type ScreenLink,
-  approvalLink,
+  approvalLinkFor,
   olderBatchesLink,
   openStatementsLink,
   pendingLink,
@@ -35,7 +36,8 @@ interface WaitingRow {
   readonly label: string;
   readonly count: number;
   readonly detail: string | null;
-  readonly link: ScreenLink;
+  /** Null when the person cannot open the list: the count shows with no link (`approvalLinkFor`). */
+  readonly link: ScreenLink | null;
   /** A second link under the detail: the batches imported before the received DTEs' window. */
   readonly extra?: { readonly label: string; readonly link: ScreenLink };
 }
@@ -66,6 +68,7 @@ interface WaitingRow {
 export class ControlsPage {
   private readonly api = inject(DashboardsApi);
   private readonly translate = inject(TranslateService);
+  private readonly store = inject(SessionStore);
 
   protected readonly loader = new Loader<ControlsResponse>();
   protected readonly report = computed(() => this.loader.data);
@@ -204,7 +207,7 @@ export class ControlsPage {
         detail: round.oldestOpenedAt
           ? t('reporting.controls.openedSince', { date: formatInstant(round.oldestOpenedAt).slice(0, 10) })
           : null,
-        link: approvalLink(round.subject)
+        link: approvalLinkFor(round.subject, (code) => this.store.can(code))
       });
     }
     return rows;

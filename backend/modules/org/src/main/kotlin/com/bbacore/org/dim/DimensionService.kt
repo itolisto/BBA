@@ -433,9 +433,9 @@ internal class DimensionService(
 
     private fun versionConflict(current: Long) = ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to current))
 
-    private companion object {
-        const val REGION_ID = "regionId"
-        const val ESTABLISHMENT_ID = "establishmentId"
+    companion object {
+        private const val REGION_ID = "regionId"
+        private const val ESTABLISHMENT_ID = "establishmentId"
 
         /** [column] in lower case without the accents of Spanish, in SQL; [fold] does the same to the search text. */
         fun folded(column: String) = "translate(lower($column), 'áéíóúü', 'aeiouu')"

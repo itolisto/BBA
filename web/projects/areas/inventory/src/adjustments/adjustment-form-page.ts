@@ -33,7 +33,15 @@ import {
   formatQuantity,
   parseQuantity
 } from '@bba/ui';
-import { loadBranches, loadDimensionOptions, loadSuppliers, supplierOptions } from '@bba/widgets';
+import {
+  canLookUpAccounts,
+  canLookUpDimensions,
+  loadBranches,
+  loadDimensionOptions,
+  loadSuppliers,
+  lookUpConsumptionAccounts,
+  supplierOptions
+} from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import { linePath } from '../openings/opening-rules';
@@ -93,8 +101,8 @@ type Line = ReturnType<typeof newLine>;
 
 /**
  * "Nuevo ajuste" (UC-INV-032): the branch, the reason (only those whose extra the user can pick: the supplier needs
- * `supplier.read`, the consumption account `account.read`), the reason's extra (the supplier, the count's reference or the
- * consumption account), a cost centre for who reads them (`dimension.read`), notes, and 1 to 100 lines: the product, the direction
+ * `supplier.read`, the consumption account `account.lookup` or `account.read`), the reason's extra (the supplier, the count's reference or the
+ * consumption account), a cost centre for who reads them (`dimension.lookup` or `dimension.read`), notes, and 1 to 100 lines: the product, the direction
  * only for an exchange, the quantity, and for an entry an optional value (pre-filled for `stock_cost.read` at the product's average
  * at the branch; an exit has no value field: it leaves at the average when approved). Each line shows the product's stock at the
  * branch, and an exit above it is refused here as the API would (BR-INV-002). "Solicitar" sends one `Idempotency-Key`, kept on a
@@ -131,7 +139,7 @@ export class AdjustmentFormPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
 
-  protected readonly canCostCenter = this.session.can('dimension.read');
+  protected readonly canCostCenter = canLookUpDimensions((code) => this.session.can(code));
   private readonly canCosts = this.session.can('stock_cost.read');
   protected readonly maxLines = MAX_LINES;
   protected readonly notesLength = NOTES_LENGTH;
@@ -212,7 +220,7 @@ export class AdjustmentFormPage implements OnInit {
         loadBranches(this.api),
         this.loadProducts(),
         this.session.can('supplier.read') ? loadSuppliers(this.suppliersApi) : Promise.resolve([]),
-        this.session.can('account.read') ? this.loadConsumptionAccounts() : Promise.resolve([]),
+        canLookUpAccounts((code) => this.session.can(code)) ? this.loadConsumptionAccounts() : Promise.resolve([]),
         this.canCostCenter ? loadDimensionOptions(this.dimensions) : Promise.resolve(null)
       ]);
       this.choices.set({
@@ -241,19 +249,12 @@ export class AdjustmentFormPage implements OnInit {
   }
 
   /**
-   * The consumption accounts (BR-INV-032): active posting accounts of the expense family (UC-COA-006, `account.read`). The API also
-   * refuses one a system role, a subledger group, a bank or an item names; those come back as its refusal.
+   * The consumption accounts (BR-INV-032, UC-COA-010 A3): `purpose=CONSUMPTION` answers only what the request's own test allows
+   * (`account.lookup` or `account.read`), so a picker never offers an account the server would refuse; a refused lookup fails the page.
    */
   private async loadConsumptionAccounts(): Promise<ComboOption[]> {
-    const options: ComboOption[] = [];
-    for (let page = 1; ; page++) {
-      const answer = await firstValueFrom(this.coa.listAccounts({ query: { family: ['EXPENSE'], page, size: MAX_PAGE_SIZE } }));
-      for (const account of answer.items) {
-        if (account.role === 'POSTING' && account.status === 'ACTIVE')
-          options.push({ value: account.id, code: account.code, label: account.name });
-      }
-      if (!answer.page.hasNext) return options;
-    }
+    const accounts = await lookUpConsumptionAccounts(this.coa);
+    return accounts.map((account) => ({ value: account.id, code: account.code, label: account.name }));
   }
 
   protected choiceList(name: 'branches' | 'suppliers' | 'accounts' | 'costCenters'): ComboOption[] {

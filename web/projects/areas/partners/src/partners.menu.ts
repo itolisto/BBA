@@ -31,7 +31,9 @@ export const PARTNERS_MENU: MenuGroup = {
       label: 'partners.menu.customerApprovals',
       icon: 'fact_check',
       route: '/socios/clientes/aprobaciones',
-      permission: 'customer.read'
+      // UC-CLI-001 A5 (2026-12-21): the tray is offered to who works in it; a holder of `customer.read` alone keeps "Clientes".
+      permission: 'customer.review',
+      anyOf: ['customer.approve', 'customer.create']
     },
     {
       // Slice 14b stage 4 (UC-SUP-010): V231 has no employee master, so no slot in the rail's catalogue; it sits in "Nómina".

@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { CashSessionResponse, CashSettingsResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -27,7 +27,7 @@ import {
   formatInstant,
   formatMoney
 } from '@bba/ui';
-import { loadDimensionOptions } from '@bba/widgets';
+import { canLookUpDimensions, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import {
@@ -308,7 +308,7 @@ export class CashSessionsPage implements OnInit {
   /** A1/A2: who reads every session sees the cashier filter; a cashier alone reads "Mis sesiones de caja". */
   protected readonly canReadAll = this.session.can('cash.read');
   protected readonly canOperate = this.session.can('cash.operate');
-  protected readonly canBranches = this.session.can('dimension.read');
+  protected readonly canBranches = canLookUpDimensions((code) => this.session.can(code));
   /** UC-POS-009: who may change the company's cash-difference limit (`ADMIN`). */
   protected readonly canConfigure = this.session.can('cash.configure');
   /** UC-POS-008: the limit, for who reads or operates cash or may configure it. */
@@ -437,8 +437,10 @@ export class CashSessionsPage implements OnInit {
   private async loadBranchChoices(): Promise<void> {
     try {
       this.branchChoices.set([...(await loadDimensionOptions(this.dim)).branches]);
-    } catch {
+    } catch (error) {
+      // A refused or failed lookup is said, never read as \"no branches\" (BR-AUTH-017).
       this.branchChoices.set([]);
+      this.toast.error(errorKey(toApiError(error).code));
     }
   }
 

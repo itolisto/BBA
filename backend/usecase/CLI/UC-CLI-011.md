@@ -11,6 +11,8 @@
 
 **Preconditions:** Permission `customer.read`.
 
+**The tab "Lotes" (2026-12-21, UC-CLI-001 A5):** the web offers it as a tab of the tray, so it opens for `customer.review`, `customer.approve` or `customer.create`; the endpoint keeps `customer.read`.
+
 **Postconditions (Success):** none; a read.
 
 **Rules:** BR-CLI-014, BR-APR-005

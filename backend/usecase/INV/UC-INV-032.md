@@ -11,6 +11,8 @@
 
 **Preconditions:** Permissions `stock_adjustment.read` and `stock_adjustment.create`.
 
+**The pickers (2026-12-21, BR-AUTH-017):** the consumption account of a `CONSUMO_INTERNO` request is chosen from UC-COA-010 with `purpose=CONSUMPTION` (the accounts BR-INV-032's test allows, `account.lookup` or `account.read`), which replaces the expense family's list of UC-COA-002; the cost centre reads UC-DIM-005. `CAJERO` holds the lookup codes and requests a consumption adjustment (TC-INV-032-09). E5 stays as the server's check at the request and the approval.
+
 **Postconditions (Success):** An adjustment `PENDIENTE` with its number, its lines and its round `OPEN` with the `SUBMIT` step by the requester; an `audit_event` `stock_adjustment.request` with the number, the branch, the reason and the lines (products and quantities; no value). No movement and no entry.
 
 **Rules:** BR-INV-030, BR-INV-032, BR-INV-017, BR-INV-002, BR-NUM-002, BR-APR-005
@@ -21,7 +23,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Opens "Nuevo ajuste": branch, reason, the reason's extra, an optional cost centre (offered to holders of `dimension.read`), notes, and 1 to 100 lines (product, direction when the reason is `CAMBIO_PROVEEDOR`, quantity, and for an entry an optional value, pre-filled for a holder of `stock_cost.read` from the product's average at the branch or, with no stock there, its last purchase's net unit cost when the user may read purchases); the form shows each exit's stock at the branch; "Solicitar" |
+| 1 | User | Opens "Nuevo ajuste": branch, reason, the reason's extra, an optional cost centre (offered to holders of `dimension.lookup` or `dimension.read`, UC-DIM-005, BR-AUTH-017, 2026-12-21), notes, and 1 to 100 lines (product, direction when the reason is `CAMBIO_PROVEEDOR`, quantity, and for an entry an optional value, pre-filled for a holder of `stock_cost.read` from the product's average at the branch or, with no stock there, its last purchase's net unit cost when the user may read purchases); the form shows each exit's stock at the branch; "Solicitar" |
 | 2 | Web | Sends `POST /api/v1/stock-adjustments` with the body and an `Idempotency-Key` |
 | 3 | System | Validates the body (types, limits, the reason's extras, the lines' directions, a product once; unknown fields refused) |
 | 4 | System | Reads shared: the branch (active, the company's), the cost centre (active), the supplier (the company's), the consumption account (BR-INV-032) and the products (the company's, active, `PRODUCTO`; for `CONSUMO_INTERNO` each for consumption, BR-INV-017) |
@@ -113,3 +115,4 @@
 | TC-INV-032-06 | Not enough stock | A product with 6 000 at the branch; another with no record there | An exit of 6 001; an exit of the other; an entry of the other | `422 INV_INSUFFICIENT_STOCK` twice, `params.available` 6 000 then 0; the entry `201` | Exactly 6 000 succeeds | api |
 | TC-INV-032-07 | Idempotent replay and no permission | A user with `stock_adjustment.read` only | The same key and body twice; the same key with another body; a request as that user | The stored `201` twice, one adjustment; `422 IDEMPOTENCY_KEY_REUSED`; `403` with `params.permission` `stock_adjustment.create` | One number taken | api |
 | TC-INV-032-08 | A requested product keeps its kind | A product with no movement named by a pending entry adjustment | Change its kind (UC-INV-005); as the owner role, the same `UPDATE` | `409 INV_PRODUCT_HAS_HISTORY` with `params.history` `["STOCK_ADJUSTMENT"]`; the database refuses it (BR-INV-010) | The kind unchanged | api |
+| TC-INV-032-09 | The cashier requests "Consumo interno" with the lookups only (BR-AUTH-017, 2026-12-21) | The seeded cashier (`cajero`: `stock_adjustment.create`, `account.lookup`, `dimension.lookup`, no `account.read` nor `dimension.read`); a product available for consumption with stock at 0101 | "Nuevo ajuste", reason "Consumo interno": the consumption account picker (`purpose=CONSUMPTION`), an expense account, a cost centre, a product line, "Solicitar" | The request is accepted `PENDIENTE` with its number | The account picker lists only accounts that pass E5 (none a system role, bank or item names); the cost centre picker lists the active cost centres; no `/api` answer is a 403 | e2e |

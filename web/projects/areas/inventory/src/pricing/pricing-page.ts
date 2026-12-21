@@ -27,6 +27,7 @@ import {
   formatDate,
   formatMoney
 } from '@bba/ui';
+import { canLookUpDimensions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { BranchPriceDialog, type BranchPriceDialogData } from './branch-price-dialog';
@@ -649,16 +650,17 @@ export class PricingPage implements OnInit {
     void this.router.navigate(['/inventario/descuentos']);
   }
 
-  /** The branches to pick from: the stock answer's (`stock.read`), else the dimension's (`dimension.read`). */
+  /** The branches to pick from: the stock answer's (`stock.read`), else the dimension lookup's (`dimension.lookup` or `dimension.read`). */
   protected async loadBranches(): Promise<void> {
     this.branches.set({ state: 'loading' });
     try {
       let items: BranchRef[] = [];
       if (this.session.can('stock.read')) {
         items = (await firstValueFrom(this.api.getStock({ query: { size: 1 } }))).branches;
-      } else if (this.session.can('dimension.read')) {
-        const answer = await firstValueFrom(this.dim.listDimensionValues({ path: { kind: 'branches' }, query: { size: 200 } }));
-        items = answer.items.map((value) => ({ id: value.id, code: value.code, name: value.name, active: value.active }));
+      } else if (canLookUpDimensions((code) => this.session.can(code))) {
+        // UC-DIM-005: the active branches (`dimension.lookup` or `dimension.read`).
+        const answer = await firstValueFrom(this.dim.lookupDimensionValues({ path: { kind: 'branches' }, query: { size: 200 } }));
+        items = answer.items.map((value) => ({ id: value.id, code: value.code, name: value.name, active: true }));
       }
       this.branches.set(items.length > 0 ? { state: 'ready', items } : { state: 'none' });
     } catch (error) {

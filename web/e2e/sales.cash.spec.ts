@@ -15,9 +15,10 @@ import {
   setDifferenceLimit,
   voidCorrections
 } from './support/cash';
+import { setCostCenterSettings, watchApi } from './support/lookups';
 import { confirmDialog, pick } from './support/purchase-orders';
 import { importLines, lineReference, resetStatements } from './support/reconciliation';
-import { type SaleJson, money, voidSales } from './support/sales';
+import { type SaleJson, dimensionId, money, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
@@ -253,6 +254,67 @@ test.describe('UC-POS-005 Close a cash session', () => {
         finance,
         sales.map((sale) => sale.id)
       );
+    }
+  });
+  test('TC-POS-005-21 the cashier closes with a difference, the dimensions prefilled from the lookups', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const admin = await personPage(browser, USERS.admin);
+    const sales: SaleJson[] = [];
+    await closeOpenSessions(page);
+    await setDifferenceLimit(admin, 10_000);
+    // The shortage account (CASH_DIFFERENCE, 613010108) requires a cost centre and names "01 Administración"; the overage account
+    // (CASH_OVERAGE, 421010105) names "03 Operaciones" (set so the lookup answers both roles with a default). Both are put back in `finally`.
+    const restoreShortage = await setCostCenterSettings(admin, '613010108', 'EXPENSE', {
+      require: true,
+      costCenterId: await dimensionId(admin, 'cost-centers', '01')
+    });
+    const restoreOverage = await setCostCenterSettings(admin, '421010105', 'INCOME', {
+      require: true,
+      costCenterId: await dimensionId(admin, 'cost-centers', '03')
+    });
+    const api = watchApi(page);
+    try {
+      const session = await openSession(page);
+      sales.push(await counterSale(page, 2));
+      const expected = sales[0].total;
+
+      await page.goto('/ventas/caja');
+      await page.getByTestId('close-session').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('close-expected')).toHaveText(`Q ${money(expected)}`);
+      const cost = dialog.getByTestId('close-cost-center');
+      await dialog
+        .getByTestId('close-count')
+        .locator('input')
+        .fill(money(expected - 500));
+      await expect(dialog.getByTestId('close-difference')).toContainText('Faltante de Q 5.00');
+      // The shortage account's default is proposed and the field is marked required, with no picker touched.
+      await expect(cost.getByRole('combobox')).toHaveValue(/Administración/);
+      await expect(cost).toContainText('Obligatorio: la cuenta de la diferencia lo exige');
+
+      await dialog.getByTestId('close-notes').getByRole('textbox').fill('Billete de Q5 faltante (e2e, lookups)');
+      await dialog.getByTestId('confirm-close').getByRole('button').click();
+
+      await expect(
+        page.getByText(new RegExp(`Caja ${session.number} cerrada con un faltante de Q 5\\.00; se registró la partida EG-\\d{4}-\\d{6}\\.`))
+      ).toBeVisible();
+      await expect(page.getByTestId('session-status')).toHaveText('Cerrada');
+      expect((await sessionOf(page, session.id)).difference).toBe(-500);
+
+      expect(api.requests.some((line) => line.startsWith('GET /api/v1/account-lookup'))).toBe(true);
+      expect(api.requests.some((line) => line.startsWith('GET /api/v1/dimension-lookup/cost-centers'))).toBe(true);
+      expect(api.screenReads()).toEqual([]);
+      expect(api.forbidden).toEqual([]);
+    } finally {
+      await closeOpenSessions(page);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+      await restoreShortage();
+      await restoreOverage();
+      await setDifferenceLimit(admin, SEEDED_LIMIT);
     }
   });
   test('TC-POS-005-17 a close above the limit on screen', async ({ page, browser }) => {

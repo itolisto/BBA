@@ -12,9 +12,9 @@ import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.inventory.api.ItemPostingAccounts
 import com.bbacore.kernel.UuidV7
-import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.AccountRef
 import com.bbacore.ledger.api.Accounts
+import com.bbacore.ledger.api.ConsumptionAccounts
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
 import com.bbacore.ledger.api.PostingCommand
@@ -66,8 +66,7 @@ internal class StockAdjustmentService(
     private val approvals: Approvals,
     private val dimensions: Dimensions,
     private val accounts: Accounts,
-    private val holds: List<AccountHolds>,
-    private val controlled: ItemControlledAccounts,
+    private val consumption: ConsumptionAccounts,
     private val systemAccounts: SystemAccounts,
     private val suppliers: Suppliers,
     private val itemAccounts: JdbcItemAccounts,
@@ -659,25 +658,11 @@ internal class StockAdjustmentService(
     }
 
     /**
-     * BR-INV-032: the consumption account is an active posting account of family 6 that passes a supplier invoice's expense line's
-     * test (BR-PAY-009): no system role names it, not in the group of a subledger role's account, not a bank account's ledger account,
-     * not an item's or a node's account nor in the group of one named as inventory. The first failing reason, in this order; null
-     * when allowed.
+     * BR-INV-032: the consumption account passes `ledger.api.ConsumptionAccounts`, the one copy of the test (active posting account of
+     * family 6 that a supplier invoice's expense line may take, BR-PAY-009); its first failing reason, or null when allowed.
      */
-    private fun consumptionAccountRefusal(account: AccountRef): ApiException? {
-        val reason =
-            when {
-                account.role != POSTING -> "NOT_POSTING"
-                account.status != ACTIVE -> "INACTIVE"
-                account.family != EXPENSE -> "NOT_EXPENSE"
-                account.systemRoles.isNotEmpty() -> "SYSTEM_ROLE"
-                account.subledgerGroup -> "SUBLEDGER_GROUP"
-                holds.any { it.holder(HOLD_ROLE, account.id) != null } -> "BANK_ACCOUNT"
-                account.id in controlled.controlledAmong(listOf(account.id)) -> "ITEM_ACCOUNT"
-                else -> return null
-            }
-        return ApiException(InvErrorCode.INV_CONSUMPTION_ACCOUNT_NOT_ALLOWED, mapOf("reason" to reason))
-    }
+    private fun consumptionAccountRefusal(account: AccountRef): ApiException? =
+        consumption.refusal(account)?.let { ApiException(InvErrorCode.INV_CONSUMPTION_ACCOUNT_NOT_ALLOWED, mapOf("reason" to it)) }
 
     private fun insufficient(
         product: String,
@@ -951,12 +936,6 @@ internal class StockAdjustmentService(
         const val PRODUCT_ID = "productId"
         const val VALUE = "value"
         private const val JOURNAL_READ = "journal.read"
-        private const val POSTING = "POSTING"
-        private const val ACTIVE = "ACTIVE"
-        private const val EXPENSE = "EXPENSE"
-
-        /** The role an account is asked of `AccountHolds` with: one outside the subledger roles (as purchasing's expense lines). */
-        private const val HOLD_ROLE = "CASH"
         private const val MAX_DESCRIPTION = 200
         private const val ENTRY_TYPE = "AJ"
         private const val KIND_IN = "AJUSTE_ENTRADA"

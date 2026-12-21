@@ -37,6 +37,7 @@ internal enum class DimPermission(
 ) : PermissionCode {
     DIMENSION_CREATE(DimPermissions.DIMENSION_CREATE),
     DIMENSION_DELETE(DimPermissions.DIMENSION_DELETE),
+    DIMENSION_LOOKUP(DimPermissions.DIMENSION_LOOKUP),
     DIMENSION_READ(DimPermissions.DIMENSION_READ),
     DIMENSION_UPDATE(DimPermissions.DIMENSION_UPDATE),
 }
@@ -44,6 +45,7 @@ internal enum class DimPermission(
 internal object DimPermissions {
     const val DIMENSION_CREATE = "dimension.create"
     const val DIMENSION_DELETE = "dimension.delete"
+    const val DIMENSION_LOOKUP = "dimension.lookup"
     const val DIMENSION_READ = "dimension.read"
     const val DIMENSION_UPDATE = "dimension.update"
 }

@@ -2,7 +2,8 @@ import { type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import { closeOpenSessions, openSession, sessionOf } from './support/cash';
 import { branchId, productByCode } from './support/inventory';
-import { SALE_BRANCH, money, saleOf, voidSales } from './support/sales';
+import { setCostCenterSettings, watchApi } from './support/lookups';
+import { COST_CENTER, SALE_BRANCH, dimensionId, money, saleOf, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
@@ -55,6 +56,44 @@ test.describe('UC-POS-003 Open a cash session', () => {
       await expect(expectedCash(page)).toHaveText('Q 500.00');
     } finally {
       // Closed with the count of Q500.00: no difference.
+      await closeOpenSessions(page);
+    }
+  });
+
+  test('TC-POS-003-18 the cashier opens a session from the branch picker with the lookup only', async ({ page }) => {
+    await signIn(page, USERS.cashier);
+    await closeOpenSessions(page);
+    await freeTerminal(page, await branchId(page, SALE_BRANCH));
+    const api = watchApi(page);
+    try {
+      await page.goto('/ventas/caja');
+      await expect(page.getByRole('heading', { name: 'Caja', level: 1 })).toBeVisible();
+      await page.getByTestId('open-session').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('heading', { name: 'Apertura de caja' })).toBeVisible();
+      await dialog.getByRole('combobox', { name: 'Sucursal' }).click();
+
+      // The picker lists the active branches: code and name, nothing of a region, a department or an establishment.
+      const lookup = (await (await page.request.get('/api/v1/dimension-lookup/branches?size=200')).json()) as {
+        items: { id: string; code: string; name: string }[];
+      };
+      expect(lookup.items.length).toBeGreaterThan(0);
+      for (const item of lookup.items) expect(Object.keys(item).sort()).toEqual(['code', 'id', 'name']);
+      const options = page.getByRole('option');
+      await expect(options).toHaveCount(lookup.items.length);
+      for (const item of lookup.items) await expect(options.filter({ hasText: item.code }).first()).toContainText(item.name);
+
+      await page.getByRole('option', { name: /^0101/ }).click();
+      await expect(dialog.getByTestId('open-terminal').getByRole('combobox')).not.toHaveText('');
+      await dialog.getByTestId('open-float').locator('input').fill('200.00');
+      await dialog.getByTestId('confirm-open').getByRole('button').click();
+      await expect(page.getByText(/Caja CAJ-\d{4}-\d{6} abierta con un fondo de Q 200\.00\./)).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+
+      expect(api.requests.some((line) => line.startsWith('GET /api/v1/dimension-lookup/branches'))).toBe(true);
+      expect(api.screenReads()).toEqual([]);
+      expect(api.forbidden).toEqual([]);
+    } finally {
       await closeOpenSessions(page);
     }
   });
@@ -189,6 +228,56 @@ async function putBranchPrice(page: Page, code: string, unitPrice: number | null
 }
 
 test.describe('UC-SAL-003 Issue a sale at the counter', () => {
+  test('TC-SAL-003-95 the cashier issues at the counter with the lookups only', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const admin = await personPage(browser, USERS.admin);
+    const finance = await personPage(browser, USERS.finance);
+    const ids: string[] = [];
+    await closeOpenSessions(page);
+    // The sales account (the SALES role) requires a cost centre and names "02 Ventas" as its default (the seeds' own setting, made
+    // sure here and put back in `finally`).
+    const restore = await setCostCenterSettings(admin, '411010101', 'INCOME', {
+      require: true,
+      costCenterId: await dimensionId(admin, 'cost-centers', COST_CENTER.code)
+    });
+    const api = watchApi(page);
+    try {
+      await openSession(page);
+      await page.goto('/ventas/punto-de-venta');
+      await expect(expectedCash(page)).toHaveText('Q 0.00');
+      await addProduct(page, 'AB-002');
+      await page.getByTestId('counter-pay').getByRole('button').click();
+      await page.getByRole('combobox', { name: '¿Cómo paga el cliente?' }).click();
+      await page.getByRole('option', { name: 'Efectivo' }).click();
+      await page.getByTestId('counter-tendered').locator('input').fill('10.00');
+      const issued = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
+      await page.getByTestId('counter-issue').getByRole('button').click();
+      const created = await issued;
+      expect(created.status()).toBe(201);
+      const sale = (await created.json()) as { id: string; number: string };
+      ids.push(sale.id);
+      await expect(page.getByTestId('counter-issued')).toContainText(`Se emitió la factura ${sale.number}`);
+
+      // The cost centre "Ventas" went with no dimension picker touched, on the sale and on the entry's sales line.
+      const issuedSale = await saleOf(page, sale.id);
+      expect(['CERTIFICADO', 'PENDIENTE']).toContain(issuedSale.felStatus);
+      const full = issuedSale as unknown as { costCenter: { code: string } | null };
+      expect(full.costCenter?.code).toBe(COST_CENTER.code);
+      const entry = (await (await finance.request.get(`/api/v1/journal-entries/${issuedSale.entry.id}`)).json()) as {
+        lines: { account: { code: string }; costCenter: { code: string } | null }[];
+      };
+      expect(entry.lines.find((line) => line.account.code === '411010101')?.costCenter?.code).toBe(COST_CENTER.code);
+
+      expect(api.requests.some((line) => line.startsWith('GET /api/v1/account-lookup'))).toBe(true);
+      expect(api.screenReads()).toEqual([]);
+      expect(api.forbidden).toEqual([]);
+    } finally {
+      await restore();
+      await closeOpenSessions(page);
+      await voidSales(finance, ids);
+    }
+  });
+
   test('TC-SAL-003-56 the list price moved while the ticket was open', async ({ page, browser }) => {
     await signIn(page, USERS.cashier);
     // The finance manager (FIN_GER) sets prices (`sale_price.update`) and voids the sale afterwards.

@@ -9,7 +9,7 @@
 | Primary Actor | Accounting user |
 | Trigger | Opens the chart or picks a drawer |
 
-**Preconditions:** Permission `account.read`.
+**Preconditions:** Permission `account.read`. **2026-12-21 (BR-AUTH-017):** a holder of `account.lookup` alone (`CAJERO`, `SUPERVISOR_TIENDA`) gets `403 AUTH_FORBIDDEN` here with `params.permission` `account.read`, as on UC-COA-001, UC-COA-003 and UC-COA-006: the forms' account pickers read UC-COA-010.
 
 **Postconditions (Success):** none; a read.
 
@@ -113,3 +113,4 @@
 | TC-COA-002-10 | Inactive account is marked | `4110103` is `INACTIVE` | Open Ingresos | Row shows "Baja" | | e2e |
 | TC-COA-002-11 | No permission | User without `account.read` | `GET` | `403 AUTH_FORBIDDEN` | | api |
 | TC-COA-002-12 | Tenant isolation | Tenants A and B, both with a chart | `GET` as a user of B | Only B's accounts | No id of A appears, with or without `family` | api |
+| TC-COA-002-13 | A lookup-only holder does not read the chart (BR-AUTH-017, 2026-12-21) | The cashier (`account.lookup`, no `account.read`) | `GET /accounts`; `GET /accounts/{id}` of an account; `GET /system-accounts`; `GET /account-families` | `403 AUTH_FORBIDDEN` on each | `params.permission` is `account.read` each time; the same four answer `200` for a holder of `account.read`; `GET /account-lookup?systemRole=CASH` answers `200` to the cashier (UC-COA-010) | api |

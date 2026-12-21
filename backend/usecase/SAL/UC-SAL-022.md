@@ -11,7 +11,7 @@
 | Primary Actor | Seller |
 | Trigger | "Nueva cotización" on the list |
 
-**Preconditions:** Permission `sale.create`. The page reads customers (`customer.read`), branches (`dimension.read`) and products (`product.read`), as the issue page does.
+**Preconditions:** Permission `sale.create`. The page reads customers (`customer.read`), branches and products (`product.read`), as the issue page does; the branch picker reads UC-DIM-005 (`dimension.lookup` or `dimension.read`, BR-AUTH-017, 2026-12-21).
 
 **Postconditions (Success):** A `quote` `ABIERTA` at version 1 with its lines; the `COT` counter one higher; an `audit_event` `quote.create` (INFO) with the number, the party, the date, the validity, the discount, the total and the line count.
 

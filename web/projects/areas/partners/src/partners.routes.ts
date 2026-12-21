@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { requirePermission } from '@bba/core';
+import { requireAnyPermission, requirePermission } from '@bba/core';
 import { CustomerApprovalsPage } from './customers/approvals-page';
 import { CustomerBatchPage } from './customers/batch-page';
 import { CustomerBatchesPage } from './customers/batches-page';
@@ -12,6 +12,9 @@ import { EmployeesPage } from './employees/employees-page';
 import { ApprovalsPage } from './suppliers/approvals-page';
 import { SupplierPage } from './suppliers/supplier-page';
 import { SuppliersPage } from './suppliers/suppliers-page';
+
+/** UC-CLI-001 A5: the customer approvals tray and its three tabs open for who reviews, approves or loads rosters; the batch's page keeps `customer.read`. */
+const canWorkTray = [requireAnyPermission('customer.review', 'customer.approve', 'customer.create')];
 
 export const PARTNERS_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'proveedores' },
@@ -35,17 +38,17 @@ export const PARTNERS_ROUTES: Routes = [
   {
     path: 'clientes/aprobaciones/por-revisar',
     component: CustomerApprovalsPage,
-    canActivate: [requirePermission('customer.read')],
+    canActivate: canWorkTray,
     data: { stage: 'PENDIENTE_VALIDACION' }
   },
   {
     path: 'clientes/aprobaciones/por-aprobar',
     component: CustomerApprovalsPage,
-    canActivate: [requirePermission('customer.read')],
+    canActivate: canWorkTray,
     data: { stage: 'PENDIENTE_APROBACION' }
   },
   // T-AR stage 3 (UC-CLI-010..012): the roster batches, a tab of the tray, a batch and the roster's load.
-  { path: 'clientes/aprobaciones/lotes', component: CustomerBatchesPage, canActivate: [requirePermission('customer.read')] },
+  { path: 'clientes/aprobaciones/lotes', component: CustomerBatchesPage, canActivate: canWorkTray },
   { path: 'clientes/lotes/nuevo', component: RosterLoadPage, canActivate: [requirePermission('customer.create')] },
   { path: 'clientes/lotes/:id', component: CustomerBatchPage, canActivate: [requirePermission('customer.read')] },
   // T-AR stage 4 (UC-CLI-013, UC-CLI-014): "Depuración de clientes".

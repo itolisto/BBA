@@ -7,7 +7,10 @@ import {
   requestAdjustment,
   stockByBranch
 } from './support/inventory';
+import { headers } from './support/api';
+import { watchApi } from './support/lookups';
 import { openMenuEntry } from './support/menu';
+import { pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
@@ -132,6 +135,81 @@ test.describe('UC-INV-032..034 Request, approve and reject stock adjustments', (
       await expect(page.getByTestId('approve')).toHaveCount(0);
     } finally {
       if (id) await rejectAdjustmentIfPending(manager, id);
+      await manager.context().close();
+    }
+  });
+
+  test('TC-INV-032-09 the cashier requests "Consumo interno" with the lookups only', async ({ page, browser }) => {
+    // The first company's cashier (CAJERO: `stock_adjustment.create`, the lookup codes, no `account.read` nor `dimension.read`) asks for
+    // one unit of AB-004 (80 at 0101; no spec of another area moves it), which the administrator makes available for consumption for
+    // this run; the logistics manager closes the request.
+    const admin = await personPage(browser, USERS.admin);
+    const manager = await personPage(browser, USERS.logistics);
+    const product = await productByCode(admin, 'AB-004');
+    const setConsumable = async (consumable: boolean): Promise<void> => {
+      const current = (await (await admin.request.get(`/api/v1/products/${product.id}`)).json()) as {
+        version: number;
+        consumable: boolean;
+      };
+      if (current.consumable === consumable) return;
+      const answer = await admin.request.patch(`/api/v1/products/${product.id}`, {
+        data: { consumable },
+        headers: await headers(admin, { 'If-Match': `"${current.version}"` })
+      });
+      if (!answer.ok()) throw new Error(`setting consumable answered ${answer.status()}: ${await answer.text()}`);
+    };
+    let id: string | null = null;
+    await setConsumable(true);
+    try {
+      await signIn(page, USERS.cashier);
+      const api = watchApi(page);
+      await page.goto('/inventario/ajustes');
+      await page.getByTestId('new-adjustment').click();
+      await expect(page.getByRole('heading', { name: 'Nuevo ajuste', level: 1 })).toBeVisible();
+
+      await page.getByRole('combobox', { name: 'Sucursal' }).fill('0101');
+      await page.getByRole('option').filter({ hasText: '0101' }).click();
+      await page.getByTestId('adjustment-reason').locator('mat-form-field').click();
+      await page.getByRole('option', { name: 'Consumo interno', exact: true }).click();
+
+      // The account picker lists what `purpose=CONSUMPTION` answers: expense accounts no system role names.
+      const offered = (await (await page.request.get('/api/v1/account-lookup?purpose=CONSUMPTION&size=200')).json()) as {
+        items: { code: string; family: string; systemRoles: string[] }[];
+      };
+      expect(offered.items.length).toBeGreaterThan(0);
+      expect(offered.items.every((account) => account.family === 'EXPENSE' && account.systemRoles.length === 0)).toBe(true);
+      const account = page.getByTestId('adjustment-consumption-account');
+      await account.getByRole('combobox').click();
+      // The combobox shows at most 50 options at a time (`MAX_SHOWN`): the rest is reached by typing.
+      await expect(page.getByRole('option')).toHaveCount(Math.min(offered.items.length, 50));
+      await page.keyboard.press('Escape');
+      await pick(page, account, 'Cuenta de consumo', 'Papeleria y utiles');
+      await pick(page, page.getByTestId('adjustment-cost-center'), 'Centro de costo', 'Administración');
+
+      const line = page.getByTestId('adjustment-form-line').first();
+      await line.getByRole('combobox', { name: 'Producto' }).fill('AB-004');
+      await page.getByRole('option').filter({ hasText: 'AB-004' }).click();
+      await line.getByLabel('Cantidad').fill('1');
+
+      const created = page.waitForResponse(
+        (response) => response.url().endsWith('/api/v1/stock-adjustments') && response.request().method() === 'POST'
+      );
+      await page.getByTestId('adjustment-submit').click();
+      const answer = await created;
+      expect(answer.status()).toBe(201);
+      const saved = (await answer.json()) as { id: string; number: string };
+      id = saved.id;
+
+      await expect(page.getByText(`Se solicitó el ajuste ${saved.number}.`)).toBeVisible();
+      await expect(page.getByTestId('adjustment-status')).toHaveText('Pendiente');
+      expect(api.requests.some((request) => request.startsWith('GET /api/v1/account-lookup'))).toBe(true);
+      expect(api.requests.some((request) => request.startsWith('GET /api/v1/dimension-lookup/cost-centers'))).toBe(true);
+      expect(api.screenReads()).toEqual([]);
+      expect(api.forbidden).toEqual([]);
+    } finally {
+      if (id) await rejectAdjustmentIfPending(manager, id);
+      await setConsumable(false);
+      await admin.context().close();
       await manager.context().close();
     }
   });

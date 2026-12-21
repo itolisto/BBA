@@ -9,7 +9,7 @@
 | Primary Actor | Cash supervisor (`ADMIN`, `TESORERIA`, `CONTADOR`, `SUPERVISOR_TIENDA`) |
 | Trigger | "Registrar reintegro" on "Faltantes de cajeros" (`/ventas/caja/faltantes`) |
 
-**Preconditions:** Permissions `cash.read` and `cash.operate`. The caller's own `ABIERTA` session (the seeds give each branch a spare terminal, `CAJA-03`, for it). The cashier owes something. The roles `CASH` and `CASH_SHORTAGE_RECEIVABLE` name accounts; the period of today open (or the document's date posts today, BR-JRN-018).
+**Preconditions:** Permissions `cash.read` and `cash.operate`; the dialog's dimension pickers read UC-DIM-005 (`dimension.lookup` or `dimension.read`, BR-AUTH-017, 2026-12-21: `SUPERVISOR_TIENDA` holds the lookup code, no longer `dimension.read`). The caller's own `ABIERTA` session (the seeds give each branch a spare terminal, `CAJA-03`, for it). The cashier owes something. The roles `CASH` and `CASH_SHORTAGE_RECEIVABLE` name accounts; the period of today open (or the document's date posts today, BR-JRN-018).
 
 **Postconditions (Success):** A `cash_shortage_repayment` `REGISTRADO`, version 1, numbered `RF-YYYY-NNNNNN` (BR-NUM-002), dated the business date; its entry `IN` `POSTED` (line 1 Dr the `CASH` role's account, line 2 Cr the `CASH_SHORTAGE_RECEIVABLE` role's, the amount, the session's branch and the dimensions named); the session's expected cash raised by the amount; what the cashier owes lowered by it; an `audit_event` `cash_shortage_repayment.record` CRITICAL with the number, the cashier, the session's number, the amount and `owedBefore` (BR-AUD-002).
 

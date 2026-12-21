@@ -37,7 +37,7 @@ import {
   quantityText,
   todayInGuatemala
 } from '@bba/ui';
-import { NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
+import { NO_DIMENSIONS, canLookUpDimensions, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
@@ -287,7 +287,7 @@ export class QuoteFormPage implements OnInit {
       const [customers, products, dimensions, quote] = await Promise.all([
         this.canCustomers ? loadCustomers(this.customersApi, 'ACTIVO') : Promise.resolve([]),
         this.session.can('product.read') ? loadProducts(this.inventory) : Promise.resolve([]),
-        this.session.can('dimension.read') ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
+        canLookUpDimensions((code) => this.session.can(code)) ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
         id ? firstValueFrom(this.api.getQuote({ path: { id } })) : Promise.resolve(null)
       ]);
       if (quote && !quoteOpen(quote)) {

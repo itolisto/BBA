@@ -2,7 +2,7 @@
 
 - **Status:** Accepted 2026-12-08 (the decisions are the user's, round 1 of the V231 parity; the user accepted the record on 2026-12-08 and answered deviations 8 and 11: see stage 5b)
 - **Date:** 2026-12-08
-- **Amended by:** ADR-0028 (accepted 2026-12-14): V270's menu: the side panel in place of 1g's accordion, V270's 16 groups in place of V231's 15, the rail's restyle (the group titles in Arial 700 at a fixed 13 px in place of 1b's Open Sans 800, which stays for the splash's signature only; the brand card). 1d stands. The rest of this ADR stands.
+- **Amended by:** ADR-0028 (accepted 2026-12-14): V270's menu: the side panel in place of 1g's accordion, V270's 16 groups in place of V231's 15, the rail's restyle (the group titles in Arial 700 at a fixed 13 px in place of 1b's Open Sans 800, which stays for the splash's signature only; the brand card). 1d stands. The rest of this ADR stands.; this ADR's own amendment of 2026-12-21 (the theme toggle on the rail's footer and on the entry card)
 - **Deciders:** Mauricio Flores
 - **Amends:** ADR-0020 (visual parity with V136): its landing ("the home page gets V136's blue hero"), its "Orange is not part of the palette", its typeface sentence (Open Sans 800 joins Arial for two places), its topbar, its "routed pages" (the boards get a full-screen parent route), and its menu ("The menu follows V136's groups, order and labels": V231's 15 groups since stage 1g). ADR-0008's charts amendment: `chart-negative` becomes a red, not an orange. Everything else in both stands (Look A, Arial 15 px, the dark theme, the permission-filtered menu, Material Symbols, our own SVG charts).
 - **Number:** 0023 is slice 13a's (two open months, on `main` since 2026-12-08).
@@ -127,3 +127,12 @@ Scale tokens: `font-family.display` (Open Sans, falling back to Arial), `font-si
 - **Stale, left for the merge:** the root `CLAUDE.md` "Phase" paragraph says "the home page "Inicio" with the company's key figures"; other tracks edit that paragraph, so it is corrected when this track merges. `docs/architecture/arquitectura-tecnica.md` names neither the palette, the typeface nor the landing (checked 2026-12-08: "Inicio", "tipografía", "Arial"): not stale. The demo manual (`docs/demo/manual-demo.md`) starts from "Inicio": refreshed with the demo's next pass.
 - **To ask the client:** the splash image (permission and source file).
 - Harder: two component styles to keep in step. A new screen in a module V231 restyled takes the navy workspace; every other screen Look A.
+
+## Amendment (2026-12-21, the user's request): the theme toggle on the rail's footer and on the entry card
+
+Decision 1c had moved the light/dark switch out of the rail's footer to "Mi cuenta". The user asked for a quicker way: "an icon to change the theme on the side menu bar" and "in the login screen the same easy icon". So:
+
+- The rail's navy footer holds a `bba-theme-toggle` (`tone="navy"`, `nav-footer-*` tokens) on the name's row, at its right; the footer gains no height and a long name wraps beside it. The footer's content is still the name, the profile and "Cerrar sesión", plus this one icon button.
+- `bba-auth-card` (sign-in, "Elija la empresa", recovery and the two emailed links) holds the same component in the form panel's top-right corner, so the theme can be chosen before signing in; the choice is the same `ThemeService` one (`bba.theme` in `localStorage`) and carries into the app.
+- "Mi cuenta" keeps its "Tema oscuro" switch; it follows the theme when the toggle changes it. Nothing else of 1c changes: the password change, the version and "Su sesión" stay there.
+- Catalogue: `bba-theme-toggle` in `components.md`; the footer and the entry card in `patterns.md`. No new token, no new colour.

@@ -4,7 +4,7 @@ import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import type { AccountResponse, CashSessionResponse } from '@bba/api';
+import type { AccountLookupResponse, CashSessionResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
@@ -19,7 +19,14 @@ import {
   StatusTagComponent,
   formatMoney
 } from '@bba/ui';
-import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
+import {
+  type DimensionOptions,
+  NO_DIMENSIONS,
+  canLookUpAccounts,
+  canLookUpDimensions,
+  loadDimensionOptions,
+  lookUpAccountsByRole
+} from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
@@ -267,17 +274,17 @@ export class CloseSessionDialog implements OnInit {
   private sentBody: string | null = null;
 
   protected readonly notesLength = CLOSE_NOTES_LENGTH;
-  protected readonly canDimensions = this.store.can('dimension.read');
+  protected readonly canDimensions = canLookUpDimensions((code) => this.store.can(code));
   /** The session as the dialog last read it: E3 reads it again. */
   protected readonly session = signal(this.data.session);
   protected readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
   /** BR-POS-007: the company's limit (UC-POS-008), read when the dialog opens; the default until it answers. */
   protected readonly limit = signal(DEFAULT_DIFFERENCE_LIMIT);
   /**
-   * The accounts a difference posts to, for the dimensions they require and propose (only with `account.read`): CASH_DIFFERENCE for
+   * The accounts a difference posts to, for the dimensions they require and propose (UC-COA-010, with `account.lookup` or `account.read`): CASH_DIFFERENCE for
    * a shortage, CASH_OVERAGE for an overage (BR-POS-013); a shortage put on the cashier is decided at the review, not here.
    */
-  private readonly differenceAccounts = signal<{ shortage: AccountResponse | null; overage: AccountResponse | null }>({
+  private readonly differenceAccounts = signal<{ shortage: AccountLookupResponse | null; overage: AccountLookupResponse | null }>({
     shortage: null,
     overage: null
   });
@@ -363,17 +370,22 @@ export class CloseSessionDialog implements OnInit {
     }
   }
 
-  /** The dimension values, and the difference accounts with their defaults; a failure leaves the pickers to the user. */
+  /** The dimension values, and the difference accounts with their defaults; a lookup that fails is said in the dialog (BR-AUTH-017). */
   private async loadChoices(): Promise<void> {
     void this.loadLimit();
-    const [dimensions, accounts] = await Promise.all([
-      this.canDimensions ? loadDimensionOptions(this.dim).catch(() => NO_DIMENSIONS) : Promise.resolve(NO_DIMENSIONS),
-      this.store.can('account.read')
-        ? this.loadDifferenceAccounts().catch(() => ({ shortage: null, overage: null }))
-        : Promise.resolve({ shortage: null, overage: null })
-    ]);
-    this.dimensions.set(dimensions);
-    this.differenceAccounts.set(accounts);
+    try {
+      const [dimensions, accounts] = await Promise.all([
+        this.canDimensions ? loadDimensionOptions(this.dim) : Promise.resolve(NO_DIMENSIONS),
+        canLookUpAccounts((code) => this.store.can(code))
+          ? this.loadDifferenceAccounts()
+          : Promise.resolve({ shortage: null, overage: null })
+      ]);
+      this.dimensions.set(dimensions);
+      this.differenceAccounts.set(accounts);
+    } catch (error) {
+      const refused = toApiError(error);
+      this.failure.set({ key: errorKey(refused.code), params: { ...refused.params } });
+    }
     this.syncRequired();
   }
 
@@ -404,14 +416,11 @@ export class CloseSessionDialog implements OnInit {
     }
   }
 
-  private async loadDifferenceAccounts(): Promise<{ shortage: AccountResponse | null; overage: AccountResponse | null }> {
-    const roles = await firstValueFrom(this.coa.listSystemAccounts());
-    const read = (role: string): Promise<AccountResponse | null> => {
-      const id = roles.items.find((item) => item.role === role)?.account?.id;
-      return id ? firstValueFrom(this.coa.getAccount({ path: { id } })) : Promise.resolve(null);
-    };
-    const [shortage, overage] = await Promise.all([read('CASH_DIFFERENCE'), read('CASH_OVERAGE')]);
-    return { shortage, overage };
+  /** UC-COA-010 A1: the two roles in one request. */
+  private async loadDifferenceAccounts(): Promise<{ shortage: AccountLookupResponse | null; overage: AccountLookupResponse | null }> {
+    const accounts = await lookUpAccountsByRole(this.coa, ['CASH_DIFFERENCE', 'CASH_OVERAGE']);
+    const held = (role: string) => accounts.find((account) => account.systemRoles.includes(role)) ?? null;
+    return { shortage: held('CASH_DIFFERENCE'), overage: held('CASH_OVERAGE') };
   }
 
   protected dimensionHint(field: DimensionField): string {

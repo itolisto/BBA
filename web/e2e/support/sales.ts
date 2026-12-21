@@ -48,9 +48,9 @@ export const BUSINESS_LINE = { code: '05', name: 'Abarrotes' };
 export const money = (cents: number): string =>
   `${Math.trunc(cents / 100).toLocaleString('en-US')}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
 
-/** The id of an active dimension value by its code. */
+/** The id of an active dimension value by its code, read through the pickers' lookup (UC-DIM-005: the cashier holds no `dimension.read`). */
 export async function dimensionId(page: Page, kind: 'cost-centers' | 'business-lines', code: string): Promise<string> {
-  const answer = await page.request.get(`/api/v1/dimensions/${kind}?active=true&size=200`);
+  const answer = await page.request.get(`/api/v1/dimension-lookup/${kind}?size=200`);
   const found = ((await answer.json()) as { items: { id: string; code: string }[] }).items.find((item) => item.code === code);
   if (!found) throw new Error(`${kind} ${code} not found`);
   return found.id;

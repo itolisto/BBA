@@ -196,6 +196,63 @@
         "required" : [ "accountCount", "digit", "family", "postingAccountCount" ],
         "type" : "object"
       },
+      "AccountLookupResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "defaultBusinessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "defaultCostCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "defaultProject" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "family" : {
+            "enum" : [ "ASSET", "LIABILITY", "EQUITY", "INCOME", "COST", "EXPENSE" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "requireBusinessLine" : {
+            "type" : "boolean"
+          },
+          "requireCostCenter" : {
+            "type" : "boolean"
+          },
+          "requireProject" : {
+            "type" : "boolean"
+          },
+          "systemRoles" : {
+            "description" : "BR-COA-007: the system roles naming the account; zero or one element today",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "code", "family", "id", "name", "requireBusinessLine", "requireCostCenter", "requireProject", "systemRoles" ],
+        "type" : "object"
+      },
       "AccountPatchRequest" : {
         "properties" : {
           "budgetable" : {
@@ -14496,6 +14553,22 @@
         "required" : [ "code", "name" ],
         "type" : "object"
       },
+      "DimensionLookupResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
       "DimensionPatchRequest" : {
         "properties" : {
           "active" : {
@@ -23156,6 +23229,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseAccountLookupResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountLookupResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseAccountResponse" : {
         "properties" : {
           "items" : {
@@ -23491,6 +23579,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/CustomerNoteResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseDimensionLookupResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DimensionLookupResponse"
             },
             "type" : "array"
           },
@@ -46417,6 +46520,99 @@
         "tags" : [ "COA" ]
       }
     },
+    "/api/v1/account-lookup" : {
+      "get" : {
+        "operationId" : "lookupAccounts",
+        "parameters" : [ {
+          "description" : "Repeatable (OR): the account that holds each system role (BR-COA-007)",
+          "in" : "query",
+          "name" : "systemRole",
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Repeatable (OR), at most 100: the accounts a document names",
+          "in" : "query",
+          "name" : "id",
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "`CONSUMPTION`: the accounts BR-INV-032's test allows",
+          "in" : "query",
+          "name" : "purpose",
+          "schema" : {
+            "enum" : [ "CONSUMPTION" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable. Only narrows a targeted question for a holder of `account.lookup` alone.",
+          "in" : "query",
+          "name" : "family",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ASSET", "LIABILITY", "EQUITY", "INCOME", "COST", "EXPENSE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Part of the code or the name, ignoring case and accents",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`code` or `-code`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseAccountLookupResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-COA-010: Look up active posting accounts for a form's pickers (account.lookup or account.read)",
+        "tags" : [ "COA" ]
+      }
+    },
     "/api/v1/accounts" : {
       "get" : {
         "operationId" : "listAccounts",
@@ -57184,6 +57380,78 @@
         },
         "summary" : "UC-AST-009: Void a depreciation run",
         "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/dimension-lookup/{kind}" : {
+      "get" : {
+        "operationId" : "lookupDimensionValues",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "branches", "cost-centers", "business-lines", "projects" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable (OR), at most 100: the values a document names",
+          "in" : "query",
+          "name" : "id",
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Part of the code or the name, ignoring case and accents",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`code` or `-code`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseDimensionLookupResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-DIM-005: Look up the active values of one kind for a form's pickers (dimension.lookup or dimension.read)",
+        "tags" : [ "DIM" ]
       }
     },
     "/api/v1/dimensions/{kind}" : {

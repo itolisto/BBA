@@ -57,12 +57,14 @@ internal enum class CoaPermission(
     override val code: String,
 ) : PermissionCode {
     ACCOUNT_CREATE(CoaPermissions.ACCOUNT_CREATE),
+    ACCOUNT_LOOKUP(CoaPermissions.ACCOUNT_LOOKUP),
     ACCOUNT_READ(CoaPermissions.ACCOUNT_READ),
     ACCOUNT_UPDATE(CoaPermissions.ACCOUNT_UPDATE),
 }
 
 internal object CoaPermissions {
     const val ACCOUNT_CREATE = "account.create"
+    const val ACCOUNT_LOOKUP = "account.lookup"
     const val ACCOUNT_READ = "account.read"
     const val ACCOUNT_UPDATE = "account.update"
 }

@@ -54,20 +54,20 @@ export const MAX_VALUE = 99_999_999_999_999;
 
 /**
  * The permission a reason's extra needs to be chosen on the form: the supplier is picked from UC-SUP-001 (`supplier.read`), the
- * consumption account from UC-COA-006 (`account.read`). A reason whose extra the user cannot pick is not offered (a cashier holds
- * no `supplier.read`, a purchasing assistant no `account.read`); the API decides the rest.
+ * consumption account from UC-COA-010 (`account.lookup` or `account.read`, BR-AUTH-017). A reason whose extra the user cannot pick is
+ * not offered (a cashier holds no `supplier.read`, a purchasing assistant neither account code); the API decides the rest.
  */
-const EXTRA_PERMISSION: Readonly<Record<NonNullable<ReasonRule['extra']>, string | null>> = {
-  supplier: 'supplier.read',
+const EXTRA_PERMISSION: Readonly<Record<NonNullable<ReasonRule['extra']>, readonly string[] | null>> = {
+  supplier: ['supplier.read'],
   countReference: null,
-  consumptionAccount: 'account.read'
+  consumptionAccount: ['account.lookup', 'account.read']
 };
 
 export function reasonsFor(can: (permission: string) => boolean): AdjustmentReason[] {
   return ADJUSTMENT_REASONS.filter((reason) => {
     const extra = REASON_RULES[reason].extra;
     const needed = extra ? EXTRA_PERMISSION[extra] : null;
-    return needed === null || can(needed);
+    return needed === null || needed.some(can);
   });
 }
 

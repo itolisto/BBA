@@ -34,15 +34,17 @@ export const USERS = {
   salesReviewer: 'revisorventas@example.test',
   commercial: 'comercial@example.test',
   /**
-   * The seeded cashiers (CAJERO, increment 7d): `cash.operate`, `sale.create`, `receipt.create`, no `cash.read` nor `bank.read`; one
-   * per demo company. The session screens' specs use them, so "open a session" never meets a session another spec's helper left open
+   * The seeded cashiers (CAJERO, increment 7d): `cash.operate`, `sale.create`, `receipt.create`, and since 2026-12-21 `account.lookup`
+   * and `dimension.lookup` (BR-AUTH-017) in place of `account.read` and `dimension.read`: no `cash.read` nor `bank.read`, and no chart
+   * or dimension screen, so a helper that runs as the cashier reads `/account-lookup` and `/dimension-lookup/*`, never `/accounts`
+   * or `/dimensions/*`; one per demo company. The session screens' specs use them, so "open a session" never meets a session another spec's helper left open
    * for the seller, the accountant or the treasurer (support/sales.ts, `ensureCashSession`).
    */
   cashier: 'cajero@example.test',
   cashier2: 'cajero2@example.test',
   /**
    * The first company's store supervisor (SUPERVISOR_TIENDA, slice 15b, D8): `cash.read` with `cash.operate` and
-   * `price_override.approve`; co-signs a price or a discount at the seller's screen and reviews another person's close.
+   * `price_override.approve`, and the lookup codes (no `account.read` nor `dimension.read` since 2026-12-21); co-signs a price or a discount at the seller's screen and reviews another person's close.
    */
   supervisor: 'supervisor@example.test',
   /**

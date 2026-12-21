@@ -1,4 +1,4 @@
-import type { DimensionValueResponse } from '@bba/api';
+import type { DimensionLookupResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import type { ComboOption } from '@bba/ui';
 import { firstValueFrom } from 'rxjs';
@@ -6,16 +6,16 @@ import { firstValueFrom } from 'rxjs';
 /** The four kinds a journal line carries (ADR-0015), as the API names them. */
 export type LineDimension = 'branches' | 'cost-centers' | 'business-lines' | 'projects';
 
-/** The active values of each kind, for the pickers of the entry screen, the account card and the bank movement (UC-DIM-001 A3). */
+/** The active values of each kind, for the pickers of the forms (UC-DIM-005: `dimension.lookup` or `dimension.read`, BR-AUTH-017). */
 export type DimensionOptions = Readonly<Record<LineDimension, readonly ComboOption[]>>;
 
 const KINDS: readonly LineDimension[] = ['branches', 'cost-centers', 'business-lines', 'projects'];
 const PAGE_SIZE = 200;
 
-async function activeValues(api: DimApi, kind: LineDimension): Promise<DimensionValueResponse[]> {
-  const values: DimensionValueResponse[] = [];
+async function activeValues(api: DimApi, kind: LineDimension): Promise<DimensionLookupResponse[]> {
+  const values: DimensionLookupResponse[] = [];
   for (let page = 1; ; page++) {
-    const answer = await firstValueFrom(api.listDimensionValues({ path: { kind }, query: { active: true, page, size: PAGE_SIZE } }));
+    const answer = await firstValueFrom(api.lookupDimensionValues({ path: { kind }, query: { page, size: PAGE_SIZE } }));
     values.push(...answer.items);
     if (!answer.page.hasNext) return values;
   }

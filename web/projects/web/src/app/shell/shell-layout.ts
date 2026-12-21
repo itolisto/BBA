@@ -7,6 +7,7 @@ import { SessionService, SessionStore } from '@bba/core';
 import { BREAKPOINTS } from '@bba/ui/breakpoints';
 import { ButtonComponent } from '@bba/ui/button';
 import { SidenavComponent } from '@bba/ui/sidenav';
+import { ThemeToggleComponent } from '@bba/ui/theme-toggle';
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, firstValueFrom, map } from 'rxjs';
 import { MENU } from './menu';
@@ -15,11 +16,21 @@ import { buildRail } from './rail';
 /**
  * The signed-in frame: the side menu filtered by permissions with the user and "Cerrar sesión" at its navy foot (UC-AUTH-004 step 5,
  * UC-AUTH-003; ADR-0024) and the content area. No top bar (ADR-0024, 1f): below md a floating button opens the menu. The landing,
- * V231's splash, fills the content area edge to edge. The password change, the theme switch and the version are on "Mi cuenta" (1c).
+ * V231's splash, fills the content area edge to edge. The footer also holds the light/dark toggle (ADR-0024, amendment 2026-12-21);
+ * the password change, the theme switch and the version are on "Mi cuenta" (1c).
  */
 @Component({
   selector: 'bba-shell-layout',
-  imports: [MatSidenavContainer, MatSidenav, MatSidenavContent, RouterOutlet, SidenavComponent, ButtonComponent, TranslatePipe],
+  imports: [
+    MatSidenavContainer,
+    MatSidenav,
+    MatSidenavContent,
+    RouterOutlet,
+    SidenavComponent,
+    ButtonComponent,
+    ThemeToggleComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell-layout.html',
   styleUrl: './shell-layout.scss'

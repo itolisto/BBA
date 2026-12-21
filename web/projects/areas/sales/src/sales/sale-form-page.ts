@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   type AbstractControl,
@@ -12,7 +12,7 @@ import {
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type {
-  AccountResponse,
+  AccountLookupResponse,
   BankAccountResponse,
   CashSessionResponse,
   CustomerAdvanceResponse,
@@ -56,7 +56,14 @@ import {
   quantityText,
   todayInGuatemala
 } from '@bba/ui';
-import { NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
+import {
+  NO_DIMENSIONS,
+  canLookUpAccounts,
+  canLookUpDimensions,
+  loadDimensionOptions,
+  lookUpAccountsById,
+  lookUpAccountsByRole
+} from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog } from '../cosign/cosign-dialog';
@@ -106,7 +113,7 @@ import {
 import { changeOf } from '../cash-rules';
 import { convertedPrice, quoteOpen } from '../quote-rules';
 import { myOpenSessions } from '../cash/cash-choices';
-import { loadAccounts, loadBankAccounts, loadCustomers, loadProducts } from './sale-choices';
+import { loadBankAccounts, loadCustomers, loadProducts } from './sale-choices';
 
 /** "Recibido en" for a cash sale received in the cash account (BR-SAL-014). */
 const CASH = 'CASH';
@@ -131,9 +138,9 @@ interface Choices {
   readonly bankAccounts: readonly BankAccountResponse[];
   /** 7d: the user's own open cash sessions (BR-POS-004): "Caja" and "Tarjeta" need one at the sale's branch. */
   readonly sessions: readonly CashSessionResponse[];
-  /** Every account by id, for the preview's names and the dimensions each requires; empty without `account.read`. */
-  readonly accounts: ReadonlyMap<string, AccountResponse>;
-  /** The account each system role names (UC-COA-006). */
+  /** The roles' accounts by id (UC-COA-010, read at the start), for the preview's names and the dimensions each requires; empty without a lookup code. */
+  readonly accounts: ReadonlyMap<string, AccountLookupResponse>;
+  /** The account each system role names (BR-COA-007). */
   readonly roles: ReadonlyMap<string, PreviewAccount>;
 }
 
@@ -145,6 +152,9 @@ interface Failure {
   readonly params: Record<string, unknown>;
   readonly link?: { readonly route: string[]; readonly label: string };
 }
+
+/** The roles the sale's entries post by (BR-SAL-014, BR-SAL-015, BR-POS-012, UC-SAL-003 A18). */
+const SALE_ROLES = ['CASH', 'CARD_RECEIVABLES', 'RECEIVABLES', 'SALES', 'VAT_DEBIT', 'COST_OF_SALES', 'INVENTORY', 'CUSTOMER_ADVANCES'];
 
 const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
 const isCredit = (condition: string | null): boolean => condition === 'CREDITO';
@@ -265,6 +275,9 @@ export class SaleFormPage implements OnInit {
   protected readonly failure = signal<Failure | null>(null);
   /** Each product's detail (its tiers and its stock per branch), read once when a line first names it. */
   private readonly details = signal<ReadonlyMap<string, ProductResponse>>(new Map());
+  /** UC-COA-010 A2: the accounts read by id after the start (the customer's, the bank account's, the items'), and the ids already asked. */
+  private readonly namedAccounts = signal<ReadonlyMap<string, AccountLookupResponse>>(new Map());
+  private readonly asked = new Set<string>();
   /** Slice 12d (UC-INV-023): each product's list price at a branch, by `branch|product`; null when the branch list has none. */
   private readonly branchPrices = signal<ReadonlyMap<string, BranchListPrice | null>>(new Map());
   /** BR-SAL-024: the company's discount rate of each segment (UC-INV-027); null until read (or without `product.read`). */
@@ -551,7 +564,9 @@ export class SaleFormPage implements OnInit {
           : role('CASH');
     const vat = named(customer?.vatDebitAccount) ?? role('VAT_DEBIT');
     const goods = draft.some((line) => line.kind === 'PRODUCTO');
-    const flags = (account: PreviewAccount | null) => (account ? (choices?.accounts.get(account.id) ?? null) : null);
+    const named_ = this.namedAccounts();
+    const flags = (account: PreviewAccount | null) =>
+      account ? (choices?.accounts.get(account.id) ?? named_.get(account.id) ?? null) : null;
     // Slice 12b (BR-SAL-014, BR-SAL-015): each line on its item's accounts as its detail answers them (`effective`, the role's
     // included); until the detail is read, the role's. T-PRICE stage 4 (D3 narrowed, BR-SAL-014 as revised): the item's own or its
     // node's sales account first, the customer's own only where the item's is the role's. A node's account for the branch (R-21 b)
@@ -621,6 +636,27 @@ export class SaleFormPage implements OnInit {
     return !this.segmentAtTill() && (this.discount.value ?? 0) > this.summary().totals.subtotal;
   });
 
+  /** The ids of the accounts the preview names beyond the roles': the customer's own, the chosen bank account's ledger account, the items'. */
+  private readonly wantedAccountIds = computed(() => {
+    this.formChanges();
+    const customer = this.customer();
+    const bank = this.condition.value !== 'CREDITO' ? this.choices()?.bankAccounts.find((item) => item.id === this.receivedIn.value) : null;
+    const ids: ({ id: string } | null | undefined)[] = [
+      customer?.salesAccount,
+      customer?.receivablesAccount,
+      customer?.vatDebitAccount,
+      bank?.ledgerAccount
+    ];
+    for (const detail of this.details().values()) {
+      ids.push(detail.effective?.salesAccount, detail.effective?.costAccount, detail.effective?.inventoryAccount);
+    }
+    return ids.flatMap((account) => (account ? [account.id] : []));
+  });
+  private readonly readNamedAccounts = effect(() => {
+    const ids = this.wantedAccountIds();
+    untracked(() => void this.ensureAccounts(ids));
+  });
+
   ngOnInit(): void {
     this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.customerChanged());
     // Slice 14f stage 4: "Anticipo" holds the cash condition and leaves the lines, the discount and the advances' panel out.
@@ -652,23 +688,23 @@ export class SaleFormPage implements OnInit {
   protected async start(): Promise<void> {
     this.load.set({ state: 'loading' });
     try {
-      const canAccounts = this.session.can('account.read');
+      const canAccounts = canLookUpAccounts((code) => this.session.can(code));
       const canBanks = this.session.can('bank.read');
       const canProducts = this.session.can('product.read');
-      const [customers, products, dimensions, accounts, roles, banks, sessions, settings] = await Promise.all([
+      // UC-COA-010: one request for the roles the entry posts by; the accounts a customer, a bank account or an item names are asked by id.
+      const [customers, products, dimensions, roleAccountList, banks, sessions, settings] = await Promise.all([
         loadCustomers(this.customersApi, 'ACTIVO'),
         this.session.can('product.read') ? loadProducts(this.inventory) : Promise.resolve([]),
-        this.session.can('dimension.read') ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
-        canAccounts ? loadAccounts(this.coa) : Promise.resolve([]),
-        canAccounts ? firstValueFrom(this.coa.listSystemAccounts()) : Promise.resolve({ items: [] }),
+        canLookUpDimensions((code) => this.session.can(code)) ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
+        canAccounts ? lookUpAccountsByRole(this.coa, SALE_ROLES) : Promise.resolve([]),
         canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([]),
         this.canCash ? myOpenSessions(this.pos).catch(() => []) : Promise.resolve([]),
         canProducts ? firstValueFrom(this.inventory.getPriceSettings()).catch(() => null) : Promise.resolve(null)
       ]);
       this.rates.set(settings);
       const roleAccounts = new Map<string, PreviewAccount>();
-      for (const item of roles.items) {
-        if (item.account) roleAccounts.set(item.role, { id: item.account.id, code: item.account.code, name: item.account.name });
+      for (const account of roleAccountList) {
+        for (const role of account.systemRoles) roleAccounts.set(role, { id: account.id, code: account.code, name: account.name });
       }
       this.load.set({
         state: 'ready',
@@ -687,7 +723,7 @@ export class SaleFormPage implements OnInit {
           projectOptions: [...dimensions.projects],
           bankAccounts: banks,
           sessions,
-          accounts: new Map(accounts.map((account) => [account.id, account])),
+          accounts: new Map(roleAccountList.map((account) => [account.id, account])),
           roles: roleAccounts
         }
       });
@@ -772,12 +808,39 @@ export class SaleFormPage implements OnInit {
       businessLineId: choices.businessLineOptions,
       projectId: choices.projectOptions
     };
-    const proposed = proposedDimensions(c, salesAccount ? (choices.accounts.get(salesAccount.id) ?? null) : null, (field, id) =>
-      options[field].some((option) => option.value === id)
-    );
-    offer(this.costCenterId, choices.costCenterOptions, proposed.costCenterId);
-    offer(this.businessLineId, choices.businessLineOptions, proposed.businessLineId);
-    offer(this.projectId, choices.projectOptions, proposed.projectId);
+    // The customer's own sales account is read by id (UC-COA-010 A2) before its defaults are proposed.
+    const asked = c.id;
+    void this.ensureAccounts(c.salesAccount ? [c.salesAccount.id] : []).then(() => {
+      if (this.customerId.value !== asked) return;
+      const account = salesAccount ? (choices.accounts.get(salesAccount.id) ?? this.namedAccounts().get(salesAccount.id) ?? null) : null;
+      const proposed = proposedDimensions(c, account, (field, id) => options[field].some((option) => option.value === id));
+      offer(this.costCenterId, choices.costCenterOptions, proposed.costCenterId);
+      offer(this.businessLineId, choices.businessLineOptions, proposed.businessLineId);
+      offer(this.projectId, choices.projectOptions, proposed.projectId);
+    });
+  }
+
+  /**
+   * UC-COA-010 A2: the accounts the preview takes from the customer, the bank account and the lines' items, which the roles' request
+   * did not bring, read by id with their flags and defaults. A lookup that fails is said above the submit button, never read as
+   * "no flags" (BR-AUTH-017); the server decides at the posting.
+   */
+  private async ensureAccounts(ids: readonly string[]): Promise<void> {
+    const choices = this.choices();
+    if (!choices || !canLookUpAccounts((code) => this.session.can(code))) return;
+    const missing = [...new Set(ids)].filter((id) => !choices.accounts.has(id) && !this.asked.has(id));
+    if (missing.length === 0) return;
+    missing.forEach((id) => this.asked.add(id));
+    try {
+      const found = await lookUpAccountsById(this.coa, missing);
+      this.namedAccounts.update(
+        (known) => new Map([...known, ...found.map((account): [string, AccountLookupResponse] => [account.id, account])])
+      );
+    } catch (error) {
+      missing.forEach((id) => this.asked.delete(id));
+      const refused = toApiError(error);
+      this.failure.set({ key: errorKey(refused.code), params: { ...refused.params } });
+    }
   }
 
   /**

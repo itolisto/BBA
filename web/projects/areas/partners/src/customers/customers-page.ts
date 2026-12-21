@@ -82,13 +82,15 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
   template: `
     <bba-page-header [title]="'partners.customers.list.title' | translate" [subtitle]="'partners.customers.list.subtitle' | translate">
       <div actions>
-        <bba-button
-          variant="outlined"
-          icon="fact_check"
-          data-testid="open-approvals"
-          [label]="'partners.customers.list.approvals' | translate"
-          (clicked)="openApprovals()"
-        />
+        @if (canApprovals) {
+          <bba-button
+            variant="outlined"
+            icon="fact_check"
+            data-testid="open-approvals"
+            [label]="'partners.customers.list.approvals' | translate"
+            (clicked)="openApprovals()"
+          />
+        }
         @if (session.can('customer.block')) {
           <bba-button
             variant="outlined"
@@ -431,6 +433,9 @@ export class CustomersPage implements OnInit {
   }));
   protected readonly formatCount = formatCount;
   protected readonly canInvoice = this.session.can('sale.create');
+  /** UC-CLI-001 A5: the tray is offered to who reviews, approves or loads rosters; `customer.read` alone keeps the list. */
+  protected readonly canApprovals =
+    this.session.can('customer.review') || this.session.can('customer.approve') || this.session.can('customer.create');
   private generation = 0;
 
   /** 7b-1, UC-CLI-001 A3: the receivables, only when the API sends them (`sale.read`); never shown as 0 when it does not. */

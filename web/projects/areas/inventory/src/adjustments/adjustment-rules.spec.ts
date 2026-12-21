@@ -50,13 +50,10 @@ describe('reasonsFor', () => {
     // A purchasing assistant: suppliers, no accounts. A cashier: accounts, no suppliers.
     expect(reasonsFor((code) => code === 'supplier.read')).not.toContain('CONSUMO_INTERNO');
     expect(reasonsFor((code) => code === 'supplier.read')).toContain('CAMBIO_PROVEEDOR');
-    expect(reasonsFor((code) => code === 'account.read')).toEqual([
-      'SOBRANTE_CONTEO',
-      'PRODUCTO_VENCIDO',
-      'PRODUCTO_DANADO',
-      'FALTANTE_CONTEO',
-      'CONSUMO_INTERNO'
-    ]);
+    const withAccounts = ['SOBRANTE_CONTEO', 'PRODUCTO_VENCIDO', 'PRODUCTO_DANADO', 'FALTANTE_CONTEO', 'CONSUMO_INTERNO'];
+    expect(reasonsFor((code) => code === 'account.read')).toEqual(withAccounts);
+    // The cashier holds the lookup code, not the chart's (BR-AUTH-017).
+    expect(reasonsFor((code) => code === 'account.lookup')).toEqual(withAccounts);
   });
 });
 

@@ -36,6 +36,25 @@ class AccountListApiTest : CoaApiTest() {
     }
 
     @Test
+    fun `TC-COA-002-13 a lookup-only holder does not read the chart`() {
+        val tenant = TestTenants.create()
+        val chart = ChartFixture.load(tenant)
+        val cashier = signedIn(tenant, "account.lookup")
+        val accountant = signedIn(tenant, read)
+        val id = chart.getValue("111010101")
+
+        listOf("/api/v1/accounts", "/api/v1/accounts/$id", "/api/v1/system-accounts", "/api/v1/account-families").forEach { target ->
+            cashier
+                .get(target)
+                .andExpect(status().isForbidden)
+                .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
+                .andExpect(jsonPath("$.params.permission").value(read))
+            accountant.get(target).andExpect(status().isOk)
+        }
+        cashier.get("/api/v1/account-lookup", "systemRole" to "CASH").andExpect(status().isOk)
+    }
+
+    @Test
     fun `TC-COA-002-03 default order puts parents first`() {
         val tenant = TestTenants.create()
         ChartFixture.load(tenant)

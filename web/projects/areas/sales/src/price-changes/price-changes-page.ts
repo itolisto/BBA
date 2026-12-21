@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { SalePriceChangeView } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   type ComboOption,
   ComboboxComponent,
@@ -19,12 +19,13 @@ import {
   SortHeaderComponent,
   SpinnerComponent,
   TableComponent,
+  ToastService,
   formatDate,
   formatInstant,
   formatMoney,
   formatQuantity
 } from '@bba/ui';
-import { loadDimensionOptions } from '@bba/widgets';
+import { canLookUpDimensions, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import {
@@ -238,12 +239,13 @@ export class PriceChangesPage implements OnInit {
 
   private readonly api = inject(SalApi);
   private readonly dim = inject(DimApi);
+  private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
-  protected readonly canBranches = this.session.can('dimension.read');
+  protected readonly canBranches = canLookUpDimensions((code) => this.session.can(code));
   protected readonly canSales = this.session.can('sale.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly branchChoices = signal<ComboOption[]>([]);
@@ -331,8 +333,10 @@ export class PriceChangesPage implements OnInit {
   private async loadBranchChoices(): Promise<void> {
     try {
       this.branchChoices.set([...(await loadDimensionOptions(this.dim)).branches]);
-    } catch {
+    } catch (error) {
+      // A refused or failed lookup is said, never read as \"no branches\" (BR-AUTH-017).
       this.branchChoices.set([]);
+      this.toast.error(errorKey(toApiError(error).code));
     }
   }
 

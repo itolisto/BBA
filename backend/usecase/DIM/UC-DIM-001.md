@@ -9,7 +9,7 @@
 | Primary Actor | Accounting user |
 | Trigger | Opens Organización, Dimensiones, or changes the tab, the search or the filter |
 
-**Preconditions:** Permission `dimension.read`.
+**Preconditions:** Permission `dimension.read`. **2026-12-21 (BR-AUTH-017):** a holder of `dimension.lookup` alone (`CAJERO`, `SUPERVISOR_TIENDA`) gets `403 AUTH_FORBIDDEN` here with `params.permission` `dimension.read`: the forms' pickers read UC-DIM-005, so the "pickers of other screens" of A3 and of the Description now send that one, with its own active-only filter.
 
 **Postconditions (Success):** none; a read.
 
@@ -108,4 +108,5 @@
 | TC-DIM-001-10 | Tenant isolation | Values in tenants A and B | `GET` each kind as a user of B | Only B's values | A's codes do not show | api |
 | TC-DIM-001-11 | Tabs, search and inactive values | Seeded values, one cost centre inactive | Open "Centros de costo", search "ven", turn on "Ver inactivos" | "02 Ventas" alone; then every value with the inactive one marked | The tab, the search and the switch are in the URL | e2e |
 | TC-DIM-001-13 | A branch's establishment | Establishment 1; a branch on it, one with none | `GET /branches`; `GET /cost-centers` | `establishmentId` and `establishmentCode` 1 on the first, `null` on the second | Both `null` on every other kind | api |
+| TC-DIM-001-14 | A lookup-only holder does not read the dimension screen's endpoint (BR-AUTH-017, 2026-12-21) | The cashier (`dimension.lookup`, no `dimension.read`) | `GET /dimensions/branches`; `GET /dimensions/regions` | `403 AUTH_FORBIDDEN` on each | `params.permission` is `dimension.read`; both answer `200` for a holder of `dimension.read`; `GET /dimension-lookup/branches` answers `200` to the cashier (UC-DIM-005) | api |
 | TC-DIM-001-12 | Read only for a reader | The auditor (`dimension.read` only) | Open the dimensions screen and its cost centres tab | The overview and the values | No "Nuevo", "Editar", "Inactivar" or "Eliminar" anywhere | e2e |

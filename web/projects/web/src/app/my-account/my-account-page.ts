@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
@@ -87,6 +87,12 @@ export class MyAccountPage {
   private dialogOpen = false;
 
   constructor() {
+    // The rail's footer toggles the theme too (ADR-0024, amendment 2026-12-21): the switch follows the theme without emitting, so it
+    // causes no second toggle.
+    effect(() => {
+      const dark = this.theme.theme() === 'dark';
+      if (this.dark.value !== dark) this.dark.setValue(dark, { emitEvent: false });
+    });
     this.dark.valueChanges.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((dark) => {
       if (dark !== (this.theme.theme() === 'dark')) this.theme.toggle();
     });

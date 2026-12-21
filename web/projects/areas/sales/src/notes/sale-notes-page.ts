@@ -6,7 +6,7 @@ import type { SaleNoteResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { DimApi } from '@bba/api/dim';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -24,10 +24,11 @@ import {
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
+  ToastService,
   formatDate,
   formatMoney
 } from '@bba/ui';
-import { loadDimensionOptions } from '@bba/widgets';
+import { canLookUpDimensions, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import {
@@ -307,6 +308,7 @@ export class SaleNotesPage implements OnInit {
   private readonly api = inject(SalApi);
   private readonly customers = inject(CliApi);
   private readonly dimensions = inject(DimApi);
+  private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
@@ -314,7 +316,7 @@ export class SaleNotesPage implements OnInit {
 
   protected readonly canCreate = this.session.can('sale_note.create');
   protected readonly canCustomers = this.session.can('customer.read');
-  protected readonly canDimensions = this.session.can('dimension.read');
+  protected readonly canDimensions = canLookUpDimensions((code) => this.session.can(code));
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly customerChoices = signal<ComboOption[]>([]);
@@ -481,8 +483,10 @@ export class SaleNotesPage implements OnInit {
       this.branchChoices.set(
         options.branches.map((branch) => ({ value: branch.value, label: `${branch.code ?? ''} ${branch.label}`.trim() }))
       );
-    } catch {
+    } catch (error) {
+      // A refused or failed lookup is said, never read as \"no branches\" (BR-AUTH-017).
       this.branchChoices.set([]);
+      this.toast.error(errorKey(toApiError(error).code));
     }
   }
 

@@ -34,7 +34,7 @@ import {
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
-import { NO_DIMENSIONS, type DimensionOptions, loadDimensionOptions } from '@bba/widgets';
+import { NO_DIMENSIONS, type DimensionOptions, canLookUpDimensions, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
@@ -552,7 +552,7 @@ export class CustomerNoteFormPage implements OnInit {
       const [customers, accounts, dimensions] = await Promise.all([
         this.session.can('customer.read') ? loadCustomers(this.customersApi, 'ACTIVO') : Promise.resolve([] as CustomerResponse[]),
         this.session.can('account.read') ? loadAccounts(this.accountsApi) : Promise.resolve([] as AccountResponse[]),
-        this.session.can('dimension.read') ? loadDimensionOptions(this.dimensionsApi) : Promise.resolve(NO_DIMENSIONS)
+        canLookUpDimensions((code) => this.session.can(code)) ? loadDimensionOptions(this.dimensionsApi) : Promise.resolve(NO_DIMENSIONS)
       ]);
       this.customers.set(customers);
       this.accounts.set(accounts);

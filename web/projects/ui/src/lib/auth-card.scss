@@ -114,6 +114,7 @@
   border-radius: var(--radius-full);
 }
 .body {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -122,6 +123,11 @@
 }
 .body > * {
   margin: 0;
+}
+.body > .theme-toggle {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
 }
 .overline {
   color: var(--accent-text);
@@ -169,6 +175,10 @@ h1 {
   }
   .body {
     padding: var(--space-6);
+  }
+  .body > .theme-toggle {
+    top: var(--space-2);
+    right: var(--space-2);
   }
 }
 @include bp.down(xs) {

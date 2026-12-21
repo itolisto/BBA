@@ -3,7 +3,7 @@ import { actOnCustomer, requestCustomer } from './support/customers';
 import { CREDIT_CUSTOMER, SALE_PRODUCT, customerByName, issueSale, money, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { freshNit, personPage } from './support/suppliers';
-import { openMenuEntry } from './support/menu';
+import { menuIds, openMenuEntry } from './support/menu';
 
 // Customers are never deleted (BR-CLI-001), so the specs that create them do it in the second demo company, which holds only its
 // consumer final and which no spec counts. The first company's consumer final and eight seeded customers
@@ -50,6 +50,33 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
     await expect(rows.getByTestId('customer-credit')).toHaveText('Q 50,000.00 · 30 días');
     await page.getByTestId('customer-link').click();
     await expect(page.getByRole('heading', { name: 'Corporación Hotelera del Lago, S.A.', level: 1 })).toBeVisible();
+  });
+
+  test('TC-CLI-001-10 the approvals tray is offered by who may work in it', async ({ page, browser }) => {
+    // The sales assistant (`customer.create`), the reviewer (`customer.review`) and the commercial manager (`customer.approve`) have
+    // the tray; the cashier (`customer.read` only) does not, and the two routes show the no-access page.
+    for (const email of [USERS.sales, USERS.salesReviewer, USERS.commercial]) {
+      const person = await personPage(browser, email);
+      try {
+        expect(await menuIds(person), email).toContain('customer-approvals');
+      } finally {
+        await person.context().close();
+      }
+    }
+    await signIn(page, USERS.cashier);
+    expect(await menuIds(page)).not.toContain('customer-approvals');
+    for (const path of ['/socios/clientes/aprobaciones', '/socios/clientes/aprobaciones/lotes']) {
+      await page.goto(path);
+      await expect(page.getByTestId('no-access')).toBeVisible();
+    }
+    // "Clientes" still lists the customers awaiting a decision, with the status filter: the cashier reads the master as before.
+    await openMenuEntry(page, 'customers');
+    await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible();
+    const tiles = page.getByTestId('customer-tiles');
+    await expect(tiles.locator('[data-tile="PENDIENTE_VALIDACION"]')).toBeVisible();
+    await tiles.locator('[data-tile="PENDIENTE_VALIDACION"] button').click();
+    await expect(page).toHaveURL(/estado=PENDIENTE_VALIDACION/);
+    await expect(page.getByTestId('customers').locator('tbody tr').first()).toBeVisible();
   });
 
   test('TC-CLI-001-09 segment tiles on screen', async ({ page }) => {

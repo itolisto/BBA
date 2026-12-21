@@ -92,6 +92,7 @@ Screen "Estructura Organizacional": `corrOrganization` L4490 (`VISTAS.organizaci
 | UC-DIM-002 | Create a value | `POST /api/v1/dimensions/{kind}` | `dimension.create` | BR-DIM-003, BR-ORG-001, BR-ORG-003, BR-APR-005 |
 | UC-DIM-003 | Change a value | `PATCH /api/v1/dimensions/{kind}/{id}` | `dimension.update` | BR-DIM-003, BR-ORG-001, BR-ORG-003, BR-APR-005 |
 | UC-DIM-004 | Delete a value nothing uses | `DELETE /api/v1/dimensions/{kind}/{id}` | `dimension.delete` | BR-DIM-001, BR-DIM-002, BR-APR-005 |
+| UC-DIM-005 | Look up dimension values for a form's pickers | `GET /api/v1/dimension-lookup/{kind}` | `dimension.lookup` or `dimension.read` (decided by the service) | BR-AUTH-017, BR-DIM-002, BR-ORG-001, BR-APR-005 |
 
 ---
 
@@ -120,16 +121,19 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 - [UC-DIM-004: Delete a value nothing uses](DIM/UC-DIM-004.md)
 
+- [UC-DIM-005: Look up dimension values for a form's pickers](DIM/UC-DIM-005.md)
+
 ## Implementation Status
 
 The web leaves out the overview's print (deferred to a later reporting slice, with the other printed masters) and keeps the dimension pickers in the `ledger` area, their only user (`web/CLAUDE.md`: a piece moves to `widgets` when a second area needs it).
 
 | UC | Status |
 |---|---|
-| UC-DIM-001 | Implemented (backend and web) |
+| UC-DIM-001 | Implemented (backend and web); 2026-12-21 (BR-AUTH-017): a holder of `dimension.lookup` alone answers `403` with `dimension.read`; TC-DIM-001-14 (`DimensionApiTest`) |
 | UC-DIM-002 | Implemented (backend and web) |
 | UC-DIM-003 | Implemented (backend and web) |
 | UC-DIM-004 | Implemented (backend and web) |
+| UC-DIM-005 | Implemented (backend and web) 2026-12-21 (BR-AUTH-017, register GEN-8): `org.dim`'s `DimensionLookupController`/`DimensionLookupService`, `GET /api/v1/dimension-lookup/{kind}`; web: `loadDimensionOptions` of `widgets` reads it, so every picker and branch filter does; TC-DIM-005-01..05 in `DimensionLookupApiTest` |
 
 Slice 23a (2026-12-07): a branch's FEL establishment (`establishmentId`, BR-ORG-003) in UC-DIM-001..003, backend built with stage 1; the branch dialog's picker "Establecimiento FEL" and the branches' column of the same name built with stage 2 (TC-DIM-003-15).
 
@@ -137,8 +141,8 @@ Slice 23a (2026-12-07): a branch's FEL establishment (`establishmentId`, BR-ORG-
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-DIM-001..004 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-DIM-001..004 |
+| `AUTH_FORBIDDEN` | 403 | UC-DIM-001..005 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-DIM-001..005 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-DIM-002..004 |
 | `DIM_BRANCH_CODE_NOT_UNDER_REGION` | 422 | UC-DIM-002 |
 | `DIM_BRANCH_ESTABLISHMENT_INACTIVE` | 422 | UC-DIM-002, UC-DIM-003 |
@@ -148,11 +152,11 @@ Slice 23a (2026-12-07): a branch's FEL establishment (`establishmentId`, BR-ORG-
 | `DIM_VALUE_IS_ACCOUNT_DEFAULT` | 409 | UC-DIM-004 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-DIM-002 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-DIM-002 |
-| `PAGE_SIZE_INVALID` | 400 | UC-DIM-001 |
-| `QUERY_PARAM_INVALID` | 400 | UC-DIM-001 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-DIM-001..004 |
+| `PAGE_SIZE_INVALID` | 400 | UC-DIM-001, UC-DIM-005 |
+| `QUERY_PARAM_INVALID` | 400 | UC-DIM-001, UC-DIM-005 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-DIM-001..005 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-DIM-003, UC-DIM-004 |
-| `SORT_FIELD_INVALID` | 400 | UC-DIM-001 |
+| `SORT_FIELD_INVALID` | 400 | UC-DIM-001, UC-DIM-005 |
 | `VALIDATION_FAILED` | 400 | UC-DIM-002, UC-DIM-003 |
 | `VERSION_CONFLICT` | 412 | UC-DIM-003, UC-DIM-004 |
 | `VERSION_REQUIRED` | 428 | UC-DIM-003, UC-DIM-004 |
@@ -161,7 +165,8 @@ Slice 23a (2026-12-07): a branch's FEL establishment (`establishmentId`, BR-ORG-
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `dimension.read` | UC-DIM-001; the pickers of UC-JRN-001 and UC-COA-004 | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `dimension.read` | UC-DIM-001; also opens UC-DIM-005 | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR`, and the profiles `PERMISSIONS.md` lists; no longer `CAJERO` nor `SUPERVISOR_TIENDA` (2026-12-21) |
+| `dimension.lookup` | UC-DIM-005; the pickers of the forms (UC-JRN-001, UC-COA-004, the counter, the cash dialogs, the adjustment form) | `ADMIN` (every code), `CAJERO`, `SUPERVISOR_TIENDA` (user decision 2026-12-21) |
 | `dimension.create` | UC-DIM-002 | `ADMIN` |
 | `dimension.update` | UC-DIM-003 | `ADMIN` |
 | `dimension.delete` | UC-DIM-004 | `ADMIN` |

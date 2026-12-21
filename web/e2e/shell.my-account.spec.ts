@@ -44,3 +44,34 @@ test.describe('ADR-0024 "Mi cuenta"', () => {
     await expect(page.getByTestId('session-card')).toContainText('Sin perfil');
   });
 });
+
+// The rail footer's theme toggle (ADR-0024, amendment 2026-12-21; UC-AUTH-004).
+test.describe("UC-AUTH-004 The rail footer's theme toggle", () => {
+  test('TC-AUTH-004-10 the footer toggles the theme, it is remembered and "Mi cuenta" follows', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.goto('/mi-cuenta');
+    const body = page.locator('body');
+    const toggle = page.getByTestId('theme-toggle').getByRole('button');
+    const startedDark = (await body.getAttribute('class'))?.includes('dark-theme') ?? false;
+    // The footer keeps its three lines, with the toggle on the name's row.
+    await expect(page.getByTestId('user-name')).toBeVisible();
+    await expect(page.getByTestId('user-profile')).toBeVisible();
+    await expect(page.getByTestId('sign-out')).toBeVisible();
+    await expect(toggle).toHaveAccessibleName(startedDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
+    await expect(page.getByTestId('theme-toggle').locator('mat-icon')).toHaveText(startedDark ? 'light_mode' : 'dark_mode');
+    try {
+      await toggle.click();
+      await expect(body).toHaveClass(startedDark ? /light-theme/ : /dark-theme/);
+      await expect(toggle).toHaveAccessibleName(startedDark ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro');
+      // "Mi cuenta"'s switch is open and follows the toggle, with no second toggle.
+      await expect(page.getByTestId('dark-theme').getByRole('switch')).toHaveAttribute('aria-checked', String(!startedDark));
+      await expect(body).toHaveClass(startedDark ? /light-theme/ : /dark-theme/);
+      await page.reload();
+      await expect(body).toHaveClass(startedDark ? /light-theme/ : /dark-theme/);
+      await expect(page.getByTestId('dark-theme').getByRole('switch')).toHaveAttribute('aria-checked', String(!startedDark));
+    } finally {
+      await toggle.click();
+      await expect(body).toHaveClass(startedDark ? /dark-theme/ : /light-theme/);
+    }
+  });
+});

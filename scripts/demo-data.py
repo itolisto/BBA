@@ -1205,11 +1205,11 @@ def main():
     print("deposit in transit %s of %s confirmed from BAC's line of %s (%s, shortage on the cashier), session %s" % made["transit"])
     # N-4 b: the practice company's cashier opens a session at its store and sells two waters in cash; the session stays open.
     cajero4 = Session("cajero4")
-    p_branches = {b["code"]: b["id"] for b in items(cajero4.get("/dimensions/branches?size=200"))}
+    p_branches = {b["code"]: b["id"] for b in items(cajero4.get("/dimension-lookup/branches?size=200"))}
     p_products = {p["code"]: p["id"] for p in items(cajero4.get("/products?size=50"))}
     p_consumer = next(c for c in items(cajero4.get("/customers?size=50")) if c["nit"] == "CF")["id"]
-    p_centres = {c["code"]: c["id"] for c in items(cajero4.get("/dimensions/cost-centers?size=50"))}
-    p_lines = {c["code"]: c["id"] for c in items(cajero4.get("/dimensions/business-lines?size=50"))}
+    p_centres = {c["code"]: c["id"] for c in items(cajero4.get("/dimension-lookup/cost-centers?size=50"))}
+    p_lines = {c["code"]: c["id"] for c in items(cajero4.get("/dimension-lookup/business-lines?size=50"))}
     practice_session = cajero4.post("/cash-sessions", {"branchId": p_branches["0101"],
                                                        "terminalId": free_terminal(cajero4, p_branches["0101"]),
                                                        "openingFloat": money(200)})

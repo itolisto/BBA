@@ -4,7 +4,7 @@ import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import type { AccountResponse, CashSessionDeposit, CashSessionResponse } from '@bba/api';
+import type { AccountLookupResponse, CashSessionDeposit, CashSessionResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
@@ -23,7 +23,14 @@ import {
   formatDate,
   formatMoney
 } from '@bba/ui';
-import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
+import {
+  type DimensionOptions,
+  NO_DIMENSIONS,
+  canLookUpAccounts,
+  canLookUpDimensions,
+  loadDimensionOptions,
+  lookUpAccountsByRole
+} from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
@@ -252,7 +259,7 @@ export class CorrectionDialog implements OnInit {
   protected readonly reasonLength = CORRECTION_REASON_LENGTH;
   /** E4: another bank account is named only by who reads the bank detail. */
   private readonly canBank = this.store.can('bank.read');
-  protected readonly canDimensions = this.store.can('dimension.read');
+  protected readonly canDimensions = canLookUpDimensions((code) => this.store.can(code));
   protected readonly kinds: RadioOption[] = (this.canBank
     ? (['OTRA_CUENTA', 'FALTANTE', 'SOBRANTE'] as const)
     : (['FALTANTE', 'SOBRANTE'] as const)
@@ -301,7 +308,7 @@ export class CorrectionDialog implements OnInit {
   protected readonly targets = signal<SelectOption[]>([]);
   protected readonly targetsHint = signal<string | null>(null);
   protected readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
-  private readonly differenceAccount = signal<AccountResponse | null>(null);
+  private readonly differenceAccount = signal<AccountLookupResponse | null>(null);
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown>; systemAccounts?: boolean } | null>(null);
   private readonly requiredDimensions = computed(() => {
@@ -356,10 +363,25 @@ export class CorrectionDialog implements OnInit {
 
   /** The company's other active bank accounts in GTQ (for `bank.read`), the dimensions, and "Diferencias de caja" with its defaults. */
   private async loadChoices(): Promise<void> {
+    // A refused or failed lookup is said in the dialog (BR-AUTH-017), never read as "no dimensions" or "no account".
+    const lookupFailed = (error: unknown) => {
+      const refused = toApiError(error);
+      this.failure.set({ key: errorKey(refused.code), params: { ...refused.params } });
+    };
     const [accounts, dimensions, account] = await Promise.all([
       this.canBank ? this.loadTargets().catch(() => null) : Promise.resolve([]),
-      this.canDimensions ? loadDimensionOptions(this.dim).catch(() => NO_DIMENSIONS) : Promise.resolve(NO_DIMENSIONS),
-      this.store.can('account.read') ? this.loadDifferenceAccount().catch(() => null) : Promise.resolve(null)
+      this.canDimensions
+        ? loadDimensionOptions(this.dim).catch((error: unknown) => {
+            lookupFailed(error);
+            return NO_DIMENSIONS;
+          })
+        : Promise.resolve(NO_DIMENSIONS),
+      canLookUpAccounts((code) => this.store.can(code))
+        ? this.loadDifferenceAccount().catch((error: unknown) => {
+            lookupFailed(error);
+            return null;
+          })
+        : Promise.resolve(null)
     ]);
     if (accounts === null) this.targetsHint.set(this.translate.instant('sales.cash.correct.targetsFailed') as string);
     else {
@@ -388,10 +410,9 @@ export class CorrectionDialog implements OnInit {
       .map((account) => ({ value: account.id, label: `${account.name} · ${account.bankName}` }));
   }
 
-  private async loadDifferenceAccount(): Promise<AccountResponse | null> {
-    const roles = await firstValueFrom(this.coa.listSystemAccounts());
-    const id = roles.items.find((item) => item.role === 'CASH_DIFFERENCE')?.account?.id;
-    return id ? firstValueFrom(this.coa.getAccount({ path: { id } })) : null;
+  /** UC-COA-010 A1: the account `CASH_DIFFERENCE` names, with its flags and defaults, in one request. */
+  private async loadDifferenceAccount(): Promise<AccountLookupResponse | null> {
+    return (await lookUpAccountsByRole(this.coa, ['CASH_DIFFERENCE']))[0] ?? null;
   }
 
   protected dimensionHint(field: DimensionField): string {

@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { APP_VERSION } from '@bba/core';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ShowOnSubmitOrEditErrorStateMatcher } from './entry-error-matcher';
+import { ThemeToggleComponent } from './theme-toggle';
 
 /**
  * The frame of the pages a person sees before they are in: sign-in, "Elija la empresa", the password recovery and the two emailed
@@ -10,12 +13,16 @@ import { TranslatePipe } from '@ngx-translate/core';
  * subtitle and the page's own content. Below `sm` it is one column with a compact brand band above the form. It owns the `<main>`;
  * the page gives the title and puts its form inside. The brand panel says nothing about a company, because the person has not
  * chosen one yet (BR-AUTH-004). Like `bba-page-header` it may hold the page's `h1` (components.md, "Display"); the shell's sign-in
- * pages are its only users, which is why the image is the app's own splash artwork.
+ * pages are its only users, which is why the image is the app's own splash artwork. A field inside it shows its error only after
+ * the form was submitted or after the person typed in it and left it (`ShowOnSubmitOrEditErrorStateMatcher`). The form panel's top-right corner holds the light/dark toggle
+ * (`bba-theme-toggle`), so the person can change the theme before signing in; it comes last in the markup so the form keeps the focus order.
  */
 @Component({
   selector: 'bba-auth-card',
-  imports: [TranslatePipe],
+  imports: [ThemeToggleComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // `providers`, not `viewProviders`: the fields are projected content, so the matcher must be visible to them.
+  providers: [{ provide: ErrorStateMatcher, useClass: ShowOnSubmitOrEditErrorStateMatcher }],
   template: `
     <main class="page">
       <section class="card">
@@ -39,6 +46,7 @@ import { TranslatePipe } from '@ngx-translate/core';
             <p class="subtitle">{{ subtitle() }}</p>
           }
           <ng-content />
+          <bba-theme-toggle class="theme-toggle" />
         </div>
       </section>
     </main>

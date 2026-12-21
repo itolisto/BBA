@@ -6,7 +6,7 @@ import type { SaleResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { DimApi } from '@bba/api/dim';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -24,11 +24,12 @@ import {
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
+  ToastService,
   type ToggleOption,
   formatDate,
   formatMoney
 } from '@bba/ui';
-import { loadDimensionOptions } from '@bba/widgets';
+import { canLookUpDimensions, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import {
@@ -336,6 +337,7 @@ export class SalesPage implements OnInit {
   private readonly api = inject(SalApi);
   private readonly customers = inject(CliApi);
   private readonly dimensions = inject(DimApi);
+  private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
@@ -345,7 +347,7 @@ export class SalesPage implements OnInit {
   /** UC-SAL-003 A14: the invoice of fixed assets lists the authorised assets (`fixed_asset.read`). */
   protected readonly canAssets = this.session.can('fixed_asset.read');
   protected readonly canCustomers = this.session.can('customer.read');
-  protected readonly canDimensions = this.session.can('dimension.read');
+  protected readonly canDimensions = canLookUpDimensions((code) => this.session.can(code));
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly customerChoices = signal<ComboOption[]>([]);
   protected readonly branchChoices = signal<ComboOption[]>([]);
@@ -529,8 +531,10 @@ export class SalesPage implements OnInit {
   private async loadBranchChoices(): Promise<void> {
     try {
       this.branchChoices.set([...(await loadDimensionOptions(this.dimensions)).branches]);
-    } catch {
+    } catch (error) {
+      // A refused or failed lookup is said, never read as \"no branches\" (BR-AUTH-017).
       this.branchChoices.set([]);
+      this.toast.error(errorKey(toApiError(error).code));
     }
   }
 

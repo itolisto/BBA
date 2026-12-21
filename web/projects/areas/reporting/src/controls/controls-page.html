@@ -108,7 +108,11 @@
                 @for (row of waiting(); track row.key) {
                   <li [attr.data-row]="row.key">
                     <div class="line">
-                      <a class="link" [routerLink]="row.link.route" [queryParams]="row.link.query">{{ row.label }}</a>
+                      @if (row.link; as link) {
+                        <a class="link" [routerLink]="link.route" [queryParams]="link.query">{{ row.label }}</a>
+                      } @else {
+                        <span data-testid="waiting-label">{{ row.label }}</span>
+                      }
                       <span class="count" data-testid="waiting-count">{{
                         row.count > 0 ? count(row.count) : ('reporting.controls.none' | translate)
                       }}</span>
