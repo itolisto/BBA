@@ -295,13 +295,15 @@ internal class MovementService(
         expected: Long,
         body: JsonNode?,
         session: CurrentSession,
-    ): MovementResponse = answer(updateRow(id, expected, body, session), session)
+        proof: ProofCopy = ProofCopy.None,
+    ): MovementResponse = answer(updateRow(id, expected, body, session, proof), session)
 
     private fun updateRow(
         id: UUID,
         expected: Long,
         body: JsonNode?,
         session: CurrentSession,
+        proof: ProofCopy,
     ): MovementRow {
         val seen = store.find(id, lock = false) ?: throw MovementChecks.notFound()
         return when (seen.kind) {
@@ -316,7 +318,7 @@ internal class MovementService(
                 MovementChecks.recorder(seen, session)
                 MovementChecks.editable(seen)
                 MovementChecks.version(seen, expected)
-                suspensions.update(seen, expected, body, session)
+                suspensions.update(seen, expected, body, session, proof)
             }
         }
     }

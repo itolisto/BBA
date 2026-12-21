@@ -103,6 +103,33 @@ internal class MovementStore(
             .optional()
             .orElse(null)
 
+    /**
+     * BR-PRL-073: whether a movement keeps the proof object [key], by the movement's id (a correction) or its employee's (a new
+     * suspension; the employee's index serves it); false when neither is given.
+     */
+    fun namesProof(
+        key: String,
+        movementId: UUID?,
+        employeeId: UUID?,
+    ): Boolean =
+        when {
+            movementId != null ->
+                jdbc
+                    .sql("SELECT 1 FROM payroll_personnel_movement WHERE tenant_id = :tenant AND id = :id AND proof_key = :key")
+                    .param("id", movementId)
+            employeeId != null ->
+                jdbc
+                    .sql(
+                        "SELECT 1 FROM payroll_personnel_movement WHERE tenant_id = :tenant AND payroll_employee_id = :employee " +
+                            "AND proof_key = :key",
+                    ).param("employee", employeeId)
+            else -> null
+        }?.param("tenant", TenantContext.require())
+            ?.param("key", key)
+            ?.query(Int::class.java)
+            ?.list()
+            ?.isNotEmpty() == true
+
     /** The employer IGSS number a registered Alta proposes, other than the movement [except]'s own; null when none does. */
     fun proposedEmployerIgss(except: UUID?): String? =
         jdbc

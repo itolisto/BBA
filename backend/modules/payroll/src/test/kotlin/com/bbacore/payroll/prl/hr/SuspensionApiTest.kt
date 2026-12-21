@@ -21,6 +21,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -79,6 +80,8 @@ class SuspensionApiTest : AbstractApiTest() {
                     .build(),
                 HttpResponse.BodyHandlers.discarding(),
             ).statusCode()
+
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun fetch(url: String): ByteArray =
         http.send(HttpRequest.newBuilder(URI.create(url)).GET().build(), HttpResponse.BodyHandlers.ofByteArray()).body()
@@ -234,6 +237,10 @@ class SuspensionApiTest : AbstractApiTest() {
             )
 
         fun row(id: String) = query("SELECT * FROM payroll_personnel_movement WHERE id = ?", UUID.fromString(id)).single()
+
+        /** The register's status of the object the movement keeps as its proof. */
+        fun statusOfProof(id: String): Any? =
+            query("SELECT status FROM stored_file WHERE object_key = ?", row(id)["proof_key"] as String).single()["status"]
     }
 
     // ---- UC-PRL-102 ---------------------------------------------------------------------------------------------------------
@@ -256,8 +263,10 @@ class SuspensionApiTest : AbstractApiTest() {
         assertEquals("PENDING", pending.single()["status"])
         assertTrue((pending.single()["object_key"] as String).contains("/payroll-suspension-proof/${pending.single()["created_by"]}/"))
         assertEquals(200, send(answer.read("$.file.url"), PDF_TYPE, PDF))
-        c.suspend(file, uploadId, from = "2026-07-02", to = "2026-07-04").andExpect(status().isCreated)
-        assertEquals("ATTACHED", c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", uploadId).single()["status"])
+        val id = c.suspend(file, uploadId, from = "2026-07-02", to = "2026-07-04").andExpect(status().isCreated).read<String>("$.id")
+        // The client's upload is spent; the movement keeps the server's own copy (BR-PRL-073).
+        assertEquals("RELEASED", c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", uploadId).single()["status"])
+        assertEquals("ATTACHED", c.statusOfProof(id))
     }
 
     @Test
@@ -333,7 +342,8 @@ class SuspensionApiTest : AbstractApiTest() {
         assertTrue(Regex("^MOV-2026-[0-9]{6}$").matches(created.read<String>("$.number")))
         assertFalse(created.body().contains("proofKey") || created.body().contains("t/${c.tenant}"), "the key never leaves")
         assertEquals("ACTIVO", c.query("SELECT status FROM payroll_employee WHERE id = ?", UUID.fromString(file)).single()["status"])
-        assertEquals("ATTACHED", c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", upload).single()["status"])
+        assertEquals("RELEASED", c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", upload).single()["status"])
+        assertEquals("ATTACHED", c.statusOfProof(id))
         val row = c.row(id)
         assertEquals(
             "t/${c.tenant}/payroll-suspension-proof/",
@@ -344,6 +354,74 @@ class SuspensionApiTest : AbstractApiTest() {
         val after = events.single().after!!
         assertTrue(after.contains("constancia-igss-55.pdf") && after.contains("120000"), after)
         assertFalse(after.contains(row["proof_key"] as String) || after.contains("t/${c.tenant}"), "no key in the audit event")
+    }
+
+    @Test
+    fun `TC-PRL-103-09 the proof is the server's copy, out of the client's reach`() {
+        val c = Company()
+        c.period("Q1")
+        val file = c.file("S-0221")
+        val asked = c.hr.post(uploads, declared(PDF_TYPE, PDF.size)).andExpect(status().isCreated)
+        val link = asked.read<String>("$.file.url")
+        val upload = asked.read<String>("$.uploadId")
+        assertEquals(200, send(link, PDF_TYPE, PDF))
+        val id = c.suspend(file, upload, from = "2026-07-02", to = "2026-07-04").andExpect(status().isCreated).read<String>("$.id")
+        val copyKey = c.row(id)["proof_key"] as String
+        val uploadKey = c.query("SELECT object_key FROM stored_file WHERE upload_id = ?::uuid", upload).single()["object_key"] as String
+        assertTrue(copyKey != uploadKey, "the movement keeps its own object, never the client's")
+        // The client still holds its presigned PUT (ADR-0019): it replaces the object it uploaded, after the store checked it.
+        // (The link signs the declared length, so the forged object has the same size.)
+        val forged = "%PDF-1.7\n".toByteArray(Charsets.US_ASCII) + ByteArray(PDF.size - 9) { 7 }
+        assertEquals(200, send(link, PDF_TYPE, forged))
+        assertTrue(
+            fetch(
+                c.hr
+                    .get("$path/$id/proof")
+                    .andExpect(status().isOk)
+                    .read("$.url"),
+            ).contentEquals(PDF),
+            "the proof's bytes stand",
+        )
+        assertEquals(sha256(PDF), sha256(fetch(c.hr.get("$path/$id/proof").read<String>("$.url"))))
+        assertEquals(PDF.size, c.row(id)["proof_size"].toString().toInt())
+        // A correction takes its new proof the same way, and the replaced one's copy stays with the revision.
+        val second = c.hr.post(uploads, declared("image/jpeg", JPEG.size)).andExpect(status().isCreated)
+        assertEquals(200, send(second.read("$.file.url"), "image/jpeg", JPEG))
+        c
+            .put(
+                id,
+                mapOf(
+                    "dateFrom" to "2026-07-02",
+                    "dateTo" to "2026-07-04",
+                    "reference" to "Constancia 10-2026",
+                    "uploadId" to second.read<String>("$.uploadId"),
+                ),
+            ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.proof.mime").value("image/jpeg"))
+        assertEquals(200, send(second.read("$.file.url"), "image/jpeg", ByteArray(JPEG.size) { 1 }))
+        assertTrue(fetch(c.hr.get("$path/$id/proof").read<String>("$.url")).contentEquals(JPEG), "the corrected proof's bytes stand")
+        assertEquals("ATTACHED", c.query("SELECT status FROM stored_file WHERE object_key = ?", copyKey).single()["status"])
+        assertEquals("ATTACHED", c.statusOfProof(id))
+        assertEquals(
+            "RELEASED",
+            c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", second.read<String>("$.uploadId")).single()["status"],
+        )
+    }
+
+    @Test
+    fun `TC-PRL-103-10 a refused record spends its upload and keeps no copy`() {
+        val c = Company()
+        c.period("Q1")
+        val file = c.file("S-0222")
+        val upload = c.proofUpload()
+        // The upload is attached, copied and released; the movement's own checks refuse the dates after that.
+        c.suspend(file, upload, from = "2026-08-02", to = "2026-08-09").expectError(422, "PRL_MOVEMENT_DATE_INVALID")
+        assertEquals(0, c.query("SELECT id FROM payroll_personnel_movement").size)
+        assertEquals(0, c.query("SELECT id FROM stored_file WHERE purpose = 'payroll-suspension-proof' AND status = 'ATTACHED'").size)
+        assertEquals("RELEASED", c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", upload).single()["status"])
+        c.suspend(file, upload, from = "2026-07-02", to = "2026-07-04").expectError(422, "FILE_UPLOAD_NOT_FOUND")
+        // Another upload records.
+        c.suspend(file, from = "2026-07-02", to = "2026-07-04").andExpect(status().isCreated)
     }
 
     @Test
@@ -563,7 +641,9 @@ class SuspensionApiTest : AbstractApiTest() {
                 .andExpect(jsonPath("$.revision").value(3))
                 .andExpect(jsonPath("$.proof.mime").value("image/jpeg"))
         assertFalse(corrected.body().contains("t/${c.tenant}"))
-        assertEquals("ATTACHED", c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", first).single()["status"])
+        assertEquals("RELEASED", c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", first).single()["status"])
+        assertEquals("ATTACHED", c.query("SELECT status FROM stored_file WHERE object_key = ?", firstKey).single()["status"])
+        assertEquals("ATTACHED", c.statusOfProof(id))
         assertEquals(
             2,
             c.query("SELECT 1 FROM payroll_request_revision WHERE subject_kind = 'MOVEMENT' AND subject_id = ?", UUID.fromString(id)).size,
@@ -606,7 +686,8 @@ class SuspensionApiTest : AbstractApiTest() {
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("RETIRADA"))
             .andExpect(jsonPath("$.proof.size").value(PDF.size))
-        assertEquals("ATTACHED", c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", upload).single()["status"])
+        assertEquals("RELEASED", c.query("SELECT status FROM stored_file WHERE upload_id = ?::uuid", upload).single()["status"])
+        assertEquals("ATTACHED", c.statusOfProof(id))
         c.hr.get("$path/$id/proof").andExpect(status().isOk)
         // The employee is free again; a draft is discarded with no reason.
         val draft =

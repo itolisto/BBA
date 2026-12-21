@@ -17,6 +17,7 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.files.DeclaredPart
 import com.bbacore.platform.api.files.FilePolicy
 import com.bbacore.platform.api.files.FileStorage
+import com.bbacore.platform.api.files.StoredFile
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
@@ -115,6 +116,7 @@ internal class SuspensionService(
     fun record(
         body: JsonNode?,
         session: CurrentSession,
+        proof: ProofCopy,
     ): MovementRow {
         val input = read(body, withEmployee = true, uploadRequired = true)
         val employeeId = checkNotNull(input.employeeId)
@@ -136,10 +138,9 @@ internal class SuspensionService(
         requireActive(locked.status)
         checkNoLive(employeeId)
         checkAdjustment(employeeId, input.adjustment)
-        val attached = attach(checkNotNull(input.uploadId), session)
         val number = numberNext()
-        val proof = proofOf(attached, input.proofName, number, session)
-        val values = placement(fortnight.periodId, frequency, input, proof) + mapOf("status" to MovementStatus.REGISTRADA.name)
+        val kept = proofOf(proof.stored(), input.proofName, number, session)
+        val values = placement(fortnight.periodId, frequency, input, kept) + mapOf("status" to MovementStatus.REGISTRADA.name)
         return insert(id, number, employeeId, values, input.draft, session)
     }
 
@@ -185,6 +186,7 @@ internal class SuspensionService(
         expected: Long,
         body: JsonNode?,
         session: CurrentSession,
+        copied: ProofCopy,
     ): MovementRow {
         val input = read(body, withEmployee = false, uploadRequired = false)
         if (input.draft) {
@@ -204,7 +206,7 @@ internal class SuspensionService(
         checkAdjustment(fileId, input.adjustment)
         val proof: Proof =
             if (input.uploadId != null) {
-                proofOf(attach(input.uploadId, session), input.proofName, row.number, session)
+                proofOf(copied.stored(), input.proofName, row.number, session)
             } else if (row.proof != null && row.proofKey != null) {
                 // A correction keeps the proof it holds; a name given alone renames it.
                 Proof(row.proofKey, input.proofName ?: row.proof.name, row.proof.mime, row.proof.size)
@@ -380,22 +382,9 @@ internal class SuspensionService(
         }
     }
 
-    /** The store reads the upload back and checks its size and its type from the stored bytes (`FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`). */
-    private fun attach(
-        uploadId: UUID,
-        session: CurrentSession,
-    ) = checkNotNull(
-        storage.attach(
-            uploadId,
-            SuspensionProof.PURPOSE,
-            session.userId,
-            session.userId,
-            mapOf(SuspensionProof.PART to SuspensionProof.POLICY),
-        )[SuspensionProof.PART],
-    )
-
+    /** The movement keeps the server's copy ([SuspensionProofCopier]), never the client's upload. */
     private fun proofOf(
-        stored: com.bbacore.platform.api.files.StoredFile,
+        stored: StoredFile,
         name: String?,
         number: String,
         session: CurrentSession,
