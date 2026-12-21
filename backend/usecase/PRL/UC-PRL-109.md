@@ -76,9 +76,9 @@
   "declarations": [ { "kind": "ALTA", "standing": "CURRENT", "answer": false, "declaredBy": "…", "declaredAt": "…",
                       "declaredFingerprint": "…", "movementIds": [], "seen": "…", "drafts": 0 } ],
   "history": [], "movements": [], "pendingChanges": [],
-  "roster": { "included": [ { "employeeId": "…", "employeeCode": "EM-000001", "scheme": "SALARIO_FIJO",
+  "roster": { "included": [ { "employeeId": "…", "employeeCode": "EXP-2026-000001", "scheme": "SALARIO_FIJO",
                               "projectedTerminationDate": null, "payEndDate": null, "absenceAdjustmentCents": 0 } ],
-              "excluded": [ { "employeeId": "…", "employeeCode": "EM-000002", "reason": "ALTA_POSTERIOR" } ] },
+              "excluded": [ { "employeeId": "…", "employeeCode": "EXP-2026-000002", "reason": "ALTA_POSTERIOR" } ] },
   "rosterFingerprint": "…", "confirmation": null, "ready": false, "gate": { "reason": "DECLARATION_MISSING", "kinds": ["ALTA"] } }
 ```
 

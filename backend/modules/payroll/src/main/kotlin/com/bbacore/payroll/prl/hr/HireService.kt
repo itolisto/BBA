@@ -24,7 +24,6 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
-import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.JsonNode
@@ -35,12 +34,12 @@ import java.util.UUID
 /**
  * UC-PRL-100, UC-PRL-104 (the Alta): a hire is recorded in the open fortnight, opening the labour file `ALTA_REGISTRADA` with its
  * `INGRESO` salary and optional `BONO_EXTRA` concept, and the employee record (BR-PRL-071, BR-PRL-072). One transaction under locks taken
- * in one order: the period `FOR SHARE`, the transaction advisory lock `payroll.employee-code:<tenant>`, the partner, the file insert,
- * the salary, the movement, the concept (`backend/CLAUDE.md`, "Lock orders"). A refused request writes nothing.
+ * in one order: the period `FOR SHARE`, the partner, the file insert, the salary, the movement, the concept (`backend/CLAUDE.md`,
+ * "Lock orders"). The file's code is `EXP-YYYY-NNNNNN` from the company's `EXP` counter (BR-NUM-002); a refused request writes nothing,
+ * and takes no number (the counter rolls back with it).
  */
 @Service
 internal class HireService(
-    private val jdbc: JdbcClient,
     private val employees: Employees,
     private val files: LabourFileService,
     private val settings: PayrollSettingsService,
@@ -234,11 +233,6 @@ internal class HireService(
         val frequency = PayFrequency.valueOf(values[FileField.FREQUENCY] as String)
         val hire = values[FileField.HIRE_DATE] as LocalDate
         val fortnight = window.resolve(hire, frequency, null)
-        jdbc
-            .sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
-            .param("key", "payroll.employee-code:" + TenantContext.require())
-            .query()
-            .singleRow()
         val cui = checkNotNull(input.cui)
         val partner = employees.findByCui(cui)
         MovementChecks.permission(session, if (partner == null) MovementViews.EMPLOYEE_CREATE else MovementViews.EMPLOYEE_UPDATE)
@@ -255,7 +249,7 @@ internal class HireService(
                 input.bank?.let { if (!sameBank(partner, it)) employees.setBank(partner.id, it, session.userId) }
                 partner.id
             }
-        val code = nextCode()
+        val code = numbers.next(FILE_SERIES, LocalDate.now(clock.withZone(LabourFileService.GUATEMALA)).year)
         val fileId =
             files.open(
                 FileOpening(partnerId, values + (FileField.EMPLOYEE_CODE to code), checkNotNull(input.salary), null),
@@ -324,19 +318,6 @@ internal class HireService(
         bank: com.bbacore.partners.api.EmployeeBankDetails,
     ): Boolean =
         partner.bankName == bank.bankName && partner.bankAccountType == bank.accountType && partner.bankAccountNumber == bank.accountNumber
-
-    /** One more than the highest `EM-` and six digits among the company's files (a code such as `EM-D01` is not counted); the lock is held. */
-    private fun nextCode(): String {
-        val next =
-            jdbc
-                .sql(
-                    "SELECT coalesce(max(CAST(substring(employee_code FROM 4) AS integer)), 0) + 1 FROM payroll_employee " +
-                        "WHERE tenant_id = :tenant AND employee_code ~ '^EM-[0-9]{6}$'",
-                ).param("tenant", TenantContext.require())
-                .query(Int::class.java)
-                .single()
-        return "EM-%06d".format(next)
-    }
 
     // ---- the movement row ----------------------------------------------------------------------------------------------------
 
@@ -432,6 +413,9 @@ internal class HireService(
 
     companion object {
         const val SERIES = "MOV"
+
+        /** The labour file's code `EXP-YYYY-NNNNNN` (BR-NUM-002); a code typed by hand (UC-PRL-003) stays free text. */
+        const val FILE_SERIES = "EXP"
         const val ENTITY = "payroll_movement"
         private const val MAX_PARTNER_NAME = 200
     }

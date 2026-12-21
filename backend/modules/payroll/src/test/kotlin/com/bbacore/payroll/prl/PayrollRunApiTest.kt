@@ -4552,7 +4552,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.recordHire(c.hireBody(employerIgss = "777")).expectError(422, "PRL_EMPLOYER_IGSS_MISMATCH")
         c.sentAndReviewed(run)
         c.act(run, "approve", c.approver).andExpect(status().isOk)
-        assertEquals("ACTIVO", c.query("SELECT status FROM payroll_employee WHERE employee_code LIKE 'EM-%'") { it.getString(1) }.single())
+        assertEquals("ACTIVO", c.query("SELECT status FROM payroll_employee WHERE employee_code LIKE 'EXP-%'") { it.getString(1) }.single())
         assertEquals("888", c.hr.get("/api/v1/payroll/settings").read<String>("$.employerIgssNumber"))
         assertEquals(1, auditEvents(c.tenant, "payroll_settings.update").size, "only the owner's own change")
     }

@@ -28,7 +28,7 @@ internal data class PersonnelAnnexRecord(
     @field:Schema(description = "`MOV-YYYY-NNNNNN`; null for a `FILE` record")
     val number: String?,
     val employeeId: UUID,
-    @field:Schema(description = "The labour file's code, `EM-NNNNNN`")
+    @field:Schema(description = "The labour file's code, `EXP-YYYY-NNNNNN` (a code typed by hand is free text)")
     val code: String,
     val givenNames: String?,
     val surnames: String?,
