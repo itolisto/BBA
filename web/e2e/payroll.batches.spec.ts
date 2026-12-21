@@ -33,7 +33,7 @@ test.describe.serial('UC-PRL-050 Lotes de nómina', () => {
   const people = {} as { hr: Page; operations: Page; contador: Page; finance: Page; treasury: Page };
   let waiting: RunJson;
   let paid: RunJson;
-  /** The lots' numbers: the rows of the list are keyed by them (`LOT-2026-04-MES`, `LOT-2026-04-Q1`). */
+  /** The lots' numbers: the rows of the list are keyed by them (`LOT-2026-000001`, `LOT-2026-000002`). */
   let waitingLot = '';
   let paidLot = '';
 

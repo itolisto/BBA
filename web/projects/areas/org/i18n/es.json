@@ -61,7 +61,20 @@
         "TB": "Partida de traslado bancario",
         "TRA": "Traslado",
         "VE": "Partida de ventas",
-        "VTA": "Venta"
+        "VTA": "Venta",
+        "LOT": "Lote de pago de planilla",
+        "EXP": "Expediente de personal",
+        "ASO": "Asociado",
+        "AH": "Ahorro de asociado",
+        "SC": "Cotización de crédito",
+        "CT": "Contrato de crédito",
+        "PG": "Pagaré",
+        "PR": "Préstamo",
+        "SD": "Orden de desembolso",
+        "DS": "Desembolso",
+        "CB": "Cobro de préstamo",
+        "EX": "Solicitud de cobro reducido",
+        "RH": "Lote de retención por planilla"
       }
     },
     "dim": {

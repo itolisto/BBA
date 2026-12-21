@@ -55,6 +55,6 @@
 | TC-PRL-028-01 | The payslips | A closed run | GET | `200` | One per employee, its net the run's; the method of each | api |
 | TC-PRL-028-02 | A cheque employee, a run not closed | A paid run with a cheque employee; a run `APROBADA` | GET each | `200`; `409` | The cheque's number on that payslip only; `PRL_RUN_STATUS_INVALID` | api |
 | TC-PRL-028-04 | On screen | A paid run with a cheque employee and a transfer employee | The pay slips page | The cheque employee's slip shows "Cheque" and its number, the other "Transferencia" | | e2e |
-| TC-PRL-028-05 | Payslips by lot (RUN-1) | A run with a paid first lot and an unpaid `-C01` | Read the payslips; with `lotId` of each | `200`; `409` for the unpaid | Only the paid lot's employees; `PRL_LOT_STATUS_INVALID` for the unpaid lot | api |
+| TC-PRL-028-05 | Payslips by lot (RUN-1) | A run with a paid first lot and an unpaid complementary lot | Read the payslips; with `lotId` of each | `200`; `409` for the unpaid | Only the paid lot's employees; `PRL_LOT_STATUS_INVALID` for the unpaid lot | api |
 
 ---

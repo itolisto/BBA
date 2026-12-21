@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":modules:auth"))
     implementation(project(":modules:org"))
     implementation(project(":modules:approval"))
+    implementation(project(":modules:numbering"))
     implementation(project(":modules:ledger"))
     implementation(project(":modules:treasury"))
 

@@ -36,4 +36,22 @@ internal class JdbcNumberSequences(
                 .single()
         return formatNumber(type, year, value)
     }
+
+    @Transactional(readOnly = true)
+    override fun peek(
+        type: String,
+        year: Int,
+    ): String {
+        require(type in SERIES_TYPES) { "not a series type: $type" }
+        val last =
+            jdbc
+                .sql("SELECT last_value FROM number_sequence WHERE tenant_id = :tenant AND type = :type AND year = :year")
+                .param("tenant", TenantContext.require())
+                .param("type", type)
+                .param("year", year)
+                .query(Long::class.java)
+                .optional()
+                .orElse(0L)
+        return formatNumber(type, year, last + 1)
+    }
 }

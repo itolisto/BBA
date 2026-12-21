@@ -43,7 +43,7 @@ export function batchRoute(batch: { lotId?: string | null; runId: string }): str
   return batch.lotId ? ['/nomina/lotes', batch.lotId] : ['/nomina/planillas', batch.runId];
 }
 
-/** The number a row shows: the lot's (`LOT-2026-11-Q2`), else the run's. */
+/** The number a row shows: the lot's (`LOT-2026-000001`), else the run's. */
 export function batchNumber(batch: { lotNumber?: string | null; number: string }): string {
   return batch.lotNumber ?? batch.number;
 }

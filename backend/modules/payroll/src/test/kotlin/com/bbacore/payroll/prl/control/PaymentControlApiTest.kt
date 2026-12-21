@@ -354,7 +354,7 @@ class PaymentControlApiTest : AbstractApiTest() {
         assertEquals(total, answer.read<Int>("$.totals.posted").toLong())
         assertEquals(0, answer.read<Int>("$.totals.difference"))
         // The lot, its bank, reference and entries.
-        assertEquals("LOT-2026-11-MES", answer.read<String>("$.lots[0].number"))
+        assertEquals("LOT-2026-000001", answer.read<String>("$.lots[0].number"))
         assertEquals("PAGADO", answer.read<String>("$.lots[0].status"))
         assertEquals(total, answer.read<Int>("$.lots[0].amount").toLong())
         assertEquals(c.bankId.toString(), answer.read<String>("$.lots[0].bankAccount.id"))
@@ -368,7 +368,7 @@ class PaymentControlApiTest : AbstractApiTest() {
         assertEquals(preparer, answer.read<String>("$.people.preparedBy.id"))
         assertNotNull(answer.read<String>("$.people.reviewedBy.at"))
         assertNotNull(answer.read<String>("$.people.approvedBy.at"))
-        assertEquals("LOT-2026-11-MES", answer.read<String>("$.people.payers[0].lotNumber"))
+        assertEquals("LOT-2026-000001", answer.read<String>("$.people.payers[0].lotNumber"))
         assertEquals(emptyList<Any>(), answer.read<List<Any>>("$.heldCases"))
     }
 
@@ -472,7 +472,7 @@ class PaymentControlApiTest : AbstractApiTest() {
         val waiting = c.get(run).andExpect(status().isOk)
         assertEquals("PARTIAL_PAYMENT", waiting.read<String>("$.state"))
         assertEquals(2, waiting.read<List<Any>>("$.lots").size)
-        assertEquals("LOT-2026-11-MES-C01", waiting.read<String>("$.lots[1].number"))
+        assertEquals("LOT-2026-000002", waiting.read<String>("$.lots[1].number"))
         assertEquals("POR_PAGAR", waiting.read<String>("$.lots[1].status"))
         c.payLot(run)
         val held = staff.getValue("A-3").second
@@ -485,7 +485,7 @@ class PaymentControlApiTest : AbstractApiTest() {
         assertEquals(held, answer.read<List<Number>>("$row.posted").single().toLong())
         assertEquals(0L, answer.read<List<Number>>("$row.difference").single().toLong())
         // His whole net is posted in the second lot, and only there.
-        assertEquals(listOf("LOT-2026-11-MES-C01"), answer.read<List<String>>("$row.lots[*].number"))
+        assertEquals(listOf("LOT-2026-000002"), answer.read<List<String>>("$row.lots[*].number"))
         assertEquals(held, answer.read<List<Number>>("$row.lots[0].posted").single().toLong())
         assertEquals(held, c.bookedNet(run, staff.getValue("A-3").first))
         // The totals are the run's: every authorised net is posted.
