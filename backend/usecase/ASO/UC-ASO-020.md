@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** A new `PLANILLA` record `REGISTRADO` (flagged when it differs); `association_saving.create` in the log and the audit (INFO; the log's flag is on when the record is flagged). The salary is in neither (the amounts and the flag are); it is read in the record's answers by `association_member.read`, as the instruction's base salary is.
 
-**Rules:** BR-ASO-007, BR-ASO-006
+**Rules:** BR-ASO-007, BR-ASO-006, BR-ASO-029
 
 **Prototype:** V338's association layer (`ASOC338`, the list `docs/decisions/lists/v338/T-ASOC.md`, "S2: Savings and contributions"): ported with the deliberate changes of its "V338 parity notes".
 
@@ -81,6 +81,12 @@
 |---|---|---|
 | 1 | System | `400` (a missing field, a negative amount, all three amounts 0, an unknown field); `404` (no such member, or another company's) |
 
+**E9: The month is not open** (at Step 3) `JRN_PERIOD_CLOSED, JRN_PERIOD_MISSING, JRN_PERIOD_FUTURE` (BR-ASO-029)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The record's date falls in a closed month, one with no period or one not yet started: System answers `409` with `params.year` and `params.month`, read through the ledger's period (`Postings.checkPeriod`, strict): a month the ledger does not take is refused where it is recorded, so nothing waits in the posting queue for good (the user, 2026-12-21; Open conflict #61); nothing is written |
+
 #### Alternative Flows
 
 none.
@@ -89,7 +95,7 @@ none.
 
 `POST /api/v1/association/members/{id}/savings/payroll`: synchronous. Body: `{date, reference, salary, ordinary, extraordinary, employer, reason?}`. `Idempotency-Key` required; no `If-Match` (a create). Answers `201` with `ETag` and the record (`SavingResponse`: amounts signed, `flagged`, `reason`, `status`, `version`). It writes an `audit_event` (`association_saving.create`).
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `ASO_MEMBER_NOT_ACTIVE` (422), `ASO_MEMBER_DATES_INVALID` (422), `ASO_PAYROLL_SAVING_DUPLICATE` (409), `ASO_EMPLOYER_OVER_LIMIT` (422), `ASO_SAVING_DIFFERENCE_REASON` (422), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `IDEMPOTENCY_KEY_REUSED` (422).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `ASO_MEMBER_NOT_ACTIVE` (422), `ASO_MEMBER_DATES_INVALID` (422), `ASO_PAYROLL_SAVING_DUPLICATE` (409), `ASO_EMPLOYER_OVER_LIMIT` (422), `ASO_SAVING_DIFFERENCE_REASON` (422), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `IDEMPOTENCY_KEY_REUSED` (422), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_FUTURE` (409).
 
 #### Test Cases
 
@@ -104,5 +110,6 @@ none.
 | TC-ASO-020-07 | Body, permission, tenant, replay | An association and a second company | No fields; a negative amount; all three amounts 0; an unknown field; a reader; the id of another company's member; the same key twice | `400`; `403`; `404`; the same `201` | `VALIDATION_FAILED`; `AUTH_FORBIDDEN` with `params.permission`; `RESOURCE_NOT_FOUND`; the replay returns the stored answer and writes one record | api |
 | TC-ASO-020-08 | The database keeps the shape (`association_saving_guard`, the checks, the partial index) | An `ACTIVO` member | As the owner role: a second live payroll record of a month; a payroll record with a channel; a negative ordinary amount; an employer amount on a deposit; a flagged record with no reason; a record with no `created_by`; a record of an `INACTIVO` member; a date in the future; an update of the amount | Each refused | The checks', the guard's and the grants' messages; the unique index is `association_saving_payroll_month_uq` | api |
 | TC-ASO-020-09 | "Ahorro por planilla" on screen | An `ACTIVO` member with an enabled instruction | Open the form for a month; the amounts are the instruction's; change the ordinary amount | Screen | The form proposes the instruction's amounts; a difference marks the record and asks for the reason before saving (`aso.savings.spec.ts`) | e2e |
+| TC-ASO-020-10 | A closed month refuses the record | A member; the month of the record's date closed; another year the ledger has no period for | `POST` a payroll record dated in the closed month and one in the year with no period; then one in an open month | `409`; `409`; `201` | `JRN_PERIOD_CLOSED` with `params.year` and `params.month`; `JRN_PERIOD_MISSING`; nothing written for the first two | api |
 
 ---

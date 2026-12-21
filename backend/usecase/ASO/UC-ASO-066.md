@@ -13,13 +13,13 @@
 
 **Postconditions (Success):** The lot `APLICADO` (version one higher); one `LOTE` payment per loan, each loan's standing moved, `PAGADO` where it reached zero; `association_lot.apply` in the audit and the log.
 
-**Rules:** BR-ASO-023, BR-ASO-026
+**Rules:** BR-ASO-023, BR-ASO-026, BR-ASO-029
 
 **Prototype:** V338's association layer (`ASOC338` L41752-41865, HR's return and its validation; the list `docs/decisions/lists/v338/T-ASOC.md`, "S5: Collections (HR lots, payments, exceptions)"): ported with the deliberate changes of the list's notes (the file is the company's file store; the server keeps its own copy and its hash). The split and the standing are the list's BR-ASO-023.
 
 **Counts:** none (an action on one lot; the loans' standing is stored on each loan, not counted).
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-066-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Lock order: the lot, the loans in id order, the lot's update, one `PAYMENT` advisory lock, the payments (`CB-` numbered from it). A lot of 400 loans applied in 1.2 s on the shared test database (TC-ASO-066-11). A lot's zero deduction is a payment of zero (`PaymentSplit`). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-066-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Lock order: the lot, the loans in id order, the lot's update, one `PAYMENT` advisory lock, the payments (`CB-` numbered from it). A lot of 400 loans applied in 1.2 s on the shared test database (TC-ASO-066-11). A lot's zero deduction is a payment of zero (`PaymentSplit`). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate). The month check (BR-ASO-029, 2026-12-21: strict month, recording refused too) is built with its api test.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -84,6 +84,12 @@
 |---|---|---|
 | 1 | System | `409` with `params.count` and `params.loanIds` (up to 20): a loan of the lot is no longer `VIGENTE` at the lot's instalment (cannot happen while the lot is open, the database refuses the loan's other movements; kept as the service's own check before the writes); nothing is written |
 
+**E9: The month is not open** (at Step 4) `JRN_PERIOD_CLOSED, JRN_PERIOD_MISSING, JRN_PERIOD_FUTURE` (BR-ASO-029)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The return's payroll entry date now falls in a closed month, because the month closed after the return was recorded: System answers `409` with `params.year` and `params.month`, read through the ledger's period (`Postings.checkPeriod`, strict): a month the ledger does not take is refused where it is recorded, so nothing waits in the posting queue for good (the user, 2026-12-21; Open conflict #61); nothing is written |
+
 #### Alternative Flows
 
 **A1: A deduction of zero** (at Step 6) (BR-ASO-023)
@@ -133,7 +139,7 @@
   "createdAt": "2026-12-20T15:00:00Z", "createdBy": "0193d0a0-0000-7000-8000-0000000000a1", "version": 1 }
 ```
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_REQUIRED` (428), `VERSION_CONFLICT` (412), `IDEMPOTENCY_KEY_REUSED` (422), `ASO_LOT_NOT_SENT` (409), `ASO_LOT_STATUS_INVALID` (409), `ASO_LOT_TOTAL_MISMATCH` (422), `ASO_LOT_FILE_ALREADY_APPLIED` (409), `ASO_LOT_RETURN_INVALID` (422), `ASO_PAYMENT_DATE_BACKWARDS` (422), `ASO_PAYMENT_REFERENCE_DUPLICATE` (409), `ASO_LOT_LOANS_CHANGED` (409).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_REQUIRED` (428), `VERSION_CONFLICT` (412), `IDEMPOTENCY_KEY_REUSED` (422), `ASO_LOT_NOT_SENT` (409), `ASO_LOT_STATUS_INVALID` (409), `ASO_LOT_TOTAL_MISMATCH` (422), `ASO_LOT_FILE_ALREADY_APPLIED` (409), `ASO_LOT_RETURN_INVALID` (422), `ASO_PAYMENT_DATE_BACKWARDS` (422), `ASO_PAYMENT_REFERENCE_DUPLICATE` (409), `ASO_LOT_LOANS_CHANGED` (409), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_FUTURE` (409).
 
 #### Test Cases
 
@@ -153,5 +159,6 @@
 | TC-ASO-066-12 | A lot's payment of a loan the lot does not hold | An applied lot of one loan, and another loan of the company | A payment of kind `LOTE` of the lot for the other loan (the lot's row that matches nothing is no row, never a blank one that passes) | Refused; the lot's own payment accepted | The guard's message "the loan is not in the lot's rows" (`AssociationCollectionsDatabaseTest`) | db |
 | TC-ASO-066-13 | A lot's payment the applied return or the lot's row does not state | A lot applied with its row or its return changed with the guards that keep that from being written off: the loan absent from the deductions, a deduction with no amount, a deduction with a reason the payment lacks, a row with no instalment, a row asking another amount | A payment of the lot for the loan | Each refused: a missing value is never equal to the payment's | The guard's messages "the loan is not in the applied return's deductions", "it is what the applied return says" and "it is the lot's row of this loan" (`AssociationCollectionsDatabaseTest`) | db |
 | TC-ASO-066-20 | Apply on screen | A sent lot with a clean return | "Aplicar" with a wrong total, then the right one | Screen | The wrong total is refused with the entry's total shown; the lot is `Aplicado` and its payments appear on each loan (`aso.lots.spec.ts`) | e2e |
+| TC-ASO-066-14 | A month closed since the return refuses the apply | A sent lot with a clean return; the month of today closed | Apply the lot | `409` | `JRN_PERIOD_CLOSED` with `params.month`; the lot stays `ENVIADO`; no `LOTE` payment written | api |
 
 ---

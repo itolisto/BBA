@@ -1,6 +1,7 @@
 package com.bbacore.association.aso
 
 import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -36,6 +37,7 @@ internal class AssociationSavingService(
     private val jdbc: JdbcClient,
     private val gate: AssociationGate,
     private val journal: AssociationJournal,
+    private val postings: Postings,
     private val rates: AssociationRateService,
     private val instructions: InstructionsInForce,
     private val clock: Clock,
@@ -493,6 +495,8 @@ internal class AssociationSavingService(
         if (affiliated != null && date.isBefore(affiliated)) {
             throw ApiException(AsoErrorCode.ASO_MEMBER_DATES_INVALID, mapOf("rule" to "SAVING_BEFORE_AFFILIATION"))
         }
+        // BR-ASO-029: the month of the date takes the posting (`JRN_PERIOD_CLOSED`, `_MISSING`, `_FUTURE`), else the record would wait in the queue.
+        postings.checkPeriod(date)
     }
 
     private fun insert(

@@ -177,6 +177,7 @@ internal class AssociationLotReturnService(
         val lot = store.require(id, share = true)
         checkTakesReturn(lot)
         checkDate(lot, request.payrollEntryDate)
+        checks.period(request.payrollEntryDate) // BR-ASO-029: a closed month is refused here, not left for the posting queue
         val rows = store.rows(lot).map { store.row(it) }
         val reading = AsoLotReturnReader.read(bytes, lot.number, rows)
         val clean = reading.errors.isEmpty()

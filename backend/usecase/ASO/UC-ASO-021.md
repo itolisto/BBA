@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** A new `DEPOSITO` or `RETIRO` record `REGISTRADO`; `association_saving.create` in the log and the audit (INFO).
 
-**Rules:** BR-ASO-008, BR-ASO-007
+**Rules:** BR-ASO-008, BR-ASO-007, BR-ASO-029
 
 **Prototype:** V338's association layer (`ASOC338`, the list `docs/decisions/lists/v338/T-ASOC.md`, "S2: Savings and contributions"): ported with the deliberate changes of its "V338 parity notes".
 
@@ -68,6 +68,12 @@
 |---|---|---|
 | 1 | System | `400` (a kind or channel outside the lists, a negative amount, both amounts 0); `404` |
 
+**E7: The month is not open** (at Step 3) `JRN_PERIOD_CLOSED, JRN_PERIOD_MISSING, JRN_PERIOD_FUTURE` (BR-ASO-029)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The movement's date falls in a closed month, one with no period or one not yet started: System answers `409` with `params.year` and `params.month`, read through the ledger's period (`Postings.checkPeriod`, strict): a month the ledger does not take is refused where it is recorded, so nothing waits in the posting queue for good (the user, 2026-12-21; Open conflict #61); nothing is written |
+
 #### Alternative Flows
 
 none.
@@ -76,7 +82,7 @@ none.
 
 `POST /api/v1/association/members/{id}/savings/movements`: synchronous. Body: `{kind, channel, date, reference, ordinary?, extraordinary?}`. `Idempotency-Key` required; no `If-Match`. Answers `201` with `ETag` and the record. It writes an `audit_event` (`association_saving.create`).
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `ASO_MEMBER_NOT_ACTIVE` (422), `ASO_MEMBER_DATES_INVALID` (422), `ASO_SAVING_BELOW_ZERO` (422), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `IDEMPOTENCY_KEY_REUSED` (422).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `ASO_MEMBER_NOT_ACTIVE` (422), `ASO_MEMBER_DATES_INVALID` (422), `ASO_SAVING_BELOW_ZERO` (422), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `IDEMPOTENCY_KEY_REUSED` (422), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_FUTURE` (409).
 
 #### Test Cases
 
@@ -90,5 +96,6 @@ none.
 | TC-ASO-021-06 | Two withdrawals at once never overdraw | A member with ordinary 100000 | Two withdrawals of 80000 sent at the same time | One `201`, one `422` | The member's lock serialises them: the second sees the first and answers `ASO_SAVING_BELOW_ZERO`; the balance is 20000 | api |
 | TC-ASO-021-07 | The database keeps the signs | An `ACTIVO` member | As the owner role: a positive withdrawal; a negative deposit; a movement with no channel; an employer amount on a withdrawal | Each refused | `association_saving_signs_ck`, `association_saving_channel_kind_ck` | api |
 | TC-ASO-021-08 | "Otros aportes y retiros" on screen | An `ACTIVO` member with savings | A deposit by `CAJA`; a withdrawal over the balance | Screen | The deposit joins the card's balances; the over-balance withdrawal shows the date (`aso.savings.spec.ts`) | e2e |
+| TC-ASO-021-09 | A closed month refuses a deposit and a withdrawal | A member; the month of a date closed | `POST` a deposit and a withdrawal dated in it; a deposit in an open month | `409`; `409`; `201` | `JRN_PERIOD_CLOSED` with `params.month`; only the earlier record exists | api |
 
 ---

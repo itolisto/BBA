@@ -1,5 +1,6 @@
 package com.bbacore.association.aso
 
+import com.bbacore.ledger.api.Postings
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -14,7 +15,15 @@ import java.util.UUID
 @Component
 internal class AsoLotEntryChecks(
     private val jdbc: JdbcClient,
+    private val postings: Postings,
 ) {
+    /**
+     * BR-ASO-029 (the user, 2026-12-21): the payroll entry's date is the lot's posting date, so a month the ledger does not take is refused
+     * where it is recorded and again where it is applied, never left for the queue: `JRN_PERIOD_CLOSED`, `JRN_PERIOD_MISSING` or
+     * `JRN_PERIOD_FUTURE`, read through the ledger's api (the month locked shared until the end of the transaction).
+     */
+    fun period(date: LocalDate) = postings.checkPeriod(date)
+
     /** E9: the entry's date is not before the last movement of any loan; the first loan in the lot's order is named. */
     fun date(
         loanIds: List<UUID>,

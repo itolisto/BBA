@@ -13,13 +13,13 @@
 
 **Postconditions (Success):** One `association_lot_return` row (clean, or unclean with its error list), naming the server's copy and its SHA-256; the client's upload released; `association_lot.return` in the audit and the log. The lot is unchanged.
 
-**Rules:** BR-ASO-025
+**Rules:** BR-ASO-025, BR-ASO-029
 
 **Prototype:** V338's association layer (`ASOC338` L41752-41865, HR's return and its validation; the list `docs/decisions/lists/v338/T-ASOC.md`, "S5: Collections (HR lots, payments, exceptions)"): ported with the deliberate changes of the list's notes (the file is the company's file store; the server keeps its own copy and its hash).
 
 **Counts:** none (an action on one lot).
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-065-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The upload's first bytes are sniffed at the attach (`platform` `FileSignatures` knows the ZIP header of an XLSX since this stage): a file that is no ZIP is `FILE_TYPE_NOT_ALLOWED`, and `NOT_XLSX` is a ZIP that is no workbook. The database's return guard also holds a reason's shape (one line, trimmed) for a deduction below the request. Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-065-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The upload's first bytes are sniffed at the attach (`platform` `FileSignatures` knows the ZIP header of an XLSX since this stage): a file that is no ZIP is `FILE_TYPE_NOT_ALLOWED`, and `NOT_XLSX` is a ZIP that is no workbook. The database's return guard also holds a reason's shape (one line, trimmed) for a deduction below the request. Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate). The month check (BR-ASO-029, 2026-12-21: strict month, recording refused too) is built with its api test.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -115,6 +115,12 @@
 |---|---|---|
 | 1 | System | `503` with `Retry-After: 5`; nothing is written; an upload attached before the failure is released |
 
+**E14: The month is not open** (at Step 7) `JRN_PERIOD_CLOSED, JRN_PERIOD_MISSING, JRN_PERIOD_FUTURE` (BR-ASO-029)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The payroll entry's date falls in a closed month, one with no period or one not yet started (the entry's date is the lot's posting date): System answers `409` with `params.year` and `params.month`, read through the ledger's period (`Postings.checkPeriod`, strict): a month the ledger does not take is refused where it is recorded, so nothing waits in the posting queue for good (the user, 2026-12-21; Open conflict #61); nothing is written |
+
 #### Alternative Flows
 
 **A1: Several returns** (after Step 8) (BR-ASO-026)
@@ -148,7 +154,7 @@
   "createdAt": "2026-12-28T16:00:00Z", "createdBy": "0193d0a0-0000-7000-8000-0000000000a1" }
 ```
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `ASO_LOT_NOT_SENT` (409), `ASO_LOT_STATUS_INVALID` (409), `FILE_UPLOAD_NOT_FOUND` (422), `FILE_NOT_UPLOADED` (422), `FILE_TYPE_NOT_ALLOWED` (422), `FILE_TOO_LARGE` (422), `ASO_LOT_RETURN_INVALID` (422), `ASO_PAYMENT_DATE_BACKWARDS` (422), `ASO_PAYMENT_REFERENCE_DUPLICATE` (409), `ASO_LOT_FILE_ALREADY_APPLIED` (409), `ASO_LOT_TOTAL_MISMATCH` (422), `SERVICE_UNAVAILABLE` (503).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `ASO_LOT_NOT_SENT` (409), `ASO_LOT_STATUS_INVALID` (409), `FILE_UPLOAD_NOT_FOUND` (422), `FILE_NOT_UPLOADED` (422), `FILE_TYPE_NOT_ALLOWED` (422), `FILE_TOO_LARGE` (422), `ASO_LOT_RETURN_INVALID` (422), `ASO_PAYMENT_DATE_BACKWARDS` (422), `ASO_PAYMENT_REFERENCE_DUPLICATE` (409), `ASO_LOT_FILE_ALREADY_APPLIED` (409), `ASO_LOT_TOTAL_MISMATCH` (422), `SERVICE_UNAVAILABLE` (503), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_FUTURE` (409).
 
 #### Test Cases
 
@@ -165,5 +171,6 @@
 | TC-ASO-065-09 | Permission, gate and tenant | A user with `association_lot.read` only; a company without settings; another company's lot; no `Idempotency-Key`; no body | `POST` as each | `403`; `409`; `404`; `400`; `400` | `AUTH_FORBIDDEN` with `params.permission` `association_lot.create`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND`; `VALIDATION_FAILED` naming the header; `MALFORMED_REQUEST` for no body; nothing stored | api |
 | TC-ASO-065-10 | The database accepts a return only for a sent lot, as its own copy | Returns written in several shapes | A return of an `EMITIDO` lot, of an `APLICADO` one, with a cancellation waiting; naming a client's upload instead of the copy; a clean return whose rows do not cover the lot's loans, whose deduction is above the request or below it without a reason, whose total is not the entry's; an unclean return with no errors; an update or a delete | Each refused; a clean return and an unclean one with errors accepted | The guard's messages; the table is insert-only (`AssociationCollectionsDatabaseTest`) | db |
 | TC-ASO-065-20 | Upload HR's return on screen | A sent lot | "Subir retorno" with a file with errors, then a clean one | Screen | The error table by cell with its codes, then the clean return with its total; "Aplicar" is offered only for the clean last return (`aso.lots.spec.ts`) | e2e |
+| TC-ASO-065-11 | A closed month refuses the payroll entry's date | A sent lot; the month of today closed | Confirm the return dated today | `409` | `JRN_PERIOD_CLOSED` with `params.month`; no return written | api |
 
 ---

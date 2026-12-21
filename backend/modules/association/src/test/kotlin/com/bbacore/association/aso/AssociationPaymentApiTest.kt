@@ -324,6 +324,18 @@ internal class AssociationPaymentApiTest : AssociationCollectionsApiBase() {
     }
 
     @Test
+    fun `TC-ASO-069-15 a closed month refuses the payment`() {
+        val org = Org()
+        val loan = org.live()
+        org.closeMonth(org.today())
+        org
+            .pay(loan, org.operator, org.paymentBody(amount = 112_000))
+            .code(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(org.today().monthValue))
+        assertEquals(0L, org.count("SELECT count(*) FROM association_loan_payment"))
+    }
+
+    @Test
     fun `TC-ASO-069-14 permission, gate and tenant`() {
         val org = Org()
         val loan = org.live()

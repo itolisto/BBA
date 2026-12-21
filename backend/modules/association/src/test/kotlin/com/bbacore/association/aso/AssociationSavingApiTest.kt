@@ -52,6 +52,8 @@ class AssociationSavingApiTest : AbstractApiTest() {
                     it.executeUpdate()
                 }
             }
+            // BR-ASO-029: a record is refused where the ledger has no open month for its date: the payroll tests' fixed 2020, 2024 and 2025, and today's years.
+            setOf(2020, 2024, 2025, today.year - 1, today.year).forEach { LedgerSeed.openYear(tenant, it) }
         }
 
         fun member(fields: String = ""): String =
@@ -90,6 +92,15 @@ class AssociationSavingApiTest : AbstractApiTest() {
             )
         }
 
+        /** The month of [date] closed by a person (the ledger's period row), as the close does. */
+        fun closeMonth(date: String) =
+            exec(
+                "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                    "version = version + 1 WHERE tenant_id = '$tenant' AND year = ${date.take(
+                        4,
+                    )} AND month = ${date.substring(5, 7).toInt()}",
+            )
+
         fun movement(
             id: String,
             kind: String,
@@ -117,10 +128,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
         fun userId(client: TestClient): String = client.get("/api/v1/me").read("$.user.id")
 
         private val chart by lazy {
-            LedgerSeed.ownChart(tenant).also {
-                LedgerSeed.openYear(tenant, today.year)
-                LedgerSeed.openYear(tenant, today.year - 1)
-            }
+            LedgerSeed.ownChart(tenant)
         }
 
         /** Posts a deposit for real (UC-ASO-081, S6): the savings account and the bank's, so the record holds a live entry. */
@@ -301,6 +309,23 @@ class AssociationSavingApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.fieldErrors[0].field").value("date"))
             .andExpect(jsonPath("$.fieldErrors[0].code").value("OUT_OF_RANGE"))
         org.payroll(id, "2020-02-15").created()
+    }
+
+    @Test
+    fun `TC-ASO-020-10 a closed month refuses the record`() {
+        val org = Org()
+        val id = org.active()
+        org.closeMonth("2025-03-31")
+        org
+            .payroll(id, "2025-03-31")
+            .code(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.year").value(2025))
+            .andExpect(jsonPath("$.params.month").value(3))
+        assertEquals(0, org.query("SELECT 1 FROM association_saving").size)
+        org.payroll(id, "2025-04-30").created()
+        // A month the ledger has no period for is refused the same way: nothing is left in the posting queue to wait for good.
+        val early = org.member(""""status":"ACTIVO","hiredOn":"2010-01-10","affiliatedOn":"2010-02-15"""")
+        org.payroll(early, "2010-03-31").code(409, "JRN_PERIOD_MISSING")
     }
 
     @Test
@@ -523,6 +548,22 @@ class AssociationSavingApiTest : AbstractApiTest() {
                 .read<String>("$.id"),
         )
         assertEquals(1, org.query("SELECT 1 FROM association_saving").size)
+    }
+
+    @Test
+    fun `TC-ASO-021-09 a closed month refuses a deposit and a withdrawal`() {
+        val org = Org()
+        val id = org.active()
+        org.movement(id, "DEPOSITO", day(60), ordinary = 5_000).created()
+        val closed = today.minusDays(40).toString()
+        org.closeMonth(closed)
+        org
+            .movement(id, "DEPOSITO", closed, ordinary = 100)
+            .code(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(today.minusDays(40).monthValue))
+        org.movement(id, "RETIRO", closed, ordinary = 100).code(409, "JRN_PERIOD_CLOSED")
+        assertEquals(1, org.query("SELECT 1 FROM association_saving").size)
+        org.movement(id, "DEPOSITO", day(1), ordinary = 100).created()
     }
 
     @Test

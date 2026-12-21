@@ -13,13 +13,13 @@
 
 **Postconditions (Success):** One `association_loan_payment` `REGISTRADO` (number `CB-NNNNNN`) with its standing before and after, its split and (an extra payment's) its revision rows; the loan's `balance`, `interest_due`, `arrears`, `payments_applied` and `instalments_taken` moved, `PAGADO` at zero; `association_payment.create` in the audit and the log.
 
-**Rules:** BR-ASO-022, BR-ASO-023
+**Rules:** BR-ASO-022, BR-ASO-023, BR-ASO-029
 
 **Prototype:** V338's association layer (`ASOC338` L41054-41075, L41546-41565, L40990-41015, the loan's payment form and its split; the list `docs/decisions/lists/v338/T-ASOC.md`, "S5: Collections (HR lots, payments, exceptions)"): ported with the deliberate changes of the list's notes (an extra payment of the whole balance only with no interest due, the original plan never changed, a settled loan final).
 
 **Counts:** none (the standing is stored on the loan, moved in the payment's transaction; the loan's payments are read by their loan index).
 
-**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-069-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); TC-ASO-069-05's UC-ASO-078 assertion is TC-ASO-078-02 (stage B). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
+**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-069-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); TC-ASO-069-05's UC-ASO-078 assertion is TC-ASO-078-02 (stage B). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate). The month check (BR-ASO-029, 2026-12-21: strict month, recording refused too) is built with its api test.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -107,6 +107,12 @@
 |---|---|---|
 | 1 | System | `409` with `params.number` (the payment or the disbursement that holds it); nothing is written |
 
+**E13: The month is not open** (at Step 4) `JRN_PERIOD_CLOSED, JRN_PERIOD_MISSING, JRN_PERIOD_FUTURE` (BR-ASO-029)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The payment's date falls in a closed month, one with no period or one not yet started: System answers `409` with `params.year` and `params.month`, read through the ledger's period (`Postings.checkPeriod`, strict): a month the ledger does not take is refused where it is recorded, so nothing waits in the posting queue for good (the user, 2026-12-21; Open conflict #61); nothing is written |
+
 #### Alternative Flows
 
 **A1: A payment of less than the interest due** (at Step 5) (BR-ASO-023)
@@ -155,7 +161,7 @@
   "loan": { "status": "VIGENTE", "balance": 1213750, "interestDue": 0, "arrears": 0, "paymentsApplied": 1, "instalmentsTaken": 4, "version": 8 }, "revision": null }
 ```
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `ASO_LOAN_STATUS_INVALID` (409), `ASO_LOAN_IN_OPEN_LOT` (409), `ASO_EXCEPTION_OPEN` (409), `ASO_PAYMENT_KIND_INVALID` (422), `ASO_PAYMENT_OVER_PLANNED` (422), `ASO_PAYMENT_DIFFERENCE_REASON` (422), `ASO_INTEREST_DUE_FIRST` (422), `ASO_PAYMENT_DATE_BACKWARDS` (422), `ASO_PAYMENT_REFERENCE_DUPLICATE` (409).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `ASO_LOAN_STATUS_INVALID` (409), `ASO_LOAN_IN_OPEN_LOT` (409), `ASO_EXCEPTION_OPEN` (409), `ASO_PAYMENT_KIND_INVALID` (422), `ASO_PAYMENT_OVER_PLANNED` (422), `ASO_PAYMENT_DIFFERENCE_REASON` (422), `ASO_INTEREST_DUE_FIRST` (422), `ASO_PAYMENT_DATE_BACKWARDS` (422), `ASO_PAYMENT_REFERENCE_DUPLICATE` (409), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_FUTURE` (409).
 
 #### Test Cases
 
@@ -177,5 +183,6 @@
 | TC-ASO-069-13 | The database proves the plan after an extra payment | A loan after an extra payment | Revision rows that skip a number, change a date, break the chain of balances, a period's interest, the instalment kept or the end at zero; a payment of another kind with revision rows | Each refused; the correct revision accepted | `association_plan_revision_guard`'s messages; the original rows never change (`AssociationCollectionsDatabaseTest`) | db |
 | TC-ASO-069-20 | Record a payment on screen | A loan `VIGENTE` | "Registrar pago": an instalment, then an extra payment | Screen | The form shows the planned amount and the split's preview; the loan's standing and plan change (`aso.payments.spec.ts`) | e2e |
 | TC-ASO-069-21 | An instalment below the planned amount asks its reason; a recovery over the arrears is refused | A loan `VIGENTE` | "Registrar pago": 100.00 as an instalment, without then with the reason; a recovery of 999,999.00 | Screen | The reason field appears only below the planned amount; the server refuses the payment without it and the dialog says so; the payment is recorded with it; the recovery is refused with `ASO_PAYMENT_OVER_PLANNED` and nothing is written (`aso.payments.spec.ts`) | e2e |
+| TC-ASO-069-15 | A closed month refuses the payment | A `VIGENTE` loan; the month of today closed | `POST` a payment of today | `409` | `JRN_PERIOD_CLOSED` with `params.month`; no payment written | api |
 
 ---

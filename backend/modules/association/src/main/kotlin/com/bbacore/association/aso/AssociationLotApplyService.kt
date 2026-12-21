@@ -127,6 +127,7 @@ internal class AssociationLotApplyService(
         checkCopy(last, hashed, lot)
         checks.hash(lot.id, last.sha256)
         checks.date(loanIds, last.date)
+        checks.period(last.date) // BR-ASO-029: the month may have closed since the return
         checks.reference(lot.id, loanIds, last.reference)
 
         // The loans, in id order; each is what the lot froze or the lot is stale.

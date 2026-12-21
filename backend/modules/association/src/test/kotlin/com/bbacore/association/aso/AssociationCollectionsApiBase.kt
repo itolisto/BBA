@@ -130,8 +130,8 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
         }
 
         init {
-            LedgerSeed.openYear(tenant, today.year)
-            LedgerSeed.openYear(tenant, today.year - 1)
+            // BR-ASO-029: a payment or a return is refused where the ledger has no open month for its date: the tests' fixed 2025 too.
+            setOf(2024, 2025, today.year - 1, today.year).forEach { LedgerSeed.openYear(tenant, it) }
             if (enabled) {
                 exec("INSERT INTO association_settings (tenant_id) VALUES ('$tenant')")
                 exec(
@@ -154,6 +154,13 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
 
         /** Each statement in its own transaction (an ALTER TABLE cannot follow a write that has deferred checks pending). */
         fun execEach(vararg sql: String) = sql.forEach { exec(it) }
+
+        /** The month of [date] closed by a person (the ledger's period row), as the close does (BR-ASO-029's tests). */
+        fun closeMonth(date: LocalDate) =
+            exec(
+                "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                    "version = version + 1 WHERE tenant_id = '$tenant' AND year = ${date.year} AND month = ${date.monthValue}",
+            )
 
         fun query(
             sql: String,

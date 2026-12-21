@@ -196,6 +196,21 @@ internal class AssociationLotApplyApiTest : AssociationLotApiBase() {
     }
 
     @Test
+    fun `TC-ASO-066-14 a month closed since the return refuses the apply`() {
+        val org = Org()
+        val loan = org.live()
+        val id = org.sent(monthOf(loan))
+        val (_, total) = org.returned(id)
+        org.closeMonth(today)
+        org
+            .apply(id, total)
+            .code(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(today.monthValue))
+        assertEquals("ENVIADO", org.lotStatus(id))
+        assertEquals(0L, org.count("SELECT count(*) FROM association_loan_payment WHERE kind = 'LOTE'"))
+    }
+
+    @Test
     fun `TC-ASO-066-05 the total is retyped`() {
         val org = Org()
         val loans = org.loans(2)

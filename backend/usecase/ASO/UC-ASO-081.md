@@ -89,7 +89,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `409` with `params.year`, `params.month`; the movement stays in the queue (no late posting; Open conflict #61) |
+| 1 | System | `409` with `params.year`, `params.month`; the movement stays in the queue (no late posting; Open conflict #61). **The second line:** a movement is refused at its recording when its month is not open (UC-ASO-020, 021, 065, 066, 069 and the disbursement's UC-ASO-053; the user, 2026-12-21), so only a month that closed after the record was made (a forced close of the nightly pass: the close check blocks a person's) leaves a movement here |
 
 **E10: A stored capital account is not usable** (at Step 8) `JRN_ACCOUNT_INACTIVE`
 
@@ -151,7 +151,7 @@
 | TC-ASO-081-17 | No loan's receivable is chosen | A disbursed loan; a `LOAN_BONO14` default | `POST` a saving with the loan's receivable as counterpart and as the ordinary account; a payment with it as the interest account; a saving with the `LOAN_BONO14` account as counterpart | `400` | `VALIDATION_FAILED`, `NOT_ALLOWED_VALUE` with `params.reason` `LOAN_RECEIVABLE` on the field; nothing posted; the receivable's balance unchanged | api |
 | TC-ASO-081-09 | The receivable follows the book | A disbursement and two posted payments, one voided and posted again | Read the receivable account's balance | The disbursed amount less the capital paid | Equal to the loan's outstanding capital; one live entry per payment | api |
 | TC-ASO-081-10 | The database proves the entry | A posting made as the owner with a wrong total, date, reference, capital line or unbalanced | `UPDATE` the record's `entry_id` | Refused at commit | The agreement's message; a record cannot point at another company's, a void one's or a non-`DI` entry; a lot's `LOTE` payment cannot hold an entry | db |
-| TC-ASO-081-11 | The month is strict | A saving dated in a closed month | `POST` | `409` | `JRN_PERIOD_CLOSED`; the movement is still in the queue and the close check still counts it in its month | api |
+| TC-ASO-081-11 | The month is strict, the second line | A saving recorded while its month was open; the month then closed | `POST` | `409` | `JRN_PERIOD_CLOSED`; the movement is still in the queue and the close check still counts it in its month (recording into the closed month is refused first: TC-ASO-020-10, TC-ASO-021-09, TC-ASO-069-15, TC-ASO-065-11, TC-ASO-066-14) | api |
 | TC-ASO-081-12 | A posted record is not voided at its source | A posted saving, a posted payment, a lot's payment after the lot is posted | Void each at its own use case | `409` | `ASO_SAVING_POSTED` (`POSTED`), `ASO_PAYMENT_VOID_REFUSED` (`POSTED`; `FROM_LOT`); never `500` | api |
 | TC-ASO-081-13 | The lot's parts | A lot whose `LOTE` rows do not sum to its total (written as the owner with the guards off) | `POST` | `422` | `ASO_POSTING_PARTS_MISMATCH` with `expected` and `actual` | api |
 | TC-ASO-081-14 | Permission, gate, tenant, body | No `association_entry.post`; a company without settings; another company's movement; an id that is no UUID; an unknown kind; no `Idempotency-Key` | `POST` each | `403`; `409`; `404`; `404`; `404`; `400` | `AUTH_FORBIDDEN` with `params.permission`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` (three); `VALIDATION_FAILED` | api |
