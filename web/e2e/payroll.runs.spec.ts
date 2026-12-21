@@ -269,6 +269,115 @@ test.describe("UC-PRL-095 The month's entries on the run page (RUN-3)", () => {
   });
 });
 
+// RUN-4 (UC-PRL-088, UC-PRL-089, BR-PRL-058..061): the month's deductions of an employee on the draft settlement. The same month as the
+// entries (2026-10): the earlier test discards its run, which frees the period. Each test opens a file of its own.
+test.describe("UC-PRL-088 The month's deductions on the run page (RUN-4)", () => {
+  test('TC-PRL-088-12 HR sets a judicial deduction and a fee override on the draft settlement', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador descuentos e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    const operations = await personPage(browser, USERS.operations);
+    try {
+      const code = freshEmployeeCode();
+      fileId = (await openFile(page, employeeId, code)).id;
+      const period = await openPeriod(page, ENTRIES_MONTH);
+      await validate(operations, period.id);
+
+      await prepareOnScreen(page, ENTRIES_MONTH, period.id);
+      await expect(page.getByTestId('run-deductions')).toBeVisible();
+      const row = page.getByTestId('deductions-table').locator(`[data-code="${code}"]`);
+      await expect(row.getByTestId('deduction-judicial-cell')).toHaveText('—');
+      const before = await page.getByTestId('run-totals').innerText();
+
+      // A judicial amount needs its court order: the dialog stays open with its error.
+      await row.getByTestId('deduction-edit').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByTestId('judicial-amount').locator('input').fill('500');
+      await dialog.getByTestId('save-deductions').click();
+      await expect(dialog.getByTestId('deduction-error')).toBeVisible();
+      await dialog.getByTestId('court-order').locator('input').fill('Juzgado 3 de Familia, oficio 2026-14');
+
+      // The fee of the month is an amount, with the authorisation that backs it.
+      await choose(page, dialog.getByTestId('fee-mode'), 'Un monto');
+      await dialog.getByTestId('fee-amount').locator('input').fill('75');
+      await dialog.getByTestId('fee-reference').locator('input').fill('Acta 12');
+      await dialog.getByTestId('save-deductions').click();
+      await expect(page.getByText('Descuentos del mes guardados.')).toBeVisible();
+
+      // Saved after the computation: the run is recomputed to take the deductions.
+      await page.getByTestId('recompute-run').click();
+      await confirmDialog(page, 'Recalcular');
+      await expect(row.getByTestId('deduction-judicial-cell')).toContainText('500.00');
+      await expect(row.getByTestId('deduction-fee-cell')).toContainText('75.00');
+      await expect(page.getByTestId('run-totals')).not.toHaveText(before);
+
+      // The dialog starts from what was saved, and a save with the judicial amount cleared takes it away.
+      await row.getByTestId('deduction-edit').click();
+      await expect(dialog.getByTestId('judicial-amount').locator('input')).toHaveValue('500.00');
+      await dialog.getByTestId('judicial-amount').locator('input').fill('');
+      await dialog.getByTestId('save-deductions').click();
+      await expect(dialog).toHaveCount(0);
+      await page.getByTestId('recompute-run').click();
+      await confirmDialog(page, 'Recalcular');
+      await expect(row.getByTestId('deduction-judicial-cell')).toHaveText('—');
+
+      await page.getByTestId('discard-run').click();
+      await confirmDialog(page, 'Descartar');
+      await expect(page.getByTestId('run-status')).toContainText('Descartada');
+    } finally {
+      await retire(browser, page, fileId, employeeId);
+      await operations.context().close();
+    }
+  });
+});
+
+test.describe('UC-PRL-089 The ISR of the month on the run page (RUN-4)', () => {
+  test('TC-PRL-089-07 HR types the ISR of an operator-set file on the draft settlement', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador ISR del mes e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    const operations = await personPage(browser, USERS.operations);
+    try {
+      const code = freshEmployeeCode();
+      fileId = (await openFile(page, employeeId, code, '2026-06-01', 'MENSUAL', 450000, undefined, { isrMethod: 'OPERADOR' })).id;
+      const period = await openPeriod(page, ENTRIES_MONTH);
+      await validate(operations, period.id);
+
+      await prepareOnScreen(page, ENTRIES_MONTH, period.id);
+      const row = page.getByTestId('deductions-table').locator(`[data-code="${code}"]`);
+
+      // An operator-set file with no entry is not sent (UC-PRL-021): the page tells which employee.
+      await verifyEveryBank(browser);
+      await page.getByTestId('submit-run').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Enviar', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toContainText('Falta el ISR del mes');
+      await expect(dialog.getByRole('alert')).toContainText(code);
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
+
+      await row.getByTestId('isr-edit').click();
+      // The amount may be 0, but the reference is needed.
+      await dialog.getByTestId('isr-amount').locator('input').fill('120');
+      await dialog.getByTestId('save-isr').click();
+      await expect(dialog.getByTestId('isr-error')).toBeVisible();
+      await dialog.getByTestId('isr-reference').locator('input').fill('Constancia de retención 2026-10');
+      await dialog.getByTestId('save-isr').click();
+      await expect(page.getByText('ISR del mes guardado.')).toBeVisible();
+
+      await page.getByTestId('recompute-run').click();
+      await confirmDialog(page, 'Recalcular');
+      await expect(row.getByTestId('deduction-isr-cell')).toContainText('120.00');
+
+      await page.getByTestId('discard-run').click();
+      await confirmDialog(page, 'Descartar');
+      await expect(page.getByTestId('run-status')).toContainText('Descartada');
+    } finally {
+      await retire(browser, page, fileId, employeeId);
+      await operations.context().close();
+    }
+  });
+});
+
 test.describe('UC-PRL-023 Return a run', () => {
   test('TC-PRL-023-05 the accountant returns a submitted run with a reason, the preparer sees it and discards the draft', async ({
     page,
