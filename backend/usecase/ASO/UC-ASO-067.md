@@ -85,12 +85,12 @@
 **Sample Response** `200`
 
 ```json
-{ "id": "0193d0a0-6b00-7a10-8c01-000000000601", "number": "RH-202612-001", "month": "2026-12", "status": "EMITIDO", "rowCount": 1,
+{ "id": "0193d0a0-6b00-7a10-8c01-000000000601", "number": "RH-2026-000001", "month": "2026-12", "status": "EMITIDO", "rowCount": 1,
   "expectedTotal": 450000, "sentReference": null, "sentAt": null, "cancelPending": true, "appliedAt": null,
-  "rows": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-000012", "memberCode": "E-0001", "memberName": "Asociado de prueba 001",
+  "rows": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-2026-000012", "memberCode": "E-0001", "memberName": "Asociado de prueba 001",
     "product": "ORDINARIO", "instalment": 4, "dueOn": "2026-12-30", "planned": 450000, "expected": 450000, "exceptionId": null,
     "opening": 1650000, "interest": 13750, "arrears": 0, "loanVersion": 7 } ],
-  "returns": [], "cancel": null, "payments": [], "history": [ { "action": "association_lot.issue", "at": "2026-12-20T15:00:00Z", "actorId": "0193d0a0-0000-7000-8000-0000000000a1", "flagged": false, "detail": { "number": "RH-202612-001", "rows": 1, "total": 450000 } } ],
+  "returns": [], "cancel": null, "payments": [], "history": [ { "action": "association_lot.issue", "at": "2026-12-20T15:00:00Z", "actorId": "0193d0a0-0000-7000-8000-0000000000a1", "flagged": false, "detail": { "number": "RH-2026-000001", "rows": 1, "total": 450000 } } ],
   "createdAt": "2026-12-20T15:00:00Z", "createdBy": "0193d0a0-0000-7000-8000-0000000000a1", "version": 1 }
 ```
 

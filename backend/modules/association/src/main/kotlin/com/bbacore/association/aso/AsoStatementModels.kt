@@ -7,7 +7,7 @@ import java.util.UUID
 /** UC-ASO-083: the member as the statement shows them, and no more (BR-ASO-030: no bank account, phone, e-mail or address). */
 internal data class StatementMember(
     val id: UUID,
-    @field:Schema(description = "`ASO-NNNNNN`")
+    @field:Schema(description = "`ASO-YYYY-NNNNNN`")
     val number: String,
     val employerCode: String,
     val name: String,
@@ -21,7 +21,7 @@ internal data class StatementMember(
 
 /** One live savings record on or before the date, with the member's balances after it (cents; a withdrawal is negative). */
 internal data class StatementSavingRow(
-    @field:Schema(description = "`AH-NNNNNN`")
+    @field:Schema(description = "`AH-YYYY-NNNNNN`")
     val number: String,
     @field:Schema(allowableValues = ["PLANILLA", "DEPOSITO", "RETIRO"])
     val kind: String,
@@ -54,7 +54,7 @@ internal data class StatementSavings(
 
 /** A live payment on or before the date. */
 internal data class StatementPayment(
-    @field:Schema(description = "`CB-NNNNNN`")
+    @field:Schema(description = "`CB-YYYY-NNNNNN`")
     val number: String,
     @field:Schema(allowableValues = ["CUOTA", "RECUPERACION", "ABONO_CAPITAL", "LOTE"])
     val kind: String,
@@ -69,7 +69,7 @@ internal data class StatementPayment(
 )
 
 internal data class StatementDisbursement(
-    @field:Schema(description = "`DS-NNNNNN`")
+    @field:Schema(description = "`DS-YYYY-NNNNNN`")
     val number: String,
     val date: LocalDate,
     val amount: Long,
@@ -80,7 +80,7 @@ internal data class StatementDisbursement(
 /** One loan of the statement: its terms, payments and what is still to come, all as at the date. */
 internal data class StatementLoan(
     val id: UUID,
-    @field:Schema(description = "`PR-NNNNNN`")
+    @field:Schema(description = "`PR-YYYY-NNNNNN`")
     val loanNumber: String,
     val contractNumber: String?,
     val product: String,

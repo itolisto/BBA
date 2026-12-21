@@ -72,8 +72,8 @@
 **Sample Response** `200` (invented data)
 
 ```json
-{ "items": [ { "kind": "SAVING", "id": "0193d0a0-5a00-7a10-8c01-000000000601", "number": "AH-000012", "reference": "AS-AH-000012", "date": "2026-12-15",
-               "total": 60000, "state": "UNPOSTED", "memberId": "0193d0a0-5a00-7a10-8c01-000000000101", "memberNumber": "ASO-000003", "memberName": "Asociado demo 3", "version": 1,
+{ "items": [ { "kind": "SAVING", "id": "0193d0a0-5a00-7a10-8c01-000000000601", "number": "AH-2026-000012", "reference": "AS-AH-2026-000012", "date": "2026-12-15",
+               "total": 60000, "state": "UNPOSTED", "memberId": "0193d0a0-5a00-7a10-8c01-000000000101", "memberNumber": "ASO-2026-000003", "memberName": "Asociado demo 3", "version": 1,
                "lines": [ { "role": "SAVINGS_ORDINARY", "side": "CREDIT", "amount": 30000, "accountId": "0193d0a0-5a00-7a10-8c01-000000000a01", "accountCode": "2101", "accountName": "Ahorro ordinario", "fixed": false },
                           { "role": "EMPLOYER_CONTRIBUTION", "side": "CREDIT", "amount": 30000, "accountId": "0193d0a0-5a00-7a10-8c01-000000000a02", "accountCode": "2103", "accountName": "Aporte patronal", "fixed": false },
                           { "role": "COUNTERPART", "side": "DEBIT", "amount": 60000, "accountId": "0193d0a0-5a00-7a10-8c01-000000000a03", "accountCode": "1105", "accountName": "Cuentas por cobrar al empleador", "fixed": false } ] } ],

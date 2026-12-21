@@ -23,7 +23,7 @@ internal class AssociationPaymentApiTest : AssociationCollectionsApiBase() {
         val loan = org.live()
         val first = loan.plan[0]
         val answer = org.pay(loan, org.operator, org.paymentBody(amount = first.payment)).created()
-        assertTrue(answer.read<String>("$.number").matches(Regex("CB-[0-9]{6}")))
+        assertTrue(answer.read<String>("$.number").matches(Regex("CB-[0-9]{4}-[0-9]{6}")))
         assertEquals("CUOTA", answer.read<String>("$.kind"))
         assertEquals(1, answer.read<Int>("$.seq"))
         assertEquals(1, answer.read<Int>("$.instalment"))
@@ -321,6 +321,18 @@ internal class AssociationPaymentApiTest : AssociationCollectionsApiBase() {
         org
             .pay(loan, org.operator, org.paymentBody(amount = 111_000, reference = "R-IDEM"), key)
             .code(422, "IDEMPOTENCY_KEY_REUSED")
+    }
+
+    @Test
+    fun `TC-ASO-069-15 a closed month refuses the payment`() {
+        val org = Org()
+        val loan = org.live()
+        org.closeMonth(org.today())
+        org
+            .pay(loan, org.operator, org.paymentBody(amount = 112_000))
+            .code(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(org.today().monthValue))
+        assertEquals(0L, org.count("SELECT count(*) FROM association_loan_payment"))
     }
 
     @Test

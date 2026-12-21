@@ -32,7 +32,7 @@ import java.util.UUID
  *
  * Lock order (the one direction of `V20261219060100__aso_release`, `backend/CLAUDE.md`): the loan `FOR NO KEY UPDATE`, the member
  * `FOR SHARE`, the file store's rows (the confirm's attach in its first transaction; its copy's row in its last), the engine's round and step, then, for the second signature only, the
- * company's advisory lock `association.loan:<tenant>` (`PR-`, `SD-`) and the loan's own update. A signature row is written BEFORE the
+ * counters of `PR-` then `SD-` (each its own row) and the loan's own update. A signature row is written BEFORE the
  * engine's step (the second signature's `APPROVE` closes the round, and the database writes a signature only while it is open), so the
  * segregation of duties is decided first from the engine's own read of the round (`Approvals.open`): the database would otherwise
  * refuse the barred people with a constraint violation, not `APR_SEGREGATION_OF_DUTIES`. The engine still applies its bars to the step.
@@ -308,8 +308,8 @@ internal class AssociationReleaseService(
             detail["position"] = FIRST
         } else {
             approvals.approve(roundId, session.userId)
-            val loanNumber = numbers.next(LoanSeries.LOAN_NUMBER)
-            val orderNumber = numbers.next(LoanSeries.ORDER)
+            val loanNumber = numbers.next(LoanSeries.LOAN_NUMBER, clock.today())
+            val orderNumber = numbers.next(LoanSeries.ORDER, clock.today())
             val updated =
                 jdbc
                     .sql(

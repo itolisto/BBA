@@ -20,9 +20,9 @@ import java.util.UUID
 
 /**
  * UC-ASO-040, UC-ASO-041, UC-ASO-047 and UC-ASO-058 (BR-ASO-015, BR-ASO-018): the quote side of a loan request. Plain SQL.
- * Lock order: a quote takes the member `FOR SHARE` (the database's guard takes it too), then the company's loan advisory lock, then
+ * Lock order: a quote takes the member `FOR SHARE` (the database's guard takes it too), then the folio's counter (its own row), then
  * inserts; a change, a discard and the pagaré's issue take the loan `FOR NO KEY UPDATE` first, a change then the member `FOR SHARE`,
- * the pagaré then the advisory lock. The terms are computed by [LoanPlanComputer], the one the simulator answers with.
+ * the pagaré then its counter. The terms are computed by [LoanPlanComputer], the one the simulator answers with.
  */
 @Service
 internal class AssociationLoanRequestService(
@@ -47,7 +47,7 @@ internal class AssociationLoanRequestService(
         val member = store.memberShared(memberId) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         checkMember(member, values)
         val terms = terms(values)
-        val folio = numbers.next(LoanSeries.FOLIO)
+        val folio = numbers.next(LoanSeries.FOLIO, clock.today())
         val now = clock.instant()
         val id = UuidV7.generate(now)
         jdbc
@@ -194,8 +194,8 @@ internal class AssociationLoanRequestService(
         checkVersion(row, expectedVersion)
         if (row.status != "APROBADO") throw statusInvalid(row, "PROMISSORY_ISSUE")
         row.promissoryNumber?.let { throw ApiException(AsoErrorCode.ASO_PROMISSORY_ALREADY_ISSUED, mapOf("number" to it)) }
-        val number = numbers.next(LoanSeries.PROMISSORY)
         val today = clock.today()
+        val number = numbers.next(LoanSeries.PROMISSORY, today)
         val updated =
             jdbc
                 .sql(

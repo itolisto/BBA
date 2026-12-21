@@ -84,16 +84,16 @@
 
 ```json
 { "association": "Asociación demo", "asOf": "2026-12-20",
-  "member": { "id": "0193d0a0-5a00-7a10-8c01-000000000101", "number": "ASO-000001", "employerCode": "E-1", "name": "Asociado demo 1", "position": null, "area": null, "status": "ACTIVO", "affiliatedOn": "2020-02-15", "leftOn": null },
+  "member": { "id": "0193d0a0-5a00-7a10-8c01-000000000101", "number": "ASO-2026-000001", "employerCode": "E-1", "name": "Asociado demo 1", "position": null, "area": null, "status": "ACTIVO", "affiliatedOn": "2020-02-15", "leftOn": null },
   "savings": { "balances": { "ordinary": 120000, "extraordinary": 0, "employer": 36000, "own": 120000, "total": 156000 },
     "byKind": [ { "kind": "PLANILLA", "records": 4, "ordinary": 120000, "extraordinary": 0, "employer": 36000 } ],
-    "items": [ { "number": "AH-000001", "kind": "PLANILLA", "date": "2026-11-30", "reference": "PL-1", "ordinary": 30000, "extraordinary": 0, "employer": 9000,
+    "items": [ { "number": "AH-2026-000001", "kind": "PLANILLA", "date": "2026-11-30", "reference": "PL-1", "ordinary": 30000, "extraordinary": 0, "employer": 9000,
                  "balance": { "ordinary": 30000, "extraordinary": 0, "employer": 9000, "own": 30000, "total": 39000 } } ] },
-  "loans": [ { "id": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-000001", "contractNumber": "CT-000001", "product": "EXTRAFINANCIAMIENTO", "method": "CAPITAL_UNIFORME",
+  "loans": [ { "id": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-2026-000001", "contractNumber": "CT-2026-000001", "product": "EXTRAFINANCIAMIENTO", "method": "CAPITAL_UNIFORME",
               "amount": 1200000, "rateBps": 1200, "termMonths": 12, "plannedOn": "2026-11-10", "maturityOn": null, "status": "VIGENTE",
-              "disbursement": { "number": "DS-000001", "date": "2026-11-10", "amount": 1200000, "method": "CHEQUE" },
+              "disbursement": { "number": "DS-2026-000001", "date": "2026-11-10", "amount": 1200000, "method": "CHEQUE" },
               "standing": { "balance": 1100000, "interestDue": 0, "arrears": 0, "paymentsApplied": 1, "instalmentsTaken": 1 }, "owed": [],
-              "payments": [ { "number": "CB-000001", "kind": "CUOTA", "paidOn": "2026-12-10", "reference": "REC-1", "instalment": 1, "amount": 112000, "interest": 12000, "capital": 100000, "balanceAfter": 1100000 } ],
+              "payments": [ { "number": "CB-2026-000001", "kind": "CUOTA", "paidOn": "2026-12-10", "reference": "REC-1", "instalment": 1, "amount": 112000, "interest": 12000, "capital": 100000, "balanceAfter": 1100000 } ],
               "planSource": "ORIGINAL", "nextInstalments": [ { "number": 2, "dueOn": "2027-01-10", "opening": 1100000, "interest": 11000, "capital": 100000, "payment": 111000, "closing": 1000000 } ] } ],
   "totals": { "loanBalance": 1100000, "interestDue": 0, "arrears": 0, "savingsOwn": 120000, "savingsTotal": 156000 } }
 ```

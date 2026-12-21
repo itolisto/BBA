@@ -66,7 +66,7 @@
 **Sample Response** `200`
 
 ```json
-{ "items": [ { "id": "0193d0a0-6b00-7a10-8c01-000000000601", "number": "RH-202612-001", "month": "2026-12", "status": "ENVIADO", "rowCount": 120,
+{ "items": [ { "id": "0193d0a0-6b00-7a10-8c01-000000000601", "number": "RH-2026-000001", "month": "2026-12", "status": "ENVIADO", "rowCount": 120,
       "expectedTotal": 52340000, "sentReference": "RRHH-2026-117", "sentAt": "2026-12-21T14:00:00Z", "cancelPending": false, "appliedAt": null,
       "createdAt": "2026-12-20T15:00:00Z", "createdBy": "0193d0a0-0000-7000-8000-0000000000a1", "version": 2 } ],
   "page": { "number": 1, "size": 50, "total": 1, "hasNext": false } }

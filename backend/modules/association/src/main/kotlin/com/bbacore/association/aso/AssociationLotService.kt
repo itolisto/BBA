@@ -41,7 +41,7 @@ internal class LotFilter(
  * request to HR for the instalments due, frozen at its issue; it moves nothing in any loan until its return is applied.
  *
  * Lock order (`V20261219061000__aso_collections`; `backend/MODULE_API.md`): the issue holds the loans of the preview `FOR SHARE` in id
- * order, then the company's advisory lock `association.loan:<tenant>` (the `RH-` number), then inserts the lot; every other move
+ * order, then the counter of `RH-` of the month's year (its own row), then inserts the lot; every other move
  * takes the lot `FOR NO KEY UPDATE`, then the engine's round and step, then the lot's conditional update; the apply (UC-ASO-066) is
  * `AssociationLotApplyService`'s, which takes the lot, then the loans in id order.
  */
@@ -229,7 +229,7 @@ internal class AssociationLotService(
      * run inside one (ADR-0019, amendment 3): the idempotency's transaction is suspended around the whole of it (`NOT_SUPPORTED`).
      * 1. A short transaction: the checks and the rows as the preview shows them now, and the number.
      * 2. No transaction: the XLSX is built and stored (committed at once); a failure after it releases the file.
-     * 3. A short transaction: the loans `FOR SHARE` in id order, the company's advisory lock, the checks again, the rows compared with
+     * 3. A short transaction: the loans `FOR SHARE` in id order, the counter of `RH-` (its row), the checks again, the rows compared with
      *    step 1's, the insert (the database's guard takes its own look) and the audit.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -304,7 +304,7 @@ internal class AssociationLotService(
     ): AssociationLotResponse {
         gate.require()
         val tenant = TenantContext.require()
-        // The loans of the preview in id order FOR SHARE, then the company's advisory lock (the number), then the checks again.
+        // The loans of the preview in id order FOR SHARE, then the counter of `RH-` (the number), then the checks again.
         jdbc
             .sql("SELECT id FROM association_loan WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id FOR SHARE")
             .param("tenant", tenant)

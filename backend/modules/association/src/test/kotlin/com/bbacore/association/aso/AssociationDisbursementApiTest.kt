@@ -138,7 +138,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
             val member = Member(id, "Asociado demo $members", "E-$members")
             exec(
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, hired_on, affiliated_on, " +
-                    "created_by) VALUES ('$id', '$tenant', 'ASO-${members.toString().padStart(6, '0')}', '${member.code}', " +
+                    "created_by) VALUES ('$id', '$tenant', 'ASO-$NUM_YEAR-${members.toString().padStart(6, '0')}', '${member.code}', " +
                     "'${member.name}', 'ACTIVO', '2019-01-10', '2020-02-15', '${UUID.randomUUID()}')",
             )
             if (code != null) bankDetails(member, code, number, verified)
@@ -186,7 +186,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
             val release = UUID.randomUUID().toString()
             val file = UUID.randomUUID().toString()
             val num = "%06d".format(n)
-            val contract = "CT-$num"
+            val contract = "CT-$NUM_YEAR-$num"
             val creator = UUID.randomUUID().toString()
             val analyst = UUID.randomUUID().toString()
             val approver = UUID.randomUUID().toString()
@@ -200,7 +200,8 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
                 listOf(
                     "INSERT INTO association_loan (id, tenant_id, folio, member_id, product, amount, rate_bps, band, policy, method, " +
                         "term_months, overrides, disbursement_date, purpose, created_by, updated_by) VALUES ('$loan', '$tenant', " +
-                        "'SC-$num', '${member.id}', 'EXTRAFINANCIAMIENTO', $amount, 1200, 'HASTA_100K', 'TARIFARIO', 'VENCIDA', 3, " +
+                        "'SC-$NUM_YEAR-$num', '${member.id}', 'EXTRAFINANCIAMIENTO', $amount, 1200, 'HASTA_100K', " +
+                        "'TARIFARIO', 'VENCIDA', 3, " +
                         "'[]'::jsonb, '$planned', 'Compra', '$creator', '$creator')",
                     round(credit, "ASOC_CREDIT", loan),
                     step(credit, "SUBMIT", analyst),
@@ -226,7 +227,8 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
                     ),
                     up(
                         loan,
-                        "promissory_number = 'PG-$num', promissory_issue_place = 'Ciudad', promissory_payment_place = 'Ciudad', " +
+                        "promissory_number = 'PG-$NUM_YEAR-$num', promissory_issue_place = 'Ciudad', " +
+                            "promissory_payment_place = 'Ciudad', " +
                             "promissory_issued_on = '${planned.minusDays(5)}', promissory_issued_by = '$approver'",
                         4,
                         approver,
@@ -267,7 +269,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
                         step(release, "APPROVE", second),
                         up(
                             loan,
-                            "status = 'AUTORIZADO', loan_number = 'PR-$num', order_number = 'SD-$num', " +
+                            "status = 'AUTORIZADO', loan_number = 'PR-$NUM_YEAR-$num', order_number = 'SD-$NUM_YEAR-$num', " +
                                 "payee_fingerprint = '${member.payee()}', released_at = '$secondAt'",
                             6,
                             second,
@@ -465,7 +467,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         val loan = org.loan()
         val answer = org.disburse(org.treasurer, org.body(loan)).created()
         val id = answer.read<String>("$.id")
-        assertTrue(answer.read<String>("$.number").matches(Regex("DS-[0-9]{6}")))
+        assertTrue(answer.read<String>("$.number").matches(Regex("DS-[0-9]{4}-[0-9]{6}")))
         assertEquals("REGISTRADO", answer.read<String>("$.status"))
         assertEquals("VIGENTE", answer.read<String>("$.loanStatus"))
         assertEquals(1, answer.read<Int>("$.version"))
@@ -575,7 +577,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         assertEquals(1L, org.count("SELECT count(*) FROM bank_reference"))
         // The kinds are separate: the same text as a transfer is free.
         org.disburse(org.treasurer, org.body(third, "ACH", "55001")).created()
-        assertEquals("DS-000002", org.text("SELECT number FROM association_disbursement WHERE loan_id = '${third.id}'"))
+        assertEquals("DS-$NUM_YEAR-000002", org.text("SELECT number FROM association_disbursement WHERE loan_id = '${third.id}'"))
     }
 
     @Test
@@ -848,7 +850,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         assertEquals(first.read<String>("$.id"), replay.read("$.id"))
         assertEquals(first.read<String>("$.number"), replay.read("$.number"))
         assertEquals(1L, org.count("SELECT count(*) FROM association_disbursement WHERE loan_id = '${loan.id}'"))
-        assertEquals("DS-000001", org.text("SELECT max(number) FROM association_disbursement"))
+        assertEquals("DS-$NUM_YEAR-000001", org.text("SELECT max(number) FROM association_disbursement"))
         org.disburse(org.treasurer, org.body(loan, reference = "77002"), key).code(422, "IDEMPOTENCY_KEY_REUSED")
     }
 
@@ -894,7 +896,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         assertEquals(1, org.rows(org.treasurer).size)
         val again = org.disburse(org.treasurer, org.body(loan, "ACH", "ACH-9001")).created()
         assertNotEquals(id, again.read<String>("$.id"))
-        assertEquals("DS-000002", again.read<String>("$.number"))
+        assertEquals("DS-$NUM_YEAR-000002", again.read<String>("$.number"))
         // Audit WARN and a flagged log row, with no account number.
         assertEquals("WARNING", auditEvents(org.tenant, "association_disbursement.void").single().severity)
         val log = org.logs("association_disbursement.void").single()
@@ -1194,8 +1196,8 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         assertEquals(listOf(b.id, c.id).sorted(), items.take(2).map { it["loanId"] as String })
         assertEquals(a.id, items[2]["loanId"])
         val first = items[0]
-        assertTrue((first["orderNumber"] as String).matches(Regex("SD-[0-9]{6}")))
-        assertTrue((first["loanNumber"] as String).matches(Regex("PR-[0-9]{6}")))
+        assertTrue((first["orderNumber"] as String).matches(Regex("SD-[0-9]{4}-[0-9]{6}")))
+        assertTrue((first["loanNumber"] as String).matches(Regex("PR-[0-9]{4}-[0-9]{6}")))
         assertEquals(300_000, first["amount"])
         assertEquals(today.toString(), first["disbursedOn"])
         assertTrue(first.containsKey("memberNumber") && first.containsKey("memberName") && first.containsKey("releasedAt"))

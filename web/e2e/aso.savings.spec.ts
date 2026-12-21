@@ -10,6 +10,7 @@ import {
   recordPayroll,
   setInstruction
 } from './support/association';
+import { ensureYear } from './support/api';
 import { openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
@@ -22,6 +23,17 @@ import { personPage } from './support/suppliers';
 // (`gerencia3`) `association_saving.void`, the administrator both.
 
 test.describe('UC-ASO-020..026 Savings and contributions', () => {
+  // BR-ASO-029: a record is refused where the ledger has no month for its date, and the seeds open 2026 only; the specs date their
+  // records in 2021-2025 (`freshMonth`), so the administrator opens those years once (an opened year stays opened: UC-PER-002).
+  test.beforeAll(async ({ browser }) => {
+    const admin = await personPage(browser, USERS.asoAdmin);
+    try {
+      for (const year of [2021, 2022, 2023, 2024, 2025]) await ensureYear(admin, year);
+    } finally {
+      await admin.context().close();
+    }
+  });
+
   test('TC-ASO-020-09 "Ahorro por planilla" on screen', async ({ page }) => {
     await signIn(page, USERS.asoOperations);
     const member = await createMember(page, `Asociado e2e ${Date.now()}`);

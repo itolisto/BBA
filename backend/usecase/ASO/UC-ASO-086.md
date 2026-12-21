@@ -78,9 +78,9 @@
 
 ```json
 { "month": "2026-12",
-  "lots": [ { "id": "0193d0a0-6d00-7a10-8c01-000000000701", "number": "RH-202612-001", "status": "APLICADO", "source": "APPLIED", "sentReference": "OFICIO-1",
+  "lots": [ { "id": "0193d0a0-6d00-7a10-8c01-000000000701", "number": "RH-2026-000001", "status": "APLICADO", "source": "APPLIED", "sentReference": "OFICIO-1",
               "appliedAt": "2026-12-18T15:00:00Z", "expectedTotal": 223000, "deductedTotal": 203000,
-              "rows": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-000001", "memberCode": "E-1", "memberName": "Asociado demo 1",
+              "rows": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-2026-000001", "memberCode": "E-1", "memberName": "Asociado demo 1",
                           "expected": 112000, "deducted": 92000, "difference": -20000, "reason": "Descuento parcial en planilla", "exceptionId": null } ] } ],
   "totals": { "expected": 223000, "deducted": 203000, "difference": -20000, "rowsWithDifference": 1 } }
 ```

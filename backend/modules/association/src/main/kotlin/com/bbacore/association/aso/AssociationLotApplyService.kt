@@ -26,8 +26,8 @@ import java.util.UUID
  * (BR-ASO-026), each split once by `PaymentSplit` (BR-ASO-023), the lot `APLICADO`. One transaction; no entry is posted in S5.
  *
  * Lock order (`V20261219061000__aso_collections`): the lot `FOR NO KEY UPDATE`, the loans in id order `FOR NO KEY UPDATE`, the lot's update
- * to `APLICADO` (the payments' guard reads the lot applied), the advisory lock `association.loan:<tenant>` (the numbers `CB-`, taken once),
- * then each payment and its loan's update. A manual payment takes its loan, then the same advisory lock, and only reads a lot, so
+ * to `APLICADO` (the payments' guard reads the lot applied), the counter of `CB-` of the entry's year (one call of `next` per payment,
+ * the row locked until the end), then each payment and its loan's update. A manual payment takes its loan, then its own year's counter, and only reads a lot, so
  * the two never wait for each other in a cycle.
  */
 @Service
@@ -127,6 +127,7 @@ internal class AssociationLotApplyService(
         checkCopy(last, hashed, lot)
         checks.hash(lot.id, last.sha256)
         checks.date(loanIds, last.date)
+        checks.period(last.date) // BR-ASO-029: the month may have closed since the return
         checks.reference(lot.id, loanIds, last.reference)
 
         // The loans, in id order; each is what the lot froze or the lot is stale.
@@ -175,13 +176,12 @@ internal class AssociationLotApplyService(
                 .update()
         check(moved == 1) { "the lot was locked, so the conditional update must find it" }
 
-        // The advisory lock, once: the numbers are one after the other from the company's next `CB-`.
-        val first = numbers.next(LoanSeries.PAYMENT).substringAfter('-').toLong()
+        // One number per row, each taken from the payment-date year's counter (the entry's date): N calls of `next`, never first + index.
         var total = 0L
-        rows.forEachIndexed { index, row ->
+        rows.forEach { row ->
             val state = checkNotNull(states[row.loanId])
             val deduction = checkNotNull(deductions[row.loanId])
-            val number = "CB-" + (first + index).toString().padStart(NUMBER_DIGITS, '0')
+            val number = numbers.next(LoanSeries.PAYMENT, last.date)
             pay(lot, last.date, last.reference, row, state, deduction, number, now, by)
             total += deduction.deducted
             journal.log(
@@ -393,6 +393,5 @@ internal class AssociationLotApplyService(
         const val LOT_SUBJECT = "ASSOCIATION_LOT"
         const val LOAN_SUBJECT = "ASSOCIATION_LOAN"
         const val MAX_PARAM_IDS = 20
-        const val NUMBER_DIGITS = 6
     }
 }

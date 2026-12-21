@@ -46,7 +46,7 @@ internal class AssociationLotApplyApiTest : AssociationLotApiBase() {
         assertEquals(total, payments.sumOf { it["amount"] as Long })
         assertEquals(total, payments.sumOf { (it["interest"] as Long) + (it["capital"] as Long) })
         assertTrue(payments.all { it["entry_id"] == null })
-        val numbers = payments.map { (it["number"] as String).drop(3).toLong() }.sorted()
+        val numbers = payments.map { (it["number"] as String).substringAfterLast('-').toLong() }.sorted()
         assertEquals(numbers, (numbers.first()..numbers.last()).toList())
         loans.forEachIndexed { index, loan ->
             val after = org.loanRow(loan)
@@ -67,15 +67,15 @@ internal class AssociationLotApplyApiTest : AssociationLotApiBase() {
         val loans = org.loans(5)
         val id = org.sent(monthOf(loans[0]))
         val (_, total) = org.returned(id)
-        val before = org.count("SELECT coalesce(max(substring(number FROM 4)::bigint), 0) FROM association_loan_payment")
+        val before = org.count("SELECT coalesce(max(substring(number FROM 9)::bigint), 0) FROM association_loan_payment")
         org.apply(id, total).ok()
         val numbers =
             org
-                .query("SELECT substring(number FROM 4)::bigint AS n FROM association_loan_payment WHERE lot_id = ?::uuid ORDER BY 1", id)
+                .query("SELECT substring(number FROM 9)::bigint AS n FROM association_loan_payment WHERE lot_id = ?::uuid ORDER BY 1", id)
                 .map { it["n"] as Long }
         assertEquals((before + 1..before + 5).toList(), numbers)
         val next = org.pay(loans[0], org.operator, org.paymentBody("ABONO_CAPITAL", 1_000)).created().read<String>("$.number")
-        assertEquals("CB-" + (before + 6).toString().padStart(6, '0'), next)
+        assertEquals("CB-$NUM_YEAR-" + (before + 6).toString().padStart(6, '0'), next)
     }
 
     @Test
@@ -193,6 +193,21 @@ internal class AssociationLotApplyApiTest : AssociationLotApiBase() {
         other.apply(issued, 1).code(409, "ASO_LOT_NOT_SENT")
         assertEquals(0L, org.count("SELECT count(*) FROM association_loan_payment WHERE kind = 'LOTE'"))
         assertEquals("ENVIADO", org.lotStatus(none))
+    }
+
+    @Test
+    fun `TC-ASO-066-14 a month closed since the return refuses the apply`() {
+        val org = Org()
+        val loan = org.live()
+        val id = org.sent(monthOf(loan))
+        val (_, total) = org.returned(id)
+        org.closeMonth(today)
+        org
+            .apply(id, total)
+            .code(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(today.monthValue))
+        assertEquals("ENVIADO", org.lotStatus(id))
+        assertEquals(0L, org.count("SELECT count(*) FROM association_loan_payment WHERE kind = 'LOTE'"))
     }
 
     @Test

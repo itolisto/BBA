@@ -269,7 +269,8 @@ internal class AssociationLiveLoanApiTest : AssociationLotApiBase() {
         org.exec(
             "INSERT INTO association_loan (id, tenant_id, folio, member_id, product, " +
                 "amount, rate_bps, band, policy, method, term_months, " +
-                "overrides, disbursement_date, purpose, created_by, updated_by) VALUES ('$quote', '${org.tenant}', 'SC-990001', " +
+                "overrides, disbursement_date, purpose, created_by, updated_by) VALUES ('$quote', '${org.tenant}', " +
+                "'SC-$NUM_YEAR-990001', " +
                 "'${member.id}', 'EXTRAFINANCIAMIENTO', 1000000, 1200, 'HASTA_100K', 'TARIFARIO', 'CAPITAL_UNIFORME', 12, '[]'::jsonb, " +
                 "'${today.minusDays(5)}', 'Compra', '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
         )

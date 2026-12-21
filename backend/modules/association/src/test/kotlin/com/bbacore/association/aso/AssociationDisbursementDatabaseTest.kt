@@ -47,7 +47,7 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
             exec(
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, " +
                     "hired_on, affiliated_on, created_by) " +
-                    "VALUES ('$member', '$tenant', 'ASO-000001', 'E-1', 'Asociado demo 1', 'ACTIVO', '2019-01-10', '2020-02-15', '$creator')",
+                    "VALUES ('$member', '$tenant', 'ASO-$NUM_YEAR-000001', 'E-1', 'Asociado demo 1', 'ACTIVO', '2019-01-10', '2020-02-15', '$creator')",
                 "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id) " +
                     "VALUES ('$bank', '$tenant', 'Cuenta de prueba', 'Banco de prueba', 'MONETARIA', '1000000001', '${account(
                         "1110101",
@@ -79,7 +79,7 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
                 .values
                 .single() as Long
 
-        fun number() = "SC-" + (++sequence).toString().padStart(6, '0')
+        fun number() = "SC-$NUM_YEAR-" + (++sequence).toString().padStart(6, '0')
 
         fun hash(seed: Int) =
             seed
@@ -142,7 +142,7 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
             val credit = UUID.randomUUID().toString()
             val release = UUID.randomUUID().toString()
             val file = UUID.randomUUID().toString()
-            val contract = "CT-%06d".format(seed)
+            val contract = "CT-$NUM_YEAR-%06d".format(seed)
             exec(
                 "INSERT INTO association_loan (id, tenant_id, folio, member_id, product, amount, rate_bps, band," +
                     "policy, method, term_months, " +
@@ -173,7 +173,7 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
                 ),
                 up(
                     loan,
-                    "promissory_number = 'PG-${contract.takeLast(
+                    "promissory_number = 'PG-$NUM_YEAR-${contract.takeLast(
                         6,
                     )}', promissory_issue_place = 'Ciudad', promissory_payment_place = 'Ciudad', " +
                         "promissory_issued_on = '2026-12-15', promissory_issued_by = '$approver'",
@@ -207,7 +207,9 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
                 step(release, "APPROVE", second),
                 up(
                     loan,
-                    "status = 'AUTORIZADO', loan_number = 'PR-${"%06d".format(seed)}', order_number = 'SD-${"%06d".format(seed)}', " +
+                    "status = 'AUTORIZADO', loan_number = 'PR-$NUM_YEAR-${"%06d".format(
+                        seed,
+                    )}', order_number = 'SD-$NUM_YEAR-${"%06d".format(seed)}', " +
                         "payee_fingerprint = '${"b".repeat(64)}', released_at = '2026-12-18T14:00:00Z'",
                     6,
                     second,
@@ -235,7 +237,7 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
             debit: UUID = account("112"),
             credit: UUID = account("1110101"),
             date: String = "2026-12-20",
-            reference: String = "DS-%06d".format(number),
+            reference: String = "DS-$NUM_YEAR-%06d".format(number),
             origin: String = "ASSOCIATION",
             lines: Int = 2,
         ): List<String> =
@@ -285,7 +287,7 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
             "reference, disbursement_date, " +
             "amount, receivable_account_id, payee_fingerprint, entry_id, status, created_at, created_by," +
             "updated_at, updated_by) VALUES " +
-            "('$disbursement', '$tenant', 'DS-${"%06d".format(
+            "('$disbursement', '$tenant', 'DS-$NUM_YEAR-${"%06d".format(
                 number,
             )}', '$loan', '$bankAccount', '$method', '$reference', '$date', $amount, '$receivable', " +
             "'$payee', '${entryId(disbursement)}', 'REGISTRADO', '$at', '$by', '$at', '$by')"
@@ -494,7 +496,10 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
         // The entry is the disbursement's own EG, of the amount, on its date, referencing its number.
         org.badAtCommit("its entry must be its own EG", *parts(1, entry = { org.entry(it, 1, org.recorder, amount = 299_000) }))
         org.badAtCommit("its entry must be its own EG", *parts(1, entry = { org.entry(it, 1, org.recorder, date = "2026-12-19") }))
-        org.badAtCommit("its entry must be its own EG", *parts(1, entry = { org.entry(it, 1, org.recorder, reference = "DS-000099") }))
+        org.badAtCommit(
+            "its entry must be its own EG",
+            *parts(1, entry = { org.entry(it, 1, org.recorder, reference = "DS-$NUM_YEAR-000099") }),
+        )
         // One debit on the receivable account and one credit on the bank account's ledger account.
         org.badAtCommit(
             "one debit on the receivable account and one credit",
@@ -626,7 +631,7 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
         for (set in listOf(
             "amount = 1",
             "reference = 'X'",
-            "number = 'DS-000099'",
+            "number = 'DS-$NUM_YEAR-000099'",
             "method = 'CHEQUE'",
             "bank_account_id = '${UUID.randomUUID()}'",
             "disbursement_date = '2026-12-19'",

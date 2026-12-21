@@ -212,7 +212,7 @@ class AssociationApiTest : AbstractApiTest() {
         assertEquals(3, list.read<Int>("$.page.total"))
         assertEquals(listOf(active), org.reader.get("$base/members", "status" to "ACTIVO").read<List<String>>("$.items[*].id"))
         assertEquals(listOf(zoila), org.reader.get("$base/members", "q" to "zoi").read<List<String>>("$.items[*].id"))
-        assertEquals(listOf(ana), org.reader.get("$base/members", "q" to "ASO-000002").read<List<String>>("$.items[*].id"))
+        assertEquals(listOf(ana), org.reader.get("$base/members", "q" to "ASO-$NUM_YEAR-000002").read<List<String>>("$.items[*].id"))
         assertEquals(
             listOf("Zoila demo", "Asociado demo 3", "Ana demo"),
             org.reader.get("$base/members", "sort" to "-name").read<List<String>>("$.items[*].name"),
@@ -266,7 +266,7 @@ class AssociationApiTest : AbstractApiTest() {
     // UC-ASO-005
 
     @Test
-    fun `TC-ASO-005-01 members are numbered one more than the highest`() {
+    fun `TC-ASO-005-01 members are numbered ASO-YYYY-NNNNNN from the year counter`() {
         val org = Org()
         org.member()
         val second =
@@ -275,9 +275,9 @@ class AssociationApiTest : AbstractApiTest() {
                 .andExpect(status().isCreated)
                 .andExpect(header().exists("Location"))
                 .andExpect(header().string("ETag", "\"1\""))
-        assertEquals("ASO-000002", second.read<String>("$.number"))
+        assertEquals("ASO-$NUM_YEAR-000002", second.read<String>("$.number"))
         assertEquals("POR_CONFIRMAR", second.read<String>("$.status"))
-        assertEquals(1, auditEvents(org.tenant, "association_member.create").count { it.after!!.contains("ASO-000002") })
+        assertEquals(1, auditEvents(org.tenant, "association_member.create").count { it.after!!.contains("ASO-$NUM_YEAR-000002") })
         assertEquals(
             1,
             Org().let {

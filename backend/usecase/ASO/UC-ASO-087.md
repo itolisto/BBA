@@ -72,7 +72,7 @@
 
 ```json
 { "items": [ { "id": "0193d0a0-6d00-7a10-8c01-000000000901", "at": "2026-12-19T15:00:00Z", "actorId": "0193d0a0-6d00-7a10-8c01-000000000011", "seat": null,
-               "event": "association_loan.reject", "subjectType": "ASSOCIATION_LOAN", "subjectId": "0193d0a0-5a00-7a10-8c01-000000000502", "flagged": true, "detail": { "folio": "SC-000002" } } ],
+               "event": "association_loan.reject", "subjectType": "ASSOCIATION_LOAN", "subjectId": "0193d0a0-5a00-7a10-8c01-000000000502", "flagged": true, "detail": { "folio": "SC-2026-000002" } } ],
   "page": { "size": 50, "hasNext": false } }
 ```
 

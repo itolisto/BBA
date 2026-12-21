@@ -93,7 +93,7 @@ internal enum class AsoErrorCode(
     /** BR-ASO-017: the member's identity is not what it was at the reception. Raised by S4 stage 1c-B (UC-ASO-045). */
     ASO_MEMBER_CHANGED(409),
 
-    /** BR-ASO-018: the loan's pagaré is issued already; `params.number` (`PG-NNNNNN`). */
+    /** BR-ASO-018: the loan's pagaré is issued already; `params.number` (`PG-YYYY-NNNNNN`). */
     ASO_PROMISSORY_ALREADY_ISSUED(409),
 
     /** BR-ASO-015: another loan of the company holds the request reference. Raised by S4 stage 1c-B (UC-ASO-044). */

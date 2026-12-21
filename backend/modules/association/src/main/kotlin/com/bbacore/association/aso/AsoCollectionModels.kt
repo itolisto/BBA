@@ -75,10 +75,10 @@ internal data class AssociationPaymentRevisionResponse(
 /** UC-ASO-069, UC-ASO-070: a payment. `entryId` is S6's and is not in it. */
 internal data class AssociationPaymentResponse(
     val id: UUID,
-    @field:Schema(description = "`CB-NNNNNN`")
+    @field:Schema(description = "`CB-YYYY-NNNNNN`")
     val number: String,
     val loanId: UUID,
-    @field:Schema(description = "`PR-NNNNNN`")
+    @field:Schema(description = "`PR-YYYY-NNNNNN`")
     val loanNumber: String,
     @field:Schema(description = "1, 2, 3 ... per loan, voided payments included")
     val seq: Int,
@@ -138,10 +138,10 @@ internal data class AssociationExceptionDecisionRequest(
 /** UC-ASO-071, UC-ASO-072, UC-ASO-073: an exception to a loan's next instalment. */
 internal data class AssociationExceptionResponse(
     val id: UUID,
-    @field:Schema(description = "`EX-NNNNNN`")
+    @field:Schema(description = "`EX-YYYY-NNNNNN`")
     val number: String,
     val loanId: UUID,
-    @field:Schema(description = "`PR-NNNNNN`")
+    @field:Schema(description = "`PR-YYYY-NNNNNN`")
     val loanNumber: String,
     val memberName: String,
     val instalment: Int,
@@ -194,7 +194,7 @@ internal data class AssociationLoanStandingResponse(
 /** UC-ASO-043: one payment of the loan as its detail lists it, newest first, voided ones included. */
 internal data class AssociationLoanPaymentRow(
     val id: UUID,
-    @field:Schema(description = "`CB-NNNNNN`")
+    @field:Schema(description = "`CB-YYYY-NNNNNN`")
     val number: String,
     @field:Schema(allowableValues = ["CUOTA", "RECUPERACION", "ABONO_CAPITAL", "LOTE"])
     val kind: String,
@@ -249,7 +249,7 @@ internal data class AssociationRemainingTotalsResponse(
 /** UC-ASO-078: the loan's live plan. */
 internal data class AssociationRemainingPlanResponse(
     val loanId: UUID,
-    @field:Schema(description = "`PR-NNNNNN`")
+    @field:Schema(description = "`PR-YYYY-NNNNNN`")
     val loanNumber: String,
     @field:Schema(allowableValues = ["ORIGINAL", "REVISED"])
     val source: String,

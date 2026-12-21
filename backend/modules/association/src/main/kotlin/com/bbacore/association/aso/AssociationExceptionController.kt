@@ -107,7 +107,7 @@ internal class AssociationExceptionController(
         responses = [
             ApiResponse(
                 responseCode = "201",
-                description = "The exception, numbered `EX-NNNNNN`, `PENDIENTE`; its `ETag` is the `If-Match` of its decision",
+                description = "The exception, numbered `EX-YYYY-NNNNNN`, `PENDIENTE`; its `ETag` is the `If-Match` of its decision",
                 headers = [
                     Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
                     Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),

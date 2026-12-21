@@ -5,6 +5,7 @@ import com.bbacore.association.loan.Owed
 import com.bbacore.association.loan.PaymentSplit
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -37,8 +38,8 @@ internal class PaymentCommand(
  * payment's guard, the revision's guard, the loan's guard and the agreements at commit), so a refusal from it is a bug here and is never
  * caught. S5 posts nothing: no `Postings` call, `entry_id` stays empty.
  *
- * Lock order (`V20261219061000__aso_collections`): the payment: the loan `FOR NO KEY UPDATE`, the advisory lock `association.loan:<tenant>`
- * (`CB-`), the payment's insert, an extra payment's revision rows in number order, the loan's conditional update; an open lot is read in a
+ * Lock order (`V20261219061000__aso_collections`): the payment: the loan `FOR NO KEY UPDATE`, the counter of `CB-`
+ * (its own row, the payment date's year), the payment's insert, an extra payment's revision rows in number order, the loan's conditional update; an open lot is read in a
  * plain query after the loan's lock, never locked (a lot's apply takes the lot, then the loans). The void: the payment's loan id read
  * unlocked, the loan, the payment `FOR NO KEY UPDATE`, the payment's update, the loan's update.
  */
@@ -51,6 +52,7 @@ internal class AssociationPaymentService(
     private val store: LoanStore,
     private val collections: AsoCollectionsStore,
     private val numbers: LoanNumbers,
+    private val postings: Postings,
     private val clock: Clock,
 ) {
     /** UC-ASO-069: records the payment, writes its revision when it shortens the plan, and moves the loan's standing. */
@@ -132,6 +134,8 @@ internal class AssociationPaymentService(
                 mapOf("lastOn" to moved.toString(), "paidOn" to request.paidOn.toString()),
             )
         }
+        // E13 (BR-ASO-029): the month of the date takes the posting, else the payment would wait in the queue for good.
+        postings.checkPeriod(request.paidOn)
         // E12: the reference among the loan's live payments and its disbursement's, case and repeated spaces ignored.
         duplicateReference(row.id, request.reference)?.let {
             throw ApiException(AsoErrorCode.ASO_PAYMENT_REFERENCE_DUPLICATE, mapOf("number" to it))
@@ -150,7 +154,7 @@ internal class AssociationPaymentService(
             }
 
         val id = UuidV7.generate(clock.instant())
-        val number = numbers.next(LoanSeries.PAYMENT)
+        val number = numbers.next(LoanSeries.PAYMENT, request.paidOn)
         val now = clock.instant().toSqlTimestamp()
         val by = session.userId
         jdbc

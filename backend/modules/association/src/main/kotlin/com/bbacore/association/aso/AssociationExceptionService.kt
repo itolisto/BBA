@@ -41,8 +41,8 @@ internal class ExceptionFilter(
  * UC-ASO-071, UC-ASO-072 and UC-ASO-073 (BR-ASO-028, BR-ASO-016, BR-ASO-022, BR-APR-002, BR-APR-007): an exception to a loan's next
  * instalment is requested by one person and decided by another, by the credit's route. The request moves nothing in the loan.
  *
- * Lock order (`V20261219061000__aso_collections`): the request: the loan `FOR NO KEY UPDATE`, the advisory lock `association.loan:<tenant>`
- * (`EX-`, taken before the reference is compared so two requests of two loans cannot both pass), the insert. The decision: the exception's
+ * Lock order (`V20261219061000__aso_collections`): the request: the loan `FOR NO KEY UPDATE`, the counter of `EX-`
+ * (its own row, taken before the reference is compared so two requests of two loans cannot both pass), the insert. The decision: the exception's
  * loan id read unlocked, the loan, the exception `FOR NO KEY UPDATE`, the exception's update. An open lot is read in a plain query.
  */
 @Service
@@ -97,7 +97,7 @@ internal class AssociationExceptionService(
                 fieldErrors = listOf(FieldError("amount", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0L, "max" to planned - 1))),
             )
         }
-        val exceptionNumber = numbers.next(LoanSeries.EXCEPTION)
+        val exceptionNumber = numbers.next(LoanSeries.EXCEPTION, clock.today())
         // E7: compared as the unique index compares (case, repeated spaces) and without the Spanish accents.
         duplicateReference(
             request.reference,

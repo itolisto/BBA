@@ -63,7 +63,7 @@ internal class AssociationLoanRequestController(
         responses = [
             ApiResponse(
                 responseCode = "201",
-                description = "The quote, numbered `SC-NNNNNN`",
+                description = "The quote, numbered `SC-YYYY-NNNNNN`",
                 headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
                 content = [Content(schema = Schema(implementation = AssociationLoanResponse::class))],
             ),

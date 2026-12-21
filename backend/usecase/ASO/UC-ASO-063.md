@@ -73,7 +73,7 @@
 **Sample Response** `200`
 
 ```json
-{ "url": "https://…/t/…/association-lot-file/…?X-Amz-…", "expiresAt": "2026-12-20T15:15:00Z", "fileName": "RH-202612-001.xlsx" }
+{ "url": "https://…/t/…/association-lot-file/…?X-Amz-…", "expiresAt": "2026-12-20T15:15:00Z", "fileName": "RH-2026-000001.xlsx" }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503).
@@ -82,7 +82,7 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-ASO-063-01 | The link | A lot `EMITIDO` | `GET` | `200` | `url` downloads the XLSX stored at the issue (sheet `Descuentos`, headers on row 5); `fileName` `RH-<yyyymm>-<nnn>.xlsx`; `expiresAt` 15 minutes after the clock; no audit event, no log row | api |
+| TC-ASO-063-01 | The link | A lot `EMITIDO` | `GET` | `200` | `url` downloads the XLSX stored at the issue (sheet `Descuentos`, headers on row 5); `fileName` `RH-<yyyy>-<nnnnnn>.xlsx`; `expiresAt` 15 minutes after the clock; no audit event, no log row | api |
 | TC-ASO-063-02 | Every state | Lots `ENVIADO`, `APLICADO`, `ANULADO` | `GET` each | `200` | A link each, to the same file the lot was issued with | api |
 | TC-ASO-063-03 | Permission, gate and tenant | Another company's lot; a user without `association_lot.read`; a company without settings | `GET` as each | `404`; `403`; `409` | `RESOURCE_NOT_FOUND`; `AUTH_FORBIDDEN` with `params.permission` `association_lot.read`; `ASO_NOT_ENABLED` | api |
 

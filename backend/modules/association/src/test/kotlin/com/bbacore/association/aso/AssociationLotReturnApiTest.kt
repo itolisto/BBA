@@ -375,6 +375,26 @@ internal class AssociationLotReturnApiTest : AssociationLotApiBase() {
     }
 
     @Test
+    fun `TC-ASO-065-11 a closed month refuses the payroll entry's date`() {
+        val org = Org()
+        val loan = org.live()
+        val id = org.sent(monthOf(loan))
+        val total =
+            org
+                .lot(id)
+                .ok()
+                .read<Int>("$.expectedTotal")
+                .toLong()
+        val upload = org.sendFile(id, org.returnBytes(id))
+        org.closeMonth(today)
+        org
+            .confirm(id, org.confirmBody(upload, total))
+            .code(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(today.monthValue))
+        assertEquals(0L, org.count("SELECT count(*) FROM association_lot_return"))
+    }
+
+    @Test
     fun `TC-ASO-065-05 the lot's state`() {
         val org = Org()
         val states = org.states()

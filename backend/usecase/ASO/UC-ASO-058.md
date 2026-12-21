@@ -77,7 +77,7 @@ none.
 |---|---|---|---|---|---|---|
 | TC-ASO-058-01 | A quote is discarded | A `COTIZACION` loan | `POST` discard | `200` | `DESCARTADO`; the version is 2; the folio and the terms are kept; the list (UC-ASO-042) shows it under the status `DESCARTADO`; `association_loan.discard` audited | api |
 | TC-ASO-058-02 | Only a quote is discarded | Loans `DESCARTADO`, `EN_APROBACION`, `APROBADO`, `RECHAZADO` | `POST` discard on each | `409` each | `ASO_LOAN_STATUS_INVALID` with `params.status` and `params.action` `DISCARD`; nothing changes | api |
-| TC-ASO-058-03 | A discarded quote cannot be changed or received, and its folio is not reused | A discarded quote | UC-ASO-041 and UC-ASO-044 on it; a new quote | `409`; `409`; `201` | `ASO_LOAN_STATUS_INVALID`; the new quote's folio is the highest plus one, not the discarded one's | api |
+| TC-ASO-058-03 | A discarded quote cannot be changed or received, and its folio is not reused | A discarded quote | UC-ASO-041 and UC-ASO-044 on it; a new quote | `409`; `409`; `201` | `ASO_LOAN_STATUS_INVALID`; the new quote's folio is the next of the year's counter, not the discarded one's | api |
 | TC-ASO-058-04 | Version | A quote | A stale `If-Match`; none; twice | `412`; `428`; `200` then `412` | `VERSION_CONFLICT` with `params.current`; `VERSION_REQUIRED` | api |
 | TC-ASO-058-05 | Permission, gate, tenant | A reader; a company without settings; another company's loan | `POST` as each | `403`; `409`; `404` | `AUTH_FORBIDDEN` with `params.permission` `association_loan.create`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` | api |
 

@@ -52,6 +52,8 @@ class AssociationSavingApiTest : AbstractApiTest() {
                     it.executeUpdate()
                 }
             }
+            // BR-ASO-029: a record is refused where the ledger has no open month for its date: the payroll tests' fixed 2020, 2024 and 2025, and today's years.
+            setOf(2020, 2024, 2025, today.year - 1, today.year).forEach { LedgerSeed.openYear(tenant, it) }
         }
 
         fun member(fields: String = ""): String =
@@ -90,6 +92,15 @@ class AssociationSavingApiTest : AbstractApiTest() {
             )
         }
 
+        /** The month of [date] closed by a person (the ledger's period row), as the close does. */
+        fun closeMonth(date: String) =
+            exec(
+                "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                    "version = version + 1 WHERE tenant_id = '$tenant' AND year = ${date.take(
+                        4,
+                    )} AND month = ${date.substring(5, 7).toInt()}",
+            )
+
         fun movement(
             id: String,
             kind: String,
@@ -117,10 +128,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
         fun userId(client: TestClient): String = client.get("/api/v1/me").read("$.user.id")
 
         private val chart by lazy {
-            LedgerSeed.ownChart(tenant).also {
-                LedgerSeed.openYear(tenant, today.year)
-                LedgerSeed.openYear(tenant, today.year - 1)
-            }
+            LedgerSeed.ownChart(tenant)
         }
 
         /** Posts a deposit for real (UC-ASO-081, S6): the savings account and the bank's, so the record holds a live entry. */
@@ -157,7 +165,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
             salary: String = "1000000",
             flagged: Boolean = false,
             reason: String? = null,
-            number: String = "AH-900001",
+            number: String = "AH-$NUM_YEAR-900001",
             createdBy: String? = operatorId,
         ) = "INSERT INTO association_saving (tenant_id, saving_number, member_id, kind, channel, saving_date, month, " +
             "reference, ordinary, " +
@@ -205,7 +213,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
                 .payroll(id, "2025-03-31", ordinary = 50_000)
                 .created()
                 .andExpect(header().string("ETag", "\"1\""))
-        assertEquals("AH-000001", answer.read<String>("$.number"))
+        assertEquals("AH-2025-000001", answer.read<String>("$.number"))
         assertEquals("PLANILLA", answer.read<String>("$.kind"))
         assertEquals("2025-03", answer.read<String>("$.month"))
         assertFalse(answer.read<Boolean>("$.flagged"))
@@ -227,8 +235,8 @@ class AssociationSavingApiTest : AbstractApiTest() {
         org.payroll(id, "2025-03-15").code(409, "ASO_PAYROLL_SAVING_DUPLICATE").andExpect(jsonPath("$.params.month").value("2025-03"))
         org.void(first).andExpect(status().isOk)
         val second = org.payroll(id, "2025-03-20").created()
-        assertEquals("AH-000002", second.read<String>("$.number"))
-        assertEquals("AH-000003", org.payroll(id, "2025-04-30").created().read<String>("$.number"))
+        assertEquals("AH-2025-000002", second.read<String>("$.number"))
+        assertEquals("AH-2025-000003", org.payroll(id, "2025-04-30").created().read<String>("$.number"))
     }
 
     @Test
@@ -301,6 +309,23 @@ class AssociationSavingApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.fieldErrors[0].field").value("date"))
             .andExpect(jsonPath("$.fieldErrors[0].code").value("OUT_OF_RANGE"))
         org.payroll(id, "2020-02-15").created()
+    }
+
+    @Test
+    fun `TC-ASO-020-10 a closed month refuses the record`() {
+        val org = Org()
+        val id = org.active()
+        org.closeMonth("2025-03-31")
+        org
+            .payroll(id, "2025-03-31")
+            .code(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.year").value(2025))
+            .andExpect(jsonPath("$.params.month").value(3))
+        assertEquals(0, org.query("SELECT 1 FROM association_saving").size)
+        org.payroll(id, "2025-04-30").created()
+        // A month the ledger has no period for is refused the same way: nothing is left in the posting queue to wait for good.
+        val early = org.member(""""status":"ACTIVO","hiredOn":"2010-01-10","affiliatedOn":"2010-02-15"""")
+        org.payroll(early, "2010-03-31").code(409, "JRN_PERIOD_MISSING")
     }
 
     @Test
@@ -526,6 +551,22 @@ class AssociationSavingApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-ASO-021-09 a closed month refuses a deposit and a withdrawal`() {
+        val org = Org()
+        val id = org.active()
+        org.movement(id, "DEPOSITO", day(60), ordinary = 5_000).created()
+        val closed = today.minusDays(40).toString()
+        org.closeMonth(closed)
+        org
+            .movement(id, "DEPOSITO", closed, ordinary = 100)
+            .code(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(today.minusDays(40).monthValue))
+        org.movement(id, "RETIRO", closed, ordinary = 100).code(409, "JRN_PERIOD_CLOSED")
+        assertEquals(1, org.query("SELECT 1 FROM association_saving").size)
+        org.movement(id, "DEPOSITO", day(1), ordinary = 100).created()
+    }
+
+    @Test
     fun `TC-ASO-021-06 two withdrawals at once never overdraw`() {
         val org = Org()
         val id = org.active()
@@ -592,7 +633,10 @@ class AssociationSavingApiTest : AbstractApiTest() {
         org.void(voided).andExpect(status().isOk)
         org.movement(id, "RETIRO", "2025-04-20", ordinary = 30_000, channel = "BANCO").created()
         val ledger = org.ledger(id)
-        assertEquals(listOf("AH-000001", "AH-000002", "AH-000003", "AH-000004"), ledger.read<List<String>>("$.items[*].saving.number"))
+        assertEquals(
+            listOf("AH-2025-000001", "AH-2025-000002", "AH-2025-000003", "AH-2025-000004"),
+            ledger.read<List<String>>("$.items[*].saving.number"),
+        )
         assertEquals(listOf(50_000, 70_000, 70_000, 40_000), ledger.read<List<Int>>("$.items[*].balance.ordinary"))
         assertEquals(listOf("REGISTRADO", "REGISTRADO", "ANULADO", "REGISTRADO"), ledger.read<List<String>>("$.items[*].saving.status"))
         assertEquals(40_000, ledger.read<Int>("$.balances.ordinary"))
@@ -773,7 +817,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
         )
         assertEquals(2, lines.size)
         assertTrue(lines[1].endsWith("\"2026-03\",10000.00,500.00,1000.00,25.00,\"Seguro\",1525.00,300.00"), lines[1])
-        assertTrue(lines[1].contains("\"ASO-000001\""))
+        assertTrue(lines[1].contains("\"ASO-$NUM_YEAR-000001\""))
         assertEquals(1, auditEvents(org.tenant, "association_instruction.export").size)
     }
 
@@ -827,7 +871,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
         assertEquals(org.userId(org.manager), voided.read<String>("$.voidedBy"))
         assertEquals("Depósito duplicado", voided.read<String>("$.voidReason"))
         assertEquals(2, voided.read<Int>("$.version"))
-        assertEquals("AH-000001", voided.read<String>("$.number"))
+        assertEquals("AH-${day(3).take(4)}-000001", voided.read<String>("$.number"))
         assertEquals(0, org.ledger(id).read<Int>("$.balances.ordinary"))
         assertEquals(1, auditEvents(org.tenant, "association_saving.void").size)
         assertEquals(1, org.query("SELECT 1 FROM association_log WHERE event = 'association_saving.void'").size)
@@ -978,9 +1022,12 @@ class AssociationSavingApiTest : AbstractApiTest() {
         val list = org.reader.get("$base/savings", "month" to "2025-03").andExpect(status().isOk)
         assertEquals(5, list.read<Int>("$.page.total"))
         assertTrue(list.read<Boolean>("$.items[0].saving.flagged"))
-        assertEquals("AH-000003", list.read<String>("$.items[0].saving.number"))
+        assertEquals("AH-2025-000003", list.read<String>("$.items[0].saving.number"))
         // The rest by the latest date, then the highest number: the payroll records of 31 March, then the deposit of the 10th.
-        assertEquals(listOf("AH-000004", "AH-000002", "AH-000001", "AH-000005"), list.read<List<String>>("$.items[1:].saving.number"))
+        assertEquals(
+            listOf("AH-2025-000004", "AH-2025-000002", "AH-2025-000001", "AH-2025-000005"),
+            list.read<List<String>>("$.items[1:].saving.number"),
+        )
         assertTrue(list.read<String>("$.items[0].member.name").startsWith("Asociado demo"))
         assertNotNull(list.read<String>("$.items[0].member.number"))
         assertEquals(110_000, list.read<Int>("$.totals.ordinary"))

@@ -117,7 +117,7 @@ internal class AssociationDisbursementController(
         responses = [
             ApiResponse(
                 responseCode = "201",
-                description = "The disbursement, numbered `DS-NNNNNN`; its `ETag` is the `If-Match` of its void",
+                description = "The disbursement, numbered `DS-YYYY-NNNNNN`; its `ETag` is the `If-Match` of its void",
                 headers = [
                     Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
                     Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),

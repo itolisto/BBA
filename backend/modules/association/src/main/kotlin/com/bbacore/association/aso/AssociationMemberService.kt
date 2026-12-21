@@ -1,6 +1,7 @@
 package com.bbacore.association.aso
 
 import com.bbacore.kernel.UuidV7
+import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.BankInstitutions
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -70,6 +71,7 @@ internal class AssociationMemberService(
     private val jdbc: JdbcClient,
     private val gate: AssociationGate,
     private val journal: AssociationJournal,
+    private val sequences: NumberSequences,
     private val clock: Clock,
 ) {
     private class Row(
@@ -167,20 +169,8 @@ internal class AssociationMemberService(
         if (taken != null) throw ApiException(AsoErrorCode.ASO_EMPLOYER_CODE_DUPLICATE, mapOf("field" to taken.json))
         val now = clock.instant()
         val id = UuidV7.generate(now)
-        // One numbering at a time per company: the next number is one more than the highest (BR-NUM-002's exception, conflict #55).
-        jdbc
-            .sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
-            .param("key", "association.member:" + TenantContext.require())
-            .query()
-            .singleRow()
-        val number =
-            jdbc
-                .sql(
-                    "SELECT 'ASO-' || lpad((coalesce(max(substring(member_number FROM 5)::bigint), 0) + 1)::text, 6, '0') " +
-                        "FROM association_member WHERE tenant_id = :tenant",
-                ).param("tenant", TenantContext.require())
-                .query(String::class.java)
-                .single()
+        // BR-NUM-002: `ASO-YYYY-NNNNNN` of the year of the member's creation, from the company's counter (its row is the lock).
+        val number = sequences.next(MEMBER_TYPE, clock.today().year)
         val fields = MemberField.entries
         val columns =
             listOf("id", "tenant_id", "member_number") + fields.map { it.column } +
@@ -685,6 +675,7 @@ internal class AssociationMemberService(
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
     companion object {
+        private const val MEMBER_TYPE = "ASO"
         private const val ORDINARY_MIN_BPS = 300
         private const val EXTRA_CAP_BPS = 2_700
         private const val EMPLOYER_BPS = 300

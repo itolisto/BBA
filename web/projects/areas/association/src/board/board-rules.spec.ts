@@ -9,7 +9,7 @@ describe('the Board screen (UC-ASO-085, 087)', () => {
   });
 
   it('writes a row detail as short text, scalars only', () => {
-    expect(detailText({ folio: 'SC-000002', count: 3, nested: { a: 1 }, none: null })).toBe('folio SC-000002 · count 3');
+    expect(detailText({ folio: 'SC-2026-000002', count: 3, nested: { a: 1 }, none: null })).toBe('folio SC-2026-000002 · count 3');
     expect(detailText({})).toBe('');
     expect(detailText({ text: 'x'.repeat(200) }, 20)).toHaveLength(20);
   });

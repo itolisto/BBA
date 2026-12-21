@@ -149,7 +149,7 @@ class AssociationReleaseApiTest : AbstractApiTest() {
             members++
             exec(
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, hired_on, affiliated_on, " +
-                    "created_by) VALUES ('$id', '$tenant', 'ASO-${members.toString().padStart(6, '0')}', 'E-$members', " +
+                    "created_by) VALUES ('$id', '$tenant', 'ASO-$NUM_YEAR-${members.toString().padStart(6, '0')}', 'E-$members', " +
                     "'Asociado demo $members', 'ACTIVO', '2019-01-10', '2020-02-15', '${UUID.randomUUID()}')",
             )
             return id
@@ -824,7 +824,7 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         )
         org.authorise(first, org.s3, org.s5)
         assertEquals(
-            listOf("PR-000001" to "SD-000001"),
+            listOf("PR-$NUM_YEAR-000001" to "SD-$NUM_YEAR-000001"),
             org.query("SELECT loan_number, order_number FROM association_loan WHERE id = ?::uuid", first).map {
                 it["loan_number"] to
                     it["order_number"]
@@ -839,8 +839,8 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         assertEquals(listOf(org.s1.id, org.s2.id), org.signatures(id).map { it["signer"] })
         assertEquals("APPROVE" to org.s2.id, org.steps(id).last())
         assertEquals("APPROVED", org.roundStatus(id))
-        assertEquals("PR-000002", answer.read<String>("$.loanNumber"))
-        assertEquals("SD-000002", answer.read<String>("$.orderNumber"))
+        assertEquals("PR-$NUM_YEAR-000002", answer.read<String>("$.loanNumber"))
+        assertEquals("SD-$NUM_YEAR-000002", answer.read<String>("$.orderNumber"))
         val stored = org.query("SELECT payee_fingerprint, released_at, updated_at FROM association_loan WHERE id = ?::uuid", id).single()
         val fingerprint = stored["payee_fingerprint"] as String
         assertEquals(
@@ -860,9 +860,9 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         val event =
             auditEvents(org.tenant, "association_loan.sign").map { it.after!! }.last {
                 it.contains("SECOND") &&
-                    it.contains("PR-000002")
+                    it.contains("PR-$NUM_YEAR-000002")
             }
-        assertTrue(event.contains("SD-000002"))
+        assertTrue(event.contains("SD-$NUM_YEAR-000002"))
         assertFalse(event.contains("Acta 14-2026"), "the act reference is in neither the audit event nor the log")
         assertFalse(org.logs("association_loan.sign").any { (it["detail"] as String).contains("Acta 14-2026") })
         assertEquals(
@@ -1113,8 +1113,8 @@ class AssociationReleaseApiTest : AbstractApiTest() {
                     assertEquals(200, it.status, it.contentAsString)
                     JsonPath.read<String>(it.contentAsString, "$.loanNumber") to JsonPath.read<String>(it.contentAsString, "$.orderNumber")
                 }
-        assertEquals(listOf("PR-000002", "PR-000003"), numbers.map { it.first }.sorted())
-        assertEquals(listOf("SD-000002", "SD-000003"), numbers.map { it.second }.sorted())
+        assertEquals(listOf("PR-$NUM_YEAR-000002", "PR-$NUM_YEAR-000003"), numbers.map { it.first }.sorted())
+        assertEquals(listOf("SD-$NUM_YEAR-000002", "SD-$NUM_YEAR-000003"), numbers.map { it.second }.sorted())
     }
 
     // UC-ASO-051
@@ -1267,8 +1267,8 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         val a = org.get(authorised, org.s1).ok()
         assertEquals("AUTORIZADO", a.read<String>("$.status"))
         assertEquals(2, a.read<List<Any?>>("$.signatures").size)
-        assertEquals("PR-000001", a.read<String>("$.loanNumber"))
-        assertEquals("SD-000001", a.read<String>("$.orderNumber"))
+        assertEquals("PR-$NUM_YEAR-000001", a.read<String>("$.loanNumber"))
+        assertEquals("SD-$NUM_YEAR-000001", a.read<String>("$.orderNumber"))
         assertEquals("APPROVED", a.read<String>("$.releaseRound.status"))
         assertTrue(a.read<String>("$.releasedAt").isNotBlank())
         assertEquals("STORED", a.read<String>("$.plan.source"))
