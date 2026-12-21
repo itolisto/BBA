@@ -943,6 +943,89 @@
             "productivityPaper": "Una productividad distinta de la vigente lleva su convenio y su indicador."
           }
         }
+      },
+      "deductions": {
+        "title": "Descuentos del mes",
+        "loading": "Cargando los descuentos del mes",
+        "intro": "Lo que la planilla descuenta a cada empleado este mes. Abra «Descuentos» para la retención judicial, el ajuste de la cuota del préstamo o de la cuota de asociación y la decisión sobre cada anticipo de sueldo; abra «ISR del mes» para fijar el ISR. Después de guardar, recalcule la planilla.",
+        "readonly": "La planilla ya salió del borrador: los descuentos del mes quedan fijos con ella.",
+        "empty": "La planilla no tiene empleados.",
+        "undecidedBanner": "Hay {{count}} anticipo(s) de sueldo sin decidir: la planilla no se envía hasta descontarlos o diferirlos.",
+        "advances": "Anticipos de sueldo",
+        "undecided": "Sin decidir ({{count}})",
+        "discounted": "Descuenta {{count}}",
+        "deferred": "Difiere {{count}}",
+        "claimed": "{{count}} en otra planilla",
+        "edit": "Descuentos",
+        "saved": "Descuentos del mes guardados.",
+        "judicialAmount": "Retención judicial",
+        "courtOrder": "Orden del juzgado",
+        "loanAmount": "Cuota del préstamo del mes",
+        "feeMode": "Cuota de asociación",
+        "feeAmount": "Monto de la cuota",
+        "reference": "Documento de respaldo",
+        "decision": "Decisión",
+        "reason": "Motivo del diferimiento",
+        "feeModes": {
+          "STANDING": "La vigente del expediente",
+          "TASA": "Tasa del 3 % del salario",
+          "MONTO": "Un monto",
+          "NINGUNA": "Ninguna este mes"
+        },
+        "decisions": {
+          "NONE": "Sin decidir",
+          "DESCONTAR": "Descontar completo",
+          "DIFERIR": "Diferir"
+        },
+        "dialog": {
+          "title": "Descuentos del mes de {{code}}",
+          "intro": "Guardar reemplaza los descuentos de este empleado en esta planilla: lo que quede vacío vuelve al valor vigente.",
+          "judicial": "Retención judicial",
+          "judicialHint": "Se descuenta después del anticipo. Con un monto va la orden del juzgado.",
+          "loan": "Préstamo",
+          "loanHint": "Vacío: la cuota vigente. Hasta el saldo del préstamo; 0 no descuenta este mes.",
+          "fee": "Cuota de asociación",
+          "feeHint": "Número de la autorización de este cambio.",
+          "advances": "Anticipos de sueldo",
+          "advancesIntro": "Cada anticipo confirmado y vencido en el mes se descuenta completo o se difiere con un motivo. Sin decisión la planilla no se envía.",
+          "advanceFacts": "{{amount}} · vence el {{date}} · pago {{payment}}",
+          "claimed": "Lo cuenta la planilla {{number}}.",
+          "save": "Guardar descuentos",
+          "problem": {
+            "moneyInvalid": "El monto debe estar entre 0 y Q1,000,000.00.",
+            "courtOrderRequired": "Con una retención judicial va la orden del juzgado.",
+            "referenceRequired": "Indique el documento de respaldo.",
+            "textLength": "El texto debe tener entre 3 y 120 caracteres.",
+            "feeAmountRequired": "Indique el monto de la cuota.",
+            "reasonRequired": "Indique el motivo del diferimiento.",
+            "reasonLength": "El motivo debe tener entre 3 y 160 caracteres."
+          }
+        }
+      },
+      "isr": {
+        "edit": "ISR del mes",
+        "saved": "ISR del mes guardado.",
+        "mode": "ISR de este mes",
+        "amount": "ISR a retener",
+        "reference": "Referencia",
+        "modes": {
+          "OPERADOR": "Monto fijado por el operador",
+          "AUTOMATICO": "El que calcula la regla"
+        },
+        "dialog": {
+          "title": "ISR del mes de {{code}}",
+          "intro": "ISR que la planilla tiene ahora: {{amount}}.",
+          "estimated": "La regla calculó {{amount}}.",
+          "amountHint": "Puede ser 0. Es el ISR que se retiene en esta planilla.",
+          "referenceHint": "Constancia o cálculo que lo respalda (3 a 160 caracteres).",
+          "save": "Guardar ISR",
+          "problem": {
+            "amountRequired": "Indique el monto, aunque sea 0.",
+            "moneyInvalid": "El monto debe estar entre 0 y Q1,000,000.00.",
+            "referenceRequired": "Indique la referencia del ISR.",
+            "textLength": "La referencia debe tener entre 3 y 160 caracteres."
+          }
+        }
       }
     },
     "payslips": {

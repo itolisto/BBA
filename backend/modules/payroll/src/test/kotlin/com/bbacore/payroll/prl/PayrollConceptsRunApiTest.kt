@@ -1107,6 +1107,62 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-127-01 a saved row reads back whole, TC-PRL-127-02 a second save replaces the first`() {
+        val c = Company()
+        val first = c.file("RD-15", salary = 5_000_000)
+        val second = c.file("RD-16", salary = 5_000_000)
+        c.file("RD-17")
+        c.change(first, "PRESTAMO", "2026-11-01", """"principal":100000,"amount":10000""")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val nothing = c.hr.get("$runs/$run/deductions").andExpect(status().isOk)
+        assertEquals(0, nothing.read<List<Any?>>("$.deductions").size)
+        assertEquals(0, nothing.read<List<Any?>>("$.isrEntries").size)
+        c
+            .deduct(
+                run,
+                first,
+                """{"judicialAmount":50000,"courtOrder":"Oficio 127-2026","loanAmount":4000,"loanReference":"Autorización 9",""" +
+                    """"feeMode":"MONTO","feeAmount":7500,"feeReference":"Acta 12"}""",
+            ).andExpect(status().isOk)
+        c.isr(run, second, """{"mode":"OPERADOR","amount":12000,"reference":"Constancia 127"}""").andExpect(status().isOk)
+        val version = c.hr.get("$runs/$run").read<Int>("$.version")
+        val read = c.hr.get("$runs/$run/deductions").andExpect(status().isOk)
+        assertEquals(version, read.read<Int>("$.runVersion"))
+        assertEquals(listOf(first), read.read<List<String>>("$.deductions[*].employeeId"), "the employee with nothing stored is absent")
+        assertEquals(50_000, read.read<Int>("$.deductions[0].judicialAmount"))
+        assertEquals("Oficio 127-2026", read.read<String>("$.deductions[0].courtOrder"))
+        assertEquals(4_000, read.read<Int>("$.deductions[0].loanAmount"))
+        assertEquals("Autorización 9", read.read<String>("$.deductions[0].loanReference"))
+        assertEquals("MONTO", read.read<String>("$.deductions[0].feeMode"))
+        assertEquals(7_500, read.read<Int>("$.deductions[0].feeAmount"))
+        assertEquals("Acta 12", read.read<String>("$.deductions[0].feeReference"))
+        assertEquals(0, read.read<List<Any?>>("$.deductions[0].advances").size, "no seam wired")
+        assertEquals(listOf(second), read.read<List<String>>("$.isrEntries[*].employeeId"))
+        assertEquals("OPERADOR", read.read<String>("$.isrEntries[0].mode"))
+        assertEquals(12_000, read.read<Int>("$.isrEntries[0].amount"))
+        assertEquals("Constancia 127", read.read<String>("$.isrEntries[0].reference"))
+        // TC-PRL-127-02: the second save replaces the first, one row per employee.
+        c.deduct(run, first, """{"judicialAmount":0}""").andExpect(status().isOk)
+        val again = c.hr.get("$runs/$run/deductions").andExpect(status().isOk)
+        assertEquals(1, again.read<List<Any?>>("$.deductions").size)
+        assertEquals(0, again.read<Int>("$.deductions[0].judicialAmount"))
+        assertNull(JsonPath.read<String?>(again.body(), "$.deductions[0].courtOrder"))
+        assertNull(JsonPath.read<Any?>(again.body(), "$.deductions[0].loanAmount"))
+        assertNull(JsonPath.read<String?>(again.body(), "$.deductions[0].feeMode"))
+    }
+
+    @Test
+    fun `TC-PRL-127-03 another company, no permission`() {
+        val c = Company()
+        c.file("RD-18")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val other = Company()
+        other.hr.get("$runs/$run/deductions").andExpect(status().isNotFound)
+        signedIn(c.tenant, "employee.read").get("$runs/$run/deductions").andExpect(status().isForbidden)
+        c.hr.get("$runs/${UUID.randomUUID()}/deductions").andExpect(status().isNotFound)
+    }
+
+    @Test
     fun `TC-PRL-088-13 the database proves a deduction is for a draft settlement and a file of it, saved forward`() {
         val c = Company()
         val file = c.file("RD-13")

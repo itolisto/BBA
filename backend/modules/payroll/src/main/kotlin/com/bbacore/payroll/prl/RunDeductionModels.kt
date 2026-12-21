@@ -64,6 +64,19 @@ internal data class RunDeductionResponse(
     val runVersion: Long,
 )
 
+/**
+ * UC-PRL-127: what a settlement's employees have stored, whole: the deductions row of each employee that has one (with the decisions the seam
+ * holds for it) and the ISR entry of each that has one, with the run's version. An employee with neither is absent.
+ */
+internal data class RunDeductionsResponse(
+    @field:Schema(description = "The run's version, which a following change sends as If-Match")
+    val runVersion: Long,
+    @field:Schema(description = "The stored deductions rows (UC-PRL-088), by employee code")
+    val deductions: List<RunDeductionResponse>,
+    @field:Schema(description = "The stored ISR entries (UC-PRL-089), by employee code")
+    val isrEntries: List<RunIsrEntryResponse>,
+)
+
 /** One decision of the employee's, as the seam holds it. */
 internal data class AdvanceDecisionResponse(
     val advanceId: UUID,

@@ -66,7 +66,9 @@ export async function openFile(
   hireDate = '2026-06-01',
   frequency: 'MENSUAL' | 'MENSUAL_ANTICIPO' = 'MENSUAL',
   monthlySalary = 450000,
-  salaryFrom?: string
+  salaryFrom?: string,
+  // Other fields of the file's request (the ISR method of an operator-set file, UC-PRL-089).
+  extra: Record<string, unknown> = {}
 ): Promise<LabourFileJson> {
   const answer = await page.request.post('/api/v1/payroll/employees', {
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
@@ -87,7 +89,8 @@ export async function openFile(
       ...(await filePair(page)),
       monthlySalary,
       // The minimum wages are seeded from 2026-01-01: a file hired earlier says from when its salary runs (UC-PRL-003).
-      ...(salaryFrom ? { salaryFrom } : {})
+      ...(salaryFrom ? { salaryFrom } : {}),
+      ...extra
     }
   });
   if (answer.status() !== 201) throw new Error(`file answered ${answer.status()}: ${await answer.text()}`);

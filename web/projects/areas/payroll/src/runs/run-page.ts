@@ -32,6 +32,7 @@ import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { AdvanceCutPanel } from './advance-cut';
 import { MonthlyEntriesPanel } from './monthly-entries';
+import { RunDeductionsPanel } from './run-deductions';
 import { type AnnexRefusal, annexRefusalOf, showsAnnex } from './annex-rules';
 import { PersonnelAnnex } from './personnel-annex';
 import { PayRunDialog } from './pay-dialog';
@@ -85,6 +86,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     HeldCasesPanel,
     AdvanceCutPanel,
     MonthlyEntriesPanel,
+    RunDeductionsPanel,
     PersonnelAnnex,
     TranslatePipe
   ],
@@ -301,6 +303,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             }
 
             <bba-monthly-entries-panel [run]="r" (changed)="reload()" />
+
+            <bba-run-deductions-panel [run]="r" (changed)="reload()" />
 
             @if (liveLots(r).length > 0) {
               <section class="section" data-testid="run-lots-section">

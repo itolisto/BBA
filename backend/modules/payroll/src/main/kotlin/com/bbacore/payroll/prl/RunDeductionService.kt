@@ -284,6 +284,91 @@ internal class RunDeductionService(
             open.claimedByRunNumber,
         )
 
+    // ---- UC-PRL-127 ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * What the settlement has stored, whole, so a screen starts from it and a save never replaces what the person did not see. A read with no
+     * lock; the seam is asked once for the decisions of every employee that has a deductions row.
+     */
+    @Transactional(readOnly = true)
+    fun readDeductions(runId: UUID): RunDeductionsResponse {
+        val run = runs.read(runId, false) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        if (run.kind != RunKind.ORDINARIA || run.periodKind == PayrollPeriodKind.Q1) {
+            return RunDeductionsResponse(run.version, emptyList(), emptyList())
+        }
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT d.id, d.payroll_employee_id, f.employee_id AS partner_id, d.judicial_amount, d.court_order, " +
+                        "d.loan_amount, d.loan_reference, d.fee_mode, d.fee_amount, d.fee_reference, d.saved_by, d.saved_at " +
+                        "FROM payroll_run_deduction d " +
+                        "JOIN payroll_employee f ON f.tenant_id = d.tenant_id AND f.id = d.payroll_employee_id " +
+                        "WHERE d.tenant_id = :tenant AND d.run_id = :run ORDER BY f.employee_code, f.id",
+                ).param("tenant", TenantContext.require())
+                .param("run", run.id)
+                .query { rs, _ ->
+                    Triple(
+                        rs.getObject("payroll_employee_id", UUID::class.java),
+                        rs.getObject("partner_id", UUID::class.java),
+                        deductionOf(rs),
+                    )
+                }.list()
+        val decisions =
+            salaryAdvances
+                .getIfAvailable()
+                ?.takeIf { rows.isNotEmpty() }
+                ?.open(rows.map { it.second }.distinct(), run.id)
+                ?.filter { it.decision != null }
+                ?.groupBy { it.employeeId }
+                .orEmpty()
+        val isrEntries =
+            jdbc
+                .sql(
+                    "SELECT i.id, i.payroll_employee_id, i.mode, i.amount, i.reference, i.estimated, i.saved_by, i.saved_at FROM " +
+                        "payroll_run_isr_entry i JOIN payroll_employee f ON f.tenant_id = i.tenant_id AND f.id = i.payroll_employee_id " +
+                        "WHERE i.tenant_id = :tenant AND i.run_id = :run ORDER BY f.employee_code, f.id",
+                ).param("tenant", TenantContext.require())
+                .param("run", run.id)
+                .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to isrOf(rs) }
+                .list()
+        return RunDeductionsResponse(
+            run.version,
+            rows.map { (fileId, partnerId, stored) ->
+                val row = stored.deduction
+                RunDeductionResponse(
+                    fileId,
+                    row.judicialAmount,
+                    row.courtOrder,
+                    row.loanAmount,
+                    row.loanReference,
+                    row.feeMode,
+                    row.feeAmount,
+                    row.feeReference,
+                    decisions[partnerId]
+                        .orEmpty()
+                        .sortedBy { it.number }
+                        .map { AdvanceDecisionResponse(it.advanceId, it.number, checkNotNull(it.decision), it.reason) },
+                    stored.savedBy,
+                    stored.savedAt,
+                    run.version,
+                )
+            },
+            isrEntries.map { (fileId, stored) ->
+                val entry = checkNotNull(stored.isr)
+                RunIsrEntryResponse(
+                    fileId,
+                    entry.mode,
+                    entry.amount,
+                    entry.reference,
+                    stored.estimated,
+                    stored.savedBy,
+                    stored.savedAt,
+                    run.version,
+                )
+            },
+        )
+    }
+
     // ---- UC-PRL-089 ---------------------------------------------------------------------------------------------------------
 
     @Transactional
@@ -425,21 +510,23 @@ internal class RunDeductionService(
             ).param("tenant", TenantContext.require())
             .param("run", runId)
             .param("file", fileId)
-            .query { rs, _ ->
-                Stored(
-                    rs.getObject("id", UUID::class.java),
-                    RunDeductionRequest(),
-                    RunIsrEntryRequest(
-                        IsrMode.valueOf(rs.getString("mode")),
-                        rs.getLong("amount").takeUnless { rs.wasNull() },
-                        rs.getString("reference"),
-                    ),
-                    rs.getLong("estimated").takeUnless { rs.wasNull() },
-                    rs.getObject("saved_by", UUID::class.java),
-                    rs.instant("saved_at"),
-                )
-            }.optional()
+            .query { rs, _ -> isrOf(rs) }
+            .optional()
             .orElse(null)
+
+    private fun isrOf(rs: ResultSet): Stored =
+        Stored(
+            rs.getObject("id", UUID::class.java),
+            RunDeductionRequest(),
+            RunIsrEntryRequest(
+                IsrMode.valueOf(rs.getString("mode")),
+                rs.getLong("amount").takeUnless { rs.wasNull() },
+                rs.getString("reference"),
+            ),
+            rs.getLong("estimated").takeUnless { rs.wasNull() },
+            rs.getObject("saved_by", UUID::class.java),
+            rs.instant("saved_at"),
+        )
 
     private fun deductionOf(rs: ResultSet): Stored =
         Stored(

@@ -284,6 +284,7 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-108 | Download a suspension's proof | `GET /api/v1/payroll/movements/{id}/proof` | `payroll.read` | BR-PRL-073 |
 | UC-PRL-109 | See a fortnight's control: declarations, movements, roster, pending items and fingerprints | `GET /api/v1/payroll/periods/{id}/personnel-control` | `payroll.read` | BR-PRL-075, BR-PRL-076 |
 | UC-PRL-126 | A run's personnel annex as submitted, to read and print | `GET /api/v1/payroll/runs/{id}/personnel-annex` | `payroll.read` | BR-PRL-081, BR-PRL-053, BR-PRL-076 |
+| UC-PRL-127 | What a settlement has stored of the deductions and the ISR (RUN-4) | `GET /api/v1/payroll/runs/{id}/deductions` | `payroll.read` | BR-PRL-058, BR-PRL-060, BR-PRL-061, BR-PRL-059 |
 | UC-PRL-037 | See an employee's finiquito draft and its computation, to print | `GET /api/v1/payroll/employees/{id}/settlement-draft` | `payroll.read` | BR-PRL-082 |
 | UC-PRL-038 | List the finiquito drafts | `GET /api/v1/payroll/settlement-drafts` | `payroll.read` | BR-PRL-082 |
 | UC-PRL-055 | Loans and their deductions (the loan report) | `GET /api/v1/payroll/loans` | `payroll.read` | BR-PRL-046 |
@@ -547,6 +548,7 @@ Gerencia's decision board and the run's personnel annex (V338:Q6, BR-PRL-080, BR
 - [UC-PRL-125: Decide several requests at once (authorise, return or close, each with its note)](PRL/UC-PRL-125.md)
 
 - [UC-PRL-126: A run's personnel annex as submitted, to read and print](PRL/UC-PRL-126.md)
+- [UC-PRL-127: What a settlement has stored of the deductions and the ISR](PRL/UC-PRL-127.md)
 
 ## Use cases of V338 HR-5 (stage 1, backend built 2026-12-19)
 
@@ -642,9 +644,9 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-085 | Built 2026-12-19 (T-PRL-RUN RUN-2, backend and web) |
 | UC-PRL-086 | Implemented (backend and web, T-PRL-RUN RUN-3, 2026-12-20) |
 | UC-PRL-087 | Implemented (backend and web, T-PRL-RUN RUN-3, 2026-12-20) |
-| UC-PRL-088 | Not built (designed 2026-12-20, T-PRL-RUN RUN-4) |
-| UC-PRL-089 | Not built (designed 2026-12-20, T-PRL-RUN RUN-4) |
-| UC-PRL-090 | Not built (designed 2026-12-20, T-PRL-RUN RUN-4) |
+| UC-PRL-088 | Implemented (backend and web, T-PRL-RUN RUN-4, 2026-12-21) |
+| UC-PRL-089 | Implemented (backend and web, T-PRL-RUN RUN-4, 2026-12-21) |
+| UC-PRL-090 | Implemented (backend and web, T-PRL-RUN RUN-4, 2026-12-21) |
 | UC-PRL-095 | Implemented (backend and web, T-PRL-RUN RUN-3, 2026-12-20) |
 | UC-PRL-112 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-113 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
@@ -676,3 +678,4 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-124 | Designed 2026-12-20 (V338 HR-4 docs) |
 | UC-PRL-125 | Designed 2026-12-20 (V338 HR-4 docs) |
 | UC-PRL-126 | Designed 2026-12-20 (V338 HR-4 docs) |
+| UC-PRL-127 | Implemented (backend and web, T-PRL-RUN RUN-4, 2026-12-21) |
