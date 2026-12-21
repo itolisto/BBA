@@ -47,6 +47,7 @@ import {
   isStale,
   knownKinds,
   movementsOfKind,
+  payEndShown,
   readinessOf,
   standingTone
 } from './control-rules';
@@ -322,6 +323,11 @@ const MAX_FILE_PAGES = 25;
                               {{ 'payroll.control.bajaOn' | translate: { date: date(row.projectedTerminationDate) } }}
                             </span>
                           }
+                          @if (payEndShown(row)) {
+                            <span class="text-caption" data-testid="included-payend">
+                              {{ 'payroll.control.payEndOn' | translate: { date: date(row.payEndDate ?? '') } }}
+                            </span>
+                          }
                         </th>
                         <td>{{ given(row.employeeId) }}</td>
                         <td>{{ surnames(row.employeeId) }}</td>
@@ -577,6 +583,7 @@ export class ControlPage {
   }
 
   protected date = formatDate;
+  protected payEndShown = payEndShown;
   protected instant = (iso: string): string => formatInstant(iso);
   protected tone = standingTone;
   protected slug(kind: ControlKind): string {

@@ -6,6 +6,8 @@
 
 **T-PRL-RUN RUN-1 (2026-12-19).** The makers of the run (BR-PRL-053) are noted as editors of its round at the submission (UC-PRL-021), so **the engine bars them from the review**: `APR_SEGREGATION_OF_DUTIES` with `params.role` `EDITOR`. Nothing else changes in the review.
 
+**V338 HR-4 (designed 2026-12-20; BR-PRL-081).** The review also refuses a run whose **personnel annex changed** since the submission: `PayrollRunService.review` calls `annexes.requireUnchanged(id)` (one line) **right after `requireRoster`** and before the engine's `VALIDATE` step (E7). The annex is the one frozen at the run's latest submission (UC-PRL-126). Deciding a pay change or a file change as a holder of `payroll_change.approve` makes no one a maker, so a reviewer who decided one is not barred by it (TC-PRL-126-14).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Accountant (`payroll.review`, profile `CONTADOR`) |
@@ -17,7 +19,7 @@
 
 **Entities:** `payroll_run` (`reviewed_by`, `reviewed_at`, the status) and the engine's `approval_step`; `payroll_run_guard` ties `VALIDADA` to a round that holds its `VALIDATE` step.
 
-**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-APR-005, BR-PRL-053, BR-PRL-075, BR-PRL-076
+**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-APR-005, BR-PRL-053, BR-PRL-075, BR-PRL-076, BR-PRL-081
 
 **Prototype:** V270's accountant review (L33725-33729): the reviewer's "visto" is the `If-Match` on the version read (parity notes of the T-PRL list).
 
@@ -25,12 +27,14 @@
 
 **Implementation Status (V338 HR-2 stage 2a):** Built 2026-12-20 (backend): the gate at the review (E6), `PayrollRunService.requireRoster` and `PersonnelControl.requireConfirmed`; TC-PRL-048-09.
 
+**Implementation Status (V338 HR-4):** Built 2026-12-20 (backend, stage 1): E7, `PersonnelAnnexes.requireUnchanged` after `requireRoster`; TC-PRL-126-10, 126-12, 126-14 (the annex's cases are all under UC-PRL-126).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/review` with `If-Match` |
-| 2 | System | Locks the period, then the run; checks it `EN_REVISION`; for an `ORDINARIA` run or an `ANTICIPO` checks the personnel control is confirmed and the run's roster current (BR-PRL-076) |
+| 2 | System | Locks the period, then the run; checks it `EN_REVISION`; for an `ORDINARIA` run or an `ANTICIPO` checks the personnel control is confirmed and the run's roster current (BR-PRL-076), then that the personnel annex is the one frozen at the submission (BR-PRL-081) |
 | 3 | System | Refuses the period's validator; the engine's `VALIDATE` step refuses the preparer and the round's editors |
 | 4 | System | Sets `VALIDADA`, `reviewed_by`, `reviewed_at`; writes the audit event |
 | 5 | System | `200` with the run and its `ETag` |
@@ -67,6 +71,14 @@
 |---|---|---|
 | 1 | System | Only for an `ORDINARIA` run or an `ANTICIPO` (BR-PRL-076; a benefit or a complementary run is outside the gate): the control of the run's period and frequency is not confirmed on the roster as it stands, or the roster the run was computed on is no longer the fortnight's. `409`, `params.reason` (`DECLARATION_MISSING`, `DECLARATION_STALE`, `HR_PENDING`, `NOT_CONFIRMED`, or `ROSTER_CHANGED`: the control's roster moved since its confirmation, or the run's stored fingerprint differs from the roster now, however many times HR declared and confirmed in between) and `params.kinds`; nothing written, the run stays `EN_REVISION`. The reviewer returns the run (UC-PRL-023); the preparer has HR confirm the control again, recomputes and submits again |
 
+**E7: The personnel annex changed, or the run has none** (at Step 2, after the gate of E6) `PRL_ANNEX_CHANGED` (BR-PRL-081, BR-PRL-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run or an `ANTICIPO` (a benefit or a complementary run has no annex and is never checked), after the personnel gate of E6 has passed: the annex is rebuilt from the control as it stands and its fingerprint compared with the one frozen at the run's latest submission (UC-PRL-126 states the composition: no status, no time). `409`, `params.reason` `CHANGED` (the fingerprints differ) with `params.employees` (the codes of the employees whose records or pay changes differ, at most 10, sorted; empty when only a declaration differs), nothing written, the run stays `EN_REVISION`. The way out is the return (UC-PRL-023), then, as the gate asks, the control confirmed again and the run recomputed, and a new submission, which freezes a new annex |
+| 2 | System | A run past its draft with **no annex row** (submitted before this slice; no migration writes one) is refused the same way, `params.reason` `NO_ANNEX`: nothing frozen vouches for it. The way out is the return and a new submission (TC-PRL-126-12, as TC-PRL-022-69 for the roster); the return never reads the annex |
+| 3 | System | **A held case never meets this check**: a case is marked while the run is `VALIDADA` (UC-PRL-075) and is answered and released only once it is `APROBADA` (UC-PRL-077, 078), after this step, so a `RETIRAR_ALTA` withdraws its movement after the last comparison; the frozen annex is not rewritten (TC-PRL-126-13) |
+
 **E5: Not found, stale, no version** (at Step 2) `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`
 
 | Step | Actor/System | Action |
@@ -77,7 +89,7 @@
 
 `POST /api/v1/payroll/runs/{id}/review`: synchronous, no body. **`If-Match` required.** `Idempotency-Key` not used (the version guards a second call: it finds the run `VALIDADA` and answers E2).
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `PRL_ANNEX_CHANGED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 

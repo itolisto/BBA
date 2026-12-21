@@ -152,3 +152,11 @@ export function knownKinds(value: unknown): ControlKind[] {
 }
 
 export const INCLUDED_PAGE_SIZE = 25;
+
+/**
+ * Whether a roster row shows "Pagado hasta" (HR-2d): the last day the run pays is known and is not the Baja already shown, so a
+ * suspension in force on the cut-off (or a Baja that is not the last paid day) explains why the pay ends before the period does.
+ */
+export function payEndShown(row: { readonly payEndDate?: string | null; readonly projectedTerminationDate?: string | null }): boolean {
+  return !!row.payEndDate && row.payEndDate !== row.projectedTerminationDate;
+}

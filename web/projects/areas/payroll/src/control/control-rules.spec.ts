@@ -11,6 +11,7 @@ import {
   isStale,
   knownKinds,
   movementsOfKind,
+  payEndShown,
   readinessOf,
   standingTone
 } from './control-rules';
@@ -135,5 +136,19 @@ describe('the refusals of this screen', () => {
       'payroll.movements.errors.periodClosed.RUN_PAST_DRAFT'
     );
     expect(controlFailure('AUTH_FORBIDDEN').key).toBe('core.errors.AUTH_FORBIDDEN');
+  });
+});
+
+describe('"Pagado hasta" on a roster row', () => {
+  it('shows when the last paid day is known and is not the Baja', () => {
+    expect(payEndShown({ payEndDate: '2026-12-20', projectedTerminationDate: null })).toBe(true);
+    expect(payEndShown({ payEndDate: '2026-12-20' })).toBe(true);
+    expect(payEndShown({ payEndDate: '2026-12-20', projectedTerminationDate: '2026-12-28' })).toBe(true);
+  });
+
+  it('hides when the whole period is paid or the pay ends on the Baja shown', () => {
+    expect(payEndShown({ payEndDate: null, projectedTerminationDate: '2026-12-28' })).toBe(false);
+    expect(payEndShown({})).toBe(false);
+    expect(payEndShown({ payEndDate: '2026-12-28', projectedTerminationDate: '2026-12-28' })).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
-import type { LineDimension } from '@bba/widgets';
+import type { DimensionOptions, LineDimension } from '@bba/widgets';
+import { formatDate } from '@bba/ui';
 import { ACTIVITIES, EXTRA_LIMITS, FREQUENCIES, IGSS_PATTERN, PAYMENT_METHODS, SCHEMES, WEEKDAYS, WORK_CENTRES } from '../payroll-rules';
 
 /** The five scopes of a file-change request (UC-PRL-112, BR-PRL-077), in the order of V338's tabs. */
@@ -142,4 +143,31 @@ export function igssNumberValid(value: string): boolean {
 /** Whether a scope needs its support: every scope but `LIBRO`, and a draft needs none (UC-PRL-112). */
 export function supportRequired(scope: FileScope, draft: boolean): boolean {
   return scope !== 'LIBRO' && !draft;
+}
+
+/**
+ * A file change's value as a person reads it (the detail dialog's and the decision board's): yes or no, a date, the label of an
+ * enumeration or a dimension, else the text as the API sent it (an account number as it came, masked or whole). [t] translates a key.
+ */
+export function fieldValueText(name: string, raw: unknown, t: (key: string) => string, dimensions: DimensionOptions): string {
+  if (raw === null || raw === undefined || raw === '') return '—';
+  if (typeof raw === 'boolean') return t(raw ? 'payroll.fileChange.yes' : 'payroll.fileChange.no');
+  const spec = Object.values(SCOPE_FIELDS)
+    .flat()
+    .find((field) => field.name === name);
+  const text = String(raw);
+  if (spec?.kind === 'date') return formatDate(text);
+  if (spec?.kind === 'weekday') return t(`payroll.weekday.${text}`);
+  if (spec?.kind === 'enum') return t(`payroll.${spec.labels}.${text}`);
+  if (spec?.kind === 'dimension' && spec.dimension) {
+    const option = dimensions[spec.dimension].find((item) => item.value === text);
+    return option ? `${option.code ?? ''} ${option.label}`.trim() : text;
+  }
+  return text;
+}
+
+/** The fields of a scope a request names, in the scope's order. */
+export function changedNames(scope: string, after: Readonly<Record<string, unknown>>): string[] {
+  const specs = SCOPE_FIELDS[scope as FileScope] ?? [];
+  return specs.map((spec) => spec.name).filter((name) => name in after);
 }

@@ -4598,6 +4598,29 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-126-13 the held cases act only after the approval, a RETIRAR_ALTA is never compared with the annex`() {
+        val c = Company()
+        val run = c.mixedRun(approve = false)
+        c.verifyBanks()
+        val alta = c.recordHire(c.hireBody()).andExpect(status().isCreated).read<String>("$.id")
+        val altaFile = c.query("SELECT id::text FROM payroll_employee WHERE status = 'ALTA_REGISTRADA'") { it.getString(1) }.single()
+        c.sentAndReviewed(run)
+        val frozen = c.query("SELECT fingerprint FROM payroll_run_annex WHERE run_id = '$run'") { it.getString(1) }.single()
+        // Marking a case moves no movement (UC-PRL-075): the approval still finds the annex it froze.
+        val case = c.mark(run, altaFile).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.caseAct(case, "answer", c.reviewer, """{"outcome":"RETIRAR_ALTA","note":"No se presentó"}""").andExpect(status().isOk)
+        c.caseAct(case, "release", c.manager).andExpect(status().isOk)
+        assertEquals("RETIRADA", c.movementStatus(alta))
+        assertEquals("ALTA_RETIRADA", c.fileStatus(altaFile))
+        // The release calls no annex check and adds no row: the frozen row is read back with the Alta in it.
+        val read = c.hr.get("$runs/$run/personnel-annex").andExpect(status().isOk)
+        assertEquals(frozen, read.read<String>("$.fingerprint"))
+        assertEquals(1, read.read<List<Any>>("$.annex.records[?(@.movementId=='$alta')]").size)
+        assertEquals(1, c.query("SELECT count(*) FROM payroll_run_annex WHERE run_id = '$run'") { it.getInt(1) }.single())
+    }
+
+    @Test
     fun `TC-PRL-022-57 an authorisation survives the run's return and its void`() {
         val c = Company()
         val run = c.mixedRun(approve = false)

@@ -26,12 +26,14 @@ import {
 } from '@bba/ui';
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
+import { type Observable, firstValueFrom, tap } from 'rxjs';
 import { HeldCaseActions } from '../cases/case-actions';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { AdvanceCutPanel } from './advance-cut';
 import { MonthlyEntriesPanel } from './monthly-entries';
+import { type AnnexRefusal, annexRefusalOf, showsAnnex } from './annex-rules';
+import { PersonnelAnnex } from './personnel-annex';
 import { PayRunDialog } from './pay-dialog';
 import {
   LOT_STATUS_TONE,
@@ -83,6 +85,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     HeldCasesPanel,
     AdvanceCutPanel,
     MonthlyEntriesPanel,
+    PersonnelAnnex,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -101,464 +104,488 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (run(); as r) {
-          <bba-page-header [title]="r.number" [subtitle]="subtitle(r)">
-            <div meta>
-              <bba-status-tag data-testid="run-status" [tone]="tone(r.status)" [label]="'payroll.runs.status.' + r.status | translate" />
+          <div class="run-body" [class.no-print]="annexShown(r)">
+            <bba-page-header [title]="r.number" [subtitle]="subtitle(r)">
+              <div meta>
+                <bba-status-tag data-testid="run-status" [tone]="tone(r.status)" [label]="'payroll.runs.status.' + r.status | translate" />
+              </div>
+              <div actions>
+                <bba-button variant="text" icon="arrow_back" [label]="'payroll.page.back' | translate" (clicked)="back()" />
+              </div>
+            </bba-page-header>
+
+            @if (r.stale && isDraft(r.status)) {
+              <bba-banner tone="warning" data-testid="run-stale">{{ 'payroll.runs.staleBanner' | translate }}</bba-banner>
+            }
+            @if (r.pendingKeys.length > 0) {
+              <bba-banner tone="info" data-testid="run-pending-keys">{{
+                'payroll.runs.pendingKeys' | translate: { keys: r.pendingKeys.join(', ') }
+              }}</bba-banner>
+            }
+            @if (isDraft(r.status) && r.pendingEmployees.length > 0) {
+              <bba-banner tone="warning" data-testid="run-pending-employees" [attr.data-count]="r.pendingEmployees.length">{{
+                'payroll.runs.pendingEmployees' | translate: { codes: r.pendingEmployees.join(', ') }
+              }}</bba-banner>
+            }
+            @if (r.status === 'BORRADOR' && r.returnReason) {
+              <bba-banner tone="warning" data-testid="run-returned">{{
+                'payroll.runs.returned' | translate: { reason: r.returnReason }
+              }}</bba-banner>
+            }
+            @if (r.advanceRunId) {
+              <bba-banner tone="info" data-testid="run-advance-netted">
+                {{ 'payroll.runs.advanceNetted' | translate }}
+                <a [routerLink]="['/nomina/planillas', r.advanceRunId]" data-testid="advance-link">{{
+                  'payroll.runs.advanceOpen' | translate
+                }}</a>
+              </bba-banner>
+            }
+            @if (isAdvance(r.kind)) {
+              <bba-banner tone="info" data-testid="run-is-advance">{{ 'payroll.runs.advanceNote' | translate }}</bba-banner>
+            }
+            @if (annexRefusal(); as refusal) {
+              <bba-banner tone="warning" data-testid="run-annex-changed" [attr.data-reason]="refusal.reason">
+                {{ 'payroll.annex.changed.' + refusal.key | translate: { employees: refusal.employees } }}
+                @if (canReturn(r)) {
+                  <div action>
+                    <bba-button
+                      variant="outlined"
+                      tone="warn"
+                      icon="undo"
+                      data-testid="annex-return"
+                      [label]="'payroll.annex.returnToDraft' | translate"
+                      (clicked)="giveBack(r)"
+                    />
+                  </div>
+                }
+              </bba-banner>
+            }
+            @if (r.status === 'ANULADA') {
+              <bba-banner tone="info" data-testid="run-voided">{{
+                'payroll.runs.voided' | translate: { reason: r.voidReason ?? '—', at: instant(r.voidedAt) }
+              }}</bba-banner>
+            }
+
+            <div class="actions" data-testid="run-actions">
+              @if (isDraft(r.status) && session.can('payroll.prepare') && r.preparedBy === session.me()?.user?.id) {
+                <bba-button
+                  variant="outlined"
+                  icon="refresh"
+                  data-testid="recompute-run"
+                  [label]="'payroll.runs.actions.recompute' | translate"
+                  (clicked)="recompute(r)"
+                />
+                <bba-button
+                  variant="filled"
+                  icon="send"
+                  data-testid="submit-run"
+                  [disabled]="r.stale || !sendable(r)"
+                  [label]="'payroll.runs.actions.submit' | translate"
+                  (clicked)="submit(r)"
+                />
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="close"
+                  data-testid="discard-run"
+                  [label]="'payroll.runs.actions.discard' | translate"
+                  (clicked)="discard(r)"
+                />
+              }
+              @if (canRecall(r, session.me()?.user?.id, session.can('payroll.prepare'))) {
+                <bba-button
+                  variant="outlined"
+                  icon="edit"
+                  data-testid="recall-run"
+                  [label]="'payroll.runs.actions.recall' | translate"
+                  (clicked)="recall(r)"
+                />
+              }
+              @if (r.status === 'EN_REVISION' && session.can('payroll.review')) {
+                <bba-button
+                  variant="filled"
+                  icon="fact_check"
+                  data-testid="review-run"
+                  [label]="'payroll.runs.actions.review' | translate"
+                  (clicked)="review(r)"
+                />
+              }
+              @if (r.status === 'VALIDADA' && session.can('payroll.approve')) {
+                <bba-button
+                  variant="filled"
+                  icon="task_alt"
+                  data-testid="approve-run"
+                  [label]="'payroll.runs.actions.approve' | translate"
+                  (clicked)="approve(r)"
+                />
+              }
+              @if (canReturn(r)) {
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="undo"
+                  data-testid="return-run"
+                  [label]="'payroll.runs.actions.return' | translate"
+                  (clicked)="giveBack(r)"
+                />
+              }
+              @if (isPayable(r) && session.can('payroll.pay')) {
+                <bba-button
+                  variant="filled"
+                  icon="payments"
+                  data-testid="pay-run"
+                  [label]="'payroll.runs.actions.pay' | translate"
+                  (clicked)="pay(r)"
+                />
+              }
+              @if (r.status === 'PAGADA' && r.lots.length === 0 && session.can('payroll.pay') && transfers(r)) {
+                <bba-button
+                  variant="outlined"
+                  icon="download"
+                  data-testid="bank-file"
+                  [loading]="downloading()"
+                  [label]="'payroll.runs.actions.bankFile' | translate"
+                  (clicked)="bankFile(r)"
+                />
+              }
+              @if (
+                r.lots.length === 0 &&
+                (r.status === 'CERRADA' || (r.status === 'PAGADA' && !isAdvance(r.kind))) &&
+                session.can('payroll.read')
+              ) {
+                <bba-button
+                  variant="outlined"
+                  icon="receipt_long"
+                  data-testid="payslips"
+                  [label]="'payroll.runs.actions.payslips' | translate"
+                  (clicked)="payslips(r)"
+                />
+              }
+              @if (r.status === 'PAGADA' && r.lots.length === 0 && session.can('payroll.void')) {
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="undo"
+                  data-testid="void-payment"
+                  [label]="'payroll.runs.actions.voidPayment' | translate"
+                  (clicked)="voidPayment(r)"
+                />
+              }
+              @if (voidable(r.status) && session.can('payroll.void')) {
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="block"
+                  data-testid="void-run"
+                  [label]="'payroll.runs.actions.void' | translate"
+                  (clicked)="voidRun(r)"
+                />
+              }
             </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'payroll.page.back' | translate" (clicked)="back()" />
+
+            @if (submitHint(r); as hint) {
+              <p class="text-secondary" data-testid="submit-hint">{{ hint | translate }}</p>
+            }
+
+            <div class="sections">
+              <bba-card [heading]="'payroll.runs.totals' | translate">
+                <bba-key-value data-testid="run-totals" [items]="totals()" />
+              </bba-card>
+              <bba-card [heading]="'payroll.runs.approval' | translate">
+                <bba-key-value data-testid="run-approval" [items]="approval()" />
+              </bba-card>
             </div>
-          </bba-page-header>
 
-          @if (r.stale && isDraft(r.status)) {
-            <bba-banner tone="warning" data-testid="run-stale">{{ 'payroll.runs.staleBanner' | translate }}</bba-banner>
-          }
-          @if (r.pendingKeys.length > 0) {
-            <bba-banner tone="info" data-testid="run-pending-keys">{{
-              'payroll.runs.pendingKeys' | translate: { keys: r.pendingKeys.join(', ') }
-            }}</bba-banner>
-          }
-          @if (isDraft(r.status) && r.pendingEmployees.length > 0) {
-            <bba-banner tone="warning" data-testid="run-pending-employees" [attr.data-count]="r.pendingEmployees.length">{{
-              'payroll.runs.pendingEmployees' | translate: { codes: r.pendingEmployees.join(', ') }
-            }}</bba-banner>
-          }
-          @if (r.status === 'BORRADOR' && r.returnReason) {
-            <bba-banner tone="warning" data-testid="run-returned">{{
-              'payroll.runs.returned' | translate: { reason: r.returnReason }
-            }}</bba-banner>
-          }
-          @if (r.advanceRunId) {
-            <bba-banner tone="info" data-testid="run-advance-netted">
-              {{ 'payroll.runs.advanceNetted' | translate }}
-              <a [routerLink]="['/nomina/planillas', r.advanceRunId]" data-testid="advance-link">{{
-                'payroll.runs.advanceOpen' | translate
-              }}</a>
-            </bba-banner>
-          }
-          @if (isAdvance(r.kind)) {
-            <bba-banner tone="info" data-testid="run-is-advance">{{ 'payroll.runs.advanceNote' | translate }}</bba-banner>
-          }
-          @if (r.status === 'ANULADA') {
-            <bba-banner tone="info" data-testid="run-voided">{{
-              'payroll.runs.voided' | translate: { reason: r.voidReason ?? '—', at: instant(r.voidedAt) }
-            }}</bba-banner>
-          }
+            @if (r.advance) {
+              <bba-advance-cut-panel [run]="r" (changed)="reload()" (dirtyChange)="cutDirty.set($event)" />
+            }
 
-          <div class="actions" data-testid="run-actions">
-            @if (isDraft(r.status) && session.can('payroll.prepare') && r.preparedBy === session.me()?.user?.id) {
-              <bba-button
-                variant="outlined"
-                icon="refresh"
-                data-testid="recompute-run"
-                [label]="'payroll.runs.actions.recompute' | translate"
-                (clicked)="recompute(r)"
-              />
-              <bba-button
-                variant="filled"
-                icon="send"
-                data-testid="submit-run"
-                [disabled]="r.stale || !sendable(r)"
-                [label]="'payroll.runs.actions.submit' | translate"
-                (clicked)="submit(r)"
-              />
-              <bba-button
-                variant="outlined"
-                tone="warn"
-                icon="close"
-                data-testid="discard-run"
-                [label]="'payroll.runs.actions.discard' | translate"
-                (clicked)="discard(r)"
-              />
-            }
-            @if (canRecall(r, session.me()?.user?.id, session.can('payroll.prepare'))) {
-              <bba-button
-                variant="outlined"
-                icon="edit"
-                data-testid="recall-run"
-                [label]="'payroll.runs.actions.recall' | translate"
-                (clicked)="recall(r)"
-              />
-            }
-            @if (r.status === 'EN_REVISION' && session.can('payroll.review')) {
-              <bba-button
-                variant="filled"
-                icon="fact_check"
-                data-testid="review-run"
-                [label]="'payroll.runs.actions.review' | translate"
-                (clicked)="review(r)"
-              />
-            }
-            @if (r.status === 'VALIDADA' && session.can('payroll.approve')) {
-              <bba-button
-                variant="filled"
-                icon="task_alt"
-                data-testid="approve-run"
-                [label]="'payroll.runs.actions.approve' | translate"
-                (clicked)="approve(r)"
-              />
-            }
-            @if (canReturn(r)) {
-              <bba-button
-                variant="outlined"
-                tone="warn"
-                icon="undo"
-                data-testid="return-run"
-                [label]="'payroll.runs.actions.return' | translate"
-                (clicked)="giveBack(r)"
-              />
-            }
-            @if (isPayable(r) && session.can('payroll.pay')) {
-              <bba-button
-                variant="filled"
-                icon="payments"
-                data-testid="pay-run"
-                [label]="'payroll.runs.actions.pay' | translate"
-                (clicked)="pay(r)"
-              />
-            }
-            @if (r.status === 'PAGADA' && r.lots.length === 0 && session.can('payroll.pay') && transfers(r)) {
-              <bba-button
-                variant="outlined"
-                icon="download"
-                data-testid="bank-file"
-                [loading]="downloading()"
-                [label]="'payroll.runs.actions.bankFile' | translate"
-                (clicked)="bankFile(r)"
-              />
-            }
-            @if (
-              r.lots.length === 0 &&
-              (r.status === 'CERRADA' || (r.status === 'PAGADA' && !isAdvance(r.kind))) &&
-              session.can('payroll.read')
-            ) {
-              <bba-button
-                variant="outlined"
-                icon="receipt_long"
-                data-testid="payslips"
-                [label]="'payroll.runs.actions.payslips' | translate"
-                (clicked)="payslips(r)"
-              />
-            }
-            @if (r.status === 'PAGADA' && r.lots.length === 0 && session.can('payroll.void')) {
-              <bba-button
-                variant="outlined"
-                tone="warn"
-                icon="undo"
-                data-testid="void-payment"
-                [label]="'payroll.runs.actions.voidPayment' | translate"
-                (clicked)="voidPayment(r)"
-              />
-            }
-            @if (voidable(r.status) && session.can('payroll.void')) {
-              <bba-button
-                variant="outlined"
-                tone="warn"
-                icon="block"
-                data-testid="void-run"
-                [label]="'payroll.runs.actions.void' | translate"
-                (clicked)="voidRun(r)"
-              />
-            }
-          </div>
+            <bba-monthly-entries-panel [run]="r" (changed)="reload()" />
 
-          @if (submitHint(r); as hint) {
-            <p class="text-secondary" data-testid="submit-hint">{{ hint | translate }}</p>
-          }
+            @if (liveLots(r).length > 0) {
+              <section class="section" data-testid="run-lots-section">
+                <h2 class="heading">{{ 'payroll.runs.lots' | translate }}</h2>
+                <bba-table data-testid="run-lots" [label]="'payroll.runs.lots' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'payroll.runs.columns.number' | translate }}</th>
+                      <th scope="col">{{ 'payroll.runs.columns.status' | translate }}</th>
+                      <th scope="col" class="num hide-sm">{{ 'payroll.runs.columns.employees' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
+                      <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (lot of liveLots(r); track lot.id) {
+                      <tr data-testid="run-lot" [attr.data-number]="lot.number" [attr.data-status]="lot.status">
+                        <td class="cell-nowrap">
+                          <a class="mono" data-testid="lot-link" [routerLink]="['/nomina/lotes', lot.id]">{{ lot.number }}</a>
+                        </td>
+                        <td>
+                          <bba-status-tag [tone]="lotTone(lot.status)" [label]="'payroll.lots.status.' + lot.status | translate" />
+                        </td>
+                        <td class="num hide-sm">{{ lot.employeeCount }}</td>
+                        <td class="num">{{ money(lot.amount) }}</td>
+                        <td>
+                          <div class="lot-actions">
+                            @if (payable(lot) && session.can('payroll.pay')) {
+                              <bba-button
+                                size="sm"
+                                variant="filled"
+                                icon="payments"
+                                data-testid="pay-lot"
+                                [label]="'payroll.runs.actions.payLot' | translate"
+                                (clicked)="payLot(r, lot)"
+                              />
+                            }
+                            @if (paid(lot) && session.can('payroll.pay')) {
+                              <bba-button
+                                size="sm"
+                                variant="outlined"
+                                icon="download"
+                                data-testid="lot-bank-file"
+                                [loading]="downloading()"
+                                [label]="'payroll.runs.actions.bankFile' | translate"
+                                (clicked)="lotBankFile(r, lot)"
+                              />
+                            }
+                            @if (paid(lot) && !isAdvance(r.kind) && session.can('payroll.read')) {
+                              <bba-button
+                                size="sm"
+                                variant="outlined"
+                                icon="receipt_long"
+                                data-testid="lot-payslips"
+                                [label]="'payroll.runs.actions.payslips' | translate"
+                                (clicked)="lotPayslips(r, lot)"
+                              />
+                            }
+                            @if (paid(lot) && session.can('payroll.void')) {
+                              <bba-button
+                                size="sm"
+                                variant="outlined"
+                                tone="warn"
+                                icon="undo"
+                                data-testid="void-lot-payment"
+                                [label]="'payroll.runs.actions.voidPayment' | translate"
+                                (clicked)="voidLotPayment(r, lot)"
+                              />
+                            }
+                          </div>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              </section>
+            }
 
-          <div class="sections">
-            <bba-card [heading]="'payroll.runs.totals' | translate">
-              <bba-key-value data-testid="run-totals" [items]="totals()" />
-            </bba-card>
-            <bba-card [heading]="'payroll.runs.approval' | translate">
-              <bba-key-value data-testid="run-approval" [items]="approval()" />
-            </bba-card>
-          </div>
+            @if (r.heldCases.length > 0) {
+              <section class="section" data-testid="run-cases-section">
+                <h2 class="heading">{{ 'payroll.runs.cases' | translate }}</h2>
+                <bba-held-cases-panel [runId]="r.id" [refreshOn]="r.version" [compact]="true" (changed)="reload()" />
+              </section>
+            }
 
-          @if (r.advance) {
-            <bba-advance-cut-panel [run]="r" (changed)="reload()" (dirtyChange)="cutDirty.set($event)" />
-          }
-
-          <bba-monthly-entries-panel [run]="r" (changed)="reload()" />
-
-          @if (liveLots(r).length > 0) {
-            <section class="section" data-testid="run-lots-section">
-              <h2 class="heading">{{ 'payroll.runs.lots' | translate }}</h2>
-              <bba-table data-testid="run-lots" [label]="'payroll.runs.lots' | translate">
+            <section class="section">
+              <h2 class="heading">{{ 'payroll.runs.employees' | translate }}</h2>
+              <bba-table data-testid="run-employees" [label]="'payroll.runs.employees' | translate">
                 <thead>
                   <tr>
-                    <th scope="col">{{ 'payroll.runs.columns.number' | translate }}</th>
-                    <th scope="col">{{ 'payroll.runs.columns.status' | translate }}</th>
-                    <th scope="col" class="num hide-sm">{{ 'payroll.runs.columns.employees' | translate }}</th>
+                    <th scope="col">{{ 'payroll.fields.employeeCode' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.runs.columns.gross' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.runs.columns.deductions' | translate }}</th>
                     <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
-                    <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
+                    <th scope="col" class="hide-sm">{{ 'payroll.runs.columns.method' | translate }}</th>
+                    <th scope="col">
+                      <span class="visually-hidden">{{ 'payroll.attendance.actions' | translate }}</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (lot of liveLots(r); track lot.id) {
-                    <tr data-testid="run-lot" [attr.data-number]="lot.number" [attr.data-status]="lot.status">
+                  @for (employee of r.employees; track employee.fileId) {
+                    <tr data-testid="run-employee" [attr.data-code]="employee.employeeCode">
+                      <th scope="row">
+                        <span class="mono code">{{ employee.employeeCode }}</span>
+                        <span class="text-secondary name">{{ employee.name }}</span>
+                        @if (employee.salaryChanged) {
+                          <span class="text-secondary" data-testid="salary-changed">{{ 'payroll.runs.salaryChanged' | translate }}</span>
+                        }
+                        @if (employee.loanBalance !== null && employee.loanBalance !== undefined) {
+                          <span class="text-secondary name" data-testid="run-loan-balance">{{
+                            'payroll.runs.loanBalance' | translate: { amount: money(employee.loanBalance) }
+                          }}</span>
+                        }
+                      </th>
+                      <td class="num">{{ money(employee.gross) }}</td>
+                      <td class="num">{{ money(employee.deductions) }}</td>
+                      <td class="num">{{ money(employee.net) }}</td>
+                      <td class="hide-sm cell-nowrap" data-testid="run-employee-method" [attr.data-method]="employee.paymentMethod">
+                        {{ 'payroll.paymentMethods.' + employee.paymentMethod | translate }}
+                        @if (employee.chequeNumber) {
+                          <span class="text-secondary mono" data-testid="run-employee-cheque"> {{ employee.chequeNumber }}</span>
+                        }
+                      </td>
                       <td class="cell-nowrap">
-                        <a class="mono" data-testid="lot-link" [routerLink]="['/nomina/lotes', lot.id]">{{ lot.number }}</a>
-                      </td>
-                      <td>
-                        <bba-status-tag [tone]="lotTone(lot.status)" [label]="'payroll.lots.status.' + lot.status | translate" />
-                      </td>
-                      <td class="num hide-sm">{{ lot.employeeCount }}</td>
-                      <td class="num">{{ money(lot.amount) }}</td>
-                      <td>
-                        <div class="lot-actions">
-                          @if (payable(lot) && session.can('payroll.pay')) {
-                            <bba-button
-                              size="sm"
-                              variant="filled"
-                              icon="payments"
-                              data-testid="pay-lot"
-                              [label]="'payroll.runs.actions.payLot' | translate"
-                              (clicked)="payLot(r, lot)"
-                            />
-                          }
-                          @if (paid(lot) && session.can('payroll.pay')) {
-                            <bba-button
-                              size="sm"
-                              variant="outlined"
-                              icon="download"
-                              data-testid="lot-bank-file"
-                              [loading]="downloading()"
-                              [label]="'payroll.runs.actions.bankFile' | translate"
-                              (clicked)="lotBankFile(r, lot)"
-                            />
-                          }
-                          @if (paid(lot) && !isAdvance(r.kind) && session.can('payroll.read')) {
-                            <bba-button
-                              size="sm"
-                              variant="outlined"
-                              icon="receipt_long"
-                              data-testid="lot-payslips"
-                              [label]="'payroll.runs.actions.payslips' | translate"
-                              (clicked)="lotPayslips(r, lot)"
-                            />
-                          }
-                          @if (paid(lot) && session.can('payroll.void')) {
-                            <bba-button
-                              size="sm"
-                              variant="outlined"
-                              tone="warn"
-                              icon="undo"
-                              data-testid="void-lot-payment"
-                              [label]="'payroll.runs.actions.voidPayment' | translate"
-                              (clicked)="voidLotPayment(r, lot)"
-                            />
-                          }
-                        </div>
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </bba-table>
-            </section>
-          }
-
-          @if (r.heldCases.length > 0) {
-            <section class="section" data-testid="run-cases-section">
-              <h2 class="heading">{{ 'payroll.runs.cases' | translate }}</h2>
-              <bba-held-cases-panel [runId]="r.id" [refreshOn]="r.version" [compact]="true" (changed)="reload()" />
-            </section>
-          }
-
-          <section class="section">
-            <h2 class="heading">{{ 'payroll.runs.employees' | translate }}</h2>
-            <bba-table data-testid="run-employees" [label]="'payroll.runs.employees' | translate">
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'payroll.fields.employeeCode' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.runs.columns.gross' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.runs.columns.deductions' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
-                  <th scope="col" class="hide-sm">{{ 'payroll.runs.columns.method' | translate }}</th>
-                  <th scope="col">
-                    <span class="visually-hidden">{{ 'payroll.attendance.actions' | translate }}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (employee of r.employees; track employee.fileId) {
-                  <tr data-testid="run-employee" [attr.data-code]="employee.employeeCode">
-                    <th scope="row">
-                      <span class="mono code">{{ employee.employeeCode }}</span>
-                      <span class="text-secondary name">{{ employee.name }}</span>
-                      @if (employee.salaryChanged) {
-                        <span class="text-secondary" data-testid="salary-changed">{{ 'payroll.runs.salaryChanged' | translate }}</span>
-                      }
-                      @if (employee.loanBalance !== null && employee.loanBalance !== undefined) {
-                        <span class="text-secondary name" data-testid="run-loan-balance">{{
-                          'payroll.runs.loanBalance' | translate: { amount: money(employee.loanBalance) }
-                        }}</span>
-                      }
-                    </th>
-                    <td class="num">{{ money(employee.gross) }}</td>
-                    <td class="num">{{ money(employee.deductions) }}</td>
-                    <td class="num">{{ money(employee.net) }}</td>
-                    <td class="hide-sm cell-nowrap" data-testid="run-employee-method" [attr.data-method]="employee.paymentMethod">
-                      {{ 'payroll.paymentMethods.' + employee.paymentMethod | translate }}
-                      @if (employee.chequeNumber) {
-                        <span class="text-secondary mono" data-testid="run-employee-cheque"> {{ employee.chequeNumber }}</span>
-                      }
-                    </td>
-                    <td class="cell-nowrap">
-                      @if (heldStage(r, employee.employeeCode); as stage) {
-                        <bba-status-tag
-                          data-testid="employee-held"
-                          tone="warning"
-                          [label]="'payroll.cases.held' | translate"
-                          [attr.data-stage]="stage"
-                        />
-                      } @else if (holdable(r)) {
+                        @if (heldStage(r, employee.employeeCode); as stage) {
+                          <bba-status-tag
+                            data-testid="employee-held"
+                            tone="warning"
+                            [label]="'payroll.cases.held' | translate"
+                            [attr.data-stage]="stage"
+                          />
+                        } @else if (holdable(r)) {
+                          <bba-button
+                            variant="text"
+                            icon="front_hand"
+                            data-testid="hold-employee"
+                            [label]="'payroll.cases.mark.action' | translate"
+                            (clicked)="hold(r, employee)"
+                          />
+                        }
                         <bba-button
                           variant="text"
-                          icon="front_hand"
-                          data-testid="hold-employee"
-                          [label]="'payroll.cases.mark.action' | translate"
-                          (clicked)="hold(r, employee)"
+                          icon="expand_more"
+                          data-testid="toggle-lines"
+                          [label]="(isOpen(employee) ? 'payroll.runs.hideLines' : 'payroll.runs.showLines') | translate"
+                          (clicked)="toggle(employee)"
                         />
-                      }
-                      <bba-button
-                        variant="text"
-                        icon="expand_more"
-                        data-testid="toggle-lines"
-                        [label]="(isOpen(employee) ? 'payroll.runs.hideLines' : 'payroll.runs.showLines') | translate"
-                        (clicked)="toggle(employee)"
-                      />
-                    </td>
-                  </tr>
-                  @if (isOpen(employee)) {
-                    @for (line of employee.lines; track $index) {
-                      <tr data-testid="run-line" [attr.data-concept]="line.concept">
-                        <td colspan="2" class="line">
-                          {{ 'payroll.runs.concept.' + line.concept | translate }}
-                          @if (line.quantity !== null && line.quantity !== undefined) {
-                            <span class="text-secondary">
-                              ·
-                              {{ 'payroll.runs.unit.' + unit(line.concept) | translate: { value: quantity(line.quantity) } }}
-                            </span>
-                          }
-                          @if (line.concept === 'PRESTAMO_ABONO' && employee.loanBalance !== null && employee.loanBalance !== undefined) {
-                            <span class="text-secondary" data-testid="run-line-loan-balance">
-                              · {{ 'payroll.runs.loanBalance' | translate: { amount: money(employee.loanBalance) } }}</span
-                            >
-                          }
-                          @if (line.adjustReason) {
-                            <span class="text-secondary"> · {{ line.adjustReason }}</span>
-                          }
-                        </td>
-                        <td class="num" colspan="2" [class.negative]="line.amount < 0">
-                          {{ money(line.amount) }}
-                          <span class="text-secondary side">{{ 'payroll.runs.side.' + side(line.concept) | translate }}</span>
-                        </td>
-                        <td colspan="2"></td>
-                      </tr>
-                    }
-                  }
-                }
-              </tbody>
-            </bba-table>
-          </section>
-
-          @if (r.payments.length > 0) {
-            <section class="section">
-              <h2 class="heading">{{ 'payroll.runs.payments' | translate }}</h2>
-              <bba-table data-testid="run-payments" [label]="'payroll.runs.payments' | translate">
-                <thead>
-                  <tr>
-                    <th scope="col">{{ 'payroll.runs.pay.date' | translate }}</th>
-                    <th scope="col">{{ 'payroll.runs.pay.lot' | translate }}</th>
-                    <th scope="col">{{ 'payroll.runs.pay.bank' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
-                    <th scope="col">{{ 'payroll.runs.pay.split' | translate }}</th>
-                    <th scope="col">{{ 'payroll.runs.pay.status' | translate }}</th>
-                    <th scope="col">{{ 'payroll.runs.pay.recordedBy' | translate }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (payment of r.payments; track payment.id) {
-                    <tr data-testid="run-payment" [attr.data-status]="payment.status">
-                      <td>{{ date(payment.paymentDate) }}</td>
-                      <td class="mono" data-testid="run-payment-lot">{{ payment.lotNumber ?? '—' }}</td>
-                      <td>{{ payment.bankAccountName }}</td>
-                      <td class="num">{{ money(payment.amount) }}</td>
-                      <td data-testid="run-payment-split">
-                        @if (payment.transferAmount > 0) {
-                          <span>{{ 'payroll.runs.pay.transferOf' | translate: { amount: money(payment.transferAmount) } }}</span>
-                          <span class="text-secondary mono"> {{ payment.transferReference }}</span>
-                        }
-                        @for (cheque of payment.cheques; track cheque.employeeId) {
-                          <span class="split" data-testid="run-payment-cheque">
-                            {{ 'payroll.runs.pay.chequeOf' | translate: { code: cheque.employeeCode, amount: money(cheque.amount) } }}
-                            <span class="text-secondary mono">{{ cheque.number }}</span>
-                          </span>
-                        }
-                      </td>
-                      <td>
-                        <bba-status-tag
-                          [tone]="payment.status === 'PAGADO' ? 'success' : 'danger'"
-                          [label]="'payroll.runs.pay.statuses.' + payment.status | translate"
-                        />
-                        @if (payment.voidReason) {
-                          <span class="text-secondary"> · {{ payment.voidReason }}</span>
-                        }
-                      </td>
-                      <td>
-                        {{ payment.recordedByName ?? '—' }}
-                        <span class="text-secondary mono"> {{ payment.entryNumber }}</span>
                       </td>
                     </tr>
+                    @if (isOpen(employee)) {
+                      @for (line of employee.lines; track $index) {
+                        <tr data-testid="run-line" [attr.data-concept]="line.concept">
+                          <td colspan="2" class="line">
+                            {{ 'payroll.runs.concept.' + line.concept | translate }}
+                            @if (line.quantity !== null && line.quantity !== undefined) {
+                              <span class="text-secondary">
+                                ·
+                                {{ 'payroll.runs.unit.' + unit(line.concept) | translate: { value: quantity(line.quantity) } }}
+                              </span>
+                            }
+                            @if (line.concept === 'PRESTAMO_ABONO' && employee.loanBalance !== null && employee.loanBalance !== undefined) {
+                              <span class="text-secondary" data-testid="run-line-loan-balance">
+                                · {{ 'payroll.runs.loanBalance' | translate: { amount: money(employee.loanBalance) } }}</span
+                              >
+                            }
+                            @if (line.adjustReason) {
+                              <span class="text-secondary"> · {{ line.adjustReason }}</span>
+                            }
+                          </td>
+                          <td class="num" colspan="2" [class.negative]="line.amount < 0">
+                            {{ money(line.amount) }}
+                            <span class="text-secondary side">{{ 'payroll.runs.side.' + side(line.concept) | translate }}</span>
+                          </td>
+                          <td colspan="2"></td>
+                        </tr>
+                      }
+                    }
                   }
                 </tbody>
               </bba-table>
             </section>
-          }
 
-          <section class="section">
-            <h2 class="heading">{{ 'payroll.runs.entry' | translate }}</h2>
-            @if (isAdvance(r.kind)) {
-              <p class="text-secondary" data-testid="run-entry-advance">{{ 'payroll.runs.entryAdvance' | translate }}</p>
-            } @else {
-              <p class="text-secondary">
-                {{ (r.entryNumber ? 'payroll.runs.entryPosted' : 'payroll.runs.entryPreview') | translate: { number: r.entryNumber } }}
-              </p>
-              <bba-table data-testid="run-entry" [label]="'payroll.runs.entry' | translate">
-                <thead>
-                  <tr>
-                    <th scope="col">{{ 'payroll.runs.columns.role' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.runs.columns.debit' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.runs.columns.credit' | translate }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (group of pairs(); track $index) {
-                    <tr class="pair" data-testid="entry-pair" [attr.data-balanced]="group.debit === group.credit">
-                      <th scope="colgroup">
-                        {{ pairLabel(group.costCenterId, group.businessLineId) }}
-                      </th>
-                      <td class="num">{{ money(group.debit) }}</td>
-                      <td class="num">{{ money(group.credit) }}</td>
+            @if (r.payments.length > 0) {
+              <section class="section">
+                <h2 class="heading">{{ 'payroll.runs.payments' | translate }}</h2>
+                <bba-table data-testid="run-payments" [label]="'payroll.runs.payments' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'payroll.runs.pay.date' | translate }}</th>
+                      <th scope="col">{{ 'payroll.runs.pay.lot' | translate }}</th>
+                      <th scope="col">{{ 'payroll.runs.pay.bank' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
+                      <th scope="col">{{ 'payroll.runs.pay.split' | translate }}</th>
+                      <th scope="col">{{ 'payroll.runs.pay.status' | translate }}</th>
+                      <th scope="col">{{ 'payroll.runs.pay.recordedBy' | translate }}</th>
                     </tr>
-                    @for (line of group.lines; track $index) {
-                      <tr data-testid="entry-line" [attr.data-role]="line.role">
-                        <td class="line">
-                          {{ 'payroll.runs.role.' + line.role | translate }}
-                          @if (!line.accountId) {
-                            <span class="text-secondary" data-testid="entry-no-account"> · {{ 'payroll.runs.noAccount' | translate }}</span>
+                  </thead>
+                  <tbody>
+                    @for (payment of r.payments; track payment.id) {
+                      <tr data-testid="run-payment" [attr.data-status]="payment.status">
+                        <td>{{ date(payment.paymentDate) }}</td>
+                        <td class="mono" data-testid="run-payment-lot">{{ payment.lotNumber ?? '—' }}</td>
+                        <td>{{ payment.bankAccountName }}</td>
+                        <td class="num">{{ money(payment.amount) }}</td>
+                        <td data-testid="run-payment-split">
+                          @if (payment.transferAmount > 0) {
+                            <span>{{ 'payroll.runs.pay.transferOf' | translate: { amount: money(payment.transferAmount) } }}</span>
+                            <span class="text-secondary mono"> {{ payment.transferReference }}</span>
+                          }
+                          @for (cheque of payment.cheques; track cheque.employeeId) {
+                            <span class="split" data-testid="run-payment-cheque">
+                              {{ 'payroll.runs.pay.chequeOf' | translate: { code: cheque.employeeCode, amount: money(cheque.amount) } }}
+                              <span class="text-secondary mono">{{ cheque.number }}</span>
+                            </span>
                           }
                         </td>
-                        <td class="num">{{ line.debit > 0 ? money(line.debit) : '' }}</td>
-                        <td class="num">{{ line.credit > 0 ? money(line.credit) : '' }}</td>
+                        <td>
+                          <bba-status-tag
+                            [tone]="payment.status === 'PAGADO' ? 'success' : 'danger'"
+                            [label]="'payroll.runs.pay.statuses.' + payment.status | translate"
+                          />
+                          @if (payment.voidReason) {
+                            <span class="text-secondary"> · {{ payment.voidReason }}</span>
+                          }
+                        </td>
+                        <td>
+                          {{ payment.recordedByName ?? '—' }}
+                          <span class="text-secondary mono"> {{ payment.entryNumber }}</span>
+                        </td>
                       </tr>
                     }
-                  }
-                </tbody>
-              </bba-table>
+                  </tbody>
+                </bba-table>
+              </section>
             }
-          </section>
+
+            <section class="section">
+              <h2 class="heading">{{ 'payroll.runs.entry' | translate }}</h2>
+              @if (isAdvance(r.kind)) {
+                <p class="text-secondary" data-testid="run-entry-advance">{{ 'payroll.runs.entryAdvance' | translate }}</p>
+              } @else {
+                <p class="text-secondary">
+                  {{ (r.entryNumber ? 'payroll.runs.entryPosted' : 'payroll.runs.entryPreview') | translate: { number: r.entryNumber } }}
+                </p>
+                <bba-table data-testid="run-entry" [label]="'payroll.runs.entry' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'payroll.runs.columns.role' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.runs.columns.debit' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.runs.columns.credit' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (group of pairs(); track $index) {
+                      <tr class="pair" data-testid="entry-pair" [attr.data-balanced]="group.debit === group.credit">
+                        <th scope="colgroup">
+                          {{ pairLabel(group.costCenterId, group.businessLineId) }}
+                        </th>
+                        <td class="num">{{ money(group.debit) }}</td>
+                        <td class="num">{{ money(group.credit) }}</td>
+                      </tr>
+                      @for (line of group.lines; track $index) {
+                        <tr data-testid="entry-line" [attr.data-role]="line.role">
+                          <td class="line">
+                            {{ 'payroll.runs.role.' + line.role | translate }}
+                            @if (!line.accountId) {
+                              <span class="text-secondary" data-testid="entry-no-account">
+                                · {{ 'payroll.runs.noAccount' | translate }}</span
+                              >
+                            }
+                          </td>
+                          <td class="num">{{ line.debit > 0 ? money(line.debit) : '' }}</td>
+                          <td class="num">{{ line.credit > 0 ? money(line.credit) : '' }}</td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </bba-table>
+              }
+            </section>
+          </div>
+          @if (annexShown(r)) {
+            <bba-personnel-annex [runId]="r.id" [runNet]="r.net" [refreshOn]="r.version" />
+          }
         }
       }
     }
@@ -569,6 +596,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
+    }
+    .run-body {
+      display: contents;
     }
     .actions {
       display: flex;
@@ -652,6 +682,8 @@ export class PayrollRunPage {
   protected readonly canRecall = canRecall;
   private readonly opened = signal<ReadonlySet<string>>(new Set());
   protected readonly isDraft = isDraft;
+  /** `PRL_ANNEX_CHANGED` from the review or the approval (UC-PRL-126): the notice that offers the return stays after the dialog closes. */
+  protected readonly annexRefusal = signal<AnnexRefusal | null>(null);
   protected readonly isAdvance = isAdvance;
   protected readonly isPayable = isPayable;
 
@@ -786,8 +818,14 @@ export class PayrollRunPage {
   }
 
   private done(message: string): void {
+    this.annexRefusal.set(null);
     this.toast.success(this.translate.instant(message));
     void this.reload();
+  }
+
+  /** Whether the run's page carries the annex (a run past its draft, for who reads payroll): then only the annex prints. */
+  protected annexShown(run: PayrollRunResponse): boolean {
+    return showsAnnex(run) && this.session.can('payroll.read');
   }
 
   /** UC-PRL-020. */
@@ -860,7 +898,7 @@ export class PayrollRunPage {
         params: { number: run.number },
         confirmLabel: 'payroll.runs.review.confirm',
         icon: 'fact_check',
-        action: () => this.api.reviewPayrollRun({ path: { id: run.id }, header: this.headers(run) })
+        action: () => this.watchAnnex(this.api.reviewPayrollRun({ path: { id: run.id }, header: this.headers(run) }))
       })
       .subscribe((done) => {
         if (done) this.done('payroll.runs.reviewed');
@@ -878,7 +916,7 @@ export class PayrollRunPage {
         icon: 'task_alt',
         // PRL_ADVANCE_OVER_CEILING (UC-PRL-022 E10) names the files over their ceiling (a list of codes).
         errorParams: (error) => ({ ...error.params, employees: employeesText(error.params['employees']) }),
-        action: () => this.api.approvePayrollRun({ path: { id: run.id }, header: this.headers(run) })
+        action: () => this.watchAnnex(this.api.approvePayrollRun({ path: { id: run.id }, header: this.headers(run) }))
       })
       .subscribe((done) => {
         if (done) this.done('payroll.runs.approved');
@@ -1083,6 +1121,18 @@ export class PayrollRunPage {
       .subscribe((done) => {
         if (done) this.done('payroll.runs.paymentVoidedToast');
       });
+  }
+
+  /** Keeps a `PRL_ANNEX_CHANGED` refusal of a step, to offer the way out (the return, then a new submission); the dialog shows it too. */
+  private watchAnnex<T>(request: Observable<T>): Observable<T> {
+    return request.pipe(
+      tap({
+        error: (error) => {
+          const failure = toApiError(error);
+          this.annexRefusal.set(annexRefusalOf(failure.code, failure.params));
+        }
+      })
+    );
   }
 
   private t(key: string): string {

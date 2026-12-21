@@ -1426,6 +1426,55 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-126-19 an advance's annex is frozen, compared at the review, and a recall and a resubmission freeze a new one`() {
+        val c = Company()
+        c.file("AD-1", salary = 400_228)
+        // A file hired inside the period is a record of the annex (an Alta "En expediente"), with its names.
+        val hired = c.file("AD-2", salary = 400_228, hire = "2026-12-05")
+        val run = c.advance(c.open("Q1", "2026-12")).andExpect(status().isCreated).read<String>("$.id")
+        // The hired file's advance is over what it has earned by the 15th: the preparer confirms the excess.
+        c.setCut(run, excess = true).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val rows = "SELECT submission, folio FROM payroll_run_annex WHERE run_id = '$run' ORDER BY submission"
+        assertEquals(listOf(1), c.query(rows) { it.getInt(1) })
+        c.hr
+            .get("$runs/$run/personnel-annex")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.annex.runKind").value("ANTICIPO"))
+            .andExpect(jsonPath("$.annex.records[?(@.code=='AD-2')].kind").value("ALTA"))
+        // A new name of that file moves the annex and not the roster: the review is refused with PRL_ANNEX_CHANGED and nothing else.
+        val decider = signedIn(c.tenant, PrlPermissions.CHANGE_APPROVE, PrlPermissions.READ)
+        FileChangeFixtures.change(
+            c.hr,
+            decider,
+            hired,
+            "givenNames" to FileChangeFixtures.text("Nombre Nuevo"),
+            "surnames" to FileChangeFixtures.text("Apellido Nuevo"),
+        )
+        c
+            .act(run, "review", c.reviewer)
+            .expectError(409, "PRL_ANNEX_CHANGED")
+            .andExpect(jsonPath("$.params.reason").value("CHANGED"))
+            .andExpect(jsonPath("$.params.employees[0]").value("AD-2"))
+        assertEquals("EN_REVISION", c.query("SELECT status FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single())
+        // The preparer takes the advance back and sends it again: the second submission freezes its own annex, and the review passes.
+        c.hr
+            .post("$runs/$run/recall", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("BORRADOR"))
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val second = c.query(rows) { it.getInt(1) to it.getString(2) }
+        assertEquals(listOf(1, 2), second.map { it.first })
+        assertTrue(second[1].second.endsWith("-R2"))
+        val read = c.hr.get("$runs/$run/personnel-annex").andExpect(status().isOk)
+        assertEquals(2, read.read<Int>("$.submission"))
+        assertEquals("Nombre Nuevo", read.read<List<String>>("$.annex.records[?(@.code=='AD-2')].givenNames").single())
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+    }
+
+    @Test
     fun `TC-PRL-083-04 a recall clears the reviewer's validation and the resubmitted round records its editors again`() {
         val c = Company()
         val files = mapOf("AD-1" to c.file("AD-1", salary = 400_228))

@@ -39,6 +39,7 @@ Every rule of slice 20 is Draft with **the labour reviewer: pendiente** (c-15, c
 | `payroll_personnel_movement` | `payroll` | Tenant, RLS | V338 HR-1 stage 1 (new, built 2026-12-19; migration `V20261219060300__prl_personnel_movements`). `number` (`MOV-YYYY-NNNNNN`, taken when first saved, a draft included; a discarded draft keeps it), `kind` (`ALTA`, `BAJA`, `SUSPENSION`), `status` (`BORRADOR`, `REGISTRADA`, `AUTORIZADA`, `RETIRADA`, `DESCARTADA`), `period_id`, `frequency`, `payroll_employee_id` (null only on an Alta draft), `effective_from`, `effective_to` (a suspension), `reference` (3 to 100), `reason` (a Baja, up to 200), `employer_igss_number` (an Alta that proposes the company's number while the settings hold none), `salary_adjustment` (a suspension, cents), `proof_key`, `proof_name`, `proof_mime`, `proof_size` (a suspension), `draft_data` (jsonb, a draft's typed values), `revision`, `run_id`, `authorised_by`/`authorised_at`, `withdrawn_by`/`withdrawn_at`, `withdraw_reason` (3 to 300), `recorded_by`; a draft holds `draft_data` and none of the registered columns, a registered movement holds its employee, period, frequency and `effective_from` and no `draft_data`; one live (`BORRADOR` with an employee, or `REGISTRADA`) movement per employee (partial unique index); `payroll_personnel_movement_guard` moves `BORRADOR` to `REGISTRADA` or `DESCARTADA`, `REGISTRADA` to itself (a correction: revision + 1), `AUTORIZADA` (a run of the same period and frequency with its `PAYROLL` round `APPROVED`; stage 3) or `RETIRADA`, and freezes the final statuses (BR-PRL-071). The same migration: `payroll_employee.status` gains `ALTA_REGISTRADA` and `ALTA_RETIRADA` (its guard: `ALTA_REGISTRADA` to `ACTIVO` only with an `AUTORIZADA` hire, to `ALTA_RETIRADA` only with a `RETIRADA` one; `ACTIVO` to `BAJA` stays until stage 3), `payroll_employee_employee_uq` partial and the new `payroll_employee_igss_uq`; `payroll_salary` accepts the `INGRESO` row of an `ALTA_REGISTRADA` file and its correction; `payroll_pay_concept` gains `movement_id` (an Alta's `BONO_EXTRA`; `change_id` becomes nullable, exactly one of the two) |
 | `payroll_hr_control` | `payroll` | Tenant, RLS | V338 HR-2 stage 1 (new, built 2026-12-20; migration `V20261219061100__prl_personnel_control`). One per `(period_id, frequency)`, created by the first declaration: the confirmation (`confirmed_by`, `confirmed_at`, `roster_fingerprint`, all set or all null; replaced by a later one, never withdrawn; the guard needs the three kinds declared), standard columns. Whether it is current is never stored (UC-PRL-109) |
 | `payroll_hr_declaration` | `payroll` | Tenant, RLS | V338 HR-2 stage 1 (new, same migration). Append-only (update, delete and truncate refused): `control_id`, `kind` (`ALTA`, `BAJA`, `SUSPENSION`), `answer`, `fingerprint` (of the kind's movements it saw), `movement_ids` (uuid[]), `declared_by`, `declared_at`; the latest per kind is the answer. No standard columns: an append-only record with its own who and when |
+| `payroll_run_annex` | `payroll` | Tenant, RLS | V338 HR-4 (new, designed 2026-12-20; migration slug `prl_run_annex`, stamp `061800`). The personnel annex a submission froze (BR-PRL-081): `run_id`, `submission` (1, 2, ... per run), `folio` (the run's number and `-R<submission>`), `annex` jsonb, `fingerprint` (64 hex), `created_by`, `created_at`; unique `(tenant_id, run_id, submission)`; append-only (update, delete and truncate refused); only `ORDINARIA` and `ANTICIPO` runs; claimed in `PayrollExportPart`. No standard columns: an append-only record with its own who and when |
 | `payroll_pay_concept` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). Append-only like `payroll_salary`: `payroll_employee_id`, `kind`, `valid_from`, `amount`, `change_id`; written only by an approved change; an amount of 0 ends the concept |
 | `payroll_loan` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). `payroll_employee_id`, `principal`, `instalment`, `balance` (lowered by a close, restored by a void), `authorisation`, `change_id`, `status` (`ACTIVO`, `SALDADO`); check ⌈principal ÷ 24⌉ ≤ instalment ≤ ⌈principal ÷ 5⌉ |
 | `payroll_staff_document` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). `payroll_employee_id`, `kind` (`CONTRATO`, `PERMISO_CON_GOCE`, `AUSENCIA_SIN_GOCE`, `SUSPENSION`), `date_from`, `date_to`, `days` (thousandths), `reference`, `status`, `recorded_by`, `resolved_by`, `resolved_at`, `reject_reason`, with the check that `resolved_by` differs from `recorded_by` (no round) |
@@ -128,6 +129,20 @@ V231's "Nómina y Operación de Guardias" (`btPayrollView` L12709, tabs `btTabs`
 | The roster and its reasons (`rosterReason`, L35600-35609) | `roster` of UC-PRL-109 (BR-PRL-075): `ALTA_POSTERIOR`, `SUSPENSION_VIGENTE` for `SALARIO_FIJO` only (V338:Q11) | deliberate: a Baja file stays in (V338:Q10), "Baja efectiva" and "Pendiente de sueldo autorizado" are not built, "Sin importe devengado al 15" is RUN-2's |
 | A new declaration drops the confirmation, a withdrawal re-declares (L35675, L39760) | none: the answer turns stale and is declared again; the confirmation is replaced | deliberate (provisional) |
 
+**V338 and HR-4** (designed 2026-12-20; the list's "HR-4"):
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| The staff annex frozen when the cut is sent, its folio `<cut>-R<n>` (`staffAnnex`, L35570-35591, L35597-35598) | `payroll_run_annex`, UC-PRL-021, UC-PRL-126 (BR-PRL-081): one row per submission | same; the folio is the run's number and `-R<submission>` |
+| "Cambió el anexo de personal. Devuelva el reporte a preparación y solicite una nueva revisión" at the review and the approval (L35897) | `PRL_ANNEX_CHANGED` in UC-PRL-048 (E7) and UC-PRL-022 (E14); the way out is the return | same; also a run with no annex (`NO_ANNEX`) |
+| The records: `Alta`, `Baja`, `Suspensión` in `Registrada`, `Autorizada` or `En expediente` (L35577, L35633) | `records` of the annex: movements `REGISTRADA` or `AUTORIZADA`, and files with a hire or termination date in the window and no movement of that kind | same; the file's own status is never the criterion |
+| The compensation changes authorised with an effective cut (`changes`, L35582-35588) | `payChanges`: approved, dated in the run's period, not a loan | deliberate: the period, not every earlier cut (V338 `r.effective>i`) |
+| The annex's view and print with the four signatures (`annexView`, L39139-39161) | UC-PRL-126's page and print (letter, portrait): "Preparó", "Revisó · Contabilidad", "Autorizó · Gerencia", "Junta Directiva" | same |
+| The per-person cases listed under the annex (`b.exceptions`, L39157) | the run's held cases (UC-PRL-075..080), beside the annex on the run's page, never frozen in it | deliberate: they happen after the approval |
+| The management board (`managementBoard`, L38798-38889): requests of staff, pay changes and file assignments with a choice per row | UC-PRL-124 and UC-PRL-125: pay changes, file changes and staff documents; an Alta is authorised with the run (UC-PRL-022) | deliberate: the Alta is not a board row |
+| "Verifiqué el sueldo y el respaldo" check box (L38815) | the salary typed back (UC-PRL-053, UC-PRL-125) | deliberate (provisional) |
+| "Guardar decisiones (n)", all or nothing, re-reads each folio (L38873-38889) | UC-PRL-125: each item's `version`, one transaction | same |
+
 Kept out on purpose (the list's "V231 parity notes"): the three simulated attendance apps and "Validar integración" (d-06 a: a file), the hard-coded overtime per employee, the unexplained "other" deduction (BR-PRL-014), the demo KPIs and hero text.
 
 ---
@@ -173,7 +188,7 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-014 | Record an employee's novedades of a period | `PUT /api/v1/payroll/periods/{id}/novelties/{employeeId}` | `payroll.attendance` | BR-PRL-023, BR-PRL-011 |
 | UC-PRL-017 | Prepare a run | `POST /api/v1/payroll/runs` | `payroll.prepare` | BR-PRL-024, BR-PRL-025, BR-PRL-026, BR-PRL-027, BR-PRL-028, BR-PRL-029, BR-PRL-030, BR-PRL-036, BR-PRL-038, BR-PRL-001, BR-PRL-002, BR-PRL-003, BR-PRL-004, BR-PRL-005, BR-PRL-006, BR-PRL-007, BR-PRL-008, BR-PRL-009, BR-PRL-010, BR-PRL-011, BR-PRL-012, BR-PRL-013, BR-PRL-014, BR-PRL-018, BR-TAX-002, BR-TAX-012, BR-TAX-017, BR-TAX-018, BR-TAX-019, BR-TAX-020, BR-TAX-021, BR-TAX-022, BR-NUM-002 |
 | UC-PRL-020 | Recompute a draft run | `POST /api/v1/payroll/runs/{id}/recompute` | `payroll.prepare` | BR-PRL-030 |
-| UC-PRL-021 | Submit a run for review and approval | `POST /api/v1/payroll/runs/{id}/submit` | `payroll.prepare` | BR-PRL-030, BR-APR-001; revised by T-PRL-RUN RUN-1 (built 2026-12-19) |
+| UC-PRL-021 | Submit a run for review and approval | `POST /api/v1/payroll/runs/{id}/submit` | `payroll.prepare` | BR-PRL-030, BR-PRL-081, BR-APR-001; revised by T-PRL-RUN RUN-1 (built 2026-12-19) and V338 HR-4 (designed 2026-12-20: the annex frozen) |
 | UC-PRL-024 | Discard a draft run | `POST /api/v1/payroll/runs/{id}/discard` | `payroll.prepare` | BR-PRL-030 |
 
 ### Operations head Use Cases
@@ -191,7 +206,7 @@ From T-PRL P1 (built 2026-12-14).
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-PRL-048 | Review a run (the accountant's validation step) | `POST /api/v1/payroll/runs/{id}/review` | `payroll.review` | BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-071; revised by T-PRL-RUN RUN-1 and V338 HR-1 stage 3 (built 2026-12-19) |
+| UC-PRL-048 | Review a run (the accountant's validation step) | `POST /api/v1/payroll/runs/{id}/review` | `payroll.review` | BR-PRL-030, BR-PRL-081, BR-APR-001, BR-APR-002, BR-PRL-071; revised by T-PRL-RUN RUN-1 and V338 HR-1 stage 3 (built 2026-12-19) and V338 HR-4 (designed 2026-12-20: the annex compared) |
 | UC-PRL-049 | Retired 2026-12-19 (V338:Q5, RUN-1), id never reused (endpoint removed): was "Close an approved run, posting its PL"; replaced by UC-PRL-026 (the lot's payment) and UC-PRL-022 | `POST /api/v1/payroll/runs/{id}/close` | none (retired) | BR-PRL-030 |
 | UC-PRL-077 | Answer a held case with an outcome (the accountant), opening its round | `POST /api/v1/payroll/held-cases/{id}/answer` | `payroll.review` | BR-PRL-052, BR-PRL-053, BR-APR-002 |
 
@@ -207,13 +222,15 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-119 | Close a file change unauthorised ("No autorizada"), with a note | `POST /api/v1/payroll/file-changes/{id}/close` | `payroll_change.approve` | BR-PRL-078, BR-PRL-079, BR-APR-002 |
 | UC-PRL-058 | Approve a staff document | `POST /api/v1/payroll/staff-documents/{id}/approve` | `payroll_change.approve` | BR-PRL-047, BR-PRL-023, BR-PRL-005 |
 | UC-PRL-059 | Return a staff document for correction, with a note | `POST /api/v1/payroll/staff-documents/{id}/reject` | `payroll_change.approve` | BR-PRL-047, BR-PRL-078, BR-PRL-079 |
+| UC-PRL-124 | Gerencia's board: every request waiting for her (pay changes, file changes, staff documents), with what to review | `GET /api/v1/payroll/decisions` | `payroll_change.approve` | BR-PRL-080, BR-PRL-042, BR-PRL-047, BR-PRL-077, BR-APR-002 |
+| UC-PRL-125 | Decide several requests at once (authorise, return or close, each with its note) | `POST /api/v1/payroll/decisions` | `payroll_change.approve` | BR-PRL-080, BR-PRL-079, BR-PRL-042, BR-PRL-047, BR-PRL-077, BR-PRL-078, BR-APR-002 |
 | UC-PRL-062 | Approve an opening | `POST /api/v1/payroll/benefit-openings/{id}/approve` | `payroll_change.approve` | BR-PRL-048 |
 | UC-PRL-063 | Reject an opening with a reason | `POST /api/v1/payroll/benefit-openings/{id}/reject` | `payroll_change.approve` | BR-PRL-048 |
 | UC-PRL-069 | Approve an application (balance checked again) | `POST /api/v1/payroll/benefit-applications/{id}/approve` | `payroll_change.approve` | BR-PRL-050 |
 | UC-PRL-070 | Reject an application with a reason | `POST /api/v1/payroll/benefit-applications/{id}/reject` | `payroll_change.approve` | BR-PRL-050 |
 | UC-PRL-018 | List runs | `GET /api/v1/payroll/runs` | `payroll.read` | BR-PRL-030 |
 | UC-PRL-019 | See a run | `GET /api/v1/payroll/runs/{id}` | `payroll.read` | BR-PRL-026, BR-PRL-031, BR-PRL-020 |
-| UC-PRL-022 | Approve a reviewed run (Gerencia's final step; makes the first payment lot) | `POST /api/v1/payroll/runs/{id}/approve` | `payroll.approve` | BR-PRL-030, BR-APR-001, BR-APR-002; revised by T-PRL-RUN RUN-1 (built 2026-12-19) |
+| UC-PRL-022 | Approve a reviewed run (Gerencia's final step; makes the first payment lot) | `POST /api/v1/payroll/runs/{id}/approve` | `payroll.approve` | BR-PRL-030, BR-PRL-081, BR-APR-001, BR-APR-002; revised by T-PRL-RUN RUN-1 (built 2026-12-19) and V338 HR-4 (designed 2026-12-20: the annex compared) |
 | UC-PRL-023 | Return a run to draft with a reason (also from `APROBADA`, RUN-1) | `POST /api/v1/payroll/runs/{id}/reject` | `payroll.review` or `payroll.approve`, by the run's status | BR-PRL-030, BR-APR-001, BR-APR-002; revised by T-PRL-RUN RUN-1 (built 2026-12-19) |
 | UC-PRL-025 | Void an approved run with no paid lot, or a closed one | `POST /api/v1/payroll/runs/{id}/void` | `payroll.void` | BR-PRL-032, BR-APR-007; revised by T-PRL-RUN RUN-1 (built 2026-12-19) |
 | UC-PRL-029 | Void a lot's payment | `POST /api/v1/payroll/runs/{id}/payment/void` | `payroll.void` | BR-PRL-033; revised by T-PRL-RUN RUN-1 (built 2026-12-19) |
@@ -266,6 +283,7 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-107 | See a movement with its revisions | `GET /api/v1/payroll/movements/{id}` | `payroll.read` | BR-PRL-071, BR-PRL-078 |
 | UC-PRL-108 | Download a suspension's proof | `GET /api/v1/payroll/movements/{id}/proof` | `payroll.read` | BR-PRL-073 |
 | UC-PRL-109 | See a fortnight's control: declarations, movements, roster, pending items and fingerprints | `GET /api/v1/payroll/periods/{id}/personnel-control` | `payroll.read` | BR-PRL-075, BR-PRL-076 |
+| UC-PRL-126 | A run's personnel annex as submitted, to read and print | `GET /api/v1/payroll/runs/{id}/personnel-annex` | `payroll.read` | BR-PRL-081, BR-PRL-053, BR-PRL-076 |
 | UC-PRL-037 | See an employee's finiquito draft and its computation, to print | `GET /api/v1/payroll/employees/{id}/settlement-draft` | `payroll.read` | BR-PRL-082 |
 | UC-PRL-038 | List the finiquito drafts | `GET /api/v1/payroll/settlement-drafts` | `payroll.read` | BR-PRL-082 |
 | UC-PRL-055 | Loans and their deductions (the loan report) | `GET /api/v1/payroll/loans` | `payroll.read` | BR-PRL-046 |
@@ -520,6 +538,16 @@ The "Control de personal" of a fortnight: three declarations, the roster and its
 
 - [UC-PRL-111: Confirm the roster and start recording the run ("Confirmar personal e iniciar grabación")](PRL/UC-PRL-111.md)
 
+## Use cases of V338 HR-4 (designed 2026-12-20)
+
+Gerencia's decision board and the run's personnel annex (V338:Q6, BR-PRL-080, BR-PRL-081); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-4". The annex's freeze and its two comparisons are written into UC-PRL-021, UC-PRL-048 and UC-PRL-022 (one line each in `PayrollRunService`); the cases of all three are under UC-PRL-126.
+
+- [UC-PRL-124: Gerencia's board: every request waiting for her (pay changes, file changes, staff documents), with what to review](PRL/UC-PRL-124.md)
+
+- [UC-PRL-125: Decide several requests at once (authorise, return or close, each with its note)](PRL/UC-PRL-125.md)
+
+- [UC-PRL-126: A run's personnel annex as submitted, to read and print](PRL/UC-PRL-126.md)
+
 ## Use cases of V338 HR-5 (stage 1, backend built 2026-12-19)
 
 The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, vacation, severance), computed exactly and checked, that posts and pays nothing (V338:Q7, V338:Q10, BR-PRL-082); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-5". Stage 2, the web and the print, is built (2026-12-19).
@@ -554,8 +582,8 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-018 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the lots and cases on the run; before RUN-1: Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-019 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the lots, the cases, the NOM and PROV preview; before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage) and web built 2026-12-18 (V270 parity: the loan's balance and the pending-changes warning on the run's page); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advance, `ANTICIPO_APLICADO`, the preview by pair); as built before it: Backend built 2026-12-14 (T-PRL P1: the statuses, the four people, the last return's reason, each employee's payment method and cheque, the payment's split; web built 2026-12-15); first built in backend and web, slice 20d, 2026-12-11; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
 | UC-PRL-020 | Built (backend and web, slice 20d, 2026-12-11); revised by T-PRL P4 (built 2026-12-15, backend and web): a recompute re-reads the applications |
-| UC-PRL-021 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the recipients' snapshot, the makers; TC-PRL-021-06..10; before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage); as built before it: built 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
-| UC-PRL-022 | Revised 2026-12-19 (V338 HR-1 stage 3, backend): the approval authorises the fortnight's movements (TC-PRL-022-55..59). Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..29; before RUN-1: Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
+| UC-PRL-021 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the recipients' snapshot, the makers; TC-PRL-021-06..10; before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage); as built before it: built 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11; V338 HR-4 designed 2026-12-20: the annex (frozen at the submission; TC-PRL-126-xx) |
+| UC-PRL-022 | Revised 2026-12-19 (V338 HR-1 stage 3, backend): the approval authorises the fortnight's movements (TC-PRL-022-55..59). Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..29; before RUN-1: Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case; V338 HR-4 designed 2026-12-20: the annex (compared; TC-PRL-126-xx) |
 | UC-PRL-023 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the return from `APROBADA`; TC-PRL-023-06..10; before RUN-1: Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-024 | Implemented (backend and web, slice 20d, 2026-12-11) |
 | UC-PRL-025 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): lots and held cases; TC-PRL-025-06..09; before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; no web to build: the restored balance is read in UC-PRL-055's tab and report); as built before it: built 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11; revised by T-PRL P4 (built 2026-12-15, backend and web): a void frees the applications the run netted; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
@@ -574,7 +602,7 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-043 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20g, 2026-12-12 |
 | UC-PRL-044 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-047 | Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: `Q1` and `MES` for the new frequency); as built before it: built (backend and web, slice 20c, 2026-12-11) |
-| UC-PRL-048 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the makers' bar; TC-PRL-048-08; before RUN-1: Implemented 2026-12-15 (T-PRL P1, backend and web) |
+| UC-PRL-048 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): the makers' bar; TC-PRL-048-08; before RUN-1: Implemented 2026-12-15 (T-PRL P1, backend and web); V338 HR-4 designed 2026-12-20: the annex (compared; TC-PRL-126-xx) |
 | UC-PRL-049 | Retired 2026-12-19 (T-PRL-RUN RUN-1: the endpoint, `payroll.close` and the close are removed when RUN-1 is built; the id is never reused). Was: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advance credit, the per-dimension check); as built before it: built 2026-12-15 (T-PRL P1, backend and web); revised by T-PRL P4 (built 2026-12-15, backend and web): the close nets and re-reads the applications; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
 | UC-PRL-050 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web): lots in the list; TC-PRL-050-11; before RUN-1: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advances in the list); as built before it: built 2026-12-15 (T-PRL P1, backend stage 2 and web stage 3) |
 | UC-PRL-051 | Revised, backend built 2026-12-19 (V338 HR-3 stage B: the draft, the open change counting drafts and returned ones, `previous_amount`; web pending); as built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage) |
@@ -645,3 +673,6 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-109 | Backend implemented 2026-12-20 (V338 HR-2 stage 1; the run's use in stage 2; web in stage 3) |
 | UC-PRL-110 | Backend implemented 2026-12-20 (V338 HR-2 stage 1; web in stage 3) |
 | UC-PRL-111 | Backend implemented 2026-12-20 (V338 HR-2 stage 1; the gate in the run's steps in stage 2; web in stage 3) |
+| UC-PRL-124 | Designed 2026-12-20 (V338 HR-4 docs) |
+| UC-PRL-125 | Designed 2026-12-20 (V338 HR-4 docs) |
+| UC-PRL-126 | Designed 2026-12-20 (V338 HR-4 docs) |

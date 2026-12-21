@@ -2063,11 +2063,168 @@
       "includedEmptyBody": "No hay personal habilitado para este periodo y esta frecuencia.",
       "filesError": "No se pudieron leer los expedientes: los nombres y sueldos no se muestran.",
       "bajaOn": "Baja el {{date}}",
+      "payEndOn": "Pagado hasta {{date}}",
       "salaryTotal": "Total de sueldos mensuales del personal incluido: {{amount}}",
       "excluded": "Fuera de la nómina · {{n}}",
       "reason": {
         "ALTA_POSTERIOR": "Ingresó después de la fecha de corte",
         "SUSPENSION_VIGENTE": "Suspensión del IGSS vigente en la fecha de corte"
+      }
+    },
+    "decisions": {
+      "title": "Solicitudes de personal",
+      "subtitle": "Los cambios de pago, los cambios del expediente y los documentos del personal que esperan su decisión. Elija una decisión por solicitud y guárdelas todas juntas: se aplican todas o ninguna.",
+      "loading": "Cargando las solicitudes de personal…",
+      "noneTitle": "Sin solicitudes por decidir",
+      "noneBody": "No hay cambios de pago, cambios del expediente ni documentos esperando su decisión.",
+      "filteredNoneTitle": "Sin resultados",
+      "filteredNoneBody": "Ninguna solicitud cumple los filtros. Límpielos para ver todas.",
+      "filters": {
+        "type": "Tipo de solicitud",
+        "employee": "Expediente"
+      },
+      "types": {
+        "PAY_CHANGE": "Cambio de pago",
+        "FILE_CHANGE": "Cambio del expediente",
+        "STAFF_DOCUMENT": "Documento"
+      },
+      "columns": {
+        "request": "Rubro y folio",
+        "employee": "Expediente",
+        "proposed": "Propuesta",
+        "review": "Datos para revisar",
+        "decision": "Decisión"
+      },
+      "proposer": {
+        "own": "Usted",
+        "other": "Otra persona"
+      },
+      "waiting": "Pendiente de Gerencia",
+      "own": "Usted la propuso o la registró: la decide otra persona.",
+      "choice": {
+        "NONE": "Pendiente",
+        "AUTORIZAR": "Autorizar",
+        "DEVOLVER": "Devolver a RR. HH.",
+        "CERRAR": "Cerrar sin autorizar"
+      },
+      "choiceFor": "Decisión sobre {{request}}",
+      "salary": "Salario autorizado",
+      "salaryHint": "Escriba el sueldo mensual que verificó contra el respaldo.",
+      "note": "Comentario",
+      "noteOptional": "Comentario (opcional)",
+      "preview": {
+        "AUTORIZAR": "Al guardar, quedará autorizada.",
+        "DEVOLVER": "Al guardar, se devolverá a RR. HH. para corregir; no se aplicará.",
+        "CERRAR": "Al guardar, se cerrará sin autorizar; no se aplicará."
+      },
+      "problems": {
+        "NOTE_REQUIRED": "Escriba un comentario que explique su decisión.",
+        "NOTE_TOO_LONG": "El comentario tiene como máximo 300 caracteres.",
+        "NOTE_MULTILINE": "El comentario va en una sola línea.",
+        "SALARY_REQUIRED": "Escriba el salario autorizado.",
+        "SALARY_OUT_OF_RANGE": "El salario debe ser mayor que cero y de hasta 1,000,000.00."
+      },
+      "review": {
+        "value": "Valor",
+        "adjustment": "Ajuste del descuento",
+        "arrow": "cambia a"
+      },
+      "save": "Guardar decisiones",
+      "saveCount": "Guardar decisiones ({{n}})",
+      "saveHint": "Seleccione una decisión para guardar.",
+      "saveFix": "Complete los comentarios y salarios que faltan.",
+      "tooMany": "Se guardan como máximo 100 decisiones a la vez.",
+      "saved": "Decisiones guardadas: {{n}}.",
+      "changed": "{{n}} solicitud(es) cambiaron desde que usted las vio: se quitó su decisión para que las revise de nuevo.",
+      "refused": "No se guardó nada.",
+      "receiptTitle": "Resultado de las decisiones",
+      "effective": "Vigente desde {{date}}.",
+      "result": {
+        "APROBADO": "Autorizada.",
+        "AUTORIZADA": "Autorizada.",
+        "AUTORIZADA_BANK_VERIFIED": "Autorizada. Los datos bancarios quedaron verificados.",
+        "AUTORIZADA_BANK_UNVERIFIED": "Autorizada. Los datos bancarios no se pudieron verificar.",
+        "DEVUELTA": "Devuelta a RR. HH. para corregir. No se aplicó.",
+        "RECHAZADO": "Cerrada sin autorizar. No se aplicó.",
+        "NO_AUTORIZADA": "Cerrada sin autorizar. No se aplicó."
+      },
+      "fields": {
+        "note": "Comentario",
+        "salary": "Salario",
+        "decision": "Decisión",
+        "type": "Tipo",
+        "id": "Solicitud",
+        "version": "Versión",
+        "items": "Decisiones"
+      }
+    },
+    "annex": {
+      "title": "Anexo de personal",
+      "loading": "Cargando el anexo de personal…",
+      "missing": "Esta planilla no tiene anexo de personal: se congela al enviarla a revisión. Devuélvala a preparación y envíela de nuevo.",
+      "frozen": "Envío {{submission}} · congelado el {{at}} por {{by}}",
+      "fingerprint": "Huella",
+      "print": "Imprimir anexo",
+      "declarations": "Declaraciones del control de personal",
+      "records": "Altas, bajas y suspensiones de la quincena",
+      "noRecords": "Sin movimientos de personal.",
+      "payChanges": "Cambios de pago de la quincena",
+      "noChanges": "Sin cambios",
+      "bonus": "Bono extra {{amount}}",
+      "adjustment": "Ajuste {{amount}}",
+      "overtime": "Horas extra: {{answer}}",
+      "productivity": "Incentivo: {{answer}}",
+      "revision": "Revisión {{n}}",
+      "net": "Neto de la planilla: {{amount}}",
+      "returnToDraft": "Devolver a preparación",
+      "answer": {
+        "yes": "Sí",
+        "no": "No",
+        "none": "Sin declarar"
+      },
+      "flag": {
+        "true": "Sí",
+        "false": "No"
+      },
+      "origin": {
+        "MOVEMENT": "Movimiento",
+        "FILE": "En expediente"
+      },
+      "out": {
+        "ALTA_POSTERIOR": "Ingresó después del corte",
+        "SUSPENSION_VIGENTE": "Suspensión vigente: fuera de la planilla",
+        "NONE": "Fuera de la planilla"
+      },
+      "columns": {
+        "kind": "Declaración",
+        "answer": "Respuesta",
+        "by": "Por",
+        "at": "Cuándo",
+        "record": "Registro",
+        "employee": "Expediente",
+        "dates": "Fechas",
+        "position": "Puesto",
+        "salary": "Sueldo",
+        "allowed": "Autorizado",
+        "recordedBy": "Registró",
+        "concept": "Concepto",
+        "before": "Antes",
+        "after": "Después",
+        "from": "Vigente desde",
+        "proposedBy": "Propuso",
+        "approvedBy": "Decidió",
+        "reason": "Respaldo"
+      },
+      "signature": {
+        "prepared": "Preparó",
+        "reviewed": "Revisó · Contabilidad",
+        "approved": "Autorizó · Gerencia",
+        "board": "Junta Directiva"
+      },
+      "changed": {
+        "CHANGED": "El anexo de personal cambió desde que se envió la planilla. Devuélvala a preparación y envíela de nuevo.",
+        "CHANGED_EMPLOYEES": "El anexo de personal cambió desde que se envió la planilla (expedientes: {{employees}}). Devuélvala a preparación y envíela de nuevo.",
+        "NO_ANNEX": "La planilla no tiene anexo de personal: se congela al enviarla. Devuélvala a preparación y envíela de nuevo."
       }
     }
   }
