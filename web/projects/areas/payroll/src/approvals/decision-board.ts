@@ -566,8 +566,15 @@ export class DecisionBoard implements OnInit {
     this.draftsVersion.update((value) => value + 1);
   }
 
+  /** The draft of a row; one made now when the row is on the page before the next read made its own (a refusal or a reload dropped it). */
   protected draftOf(row: DecisionBoardRow): RowDraft {
-    return this.held.get(rowKey(row)) as RowDraft;
+    const key = rowKey(row);
+    let draft = this.held.get(key);
+    if (!draft) {
+      draft = new RowDraft(row);
+      this.held.set(key, draft);
+    }
+    return draft;
   }
 
   protected setTypes(types: readonly string[]): void {
