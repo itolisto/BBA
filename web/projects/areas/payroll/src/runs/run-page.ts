@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ApplicationRef, ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { PayrollLotResponse, PayrollRunResponse, RunEmployeeResponse, RunLotResponse } from '@bba/api';
@@ -35,6 +36,8 @@ import { DimensionReadout } from './dimension-readout';
 import { MonthlyEntriesPanel } from './monthly-entries';
 import { RunDeductionsPanel } from './run-deductions';
 import { type AnnexRefusal, annexRefusalOf, showsAnnex } from './annex-rules';
+import { OperatorCardsPanel } from './operator-cards';
+import { OperatorReportPanel } from './operator-report';
 import { PersonnelAnnex } from './personnel-annex';
 import { PayRunDialog } from './pay-dialog';
 import {
@@ -89,6 +92,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     DimensionReadout,
     MonthlyEntriesPanel,
     RunDeductionsPanel,
+    OperatorCardsPanel,
+    OperatorReportPanel,
     PersonnelAnnex,
     TranslatePipe
   ],
@@ -108,7 +113,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (run(); as r) {
-          <div class="run-body" [class.no-print]="annexShown(r)">
+          <div class="run-body" [class.no-print]="annexShown(r) || reportPrint()">
             <bba-page-header [title]="r.number" [subtitle]="subtitle(r)">
               <div meta>
                 <bba-status-tag data-testid="run-status" [tone]="tone(r.status)" [label]="'payroll.runs.status.' + r.status | translate" />
@@ -307,6 +312,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-monthly-entries-panel [run]="r" (changed)="reload()" />
 
             <bba-run-deductions-panel [run]="r" (changed)="reload()" />
+            <bba-operator-cards-panel [run]="r" (changed)="reload()" />
 
             @if (liveLots(r).length > 0) {
               <section class="section" data-testid="run-lots-section">
@@ -590,8 +596,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }
             </section>
           </div>
+          <bba-operator-report-panel
+            [run]="r"
+            [dimensions]="dimensions()"
+            [class.no-print]="!reportPrint()"
+            (changed)="reload()"
+            (printRequested)="printReport()"
+          />
           @if (annexShown(r)) {
-            <bba-personnel-annex [runId]="r.id" [runNet]="r.net" [refreshOn]="r.version" />
+            <bba-personnel-annex [class.no-print]="reportPrint()" [runId]="r.id" [runNet]="r.net" [refreshOn]="r.version" />
           }
         }
       }
@@ -684,6 +697,10 @@ export class PayrollRunPage {
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly downloading = signal(false);
+  /** "Imprimir reporte" is on: only the operator report prints (the rest of the page and the annex are `no-print` meanwhile). */
+  protected readonly reportPrint = signal(false);
+  private readonly appRef = inject(ApplicationRef);
+  private readonly document = inject(DOCUMENT);
   /** The cut's form differs from what the server holds (RUN-2): an advance is not sent until it is saved and sealed. */
   protected readonly cutDirty = signal(false);
   protected readonly canRecall = canRecall;
@@ -833,6 +850,17 @@ export class PayrollRunPage {
   /** Whether the run's page carries the annex (a run past its draft, for who reads payroll): then only the annex prints. */
   protected annexShown(run: PayrollRunResponse): boolean {
     return showsAnnex(run) && this.session.can('payroll.read');
+  }
+
+  /** UC-PRL-092: the browser's print of the operator report alone: the page is marked `no-print` and rendered before printing, then put back. */
+  protected printReport(): void {
+    this.reportPrint.set(true);
+    this.appRef.tick();
+    try {
+      this.document.defaultView?.print();
+    } finally {
+      this.reportPrint.set(false);
+    }
   }
 
   /** UC-PRL-020. */

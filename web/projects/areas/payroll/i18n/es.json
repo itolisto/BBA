@@ -2380,6 +2380,57 @@
         "CHANGED_EMPLOYEES": "El anexo de personal cambió desde que se envió la planilla (expedientes: {{employees}}). Devuélvala a preparación y envíela de nuevo.",
         "NO_ANNEX": "La planilla no tiene anexo de personal: se congela al enviarla. Devuélvala a preparación y envíela de nuevo."
       }
+    },
+    "operator": {
+      "cards": {
+        "title": "Fichas",
+        "intro": "Guarde la ficha de cada empleado cuando haya leído las cifras que la planilla calculó para esa persona. Si se recalcula la planilla o cambia una novedad del mes, la ficha queda desactualizada y se guarda de nuevo.",
+        "readonly": "La planilla ya salió de borrador: las fichas se muestran como quedaron.",
+        "empty": "La planilla no tiene empleados.",
+        "summary": "Fichas por guardar: {{pending}} de {{total}}.",
+        "saveAll": "Guardar las fichas pendientes",
+        "save": "Guardar ficha",
+        "saveAgain": "Guardar de nuevo",
+        "saved": "Ficha de {{code}} guardada.",
+        "savedAll": "Se guardaron {{count}} fichas.",
+        "state": "Estado",
+        "savedBy": "Guardada por",
+        "states": {
+          "MISSING": "Pendiente",
+          "CURRENT": "Guardada",
+          "STALE": "Desactualizada",
+          "FROZEN": "Guardada"
+        }
+      },
+      "report": {
+        "title": "Reporte del operador",
+        "generate": "Generar reporte",
+        "regenerate": "Generar un reporte nuevo",
+        "print": "Imprimir reporte",
+        "blocked": "Guarde primero la ficha de cada empleado: el reporte se genera con todas las fichas vigentes.",
+        "none": "Aún no se generó el reporte del operador de esta planilla.",
+        "states": {
+          "CURRENT": "Vigente",
+          "STALE": "Desactualizado",
+          "FROZEN": "Congelado con la planilla"
+        },
+        "generatedBy": "Generado por {{name}} · {{at}}",
+        "checkedBy": "Revisado por {{name}} · {{at}}",
+        "unchecked": "Sin revisar: la revisión consta al enviar la planilla.",
+        "staleNote": "Las cifras de la planilla cambiaron después de generar este reporte. Genere uno nuevo antes de enviarla.",
+        "loading": "Cargando el reporte",
+        "generated": "Reporte {{number}} generado.",
+        "period": "Periodo",
+        "employees": "Empleados",
+        "card": "Ficha",
+        "excluded": "Quienes la planilla deja fuera",
+        "noExcluded": "Ninguna persona queda fuera de la planilla.",
+        "reason": "Motivo",
+        "excludedSource": {
+          "ROSTER": "Según el control de personal vigente.",
+          "ANNEX": "Según el anexo de personal congelado al enviar la planilla."
+        }
+      }
     }
   }
 }
