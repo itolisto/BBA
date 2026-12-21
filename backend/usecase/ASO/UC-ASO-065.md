@@ -115,7 +115,7 @@
 |---|---|---|
 | 1 | System | `503` with `Retry-After: 5`; nothing is written; an upload attached before the failure is released |
 
-**E14: The month is not open** (at Step 7) `JRN_PERIOD_CLOSED, JRN_PERIOD_MISSING, JRN_PERIOD_FUTURE` (BR-ASO-029)
+**E14: The month is not open** (at Step 3, with the date's other checks, before the file is read) `JRN_PERIOD_CLOSED, JRN_PERIOD_MISSING, JRN_PERIOD_FUTURE` (BR-ASO-029)
 
 | Step | Actor/System | Action |
 |---|---|---|
