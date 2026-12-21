@@ -24,9 +24,9 @@ class PersonnelMovementsMigrationTest {
             connection.autoCommit = false
             connection.run("SET LOCAL session_replication_role = replica")
             connection.run("INSERT INTO tenant (id, name) VALUES ('$tenant', 'Uno')")
-            connection.run(file(tenant, "EM-000001", "ACTIVO", "123456789"))
-            connection.run(file(tenant, "EM-000002", "BAJA", "123456789"))
-            connection.run(file(tenant, "EM-000003", "ACTIVO", "555"))
+            connection.run(file(tenant, "EXP-2026-000001", "ACTIVO", "123456789"))
+            connection.run(file(tenant, "EXP-2026-000002", "BAJA", "123456789"))
+            connection.run(file(tenant, "EXP-2026-000003", "ACTIVO", "555"))
             connection.commit()
         }
 
@@ -38,15 +38,15 @@ class PersonnelMovementsMigrationTest {
             val definition = indexDefinition(connection)
             assertTrue(definition.contains("created_at >="), "the index leaves out the files that existed: $definition")
             // The two old files stay as they were.
-            assertEquals(listOf("EM-000001:123456789", "EM-000002:123456789"), numbers(connection, tenant, "123456789"))
+            assertEquals(listOf("EXP-2026-000001:123456789", "EXP-2026-000002:123456789"), numbers(connection, tenant, "123456789"))
             // A file created after the migration is held to the number: another one holding it is refused by the index.
-            connection.run(file(tenant, "EM-000004", "ACTIVO", "777"))
+            connection.run(file(tenant, "EXP-2026-000004", "ACTIVO", "777"))
             connection.run("SAVEPOINT s")
-            assertThrows(SQLException::class.java) { connection.run(file(tenant, "EM-000005", "ACTIVO", "777")) }
+            assertThrows(SQLException::class.java) { connection.run(file(tenant, "EXP-2026-000005", "ACTIVO", "777")) }
             connection.run("ROLLBACK TO SAVEPOINT s")
             // Withdrawn Altas are outside the index, however many share a number.
-            connection.run(file(tenant, "EM-000006", "ALTA_RETIRADA", "888"))
-            connection.run(file(tenant, "EM-000007", "ALTA_RETIRADA", "888"))
+            connection.run(file(tenant, "EXP-2026-000006", "ALTA_RETIRADA", "888"))
+            connection.run(file(tenant, "EXP-2026-000007", "ALTA_RETIRADA", "888"))
             connection.rollback()
         }
     }
@@ -60,8 +60,8 @@ class PersonnelMovementsMigrationTest {
             connection.autoCommit = false
             connection.run("SET LOCAL session_replication_role = replica")
             connection.run("INSERT INTO tenant (id, name) VALUES ('$tenant', 'Uno')")
-            connection.run(file(tenant, "EM-000001", "ACTIVO", "123456789"))
-            connection.run(file(tenant, "EM-000002", "BAJA", null))
+            connection.run(file(tenant, "EXP-2026-000001", "ACTIVO", "123456789"))
+            connection.run(file(tenant, "EXP-2026-000002", "BAJA", null))
             connection.commit()
         }
 
@@ -80,9 +80,9 @@ class PersonnelMovementsMigrationTest {
                 "the migration restores the forced row-level security it lifted for its count",
             )
             connection.run("SAVEPOINT s")
-            assertThrows(SQLException::class.java) { connection.run(file(tenant, "EM-000003", "BAJA", "123456789")) }
+            assertThrows(SQLException::class.java) { connection.run(file(tenant, "EXP-2026-000003", "BAJA", "123456789")) }
             connection.run("ROLLBACK TO SAVEPOINT s")
-            connection.run(file(tenant, "EM-000004", "ALTA_RETIRADA", "123456789"))
+            connection.run(file(tenant, "EXP-2026-000004", "ALTA_RETIRADA", "123456789"))
             connection.rollback()
         }
     }

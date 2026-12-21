@@ -52,7 +52,7 @@ None.
 `GET /api/v1/payroll/movements/{id}`: synchronous; the answer carries `ETag` (the version).
 
 ```json
-{ "id": "0193…", "number": "MOV-2026-000001", "kind": "ALTA", "status": "REGISTRADA", "revision": 2, "employeeCode": "EM-000001",
+{ "id": "0193…", "number": "MOV-2026-000001", "kind": "ALTA", "status": "REGISTRADA", "revision": 2, "employeeCode": "EXP-2026-000001",
   "values": { "givenNames": "Ana María", "surnames": "López Pérez", "cui": "2345678901234", "monthlySalary": 395000, "extraBonus": 25000,
               "bankName": "Banco Industrial", "bankAccountType": "MONETARIA", "bankAccountNumber": "****5678", "…": "…" },
   "revisions": [ { "revision": 1, "snapshot": { "monthlySalary": 380000, "hireDate": "2026-12-16", "…": "…" },

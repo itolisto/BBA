@@ -267,7 +267,7 @@ class MovementApiTest : AbstractApiTest() {
                 .andExpect(jsonPath("$.status").value("REGISTRADA"))
                 .andExpect(jsonPath("$.kind").value("ALTA"))
                 .andExpect(jsonPath("$.revision").value(1))
-                .andExpect(jsonPath("$.employeeCode").value("EM-000001"))
+                .andExpect(jsonPath("$.employeeCode").value("EXP-2026-000001"))
                 .andExpect(jsonPath("$.periodId").value(q2.toString()))
                 .andExpect(jsonPath("$.frequency").value("QUINCENAL"))
                 .andExpect(jsonPath("$.effectiveFrom").value("2026-07-20"))
@@ -279,7 +279,7 @@ class MovementApiTest : AbstractApiTest() {
         assertTrue(Regex("^MOV-2026-[0-9]{6}$").matches(created.read<String>("$.number")))
         val file = c.query("SELECT status, employee_code, hire_date::text AS hire, given_names, version FROM payroll_employee").single()
         assertEquals("ALTA_REGISTRADA", file["status"])
-        assertEquals("EM-000001", file["employee_code"])
+        assertEquals("EXP-2026-000001", file["employee_code"])
         assertEquals("2026-07-20", file["hire"])
         assertEquals("Empleado Demo", file["given_names"])
         val salary = c.query("SELECT kind, monthly_salary, valid_from::text AS valid_from FROM payroll_salary").single()
@@ -453,7 +453,7 @@ class MovementApiTest : AbstractApiTest() {
         assertEquals(1L, c.count("SELECT count(*) FROM payroll_personnel_movement"), "nothing written by the refusals")
         assertEquals(2L, c.count("SELECT count(*) FROM payroll_employee"))
         // The next code is not consumed by a refusal.
-        c.alta(c.hire()).let { c.get(it).andExpect(jsonPath("$.employeeCode").value("EM-000002")) }
+        c.alta(c.hire()).let { c.get(it).andExpect(jsonPath("$.employeeCode").value("EXP-2026-000002")) }
     }
 
     @Test
@@ -588,10 +588,11 @@ class MovementApiTest : AbstractApiTest() {
     fun `TC-PRL-100-10 the codes follow one another, even at the same time`() {
         val c = Company()
         c.period("Q2")
+        // Codes typed by hand (UC-PRL-003) are free text and never counted.
         c.file("EM-000007")
         c.file("EM-D01")
-        c.file("EM-12")
-        c.alta().let { c.get(it).andExpect(jsonPath("$.employeeCode").value("EM-000008")) }
+        c.file("EXP-12")
+        c.alta().let { c.get(it).andExpect(jsonPath("$.employeeCode").value("EXP-2026-000001")) }
         val statuses = java.util.concurrent.CopyOnWriteArrayList<Int>()
         listOf(c.hr to c.hire(), c.second to c.hire())
             .map { (client, body) ->
@@ -606,10 +607,15 @@ class MovementApiTest : AbstractApiTest() {
             .forEach { it.join() }
         assertEquals(listOf(201, 201), statuses.toList())
         val codes =
-            c.query("SELECT employee_code FROM payroll_employee WHERE employee_code ~ '^EM-[0-9]{6}$' ORDER BY employee_code").map {
+            c.query("SELECT employee_code FROM payroll_employee WHERE employee_code ~ '^EXP-2026-[0-9]{6}$' ORDER BY employee_code").map {
                 it["employee_code"]
             }
-        assertEquals(listOf("EM-000007", "EM-000008", "EM-000009", "EM-000010"), codes)
+        assertEquals(listOf("EXP-2026-000001", "EXP-2026-000002", "EXP-2026-000003"), codes)
+        // The counter is the company's `EXP` series of the year, the one `numbering` keeps.
+        assertEquals(
+            3L,
+            c.count("SELECT last_value FROM number_sequence WHERE tenant_id = '${c.tenant}' AND type = 'EXP' AND year = 2026"),
+        )
     }
 
     @Test
@@ -680,7 +686,7 @@ class MovementApiTest : AbstractApiTest() {
                 ).map {
                     it["employee_code"]
                 }
-        assertEquals(listOf("EM-000001"), inRun)
+        assertEquals(listOf("EXP-2026-000001"), inRun)
         assertEquals(kept, c.query("SELECT id::text AS id FROM payroll_personnel_movement WHERE status = 'REGISTRADA'").single()["id"])
     }
 
@@ -868,7 +874,7 @@ class MovementApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.id").value(id))
             .andExpect(jsonPath("$.number").value(number))
             .andExpect(jsonPath("$.periodId").value(q2.toString()))
-            .andExpect(jsonPath("$.employeeCode").value("EM-000001"))
+            .andExpect(jsonPath("$.employeeCode").value("EXP-2026-000001"))
         assertEquals(1L, c.count("SELECT count(*) FROM payroll_salary"))
         assertEquals(1, auditEvents(c.tenant, "payroll_movement.update").size)
         val file = c.file("G-0111")
@@ -1133,7 +1139,7 @@ class MovementApiTest : AbstractApiTest() {
         assertEquals("ALTA_RETIRADA", c.query("SELECT status FROM payroll_employee").single()["status"])
         assertEquals(1L, c.count("SELECT count(*) FROM payroll_salary"))
         assertEquals(1L, c.count("SELECT count(*) FROM employee"))
-        c.record(body).andExpect(status().isCreated).andExpect(jsonPath("$.employeeCode").value("EM-000002"))
+        c.record(body).andExpect(status().isCreated).andExpect(jsonPath("$.employeeCode").value("EXP-2026-000002"))
         assertEquals(1L, c.count("SELECT count(*) FROM employee WHERE cui = '$cui'"), "the partner is reused: no second EMP- number")
         assertEquals(
             listOf(

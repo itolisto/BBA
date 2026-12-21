@@ -55,7 +55,7 @@ None.
 
 ```json
 { "items": [ { "id": "0193…", "number": "MOV-2026-000001", "kind": "ALTA", "status": "REGISTRADA", "periodId": "0193…", "frequency": "QUINCENAL",
-               "employeeId": "0193…", "employeeCode": "EM-000001", "effectiveFrom": "2026-12-16", "effectiveTo": null, "reference": null,
+               "employeeId": "0193…", "employeeCode": "EXP-2026-000001", "effectiveFrom": "2026-12-16", "effectiveTo": null, "reference": null,
                "reason": null, "employerIgssNumber": "12345678", "salaryAdjustment": null, "proof": null, "revision": 1, "runId": null,
                "recordedBy": "0193…", "recordedAt": "2026-12-19T15:00:00Z", "authorisedBy": null, "authorisedAt": null,
                "withdrawnBy": null, "withdrawnAt": null, "withdrawReason": null, "version": 1 } ],

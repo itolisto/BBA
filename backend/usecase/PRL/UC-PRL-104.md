@@ -23,7 +23,7 @@ A correction is allowed while the run of the movement's period has not left `BOR
 
 **Entities:** `payroll_personnel_movement`; `payroll_request_revision` (kind `MOVEMENT`, written in this transaction; the guard admits it for a `BORRADOR` or `REGISTRADA` movement at that revision); `payroll_employee`, `payroll_salary`, `payroll_pay_concept`, the partner (an Alta).
 
-**Lock order:** the period `FOR SHARE`; for an Alta the advisory lock `payroll.employee-code:<tenant>` (a completion), the partner, the file, the salary and concept rows; for a Baja the file `FOR UPDATE`; then the movement (`backend/CLAUDE.md`, "Lock orders").
+**Lock order:** the period `FOR SHARE`; for an Alta the partner, the file, the salary and concept rows; for a Baja the file `FOR UPDATE`; then the movement (`backend/CLAUDE.md`, "Lock orders").
 
 **Rules:** BR-PRL-071, BR-PRL-072, BR-PRL-073, BR-PRL-074, BR-PRL-078
 

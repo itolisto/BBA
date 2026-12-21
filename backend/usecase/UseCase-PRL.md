@@ -109,7 +109,7 @@ V231's "Nómina y Operación de Guardias" (`btPayrollView` L12709, tabs `btTabs`
 | The movement number `MOV-0001` (L37406) | `MOV-YYYY-NNNNNN` (BR-NUM-002, Open conflict #50) | deliberate: every number carries the year |
 | One live movement per employee (L37405) | `PRL_MOVEMENT_PENDING`, a draft counts (UC-PRL-100, UC-PRL-101) | same |
 | The open fortnight (L37377-37381) | `MovementWindow` (BR-PRL-071): the periods of the employee's frequency whose live run is absent or `BORRADOR` | same |
-| The employee's code one more than the highest (L35677-35681) | `EM-NNNNNN` among the files, under an advisory lock (BR-PRL-072) | same, with the lock |
+| The employee's code one more than the highest (L35677-35681) | `EXP-YYYY-NNNNNN` from the company's `EXP` counter (BR-PRL-072, BR-NUM-002; user, 2026-12-21, V338:Q17; typed codes stay free text) | same |
 | The DPI and IGSS check against every file, terminated ones included (L38610-38612, L37409-37414) | `PRL_HIRE_IDENTITY_TAKEN`; a terminated person is not hired again (backlog) | same |
 | The employer's IGSS number carried by every pending hire (L37238-37243, L37423-37426) | `PRL_EMPLOYER_IGSS_MISMATCH` (BR-PRL-072); written to the settings by the first authorised Alta (stage 3) | same |
 | A suspension's proof, PDF or image up to 1 MB (L37365-37373) | UC-PRL-102, UC-PRL-103, UC-PRL-108 (ADR-0019, built 2026-12-19, stage 2) | same |

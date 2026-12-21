@@ -31129,7 +31129,7 @@
             "type" : [ "integer", "null" ]
           },
           "code" : {
-            "description" : "The labour file's code, `EM-NNNNNN`",
+            "description" : "The labour file's code, `EXP-YYYY-NNNNNN` (a code typed by hand is free text)",
             "type" : "string"
           },
           "employeeId" : {
