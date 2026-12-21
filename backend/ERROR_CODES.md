@@ -49,6 +49,7 @@ The codes of the solidarity association's member services (ADR-0030, T-ASOC S1 a
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `ASO_ALREADY_POSTED` | 409 | The movement already has its entry in the ledger (a second click or another poster sees the first posting) | `entry` (its number) | BR-ASO-029 | UC-ASO-081 (E6) |
 | `ASO_AMOUNT_BELOW_TERM` | 422 | The loan's amount is under one cent for each instalment | `amount`, `instalments` | BR-ASO-014 | UC-ASO-030 (E8), UC-ASO-031 (E4), UC-ASO-040 (E10), UC-ASO-041 (E12) |
 | `ASO_BANK_ALREADY_VERIFIED` | 409 | The member's bank details are verified already | none | BR-ASO-004 | UC-ASO-008 (E4) |
 | `ASO_BANK_MISSING` | 422 | The member has no bank details to verify (nor to be paid by transfer) | none | BR-ASO-004, BR-ASO-021 | UC-ASO-008 (E3), UC-ASO-053 (E10) |
@@ -84,6 +85,8 @@ The codes of the solidarity association's member services (ADR-0030, T-ASOC S1 a
 | `ASO_MEMBER_DATES_INVALID` | 422 | The member's status and dates do not agree, or an instruction starts before the affiliation | `rule`: `AFFILIATION_REQUIRED`, `AFFILIATION_RANGE`, `LEAVING_REQUIRED`, `LEAVING_RANGE`, `LEAVING_ONLY_INACTIVE` `MONTH_BEFORE_AFFILIATION` or `SAVING_BEFORE_AFFILIATION` | BR-ASO-003, BR-ASO-005, BR-ASO-007 | UC-ASO-005 (E3), UC-ASO-006 (E3), UC-ASO-009 (E6), UC-ASO-020 (E4), UC-ASO-021 (E4) |
 | `ASO_MEMBER_NOT_ACTIVE` | 422 | The member is not `ACTIVO` (an enabled instruction, a verification, a savings record, a disbursement) | `status` | BR-ASO-003, BR-ASO-005, BR-ASO-007, BR-ASO-021 | UC-ASO-008 (E6), UC-ASO-009 (E3), UC-ASO-020 (E3), UC-ASO-021 (E3), UC-ASO-040 (E5), UC-ASO-041 (E7), UC-ASO-044 (E9), UC-ASO-053 (E8) |
 | `ASO_NOT_ENABLED` | 409 | The company has no association settings, so it is not an association; the administrator is refused alike | none | BR-ASO-001 | UC-ASO-002..014 (E2), UC-ASO-020..026 (E2), UC-ASO-030..032 (E2), UC-ASO-040..051 (E2), UC-ASO-055 (E2), UC-ASO-057 (E2), UC-ASO-058 (E2), UC-ASO-059 (E2), UC-ASO-060..078 (E2) |
+| `ASO_NOT_POSTABLE` | 409 | The movement is not posted on its own: a lot's payment (the lot is posted), a record that is not live or has nothing to post | `reason` (`FROM_LOT`, `NOT_LIVE`, `NO_AMOUNT`) | BR-ASO-029 | UC-ASO-081 (E5) |
+| `ASO_NOT_POSTED` | 409 | The movement has no entry to void | none | BR-ASO-029 | UC-ASO-082 (E6) |
 | `ASO_PAYEE_CHANGED` | 409 | The member's bank code, account type and number are no longer the ones frozen at the release, so a transfer is refused (a cheque can still pay the order; a new release freezes the new account) | none | BR-ASO-021, BR-ASO-020 | UC-ASO-053 (E11) |
 | `ASO_PAYMENT_DATE_BACKWARDS` | 422 | The payment's (or the payroll entry's) date is before the loan's last movement | `lastOn` (`YYYY-MM-DD`), `paidOn`, `loanId` (with a lot's return) | BR-ASO-022, BR-ASO-025 | UC-ASO-065 (E9), UC-ASO-066 (E7), UC-ASO-069 (E11) |
 | `ASO_PAYMENT_DIFFERENCE_REASON` | 422 | An instalment payment below the planned amount gives no reason | `planned` (cents) | BR-ASO-022 | UC-ASO-069 (E9) |
@@ -93,6 +96,7 @@ The codes of the solidarity association's member services (ADR-0030, T-ASOC S1 a
 | `ASO_PAYMENT_VOID_REFUSED` | 409 | The payment is not voided: already void, a lot's, posted, not its loan's last live payment, or the one that settled the loan (a code of S5 stage 1 beyond the T-ASOC list) | `reason` (`ALREADY_VOIDED`, `FROM_LOT`, `POSTED`, `NOT_LAST`, `LOAN_PAID`) | BR-ASO-022, BR-ASO-023 | UC-ASO-070 (E5) |
 | `ASO_PAYROLL_SAVING_DUPLICATE` | 409 | The member has a live payroll savings record for the month | `month` (`YYYY-MM`) | BR-ASO-007 | UC-ASO-020 (E5) |
 | `ASO_PLAN_SETTLES_EARLY` | 422 | An instalment would settle the loan before its term | `instalment` (its number) | BR-ASO-014 | UC-ASO-030 (E10), UC-ASO-031 (E4), UC-ASO-040 (E10), UC-ASO-041 (E12) |
+| `ASO_POSTING_PARTS_MISMATCH` | 422 | The parts of a lot's entry (capital per receivable account and interest) do not add up to the lot's total, so nothing is posted | `expected`, `actual` (cents) | BR-ASO-029 | UC-ASO-081 (E8) |
 | `ASO_PROMISSORY_ALREADY_FILED` | 409 | The loan holds its signed pagaré already (it is taken once) | none | BR-ASO-019 | UC-ASO-049 (E6), UC-ASO-059 (E5) |
 | `ASO_PROMISSORY_ALREADY_ISSUED` | 409 | The loan's pagaré is already issued (a new code of S4, issuing it twice) | `number` (the pagaré's `PG-NNNNNN`) | BR-ASO-018 | UC-ASO-047 (E6) |
 | `ASO_PROMISSORY_DUPLICATE` | 409 | The signed pagaré's SHA-256 is another live loan's | `folio` (the other loan's) | BR-ASO-019 | UC-ASO-049 (E11) |

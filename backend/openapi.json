@@ -3037,6 +3037,195 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "AssociationPostingEntry" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`DI-YYYY-NNNNNN`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "id", "number" ],
+        "type" : "object"
+      },
+      "AssociationPostingLine" : {
+        "properties" : {
+          "accountCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "accountId" : {
+            "description" : "Null when no default is set and the poster has not chosen: the post answers `REQUIRED` until one is",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "accountName" : {
+            "type" : [ "string", "null" ]
+          },
+          "amount" : {
+            "description" : "Cents, above zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "fixed" : {
+            "description" : "True for a capital line: the loan's stored receivable account, which the poster cannot change",
+            "type" : "boolean"
+          },
+          "role" : {
+            "description" : "What the line is for; null on a posted entry's line",
+            "enum" : [ "SAVINGS_ORDINARY", "SAVINGS_EXTRAORDINARY", "EMPLOYER_CONTRIBUTION", "CAPITAL", "INTEREST", "COUNTERPART" ],
+            "type" : [ "string", "null" ]
+          },
+          "side" : {
+            "enum" : [ "DEBIT", "CREDIT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "fixed", "side" ],
+        "type" : "object"
+      },
+      "AssociationPostingListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AssociationPostingResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "AssociationPostingRequest" : {
+        "properties" : {
+          "counterpartAccountId" : {
+            "description" : "The other side of the entry: a record's against `EMPLOYER_RECEIVABLE` when payroll, a lot's likewise",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "employerAccountId" : {
+            "description" : "Savings only: the employer's contribution's account (default `EMPLOYER_CONTRIBUTION`)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "extraordinaryAccountId" : {
+            "description" : "Savings only: the extraordinary savings' account (default `SAVINGS_EXTRAORDINARY`)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "interestAccountId" : {
+            "description" : "A payment or a lot only: the interest's account (default `INTEREST_INCOME`)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "ordinaryAccountId" : {
+            "description" : "Savings only: the ordinary savings' account (default `SAVINGS_ORDINARY`)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "AssociationPostingResponse" : {
+        "properties" : {
+          "date" : {
+            "description" : "The movement's date: a saving's, a payment's `paidOn`, a lot's applied return's payroll entry date",
+            "format" : "date",
+            "type" : "string"
+          },
+          "entry" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AssociationPostingEntry"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "SAVING", "PAYMENT", "LOT" ],
+            "type" : "string"
+          },
+          "lines" : {
+            "description" : "The lines proposed from the defaults while unposted; the entry's own lines once posted",
+            "items" : {
+              "$ref" : "#/components/schemas/AssociationPostingLine"
+            },
+            "type" : "array"
+          },
+          "loanNumber" : {
+            "description" : "`PR-NNNNNN`, with a payment",
+            "type" : [ "string", "null" ]
+          },
+          "memberId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "memberName" : {
+            "type" : [ "string", "null" ]
+          },
+          "memberNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "month" : {
+            "description" : "`YYYY-MM`, with a lot",
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "description" : "`AH-NNNNNN`, `CB-NNNNNN` or `RH-YYYYMM-NNN`",
+            "type" : "string"
+          },
+          "postedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "postedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "description" : "`AS-` and the number: the entry's reference",
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "UNPOSTED", "POSTED" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents: the entry's total",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "description" : "The movement's version: the `If-Match` of the void",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "date", "id", "kind", "lines", "number", "reference", "state", "total", "version" ],
+        "type" : "object"
+      },
+      "AssociationPostingVoidRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 200 characters; kept in the entry's void only",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "AssociationRemainingInstalmentResponse" : {
         "properties" : {
           "capital" : {
@@ -16635,7 +16824,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "PAYROLL_BENEFIT_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE", "ASSOCIATION_DISBURSEMENT" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "PAYROLL_BENEFIT_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE", "ASSOCIATION_DISBURSEMENT", "ASSOCIATION_SAVING", "ASSOCIATION_PAYMENT", "ASSOCIATION_LOT" ],
             "type" : "string"
           }
         },
@@ -48593,6 +48782,182 @@
           }
         },
         "summary" : "UC-ASO-024: The contributions file for HR: the month's enabled instructions (CSV)",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/postings" : {
+      "get" : {
+        "operationId" : "listAssociationPostings",
+        "parameters" : [ {
+          "description" : "`UNPOSTED` (default) or `POSTED`",
+          "in" : "query",
+          "name" : "state",
+          "schema" : {
+            "enum" : [ "UNPOSTED", "POSTED" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "enum" : [ "SAVING", "PAYMENT", "LOT" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "`YYYY-MM`: the month of the movement's date",
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "pattern" : "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`date`, `number`, `total`, `postedAt`, with `-` for descending; default `date`, then the kind and the id",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationPostingListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-080: \"Integración contable\": the savings, payments and lots to post, or posted, with their lines",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/postings/{kind}/{id}" : {
+      "post" : {
+        "operationId" : "postAssociationMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "SAVING", "PAYMENT", "LOT" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssociationPostingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JsonNode"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-081: Post a savings record, a manual payment or an applied lot as one DI, with the accounts confirmed",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/postings/{kind}/{id}/void" : {
+      "post" : {
+        "operationId" : "voidAssociationPosting",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "SAVING", "PAYMENT", "LOT" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssociationPostingVoidRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationPostingResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-082: Void a movement's DI, by another person than whoever posted it; the movement goes back to the queue",
         "tags" : [ "ASO" ]
       }
     },

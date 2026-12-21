@@ -21,7 +21,7 @@ enum class PostingOrigin {
     /** Since slice 20d (ADR-0016 amendment 6): a payroll run's entry `PL`; since 20e and 20g its payments' entries `EG`. */
     PAYROLL,
 
-    /** Since T-ASOC S4 (BR-ASO-021): a loan's disbursement entry `EG`; S6's subledger entries `DI` join it. */
+    /** Since T-ASOC S4 (BR-ASO-021): a loan's disbursement entry `EG`; S6's subledger entries `DI` (savings, manual payments, applied lots) join it. */
     ASSOCIATION,
 }
 
@@ -247,6 +247,27 @@ enum class DocumentType(
      * copies no other entry's lines (so no exemption flag); the proof is the migration `aso_disbursement`. Voided by UC-ASO-054.
      */
     ASSOCIATION_DISBURSEMENT(PostingOrigin.ASSOCIATION),
+
+    /**
+     * A member's savings record (UC-ASO-081, T-ASOC S6; BR-ASO-029): its entry `DI`, dated the record's date and referenced `AS-<number>`,
+     * credits each positive part's account (a withdrawal's negative parts debit it) against one counterpart, with no dimension. It copies
+     * no other entry's lines; the proof is the migration `aso_posting`. Voided by UC-ASO-082.
+     */
+    ASSOCIATION_SAVING(PostingOrigin.ASSOCIATION),
+
+    /**
+     * A manual payment on a loan (UC-ASO-081, T-ASOC S6; BR-ASO-029): its entry `DI` credits the loan's stored receivable account the
+     * capital and an income account the interest, against one counterpart. A lot's own `LOTE` payment is never posted alone. Voided by
+     * UC-ASO-082.
+     */
+    ASSOCIATION_PAYMENT(PostingOrigin.ASSOCIATION),
+
+    /**
+     * An applied lot of discounts for HR (UC-ASO-081, T-ASOC S6; BR-ASO-029): one entry `DI` dated the applied return's payroll entry,
+     * the capital per stored receivable account and the interest, against one counterpart (`EMPLOYER_RECEIVABLE` by default). Voided by
+     * UC-ASO-082.
+     */
+    ASSOCIATION_LOT(PostingOrigin.ASSOCIATION),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

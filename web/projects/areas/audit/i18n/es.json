@@ -490,6 +490,10 @@
         "create": "Desembolso de préstamo registrado",
         "void": "Desembolso de préstamo anulado"
       },
+      "association_entry": {
+        "post": "Movimiento de la asociación contabilizado",
+        "void": "Contabilización de la asociación anulada"
+      },
       "association_exception": {
         "request": "Excepción de cuota solicitada",
         "decide": "Excepción de cuota resuelta",
