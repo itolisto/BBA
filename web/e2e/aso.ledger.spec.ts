@@ -81,8 +81,13 @@ test.describe('UC-ASO-080 UC-ASO-081 UC-ASO-082 The ledger integration on screen
       await expect(posted).toHaveAttribute('data-state', 'POSTED');
       await expect(posted.getByTestId('movement-entry')).toContainText('Partida');
       await expect(posted.getByTestId('movement-entry')).toContainText('por usted');
-      await expect(posted.locator('li[data-role="COUNTERPART"]')).toContainText(ACCOUNTS.counterpart);
-      await expect(posted.locator('li[data-role="SAVINGS_ORDINARY"]')).toContainText(ACCOUNTS.ordinary);
+      // A posted row lists the entry's own lines, which carry no role: by side and account (the counterpart debits, the savings credit).
+      await expect(posted.locator('li[data-side="DEBIT"]')).toHaveCount(1);
+      await expect(posted.locator('li[data-side="DEBIT"]')).toContainText(ACCOUNTS.counterpart);
+      await expect(posted.locator('li[data-side="DEBIT"]')).toContainText(moneyText(total, true));
+      await expect(posted.locator('li[data-side="CREDIT"]').filter({ hasText: ACCOUNTS.ordinary })).toContainText(
+        moneyText(saving.ordinary, true)
+      );
 
       // The poster cannot undo it: the button is off and says why, and the server refuses the same call (BR-APR-007).
       await expect(posted.getByTestId('void').getByRole('button')).toBeDisabled();
