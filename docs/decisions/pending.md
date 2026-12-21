@@ -2,16 +2,16 @@
 
 Every decision still waiting for an answer, one item per decision, grouped by who decides: the user, the accountant, the labour reviewer, the client. This file lists; it decides nothing, and every "as built" line below is a provisional choice, not an answer.
 Nothing here is decided until its decider answers. The answer then goes to `docs/decisions/register.md` (and, where it applies, into the rule, ADR or use case it changes) and the item leaves this file.
-Last reviewed 2026-12-14.
+Last reviewed 2026-12-21 (the V338 wave end: the labour reviewer's and the association's items added, the counts recounted).
 
 | Decider | Items |
 |---|---|
 | The user | 16 |
-| The accountant | 47 (28 headed items and 19 rows of the card table) |
-| The labour reviewer | 9 |
-| The client | 7 |
+| The accountant | 50 (31 headed items and 19 rows of the card table) |
+| The labour reviewer | 14 |
+| The client | 11 |
 
-Total 79. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 91. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -309,6 +309,20 @@ Total 79. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** Dated rows only; a year not typed has weekends as its only non-business days.
 - **Links.** `guatemala.md` "Pending", BR-TAX-025, BR-SAL-008, ADR-0012.
 
+### Conflict 62: ISR on the productivity incentive and the Q250 incentive bonus (V338, provisional)
+- **Question.** V338 counts the productivity incentive and the Q250 incentive bonus as income for the ISR on salaries (ASTRA338 L35242, L35247): the projected income is the month's wage plus the legal pay plus the productivity, the Q250 in it whether the worker has the IGSS agreement or not. Is each taxable? Our build counts the productivity incentive (V338 wins, V338:Q6) and keeps the Q250 out of the income, as the user kept it in R-42 (2026-12-13), until the accountant settles whether the incentive bonus's exemption holds. Also noted: V338's projection may count the current month twice (L35247 adds the month's salary and 25,000 on top of the gross); ours counts it once.
+- **Options.** (a) As built: the productivity incentive taxed, the Q250 not. (b) Both taxed, as V338. (c) Neither taxed (the incentive bonus's own exemption extended). No recommendation recorded.
+- **Provisional, as built.** (a) (Open conflict #62 in `backend/rules/README.md`; BR-PRL-028 revised, still Draft; a-72's annual projection unchanged).
+- **Blocks / if answered otherwise.** `PayrollCalculator.isrOf` and the operator's typed ISR (BR-PRL-061); a dated parameter if the exemption has a ceiling.
+- **Links.** Conflict #62, BR-PRL-028, BR-PRL-044, BR-PRL-045, a-72, a-18; R-42.
+
+### The association's accounts: the roles and defaults left unset (ADR-0030, provisional)
+- **Question.** (1) The roles `CASH`, `SALARIES_PAYABLE` and `YEAR_RESULT` are left unset in the association's company (`…0003`; ADR-0030's question 7): which accounts of its own chart do they name? Without them a legacy `CERRADA` run's payment (`SALARIES_PAYABLE`), a card settlement and the year close answer `PRL_SYSTEM_ACCOUNT_MISSING`, `TRE_SYSTEM_ACCOUNT_MISSING` and `PER_SYSTEM_ACCOUNT_MISSING`; the association pays no payroll today and sells nothing, so only the year close matters. (2) Seven of BR-ASO-002's nine default accounts are unset (`SAVINGS_ORDINARY`, `SAVINGS_EXTRAORDINARY`, `EMPLOYER_RECEIVABLE` and the four `LOAN_*`; only `EMPLOYER_CONTRIBUTION` 312 and `INTEREST_INCOME` 42102 are seeded): which account each posts to? (3) The disbursement's debit account, and the `LOAN_*` default, must be a posting account whose code starts with 112 (V338 L28353; coordinator's ruling 2026-12-20): is the whole group 112 right for a loan's receivable? (4) The counterpart of a savings deposit, a withdrawal or a payment is an account the poster names, never a bank account's ledger account, a system role's account or a subledger group (BR-ASO-029, provisional). **Naming `CASH` would not help:** a system-role account is refused as a counterpart (`SYSTEM_ROLE`), so a cash deposit would still have no counterpart. Which account takes the association's cash and its bank deposits? (5) The families and income-statement sections of the association's chart (ADR-0030 question 6).
+- **Options.** (a) Name the roles and the seven defaults from the association's chart and keep the counterpart rule. (b) Name them and let the counterpart be the association's own bank accounts through a treasury path (backlog B-048). (c) Leave them unset, the poster naming every account. No recommendation recorded.
+- **Provisional, as built.** (c): only two defaults are seeded; the poster names the rest; the year close is blocked until `YEAR_RESULT` is named.
+- **Blocks / if answered otherwise.** Seed 200, `association_account_default` and the roles (UC-COA-007); (b) a treasury use case (B-048); the first year close of the association.
+- **Links.** ADR-0030 (questions 6 and 7), BR-ASO-002, BR-ASO-021, BR-ASO-029, BR-COA-007; `docs/decisions/lists/v338/T-ASOC.md` ("Taken provisionally", S1 stage 3, S4 stage 3, S6 stage 1); B-048.
+
 ### Accountant's recommended-option cards
 Cards whose recommended or chosen option is already built and which the page did not answer, or answered only in part; each waits for the accountant's confirmation. Any other answer is a rule revision plus the code named.
 
@@ -360,9 +374,23 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 
 ### BR-PRL-058: the limits of a judicial deduction (V338, provisional)
 - **Question.** Does a court-ordered withholding from pay (retención judicial) have a legal limit (Código de Trabajo arts. 96 and 97) that the run must apply? V338 takes the typed amount as it is.
-- **Provisional, as designed.** The typed amount is withheld whole, with its court order's reference; the limits are not applied; the net never goes below 0 (RUN-4, 2026-12-20; not built).
+- **Provisional, as designed.** The typed amount is withheld whole, with its court order's reference; the limits are not applied; the net never goes below 0 (RUN-4, designed 2026-12-20, built since: migration `V20261219062100__prl_run_deductions` is on main).
 - **Blocks / if answered otherwise.** A cap per employee and month in the deduction's check, with a refusal code.
 - **Links.** BR-PRL-058; `docs/decisions/lists/v338/T-PRL-RUN.md` "RUN-4".
+
+### Conflict 43: recovering a debt in one run against art. 99's five periods (V338:Q13, provisional)
+- **Question.** BR-PRL-014 (Draft) says an employer-worker debt is recovered in at least five pay periods unless the worker pays faster (Código de Trabajo art. 99). V338 recovers in one run (a) an extraordinary salary advance, whole, in the month's settlement (BR-PRL-059; ASTRA338 L35155-35163), (b) a loan's whole balance as one month's instalment, which the preparer may type (BR-PRL-060; L35204), and the user chose (c) that an advance the settlement could not absorb is netted whole and first by the next settlement (BR-PRL-056, V338:Q13). Does art. 99 forbid any of the three, or are they allowed because the worker asked for the advance or authorised the loan in writing?
+- **Options.** (a) As built: all three, whole, in one run. (b) The five-period minimum for each: the carried balance and a loan's override recovered in instalments over at least five periods. (c) As built, plus the worker's written consent recorded for each recovery. No recommendation recorded.
+- **Provisional, as built.** (a) (V338:Q6, V338:Q7, V338:Q13; Open conflict #43 in `backend/rules/README.md`; BR-PRL-014's text unchanged; the use cases marked provisional).
+- **Blocks / if answered otherwise.** (b) changes the carry in `payroll_advance_carried`, the loan override's range and the extraordinary advance's recovery (UC-PRL-017, 020, 055, 088); (c) adds a field and a check.
+- **Links.** Conflict #43, BR-PRL-014, BR-PRL-056, BR-PRL-059, BR-PRL-060; register V338:Q13; `docs/decisions/lists/v338/T-PRL-RUN.md` "Conflicts" and "Questions for the labour reviewer" 2.
+
+### The advance's earned ceiling and a suspension (V338, provisional)
+- **Question.** The fortnight advance (BR-PRL-054) may not exceed what the employee has earned to the month's end: `floor(salary x days in service in the month up to the day / 30)`, less the absence losses of approved documents (V338 L34975-34982; `PRL_ADVANCE_OVER_CEILING`), and an amount above what is earned to the 15th needs a confirmation (L35700-35706). Is that ceiling right under the labour law, and should a suspension (IGSS) or an unpaid absence force the advance's omission instead of only lowering the ceiling? The list promised this question for the labour reviewer (`T-PRL-RUN.md`, "Questions for the labour reviewer" 4) and it was not written.
+- **Options.** (a) As built: the earned ceiling, less the absence losses of approved documents; the advance is omitted (held) for a `SALARIO_FIJO` file whose suspension is in force at the cut and for a file with a Baja dated on or before the cut, never for a guard on account of a suspension (V338:Q11). (b) Any suspension or unpaid absence in force at the cut omits the advance, guards included. No recommendation recorded.
+- **Provisional, as built.** (a) (RUN-2, 2026-12-19; V338:Q7, V338:Q10, V338:Q11).
+- **Blocks / if answered otherwise.** (b) is a roster rule of the advance cut (UC-PRL-019, 081, 085) and BR-PRL-054.
+- **Links.** BR-PRL-054, BR-PRL-055, BR-PRL-075; `docs/decisions/lists/v338/T-PRL-RUN.md` RUN-2.
 
 ### c-15: who is the labour reviewer
 - **Question.** (Blank on the page: no option, no note.) Who reviews payroll and labour rules? `BR-PRL.md` line 5 says "a labour lawyer"; `docs/domain/guatemala.md` says "to be named by the user; until named, every rule in this column stays Draft"; the review of 2026-12-02 (4i) records the user saying a labour reviewer had reviewed the Laboral cards while c-15 stayed blank.
@@ -460,6 +488,13 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Provisional, as built.** Assumed aliases in `DTE_HEADER_ALIASES` (`web/projects/areas/integrations/src/dte-csv.ts`).
 - **Blocks / if answered otherwise.** Only the alias table changes.
 - **Links.** B-004, UseCase-INT.md.
+
+### The association: UNICO interest, the treasurer's view of accounts, who posts and voids, and the loan wording (ADR-0030, provisional)
+- **Question.** (1) After an extra payment on a `UNICO` loan (one payment at maturity, simple interest on days over a base), the revised plan's interest is simple interest on the remaining balance over the full term; V338 gives no rule for it (T-ASOC S5 stage 1, "my choice, to confirm"). Is that right? (2) `TESORERIA` holds `association_member.bank_read`, so the treasurer sees a member's whole account number to make a transfer; without it the number is masked to its last four characters. Should the treasurer see it whole? (3) Who posts and who voids the association's movements (`association_entry.post` and `.void`: `CONTADOR` and `ADMIN`; `.read`: `CONTADOR`, `AUDITOR`, `ADMIN`; no bar between a movement's recorder and its poster or voider, a voider always another person)? The same question for the other documents' holders (lots, payments, exceptions: `ASO_OPERACIONES`, `TESORERIA`, `ASO_GERENCIA`, `ASO_JUNTA`, `CONTADOR`). (4) ADR-0030's client questions: which employer feeds the payroll deductions (only the third company, by Excel, or also ASTRA's association fee on 211020301), the savings yield rate, the rate of the Q100,000.01 to 101,000.00 band, the Gerencia limit, and the contract and pagaré wording, which V338 marks "pendiente de revisión legal" (the print data carries `TEST_MODEL_PENDING_LEGAL_REVIEW`).
+- **Options.** (1) a: as built; b: another rule the client names. (2) a: whole for `TESORERIA`, as built; b: masked for the treasurer too. (3) as built, or other holders the client names. No recommendation recorded.
+- **Provisional, as built.** (1) a. (2) a (S4 stage 3, 2026-12-20). (3) As in `PERMISSIONS.md`, every holder marked provisional. (4) The values the seed holds, the wording V338's.
+- **Blocks / if answered otherwise.** `Amortisation.remaining` (1); the profile grants of `association_member.bank_read` (2) and of `association_entry.*`, `association_lot.*`, `association_payment.*`, `association_exception.*` (3); the print texts and the settings rows (4).
+- **Links.** ADR-0030 "Questions for `docs/decisions/pending.md`", BR-ASO-022, BR-ASO-029, BR-ASO-033; `docs/decisions/lists/v338/T-ASOC.md` "Taken provisionally" and the S4 and S5 build logs.
 
 ## Review queues
 
