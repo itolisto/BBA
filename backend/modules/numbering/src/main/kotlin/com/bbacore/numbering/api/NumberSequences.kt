@@ -14,4 +14,14 @@ interface NumberSequences {
         type: String,
         year: Int,
     ): String
+
+    /**
+     * The number [next] would give now for [type] and [year], without taking it: the counter does not move and no lock is held, so a
+     * concurrent document may take it first. For a preview a person confirms (an issue that shows its number); the number is taken
+     * with [next] in the transaction of the confirmation, the only call that guarantees the series has no gap.
+     */
+    fun peek(
+        type: String,
+        year: Int,
+    ): String
 }

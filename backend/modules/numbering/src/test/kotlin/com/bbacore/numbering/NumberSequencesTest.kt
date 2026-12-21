@@ -33,6 +33,23 @@ class NumberSequencesTest : AbstractApiTest() {
     }
 
     @Test
+    fun `peek shows the next number without taking it`() {
+        val tenant = TestTenants.create()
+
+        val read =
+            tenantTransaction.execute(tenant) {
+                val first = numbers.peek("LOT", 2026)
+                val again = numbers.peek("LOT", 2026)
+                val taken = numbers.next("LOT", 2026)
+                Triple(first, again, taken) to numbers.peek("LOT", 2026)
+            }
+
+        assertEquals(Triple("LOT-2026-000001", "LOT-2026-000001", "LOT-2026-000001"), read.first)
+        assertEquals("LOT-2026-000002", read.second)
+        assertEquals("LOT-2027-000001", tenantTransaction.execute(tenant) { numbers.peek("LOT", 2027) })
+    }
+
+    @Test
     fun `a transaction that rolls back leaves no gap and no number is reused`() {
         val tenant = TestTenants.create()
         tenantTransaction.execute(tenant) { numbers.next("DI", 2026) }
