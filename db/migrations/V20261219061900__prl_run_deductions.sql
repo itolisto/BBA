@@ -864,3 +864,30 @@ BEGIN
   RETURN NEW;
 END
 $$;
+
+-- ---- a withdrawn Alta leaves no claim (BR-PRL-059; db-reviewer 2026-12-20) ---------------------------------------------------------------
+-- The release of a held case answered RETIRAR_ALTA frees the employee's decisions in the same transaction (the application, through
+-- SalaryAdvances.releaseEmployees). This proves it at commit: a case RESUELTA as RETIRAR_ALTA leaves no live DESCONTAR decision of its run on an
+-- advance of its employee, so no claim stays on an advance that nothing will recover.
+CREATE FUNCTION payroll_held_case_withdrawn_check() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.payroll_employee pe
+               JOIN public.advance av ON av.tenant_id = pe.tenant_id AND av.employee_id = pe.employee_id
+               JOIN public.salary_advance_decision d ON d.tenant_id = av.tenant_id AND d.advance_id = av.id
+              WHERE pe.tenant_id = NEW.tenant_id AND pe.id = NEW.payroll_employee_id AND d.payroll_run_id = NEW.run_id
+                AND d.decision = 'DESCONTAR' AND d.status <> 'LIBERADA') THEN
+    RAISE EXCEPTION 'payroll_held_case %: a withdrawn Alta leaves no live discount of a salary advance in the run (BR-PRL-059)', NEW.id
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END
+$$;
+REVOKE EXECUTE ON FUNCTION payroll_held_case_withdrawn_check() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION payroll_held_case_withdrawn_check() TO bba_app;
+
+CREATE CONSTRAINT TRIGGER payroll_held_case_withdrawn_tg AFTER INSERT OR UPDATE ON payroll_held_case
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.stage = 'RESUELTA' AND NEW.outcome = 'RETIRAR_ALTA')
+  EXECUTE FUNCTION payroll_held_case_withdrawn_check();
