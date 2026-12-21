@@ -3,6 +3,7 @@ package com.bbacore.payroll.prl.operator
 import com.bbacore.payroll.prl.PayFrequency
 import com.bbacore.payroll.prl.RunKind
 import com.bbacore.payroll.prl.RunStatus
+import com.bbacore.payroll.prl.control.EntryDimensionRow
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -101,4 +102,36 @@ internal data class OperatorReportResponse(
     val excludedSource: String,
     @field:Schema(description = "The fingerprint of the run's frozen personnel annex; null while it has none")
     val annexFingerprint: String?,
+    @field:Schema(
+        description =
+            "UC-PRL-093 (V3-C11): the NOM and the PROV the run would post, netted per branch, cost centre, business line and " +
+                "project: the run's own readout, which refuses nothing; empty for an `ANTICIPO` and a benefit run",
+    )
+    val dimensionBalance: List<EntryDimensionRow>,
+    @field:Schema(description = "True when every row of `dimensionBalance` nets")
+    val dimensionBalanced: Boolean,
+)
+
+/** UC-PRL-019, UC-PRL-091: an employee's card as the run's response shows it. */
+internal data class RunEmployeeCard(
+    val savedBy: UUID,
+    val savedByName: String?,
+    val savedAt: Instant,
+    @field:Schema(description = "For a draft run: whether the saved stamp is the one computed now; null once the run has left its draft")
+    val current: Boolean?,
+)
+
+/** UC-PRL-019, UC-PRL-092: the run's latest operator report as the run's response shows it. */
+internal data class RunOperatorReport(
+    val id: UUID,
+    val number: String,
+    val revision: Int,
+    val generatedBy: UUID,
+    val generatedByName: String?,
+    val generatedAt: Instant,
+    val checkedBy: UUID?,
+    val checkedByName: String?,
+    val checkedAt: Instant?,
+    @field:Schema(description = "For a draft run: whether the report's stamp is the one computed now; null once the run has left its draft")
+    val current: Boolean?,
 )

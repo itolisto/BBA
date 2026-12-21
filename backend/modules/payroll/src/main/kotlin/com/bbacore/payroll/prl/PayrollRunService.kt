@@ -26,6 +26,7 @@ import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.Employees
 import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.payroll.prl.control.EntryDimensionBalance
+import com.bbacore.payroll.prl.control.EntryDimensionRow
 import com.bbacore.payroll.prl.hr.ControlRefusal
 import com.bbacore.payroll.prl.hr.MovementViews
 import com.bbacore.payroll.prl.hr.PersonnelAnnexes
@@ -33,6 +34,7 @@ import com.bbacore.payroll.prl.hr.PersonnelControl
 import com.bbacore.payroll.prl.hr.PersonnelControlGate
 import com.bbacore.payroll.prl.hr.PersonnelMovements
 import com.bbacore.payroll.prl.hr.Refusal
+import com.bbacore.payroll.prl.operator.OperatorRunReads
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -92,6 +94,7 @@ internal class PayrollRunService(
     private val advanceLedger: PayrollAdvanceLedger,
     private val monthlyEntries: MonthlyEntryService,
     private val deductions: RunDeductionChecks,
+    private val operatorReads: OperatorRunReads,
 ) {
     internal class Run(
         val id: UUID,
@@ -611,6 +614,34 @@ internal class PayrollRunService(
                 .firstNotNullOfOrNull { round -> round.steps.lastOrNull { it.kind == StepKind.REJECT } }
                 ?.reason
 
+    /**
+     * UC-PRL-019, UC-PRL-093 (V3-C11): the four-dimension readout of the entry [run] would post, a function of the preview's own lines; the runs
+     * that post a NOM and a PROV only (every other kind answers none).
+     */
+    private fun dimensionsOf(
+        run: Run,
+        preview: List<EntryPreviewLine>,
+    ): List<EntryDimensionRow> =
+        if (run.kind == RunKind.ORDINARIA || run.kind == RunKind.COMPLEMENTARIA) EntryDimensionBalance.of(preview) else emptyList()
+
+    /** The readout of [run] as the operator report shows it (UC-PRL-093): the same rows as the run's own response. */
+    internal fun dimensionReadout(run: Run): List<EntryDimensionRow> =
+        dimensionsOf(
+            run,
+            (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), run.kind)).map { group ->
+                EntryPreviewLine(
+                    role = group.role,
+                    accountId = null,
+                    debit = group.debit,
+                    credit = group.credit,
+                    branchId = group.branchId,
+                    costCenterId = group.costCentreId,
+                    businessLineId = group.businessLineId,
+                    projectId = group.projectId,
+                )
+            },
+        )
+
     private fun responseOf(run: Run): PayrollRunResponse {
         val staff = withLoanBalances(staff(run.id), run)
         val round = run.roundId?.let { approvals.summaries(listOf(it))[it] }
@@ -642,9 +673,10 @@ internal class PayrollRunService(
                     projectId = group.projectId,
                 )
             }
-        // UC-PRL-019 (V3-C11): the four-dimension readout, a function of the same preview lines; the runs that post a NOM and a PROV only.
-        val dimensions =
-            if (run.kind == RunKind.ORDINARIA || run.kind == RunKind.COMPLEMENTARIA) EntryDimensionBalance.of(preview) else emptyList()
+        val dimensions = dimensionsOf(run, preview)
+        // UC-PRL-091..093: the cards and the latest operator report, read from their stores with the stamps computed now (no write).
+        val cards = operatorReads.cards(run)
+        val staffOut = if (cards == null) staff else staff.map { it.copy(card = cards[it.fileId]) }
         return PayrollRunResponse(
             id = run.id,
             number = run.number,
@@ -688,7 +720,8 @@ internal class PayrollRunService(
             stale = run.stale,
             approval = round?.let { approvalOf(it, names) },
             returnReason = lastReturnReason(run.id),
-            employees = staff,
+            employees = staffOut,
+            operatorReport = operatorReads.latestReport(run),
             pendingEmployees =
                 if (run.status == RunStatus.BORRADOR && (run.kind == RunKind.ORDINARIA || run.kind == RunKind.ANTICIPO)) {
                     documents.pendingFiles(staff.map { it.fileId }, run.periodStart, run.periodEnd)

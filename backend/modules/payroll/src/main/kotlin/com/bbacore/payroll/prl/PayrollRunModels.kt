@@ -2,6 +2,8 @@ package com.bbacore.payroll.prl
 
 import com.bbacore.approval.api.RoundStatus
 import com.bbacore.payroll.prl.control.EntryDimensionRow
+import com.bbacore.payroll.prl.operator.RunEmployeeCard
+import com.bbacore.payroll.prl.operator.RunOperatorReport
 import com.bbacore.platform.api.list.PageInfo
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -149,6 +151,11 @@ internal data class RunEmployeeResponse(
     val chequeNumber: String?,
     @field:Schema(description = "T-PRL P3, UC-PRL-019: the employee's loan balance before this run's instalment; null with no loan")
     val loanBalance: Long?,
+    @field:Schema(
+        description =
+            "UC-PRL-019, UC-PRL-091: the employee's saved card; null for a run with no cards and for an employee with none saved yet",
+    )
+    val card: RunEmployeeCard? = null,
     val lines: List<RunLineResponse>,
 )
 
@@ -238,6 +245,8 @@ internal data class PayrollRunResponse(
     )
     val returnReason: String?,
     val employees: List<RunEmployeeResponse>,
+    @field:Schema(description = "UC-PRL-019, UC-PRL-092: the run's latest operator report; null when none was generated")
+    val operatorReport: RunOperatorReport?,
     @field:Schema(
         description =
             "T-PRL P3, UC-PRL-019: the codes of the run's employees with a pay change or a staff document still `PENDIENTE` that the " +

@@ -11,6 +11,7 @@ import com.bbacore.payroll.prl.PayrollRunService
 import com.bbacore.payroll.prl.PrlErrorCode
 import com.bbacore.payroll.prl.RunKind
 import com.bbacore.payroll.prl.RunStatus
+import com.bbacore.payroll.prl.control.EntryDimensionBalance
 import com.bbacore.payroll.prl.hr.ControlRefusal
 import com.bbacore.payroll.prl.hr.PersonnelAnnexStore
 import com.bbacore.payroll.prl.hr.PersonnelControl
@@ -158,6 +159,7 @@ internal class OperatorReportService(
                 )
             }
         val frozen = annexes.latest(run.id)
+        val dimensions = runs.dimensionReadout(run)
         return OperatorReportResponse(
             id = row.id,
             runId = run.id,
@@ -189,6 +191,8 @@ internal class OperatorReportService(
             excluded = if (draft) rosterExclusions(run) else annexExclusions(frozen?.annex),
             excludedSource = if (draft) ROSTER else ANNEX,
             annexFingerprint = frozen?.fingerprint,
+            dimensionBalance = dimensions,
+            dimensionBalanced = EntryDimensionBalance.balanced(dimensions),
         )
     }
 

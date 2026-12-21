@@ -4,6 +4,7 @@ import com.bbacore.payroll.prl.hr.PersonnelAnnexBuilder
 import com.bbacore.platform.api.tenant.TenantTransaction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -15,8 +16,8 @@ import java.util.UUID
 /**
  * UC-PRL-092 and UC-PRL-093 (T-PRL-RUN RUN-5, read-only half; BR-PRL-062): the operator report of a draft run and its reading. The fortnight is
  * the second of November 2026 (`Q2`), the clock is 1 December 2026, every person is invented. TC-PRL-092-09..12 and TC-PRL-093-05 belong to the
- * submission's gate (built after RUN-4), TC-PRL-092-14 and TC-PRL-093-08 are the web's, and TC-PRL-093-04 (the four-dimension readout) waits for the
- * readout of UC-PRL-019.
+ * submission's gate (built after RUN-4), TC-PRL-092-14 and TC-PRL-093-08 are the web's. TC-PRL-093-04 is covered by its administrators' half (the guard's
+ * tuples that do not net are `PaymentControlApiTest`'s TC-PRL-019-31, the same rows). TC-PRL-019-33 and its tenant half are here too.
  */
 class OperatorReportApiTest : OperatorApiTestBase() {
     private val hex = Regex("[0-9a-f]{64}")
@@ -351,6 +352,63 @@ class OperatorReportApiTest : OperatorApiTestBase() {
         assertEquals(listOf("AD-1"), read.read<List<String>>("$.employees[*].code"))
         assertNull(read.read<Any?>("$.employees[0].card"))
         assertEquals(true, read.read<Boolean>("$.current"))
+        assertEquals(emptyList<Any>(), read.read<List<Any>>("$.dimensionBalance"))
+        assertEquals(true, read.read<Boolean>("$.dimensionBalanced"))
+        val live = c.hr.get("$runs/$advance").andExpect(status().isOk)
+        assertNull(live.read<Any?>("$.employees[0].card"))
+        assertEquals(id, live.read<String>("$.operatorReport.id"))
+    }
+
+    @Test
+    fun `TC-PRL-093-04 the readout in the report is the run's own`() {
+        val c = Company()
+        val (run) = ready(c)
+        val id = c.generate(run).andExpect(status().isCreated).read<String>("$.id")
+        val read = c.reader.get("$reports/$id").andExpect(status().isOk)
+        val live = c.hr.get("$runs/$run").andExpect(status().isOk)
+        val rows = read.read<List<Map<String, Any?>>>("$.dimensionBalance")
+        assertTrue(rows.isNotEmpty())
+        assertEquals(live.read<Any?>("$.dimensionBalance"), read.read<Any?>("$.dimensionBalance"))
+        assertEquals(live.read<Any?>("$.dimensionBalanced"), read.read<Any?>("$.dimensionBalanced"))
+        assertEquals(rows.all { it["balanced"] == true }, read.read<Boolean>("$.dimensionBalanced"))
+        assertEquals("NOM", rows.first()["document"]) // the NOM rows come before the PROV rows
+    }
+
+    @Test
+    fun `TC-PRL-019-33 the cards and the report on the run`() {
+        val c = Company()
+        val f1 = c.file("R-1")
+        val f2 = c.file("R-2")
+        val other = Company()
+        val period = c.fortnight()
+        val run = c.prepare(period)
+        val bare = c.hr.get("$runs/$run").andExpect(status().isOk)
+        assertNull(bare.read<Any?>("$.operatorReport"))
+        assertEquals(listOf(null, null), bare.read<List<Any?>>("$.employees[*].card"))
+        c.saveCard(run, f1).andExpect(status().isCreated)
+        val one = c.hr.get("$runs/$run").andExpect(status().isOk)
+        assertEquals(true, one.read<Boolean>("$.employees[0].card.current"))
+        assertNull(one.read<Any?>("$.employees[1].card"))
+        assertEquals(c.one("SELECT saved_by FROM payroll_run_card WHERE run_id = '$run'"), one.read<String>("$.employees[0].card.savedBy"))
+        assertNotNull(one.read<String>("$.employees[0].card.savedAt"))
+        c.saveCard(run, f2).andExpect(status().isCreated)
+        val id = c.generate(run).andExpect(status().isCreated).read<String>("$.id")
+        val made = c.hr.get("$runs/$run").andExpect(status().isOk)
+        assertEquals(id, made.read<String>("$.operatorReport.id"))
+        assertEquals(1, made.read<Int>("$.operatorReport.revision"))
+        assertEquals(c.one("SELECT number FROM payroll_run WHERE id = '$run'") + "-OP1", made.read<String>("$.operatorReport.number"))
+        assertEquals(true, made.read<Boolean>("$.operatorReport.current"))
+        assertNull(made.read<Any?>("$.operatorReport.checkedBy"))
+        assertEquals(
+            c.one("SELECT generated_by FROM payroll_operator_report WHERE run_id = '$run'"),
+            made.read<String>("$.operatorReport.generatedBy"),
+        )
+        c.entry(period, f1, 30_000).andExpect(status().isCreated)
+        c.recompute(run)
+        val stale = c.hr.get("$runs/$run").andExpect(status().isOk)
+        assertEquals(listOf(false, true), stale.read<List<Boolean>>("$.employees[*].card.current"))
+        assertEquals(false, stale.read<Boolean>("$.operatorReport.current"))
+        other.hr.get("$runs/$run").expectError(404, "RESOURCE_NOT_FOUND")
     }
 
     @Test
