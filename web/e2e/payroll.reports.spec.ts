@@ -238,7 +238,8 @@ test.describe('UC-PRL-094 The payment-control report is a permission, not a prof
   }) => {
     for (const email of [USERS.finance, USERS.contador]) {
       const page = await personPage(browser, email);
-      const errors = new ConsoleErrors().watch(page);
+      const errors = new ConsoleErrors();
+      errors.watch(page);
       try {
         await page.goto('/nomina/reportes');
         await expect(page.getByTestId('report-kind')).toBeVisible();
@@ -260,7 +261,8 @@ test.describe('UC-PRL-094 The payment-control report is a permission, not a prof
     browser
   }) => {
     const page = await personPage(browser, USERS.hr);
-    const errors = new ConsoleErrors().watch(page);
+    const errors = new ConsoleErrors();
+    errors.watch(page);
     try {
       await page.goto('/nomina/reportes');
       await expect(page.getByTestId('report-kind')).toBeVisible();

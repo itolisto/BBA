@@ -395,7 +395,8 @@ test.describe.serial('UC-PRL-091..093 The operator cards and report on the run p
     browser
   }) => {
     test.setTimeout(180_000);
-    const errors = new ConsoleErrors().watch(page);
+    const errors = new ConsoleErrors();
+    errors.watch(page);
     await signIn(page, USERS.hr);
     const employeeId = await createVerifiedEmployee(browser, `Administrador fichas e2e ${Date.now()}`);
     let fileId: string | null = null;
@@ -403,7 +404,8 @@ test.describe.serial('UC-PRL-091..093 The operator cards and report on the run p
     const operations = await personPage(browser, USERS.operations);
     const contador = await personPage(browser, USERS.contador);
     const finance = await personPage(browser, USERS.finance);
-    const readerErrors = new ConsoleErrors().watch(contador);
+    const readerErrors = new ConsoleErrors();
+    readerErrors.watch(contador);
     try {
       const code = freshEmployeeCode();
       fileId = (await openFile(page, employeeId, code)).id;
@@ -416,7 +418,7 @@ test.describe.serial('UC-PRL-091..093 The operator cards and report on the run p
       await expect(row).toHaveAttribute('data-state', 'MISSING');
       await expect(row.getByTestId('card-state')).toHaveText('Pendiente');
       await expect(page.getByTestId('operator-report-panel').getByTestId('report-none')).toBeVisible();
-      await expect(page.getByTestId('generate-report')).toBeDisabled();
+      await expect(page.getByTestId('generate-report').locator('button')).toBeDisabled();
       await expect(page.getByTestId('report-blocked')).toBeVisible();
 
       // Saving a card records who and when, and leaves the run as it was.
@@ -472,7 +474,7 @@ test.describe.serial('UC-PRL-091..093 The operator cards and report on the run p
       await expect(panel.getByTestId('report-state')).toHaveAttribute('data-state', 'STALE');
       await expect(panel.getByTestId('report-state')).toHaveText('Desactualizado');
       await expect(panel.getByTestId('report-stale')).toBeVisible();
-      await expect(page.getByTestId('generate-report')).toBeDisabled();
+      await expect(page.getByTestId('generate-report').locator('button')).toBeDisabled();
       await expect(page.getByTestId('operator-hint')).toHaveAttribute('data-block', 'CARDS');
       await expect(send).toBeDisabled();
       await page.getByTestId('save-all-cards').click();

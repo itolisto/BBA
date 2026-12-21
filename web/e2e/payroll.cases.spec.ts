@@ -145,7 +145,8 @@ test.describe.serial('UC-PRL-074..080 Held cases and the lot', () => {
 
   test('TC-PRL-094-10 Gerencia reads the payment control while the case is open: the lot to pay, the held employee marked', async () => {
     const { finance } = people;
-    const errors = new ConsoleErrors().watch(finance);
+    const errors = new ConsoleErrors();
+    errors.watch(finance);
     await finance.goto(`/nomina/reportes?informe=PAYMENT_CONTROL&planilla=${runId}`);
     // Nothing is paid yet, so the run is on its way: pending payment (or partial, while a case is open).
     await expect(finance.getByTestId('control-state')).toHaveAttribute('data-state', /^(PENDING_PAYMENT|PARTIAL_PAYMENT)$/);
@@ -210,7 +211,8 @@ test.describe.serial('UC-PRL-074..080 Held cases and the lot', () => {
 
   test('TC-PRL-094-10 the paid lot is reconciled: its reference, the entries and a difference of zero', async () => {
     const { treasury, finance } = people;
-    const errors = new ConsoleErrors().watch(finance);
+    const errors = new ConsoleErrors();
+    errors.watch(finance);
     let run: RunJson = await readRun(treasury, runId);
     const lot = run.lots[0];
     const reference = `TR-E2E-${Date.now()}`;
