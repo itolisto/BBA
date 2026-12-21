@@ -131,6 +131,7 @@ const SIZE = 50;
                 <th scope="col" class="hide-sm">{{ 'association.members.list.bank' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'association.members.list.instruction' | translate }}</th>
                 <th scope="col">{{ 'association.members.list.status' | translate }}</th>
+                <th scope="col">{{ 'association.members.list.statement' | translate }}</th>
               </tr>
             </thead>
             <tbody>
@@ -165,6 +166,11 @@ const SIZE = 50;
                       [tone]="statusTone(member.status)"
                       [label]="'association.members.status.' + member.status | translate"
                     />
+                  </td>
+                  <td>
+                    <a class="name" data-testid="member-statement" [routerLink]="['/asociacion/estado-de-cuenta', member.id]">{{
+                      'association.members.list.statementLink' | translate
+                    }}</a>
                   </td>
                 </tr>
               }

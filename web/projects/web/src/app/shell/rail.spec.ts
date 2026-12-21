@@ -312,7 +312,11 @@ describe('the rail catalogue against the real menu', () => {
       'asoc-loans',
       'asoc-approvals',
       'asoc-lots',
-      'asoc-exceptions'
+      'asoc-exceptions',
+      'asoc-statement',
+      'asoc-board',
+      'asoc-ledger',
+      'asoc-mobile'
     ]);
     // T-ASOC S4: Treasury's "Desembolso de préstamos" names its group in its own entry, so it closes Tesorería (V338 lists it second).
     expect(

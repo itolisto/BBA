@@ -357,13 +357,21 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
             return id to number
         }
 
-        /** What S6 will do: the payment gets an entry (the table's guards are set aside for this one statement). */
-        fun markPosted(payment: String) =
-            execEach(
-                "ALTER TABLE association_loan_payment DISABLE TRIGGER association_loan_payment_guard_tg",
-                "UPDATE association_loan_payment SET entry_id = '${UUID.randomUUID()}' WHERE id = '$payment'",
-                "ALTER TABLE association_loan_payment ENABLE TRIGGER association_loan_payment_guard_tg",
-            )
+        /**
+         * Posts the manual payment for real (UC-ASO-081): the counterpart is the bank's ledger account and the interest goes to `42`
+         * (the chart's financial income), so no default account is needed; the poster is another person each time.
+         */
+        fun markPosted(payment: String) {
+            val poster = person(AsoPermissions.ENTRY_READ, AsoPermissions.ENTRY_POST)
+            val body = """{"counterpartAccountId":"${accounts.getValue("52")}","interestAccountId":"${accounts.getValue("42")}"}"""
+            val answer =
+                poster.client.post(
+                    "$base/postings/PAYMENT/$payment",
+                    body,
+                    mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+                )
+            assertEquals(200, answer.andReturn().response.status, answer.andReturn().response.contentAsString)
+        }
 
         /** A manual payment of a full instalment made a lot's row, as the applied lot would have written it. */
         fun makeLotRow(

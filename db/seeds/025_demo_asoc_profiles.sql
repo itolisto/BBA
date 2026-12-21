@@ -133,6 +133,29 @@ INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
   ('CONTADOR', 'association_lot.read'),
   ('CONTADOR', 'association_payment.void'),
   ('AUDITOR', 'association_lot.read');
+-- Slice S6 stage 2's one (T-ASOC; BR-ASO-031, BR-ASO-032), PROVISIONAL (the client confirms the profiles): association_report.read reads the Board
+-- report and the association's whole log (UC-ASO-085, UC-ASO-087): the Junta, the Gerencia and the three seats of the Board, the accountant, the
+-- auditor and ADMIN. Never ASO_OPERACIONES (the log shows who did what, the Board's view is not the operator's) and never TESORERIA.
+INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
+  ('ADMIN', 'association_report.read'),
+  ('ASO_GERENCIA', 'association_report.read'),
+  ('ASO_JUNTA', 'association_report.read'),
+  ('ASO_PRESIDENCIA', 'association_report.read'),
+  ('ASO_VICEPRESIDENCIA', 'association_report.read'),
+  ('ASO_TESORERIA_JD', 'association_report.read'),
+  ('CONTADOR', 'association_report.read'),
+  ('AUDITOR', 'association_report.read');
+-- Slice S6 stage 1's three (T-ASOC; BR-ASO-029), PROVISIONAL (the client confirms the profiles): association_entry.read reads the posting queue
+-- (UC-ASO-080): CONTADOR, AUDITOR and ADMIN; association_entry.post posts a movement (UC-ASO-081): CONTADOR and ADMIN;
+-- association_entry.void voids a posting (UC-ASO-082): CONTADOR and ADMIN, never the poster (BR-APR-007): the demo's contador3 and admin3 are two people who both hold post and void, so one posts and the other voids. Never a seat profile, ASO_OPERACIONES nor TESORERIA.
+INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
+  ('ADMIN', 'association_entry.read'),
+  ('ADMIN', 'association_entry.post'),
+  ('ADMIN', 'association_entry.void'),
+  ('CONTADOR', 'association_entry.read'),
+  ('CONTADOR', 'association_entry.post'),
+  ('CONTADOR', 'association_entry.void'),
+  ('AUDITOR', 'association_entry.read');
 
 DO $$
 DECLARE

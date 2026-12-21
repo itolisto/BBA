@@ -492,6 +492,10 @@
         "create": "Desembolso de préstamo registrado",
         "void": "Desembolso de préstamo anulado"
       },
+      "association_entry": {
+        "post": "Movimiento de la asociación contabilizado",
+        "void": "Contabilización de la asociación anulada"
+      },
       "association_exception": {
         "request": "Excepción de cuota solicitada",
         "decide": "Excepción de cuota resuelta",
@@ -543,6 +547,9 @@
       "association_settings": {
         "accounts": "Cuenta predeterminada de la asociación cambiada",
         "limit": "Límite de aprobación de la Gerencia cambiado"
+      },
+      "association_statement": {
+        "copy": "Copia del estado de cuenta del asociado descargada"
       },
       "payroll_settlement_draft": {
         "save": "Proyecto de finiquito guardado"

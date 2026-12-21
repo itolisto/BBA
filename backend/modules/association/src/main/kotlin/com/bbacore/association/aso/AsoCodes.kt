@@ -200,6 +200,18 @@ internal enum class AsoErrorCode(
 
     /** BR-ASO-022, BR-ASO-023: the payment is not voided; `params.reason` `ALREADY_VOIDED`, `FROM_LOT`, `POSTED`, `NOT_LAST` or `LOAN_PAID`. UC-ASO-070. */
     ASO_PAYMENT_VOID_REFUSED(409),
+
+    /** BR-ASO-029: the movement is posted already (a second click, another person's posting); `params.entry` is its entry's number. UC-ASO-081. */
+    ASO_ALREADY_POSTED(409),
+
+    /** BR-ASO-029: the movement is not posted, so there is no posting to void. UC-ASO-082. */
+    ASO_NOT_POSTED(409),
+
+    /** BR-ASO-029: the movement is not posted on its own; `params.reason` `FROM_LOT` (a lot's payment posts with its lot), `NOT_LIVE` (voided, or a lot not applied) or `NO_AMOUNT` (every part is zero). UC-ASO-081. */
+    ASO_NOT_POSTABLE(409),
+
+    /** BR-ASO-029: the parts of the movement do not add up to its total; `params.expected`, `params.actual` (cents). UC-ASO-081. */
+    ASO_POSTING_PARTS_MISMATCH(422),
     ;
 
     override val code: String get() = name
@@ -214,6 +226,9 @@ internal enum class AsoPermission(
     DISBURSEMENT_CREATE(AsoPermissions.DISBURSEMENT_CREATE),
     DISBURSEMENT_READ(AsoPermissions.DISBURSEMENT_READ),
     DISBURSEMENT_VOID(AsoPermissions.DISBURSEMENT_VOID),
+    ENTRY_POST(AsoPermissions.ENTRY_POST),
+    ENTRY_READ(AsoPermissions.ENTRY_READ),
+    ENTRY_VOID(AsoPermissions.ENTRY_VOID),
     EXCEPTION_APPROVE(AsoPermissions.EXCEPTION_APPROVE),
     EXCEPTION_APPROVE_UNLIMITED(AsoPermissions.EXCEPTION_APPROVE_UNLIMITED),
     EXCEPTION_CREATE(AsoPermissions.EXCEPTION_CREATE),
@@ -232,6 +247,7 @@ internal enum class AsoPermission(
     PAYMENT_CREATE(AsoPermissions.PAYMENT_CREATE),
     PAYMENT_VOID(AsoPermissions.PAYMENT_VOID),
     POLICY_UPDATE(AsoPermissions.POLICY_UPDATE),
+    REPORT_READ(AsoPermissions.REPORT_READ),
     RELEASE_SIGN_PRESIDENCY(AsoPermissions.RELEASE_SIGN_PRESIDENCY),
     RELEASE_SIGN_TREASURY(AsoPermissions.RELEASE_SIGN_TREASURY),
     RELEASE_SIGN_VICE_PRESIDENCY(AsoPermissions.RELEASE_SIGN_VICE_PRESIDENCY),
@@ -246,6 +262,9 @@ internal object AsoPermissions {
     const val DISBURSEMENT_CREATE = "association_disbursement.create"
     const val DISBURSEMENT_READ = "association_disbursement.read"
     const val DISBURSEMENT_VOID = "association_disbursement.void"
+    const val ENTRY_POST = "association_entry.post"
+    const val ENTRY_READ = "association_entry.read"
+    const val ENTRY_VOID = "association_entry.void"
     const val EXCEPTION_APPROVE = "association_exception.approve"
     const val EXCEPTION_APPROVE_UNLIMITED = "association_exception.approve_unlimited"
     const val EXCEPTION_CREATE = "association_exception.create"
@@ -264,6 +283,7 @@ internal object AsoPermissions {
     const val PAYMENT_CREATE = "association_payment.create"
     const val PAYMENT_VOID = "association_payment.void"
     const val POLICY_UPDATE = "association_policy.update"
+    const val REPORT_READ = "association_report.read"
     const val RELEASE_SIGN_PRESIDENCY = "association_release.sign_presidency"
     const val RELEASE_SIGN_TREASURY = "association_release.sign_treasury"
     const val RELEASE_SIGN_VICE_PRESIDENCY = "association_release.sign_vice_presidency"

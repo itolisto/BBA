@@ -1,6 +1,7 @@
 package com.bbacore.association.aso
 
 import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestTenants
 import com.jayway.jsonpath.JsonPath
@@ -114,6 +115,20 @@ class AssociationSavingApiTest : AbstractApiTest() {
         fun ledger(id: String): ResultActions = reader.get("$base/members/$id/savings").andExpect(status().isOk)
 
         fun userId(client: TestClient): String = client.get("/api/v1/me").read("$.user.id")
+
+        private val chart by lazy {
+            LedgerSeed.ownChart(tenant).also {
+                LedgerSeed.openYear(tenant, today.year)
+                LedgerSeed.openYear(tenant, today.year - 1)
+            }
+        }
+
+        /** Posts a deposit for real (UC-ASO-081, S6): the savings account and the bank's, so the record holds a live entry. */
+        fun post(saving: String) {
+            val poster = signedIn(tenant, AsoPermissions.ENTRY_READ, AsoPermissions.ENTRY_POST)
+            val body = """{"ordinaryAccountId":"${chart.getValue("21")}","counterpartAccountId":"${chart.getValue("52")}"}"""
+            poster.post("$base/postings/SAVING/$saving", body, key()).andExpect(status().isOk)
+        }
 
         fun exec(
             sql: String,
@@ -400,7 +415,11 @@ class AssociationSavingApiTest : AbstractApiTest() {
                 "UPDATE association_saving SET ordinary = ordinary + 1, version = version + 1 WHERE id = '$saving'",
             )!!.contains("only the void"),
         )
-        assertNull(refused("UPDATE association_saving SET entry_id = gen_random_uuid(), version = version + 1 WHERE id = '$saving'"))
+        // S6: the entry is set with its poster and time (the application's posting), never alone, and never an entry that is not there.
+        assertTrue(
+            refused("UPDATE association_saving SET entry_id = gen_random_uuid(), version = version + 1 WHERE id = '$saving'")!!
+                .contains("the entry is set once"),
+        )
     }
 
     // UC-ASO-021
@@ -852,10 +871,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
         org.void(saving).andExpect(status().isOk)
         org.void(saving, version = "\"2\"").code(409, "ASO_SAVING_POSTED").andExpect(jsonPath("$.params.reason").value("VOIDED"))
         val posted = org.movement(id, "DEPOSITO", day(2), ordinary = 100).created().read<String>("$.id")
-        org.exec(
-            "UPDATE association_saving SET entry_id = gen_random_uuid(), updated_at = now(), version = version + 1 WHERE id = ?::uuid",
-            posted,
-        )
+        org.post(posted)
         org.void(posted, version = "\"2\"").code(409, "ASO_SAVING_POSTED").andExpect(jsonPath("$.params.reason").value("POSTED"))
     }
 
@@ -903,12 +919,13 @@ class AssociationSavingApiTest : AbstractApiTest() {
                 "UPDATE association_saving SET ordinary = 5, version = 2 WHERE id = '$saving'",
             )!!.contains("only the void changes a record"),
         )
+        val posted = org.movement(id, "DEPOSITO", day(2), ordinary = 100).created().read<String>("$.id")
+        org.post(posted)
         assertTrue(
             refused(
-                "UPDATE association_saving SET entry_id = gen_random_uuid(), version = 2 WHERE id = '$saving'",
-                voidAs(manager, version = 3),
-            )!!
-                .contains("a posted record is not voided here"),
+                "UPDATE association_saving SET status = 'ANULADO', voided_by = '$manager', voided_at = now(), void_reason = 'x', " +
+                    "updated_by = '$manager', updated_at = now(), version = 3 WHERE id = '$posted'",
+            )!!.contains("a posted record is not voided here"),
         )
         assertTrue(refused(voidAs(manager), voidAs(manager, version = 3))!!.contains("a void record does not change"))
         assertTrue(

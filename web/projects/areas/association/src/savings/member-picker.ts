@@ -28,6 +28,8 @@ export class MemberPicker implements OnInit {
   readonly label = input.required<string>();
   readonly control = input.required<FormControl<string | null>>();
   readonly preselected = input<string | null>(null);
+  /** Offers the members of every status (a statement is read for a member who left too); by default only the active ones. */
+  readonly anyStatus = input(false);
 
   private readonly api = inject(AsoApi);
   protected readonly options = signal<ComboOption[]>([]);
@@ -54,7 +56,14 @@ export class MemberPicker implements OnInit {
     const generation = ++this.generation;
     try {
       const page = await firstValueFrom(
-        this.api.listAssociationMembers({ query: { ...(q.trim() ? { q: q.trim() } : {}), status: ['ACTIVO'], sort: 'name', size: 30 } })
+        this.api.listAssociationMembers({
+          query: {
+            ...(q.trim() ? { q: q.trim() } : {}),
+            ...(this.anyStatus() ? {} : { status: ['ACTIVO' as const] }),
+            sort: 'name',
+            size: 30
+          }
+        })
       );
       if (generation !== this.generation) return;
       const found = page.items.map((member) => ({ value: member.id, label: member.name, code: member.number }));

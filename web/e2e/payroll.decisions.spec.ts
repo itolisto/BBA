@@ -1,5 +1,6 @@
 import { type Browser, type Locator, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
+import { ConsoleErrors } from './support/console';
 import { settleMovements, recordBaja } from './support/movements';
 import {
   type RunJson,
@@ -186,6 +187,9 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
     test.setTimeout(180_000);
     const hr = await personPage(browser, USERS.hr);
     await signIn(page, USERS.finance);
+    // The board logs no error while rows change under it (a draft read before the row left the page).
+    const errors = new ConsoleErrors();
+    errors.watch(page);
     let trio: Trio | null = null;
     try {
       trio = await makeTrio(hr);
@@ -212,6 +216,7 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       await choiceOf(file, 'NONE').click();
       await choiceOf(salary, 'NONE').click();
       await expect(saveOf(page)).toBeDisabled();
+      expect(errors.messages).toEqual([]);
     } finally {
       if (trio) await retireAll(browser, hr, [trio.pay, trio.file, trio.doc]);
       await hr.context().close();
@@ -223,6 +228,9 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
     const hr = await personPage(browser, USERS.hr);
     const admin = await personPage(browser, USERS.admin);
     await signIn(page, USERS.finance);
+    // The board logs no error while rows change under it (a draft read before the row left the page).
+    const errors = new ConsoleErrors();
+    errors.watch(page);
     let trio: Trio | null = null;
     try {
       trio = await makeTrio(hr);
@@ -270,6 +278,7 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
         items: { status: string }[];
       };
       expect(fileChanges.items.map((item) => item.status)).toEqual(['PENDIENTE']);
+      expect(errors.messages).toEqual([]);
     } finally {
       if (trio) await retireAll(browser, hr, [trio.pay, trio.file, trio.doc]);
       await admin.context().close();

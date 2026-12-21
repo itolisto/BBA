@@ -16,7 +16,8 @@ const KNOWN_CHECKS = new Set([
   'POS_DEPOSITS_IN_TRANSIT',
   'PRL_PERIODS_UNPAID',
   'PRL_RUNS_UNPAID',
-  'PER_YEAR_CLOSE_MISSING'
+  'PER_YEAR_CLOSE_MISSING',
+  'ASO_MOVEMENTS_UNPOSTED'
 ]);
 
 export function isKnownCheck(code: string): boolean {
@@ -62,6 +63,9 @@ export function checkLink(code: string): { route: string; query: Record<string, 
     case 'PRL_PERIODS_UNPAID':
     case 'PRL_RUNS_UNPAID':
       return { route: '/nomina/planillas', query: {} };
+    // T-ASOC S6 (BR-ASO-029, a blocking check of the association only): "Integración contable" lists the movements still to post.
+    case 'ASO_MOVEMENTS_UNPOSTED':
+      return { route: '/asociacion/integracion-contable', query: {} };
     default:
       return null;
   }

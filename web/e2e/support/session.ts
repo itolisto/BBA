@@ -65,6 +65,8 @@ export const USERS = {
   asoBoard: 'junta3@example.test',
   asoAccountant: 'contador3@example.test',
   asoAdmin: 'admin3@example.test',
+  /** The auditor of the association (T-ASOC S6): reads the posting queue and the reports, posts and voids nothing. */
+  asoAuditor: 'auditor3@example.test',
   /**
    * The rest of a credit's people (db/seeds/README.md, "Demo users"): the analyst (`ASO_OPERACIONES` like the operator, another
    * person: whoever wrote the quote never analyses it), the Board's three seats that sign a release (Presidencia, Vicepresidencia,
