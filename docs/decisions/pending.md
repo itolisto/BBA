@@ -7,11 +7,11 @@ Last reviewed 2026-12-21 (the V338 wave end: the labour reviewer's and the assoc
 | Decider | Items |
 |---|---|
 | The user | 16 |
-| The accountant | 50 (31 headed items and 19 rows of the card table) |
+| The accountant | 49 (30 headed items and 19 rows of the card table) |
 | The labour reviewer | 14 |
-| The client | 11 |
+| The client | 8 |
 
-Total 91. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 87. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -387,8 +387,8 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 
 ### The advance's earned ceiling and a suspension (V338, provisional)
 - **Question.** The fortnight advance (BR-PRL-054) may not exceed what the employee has earned to the month's end: `floor(salary x days in service in the month up to the day / 30)`, less the absence losses of approved documents (V338 L34975-34982; `PRL_ADVANCE_OVER_CEILING`), and an amount above what is earned to the 15th needs a confirmation (L35700-35706). Is that ceiling right under the labour law, and should a suspension (IGSS) or an unpaid absence force the advance's omission instead of only lowering the ceiling? The list promised this question for the labour reviewer (`T-PRL-RUN.md`, "Questions for the labour reviewer" 4) and it was not written.
-- **Options.** (a) As built: the earned ceiling, less the absence losses of approved documents; the advance is omitted (held) for a `SALARIO_FIJO` file whose suspension is in force at the cut and for a file with a Baja dated on or before the cut, never for a guard on account of a suspension (V338:Q11). (b) Any suspension or unpaid absence in force at the cut omits the advance, guards included. No recommendation recorded.
-- **Provisional, as built.** (a) (RUN-2, 2026-12-19; V338:Q7, V338:Q10, V338:Q11).
+- **Options.** (a) The design: the earned ceiling, less the absence losses of approved documents; the advance is omitted (held) for a `SALARIO_FIJO` file whose suspension is in force at the cut and for a file with a Baja dated on or before the cut, never for a guard on account of a suspension (V338:Q11; `T-PRL-RUN.md` RUN-2, "The hold"). (b) Any suspension or unpaid absence in force at the cut omits the advance, guards included. No recommendation recorded.
+- **Provisional, as built.** The earned ceiling as in (a), taking the approved documents' absences only. Of the hold, RUN-2 stage 1 built the Baja hold only; the suspension hold was left to HR-2's roster (`T-PRL-RUN.md` build log 2026-12-19; BR-PRL-054's Status cell), and this item has not verified that it is built now (RUN-2, 2026-12-19; V338:Q7, V338:Q10, V338:Q11).
 - **Blocks / if answered otherwise.** (b) is a roster rule of the advance cut (UC-PRL-019, 081, 085) and BR-PRL-054.
 - **Links.** BR-PRL-054, BR-PRL-055, BR-PRL-075; `docs/decisions/lists/v338/T-PRL-RUN.md` RUN-2.
 
