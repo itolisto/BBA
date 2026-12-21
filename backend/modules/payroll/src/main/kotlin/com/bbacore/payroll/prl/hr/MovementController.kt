@@ -48,6 +48,7 @@ internal class MovementController(
     private val hires: HireService,
     private val suspensions: SuspensionService,
     private val movements: MovementService,
+    private val proofs: SuspensionProofCopier,
     private val idempotency: Idempotency,
 ) {
     private val listSpec =
@@ -170,13 +171,21 @@ internal class MovementController(
         @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<JsonNode> =
-        idempotency
-            .run(key, "POST", "$PATH/suspensions", body, session.userId) {
-                val row = suspensions.record(body, session)
-                val created = movements.answer(row, session)
-                Created(201, mapOf(HttpHeaders.ETAG to IfMatch.etag(created.version)), created)
-            }.toResponseEntity()
+    ): ResponseEntity<JsonNode> {
+        // The proof's server-owned copy is made before the movement's transaction and outside any (BR-PRL-073): a replay of a recorded
+        // request finds its upload spent, which the copy step leaves to the transaction to answer, so the replay never reaches it.
+        val proof = proofs.forRecord(body, session)
+        try {
+            return idempotency
+                .run(key, "POST", "$PATH/suspensions", body, session.userId) {
+                    val row = suspensions.record(body, session, proof)
+                    val created = movements.answer(row, session)
+                    Created(201, mapOf(HttpHeaders.ETAG to IfMatch.etag(created.version)), created)
+                }.toResponseEntity()
+        } finally {
+            proofs.finish(proof)
+        }
+    }
 
     // ---- UC-PRL-104 ---------------------------------------------------------------------------------------------------------
 
@@ -203,7 +212,12 @@ internal class MovementController(
     ): ResponseEntity<MovementResponse> {
         val movementId = uuid(id)
         val version = IfMatch.parse(ifMatch)
-        return answer(movements.update(movementId, version, body, session))
+        val proof = proofs.forUpdate(movementId, body, session)
+        try {
+            return answer(movements.update(movementId, version, body, session, proof))
+        } finally {
+            proofs.finish(proof)
+        }
     }
 
     // ---- UC-PRL-105 ---------------------------------------------------------------------------------------------------------

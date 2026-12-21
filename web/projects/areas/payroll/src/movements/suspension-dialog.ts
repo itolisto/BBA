@@ -41,7 +41,7 @@ export interface SuspensionDialogData {
 /** The file did not reach the store (the link or the network failed): the person tries again. */
 class SendFailed extends Error {}
 
-/** The proof as the store holds it for this dialog: the file picked and the upload the API made for it, kept across a retry. */
+/** The proof as the store holds it for this dialog: the file picked and the upload the API made for it, kept until a try ends. */
 interface Uploaded {
   readonly file: File;
   readonly uploadId: string;
@@ -309,9 +309,12 @@ export class SuspensionDialog implements OnInit {
         this.dialogRef.close('conflict');
         return;
       }
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
-      // An upload the API no longer knows is asked again with the next try.
-      if (failure.code === 'FILE_UPLOAD_NOT_FOUND' || failure.code === 'FILE_NOT_UPLOADED') this.uploaded = null;
+      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') {
+        this.key.renew();
+        // The server spends an upload once it has read it (the proof it keeps is its own copy, BR-PRL-073), whatever the movement
+        // answers: the next try asks for a new upload and sends the same file again.
+        this.uploaded = null;
+      }
       for (const field of failure.fieldErrors) {
         const control = this.form.get(field.field);
         control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
@@ -324,7 +327,7 @@ export class SuspensionDialog implements OnInit {
     }
   }
 
-  /** Asks the upload link for the picked file, sends it to the store and answers its id; the same file keeps its upload on a retry. */
+  /** Asks the upload link for the picked file, sends it to the store and answers its id; the same file keeps its upload until a try ends (it is spent then). */
   private async upload(): Promise<string | null> {
     const file = this.file;
     if (!file) return null;

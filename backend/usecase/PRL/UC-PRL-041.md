@@ -6,6 +6,8 @@
 
 **Revision, T-PRL P4 (N-44; built 2026-12-15).** The body also takes `employerIgssNumber`: the company's employer number at IGSS, digits only, 1 to 20, or `null` to clear it (a text that is not 1 to 20 digits answers `INVALID_FORMAT`, above 20 characters `TOO_LONG`); absent is `null`, as the whole body replaces the settings. It sits in the settings and not on the file, because the company has one (provisional); read with `payroll.read` (UC-PRL-001) and printed by UC-PRL-034 and UC-PRL-033. The audit event `payroll_settings.update` carries the old and new number.
 
+**Revision, V338 wave end (user, 2026-12-21, Q4; BR-PRL-072).** The number is **set once**: this `PUT` sets it only while the settings hold none (as the first authorised Alta does, UC-PRL-022), and a number held is never changed or cleared by it, whatever else the body changes: the body must carry the held number again (the screen's dialog does) or the write is refused (E4). A held number changes only through an authorised `IDENTIDAD` file change (UC-PRL-112, UC-PRL-117), the two-person path. `null` clears it only while it is already empty.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Human resources (`payroll.settings`) |
@@ -15,13 +17,15 @@
 
 **Postconditions (Success):** The row inserted at `version` 1 or updated one up; an `audit_event` `payroll_settings.update` with the values before and after.
 
-**Rules:** BR-PRL-025, BR-PRL-029 (the rates leave, P2)
+**Rules:** BR-PRL-025, BR-PRL-029 (the rates leave, P2), BR-PRL-072 (the employer's number is set once)
 
 **Implementation Status (T-PRL P2):** The rates leave the body: backend built 2026-12-14 (web built 2026-12-15, stage 3: the dialog and the page show the divisor and the default frequency, which offers `QUINCENAL` and `MENSUAL` only; TC-PRL-041-05). A body with a `*Bp` field answers `UNKNOWN_FIELD` for it, with every other field error; the default frequency takes `QUINCENAL` or `MENSUAL` only (`MENSUAL_ANTICIPO` is a file's). `PayrollSettingsController`; TC-PRL-041-02.
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): `employerIgssNumber` (`PayrollSettings.kt`, the migration `prl_benefit_accounts`; TC-PRL-041-06 in `PayrollSettingsApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)).
 
-**Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: the first authorised Alta that carries an employer IGSS number writes it to the settings when they hold none (`PayrollSettings.setEmployerIgss`, `MovementAuthorisation`; event `payroll_settings.update`); a number already held is never replaced by an Alta. **Not built:** the V338 rule that the number, once set, cannot be changed by this `PUT` is not enforced: `PayrollSettingsService.set` still accepts a change of a non-empty number (TC-PRL-041-06 relies on it and HR-3 writes the number through the same service); it is listed in the build log of `docs/decisions/lists/v338/T-PRL-HR.md` for the user. TC-PRL-041-07 in `PayrollRunApiTest` (as TC-PRL-100-18).
+**Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: the first authorised Alta that carries an employer IGSS number writes it to the settings when they hold none (`PayrollSettings.setEmployerIgss`, `MovementAuthorisation`; event `payroll_settings.update`); a number already held is never replaced by an Alta. The V338 rule that the number, once set, cannot be changed by this `PUT` was left unbuilt here and is built at the wave end (below). TC-PRL-041-07 in `PayrollRunApiTest` (as TC-PRL-100-18).
+
+**Implementation Status (V338 wave end, Q4):** Built 2026-12-21 (`track/prl-sec-v338`): `PayrollSettingsService.set` (the `PUT`) refuses to change or clear a held number (E4); the Alta's and the `IDENTIDAD` change's writes (`setEmployerIgss`) are not this path. No database guard: the settings row cannot tell the authorised `IDENTIDAD` write from the `PUT` (both update `employer_igss_number` as the application role), so the rule is the service's, as the Alta's once-only write is. TC-PRL-041-06 rewritten. The screen's hint (`payroll.rules.settings.employerIgssNumberHint`) says it.
 
 **Prototype:** None.
 
@@ -54,6 +58,12 @@
 |---|---|---|
 | 1 | System | `412` with `params.current`; no `If-Match` `428` |
 
+**E4: The employer's number is held** (at Step 3) `VALIDATION_FAILED` (BR-PRL-072)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The settings hold an employer IGSS number and the body's differs or is absent: `400` with the field error `employerIgssNumber` `NOT_ALLOWED_VALUE`, `params.reason` `HELD`; nothing is written, whatever else the body changes. The format errors of E2 come first. A change goes through an authorised `IDENTIDAD` request (UC-PRL-117), which writes the settings itself |
+
 #### API Endpoint
 
 `PUT /api/v1/payroll/settings`: synchronous. **`If-Match` required** (`"0"` while the company has no row).
@@ -73,7 +83,7 @@
 | TC-PRL-041-03 | Stale version and no permission | The row at `version` 2 | PUT at `"1"`; PUT by `payroll.read` alone | `412`, `403` | `params.current` 2 | api |
 | TC-PRL-041-04 | Changed on screen | Human resources signed in | "Reglas Guatemala", "Editar política", the divisor, "Guardar" | The new divisor shown | | e2e |
 | TC-PRL-041-05 | The rates left, on screen (T-PRL P2) | Human resources signed in | "Reglas Guatemala", "Editar política" | The divisor and the default frequency only, which offers `QUINCENAL` and `MENSUAL`; a PUT with `aguinaldoBp` is refused | `UNKNOWN_FIELD` | e2e |
-| TC-PRL-041-06 | The employer's IGSS number (T-PRL P4) | A company with settings | PUT with `employerIgssNumber` `1234567`; with `12A4`; with 21 digits; with `null` | `200`, `400`, `400`, `200` | The number stored and audited with before and after; `INVALID_FORMAT`, `TOO_LONG`; `null` clears it | api |
+| TC-PRL-041-06 | The employer's IGSS number is set while empty and held afterwards (T-PRL P4; rewritten at the V338 wave end) | A company with no number | PUT with `employerIgssNumber` `1234567`; with `12A4`; with 21 digits; with another number `7654321`; with `null`; with another number and another divisor; with `1234567` and another divisor | `200`, `400`, `400`, `400`, `400`, `400`, `200` | The number stored and audited with before and after; `INVALID_FORMAT`, `TOO_LONG`; the three refusals of a held number are `NOT_ALLOWED_VALUE` with `params.reason` `HELD` and write nothing (version and divisor unchanged, one audit event); the same number with another divisor changes the divisor | api |
 | TC-PRL-041-07 | The employer's number set by the first authorised Alta (V338 HR-1) | Settings with no number; settings holding "888" | An Alta carrying "999", approved; the same with "888" held | The number "999"; "888" kept | One `payroll_settings.update` event for the first, none for the second | api |
 
 ---

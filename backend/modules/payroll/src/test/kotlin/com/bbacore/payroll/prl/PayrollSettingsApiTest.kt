@@ -150,9 +150,10 @@ class PayrollSettingsApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-041-06 the employer's IGSS number is stored, audited, validated and cleared`() {
+    fun `TC-PRL-041-06 the employer's IGSS number is set while empty, then only held by this PUT`() {
         val tenant = TestTenants.create()
         val hr = signedIn(tenant, PrlPermissions.READ, PrlPermissions.SETTINGS)
+        // Empty: this write may set it, stored and audited.
         hr
             .put(path, withNumber("1234567"), "\"0\"")
             .andExpect(status().isOk)
@@ -160,6 +161,7 @@ class PayrollSettingsApiTest : AbstractApiTest() {
         val events = auditEvents(tenant, "payroll_settings.update")
         assertEquals(1, events.size)
         assertTrue(events[0].after!!.contains("1234567"), events[0].after)
+        // The format is checked first.
         hr
             .put(path, withNumber("12A4"), "\"1\"")
             .andExpect(status().isBadRequest)
@@ -170,14 +172,39 @@ class PayrollSettingsApiTest : AbstractApiTest() {
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.fieldErrors[0].field").value("employerIgssNumber"))
             .andExpect(jsonPath("$.fieldErrors[0].code").value("TOO_LONG"))
+        // Held: another number and a clear are refused (the number changes only by an authorised `IDENTIDAD` request) ...
+        hr
+            .put(path, withNumber("7654321"), "\"1\"")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("employerIgssNumber"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
+            .andExpect(jsonPath("$.fieldErrors[0].params.reason").value("HELD"))
         hr
             .put(path, body(), "\"1\"")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
+        // ... even together with a change the PUT does allow, and nothing is written.
+        hr.put(path, withNumber("7654321", divisor = 200), "\"1\"").andExpect(status().isBadRequest)
+        hr
+            .get(path)
+            .andExpect(jsonPath("$.employerIgssNumber").value("1234567"))
+            .andExpect(jsonPath("$.hourDivisor").value(240))
+            .andExpect(jsonPath("$.version").value(1))
+        assertEquals(1, auditEvents(tenant, "payroll_settings.update").size)
+        // ... while the same number with another divisor is an ordinary change.
+        hr
+            .put(path, withNumber("1234567", divisor = 200), "\"1\"")
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.employerIgssNumber").doesNotExist())
+            .andExpect(jsonPath("$.employerIgssNumber").value("1234567"))
+            .andExpect(jsonPath("$.hourDivisor").value(200))
             .andExpect(jsonPath("$.version").value(2))
     }
 
-    private fun withNumber(number: String) = """{"hourDivisor":240,"defaultFrequency":"QUINCENAL","employerIgssNumber":"$number"}"""
+    private fun withNumber(
+        number: String,
+        divisor: Int = 240,
+    ) = """{"hourDivisor":$divisor,"defaultFrequency":"QUINCENAL","employerIgssNumber":"$number"}"""
 
     // UC-PRL-002
 
