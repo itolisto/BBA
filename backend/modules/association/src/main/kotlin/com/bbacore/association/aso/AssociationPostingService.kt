@@ -1,6 +1,7 @@
 package com.bbacore.association.aso
 
 import com.bbacore.audit.api.AuditSeverity
+import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.AccountRef
 import com.bbacore.ledger.api.Accounts
 import com.bbacore.ledger.api.DocumentRef
@@ -68,6 +69,7 @@ internal class AssociationPostingService(
     private val store: LoanStore,
     private val postings: Postings,
     private val accounts: Accounts,
+    private val holds: List<AccountHolds>,
     private val clock: Clock,
 ) {
     /** UC-ASO-080: the movements to post (or posted), by the page's sort, then kind and id. */
@@ -580,6 +582,7 @@ internal class AssociationPostingService(
     private fun checkAccounts(lines: List<Resolved>) {
         val errors = mutableListOf<FieldError>()
         val found = accounts.find(lines.mapNotNull { it.account }.toSet())
+        val receivables = loanReceivables()
         lines.filter { !it.fixed }.forEach { line ->
             val field = checkNotNull(line.field)
             val id = line.account
@@ -594,6 +597,15 @@ internal class AssociationPostingService(
                 account.role != "POSTING" -> errors += FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("reason" to "GROUP"))
                 account.requiredDimensions.isNotEmpty() ->
                     errors += FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("reason" to "DIMENSION_REQUIRED"))
+                // BR-ASO-029: no system role names it, it is no subledger's group, no bank account's ledger account (BR-TRE-005's test: those
+                // accounts move only by their own documents), and no loan's receivable (it moves only by the loans' own capital lines).
+                account.systemRoles.isNotEmpty() ->
+                    errors +=
+                        FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("reason" to "SYSTEM_ROLE"))
+                account.subledgerGroup -> errors += FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("reason" to "SUBLEDGER"))
+                holds.any { it.holder(HOLD_ROLE, id) != null } ->
+                    errors += FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("reason" to "BANK_ACCOUNT"))
+                id in receivables -> errors += FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("reason" to "LOAN_RECEIVABLE"))
             }
         }
         // The counterpart is none of the other lines' accounts, and interest is no loan's receivable (the capital line is exact).
@@ -602,11 +614,27 @@ internal class AssociationPostingService(
         if (counterpart?.account != null && counterpart.account in others) {
             errors += FieldError(COUNTERPART_FIELD, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("reason" to "SAME_ACCOUNT"))
         }
-        val receivables = lines.filter { it.fixed }.mapNotNull { it.account }.toSet()
-        lines.filter { it.role == INTEREST && it.account in receivables }.forEach {
-            errors += FieldError(checkNotNull(it.field), FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("reason" to "SAME_ACCOUNT"))
-        }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+    }
+
+    /**
+     * The accounts that are some loan's receivable: every disbursement's stored account (voided ones too, a repeat disbursement takes the
+     * default again) and the defaults a loan product is disbursed to (`LOAN_*`, BR-ASO-002). No overridable line of a posting may use one.
+     */
+    private fun loanReceivables(): Set<UUID> {
+        val tenant = TenantContext.require()
+        return (
+            jdbc
+                .sql("SELECT DISTINCT receivable_account_id FROM association_disbursement WHERE tenant_id = :tenant")
+                .param("tenant", tenant)
+                .query(UUID::class.java)
+                .list() +
+                jdbc
+                    .sql("SELECT account_id FROM association_account_default WHERE tenant_id = :tenant AND key LIKE 'LOAN%'")
+                    .param("tenant", tenant)
+                    .query(UUID::class.java)
+                    .list()
+        ).filterNotNull().toSet()
     }
 
     /** The entry's lines: a positive credit credits, a negative one debits its account (a withdrawal's mirrored sides). */
@@ -715,6 +743,9 @@ internal class AssociationPostingService(
         const val LOT = "LOT"
         val KINDS = listOf(SAVING, PAYMENT, LOT)
         private const val ENTRY_TYPE = "DI"
+
+        /** The role an account is asked of `AccountHolds` with: one outside the subledger roles, as the siblings do (a bank account's account). */
+        private const val HOLD_ROLE = "CASH"
         private const val MAX_CONCEPT = 200
         private const val SAVINGS_ORDINARY = "SAVINGS_ORDINARY"
         private const val SAVINGS_EXTRAORDINARY = "SAVINGS_EXTRAORDINARY"

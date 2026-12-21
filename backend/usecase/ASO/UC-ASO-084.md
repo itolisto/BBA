@@ -62,7 +62,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `200` with a file that says so ("Sin movimientos de ahorro", "Sin préstamos desembolsados") |
+| 1 | System | `200` with a file that says so ("Sin movimientos registrados a la fecha.", "Sin préstamos vigentes registrados.") |
 
 #### API Endpoint
 

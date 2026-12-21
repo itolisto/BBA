@@ -546,6 +546,9 @@
         "accounts": "Cuenta predeterminada de la asociación cambiada",
         "limit": "Límite de aprobación de la Gerencia cambiado"
       },
+      "association_statement": {
+        "copy": "Copia del estado de cuenta del asociado descargada"
+      },
       "payroll_settlement_draft": {
         "save": "Proyecto de finiquito guardado"
       }

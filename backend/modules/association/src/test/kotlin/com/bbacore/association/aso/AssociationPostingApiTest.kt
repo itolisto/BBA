@@ -75,15 +75,15 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
         val withdrawal = org.saving(member, "RETIRO", today.minusDays(5), ordinary = -40_000)
         // No default for the counterpart of a deposit: the poster names it.
         fieldCode(org.postIt(desk.poster, "SAVING", deposit), "counterpartAccountId", "REQUIRED")
-        val counterpart = org.postBody("counterpartAccountId" to org.acc("1110101"))
+        val counterpart = org.postBody("counterpartAccountId" to org.acc("52"))
         org.postIt(desk.poster, "SAVING", deposit, counterpart).ok()
         org.postIt(desk.poster, "SAVING", withdrawal, counterpart).ok()
         assertEquals(
-            mapOf("21" to (0L to 100_000L), "31" to (0L to 20_000L), "1110101" to (120_000L to 0L)),
+            mapOf("21" to (0L to 100_000L), "31" to (0L to 20_000L), "52" to (120_000L to 0L)),
             org.linesOf(org.entryOf("SAVING", deposit)!!),
         )
         assertEquals(
-            mapOf("21" to (40_000L to 0L), "1110101" to (0L to 40_000L)),
+            mapOf("21" to (40_000L to 0L), "52" to (0L to 40_000L)),
             org.linesOf(org.entryOf("SAVING", withdrawal)!!),
         )
         // Every line is a positive amount on one side only, and each entry balances to the record's total.
@@ -109,14 +109,14 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
         val loan = org.live()
         val first = loan.plan[0]
         val payment = org.record(loan, org.operator, first.payment)
-        val counterpart = org.postBody("counterpartAccountId" to org.acc("1110101"))
+        val counterpart = org.postBody("counterpartAccountId" to org.acc("52"))
         val answer = org.postIt(desk.poster, "PAYMENT", payment, counterpart).ok()
         assertEquals(first.payment.toInt(), answer.at<Int>("$.total"))
         assertEquals(loan.number, answer.at<String>("$.loanNumber"))
         val lines = org.linesOf(org.entryOf("PAYMENT", payment)!!)
         assertEquals(0L to first.capital, lines.getValue("112"))
         assertEquals(0L to first.interest, lines.getValue("42"))
-        assertEquals(first.payment to 0L, lines.getValue("1110101"))
+        assertEquals(first.payment to 0L, lines.getValue("52"))
         assertEquals(3, lines.size)
     }
 
@@ -128,7 +128,7 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
         val payment = org.record(loan, org.operator, loan.plan[0].payment)
         for (field in listOf("capitalAccountId", "amount", "date", "capital")) {
             org
-                .postIt(desk.poster, "PAYMENT", payment, """{"$field":"${org.acc("21")}","counterpartAccountId":"${org.acc("1110101")}"}""")
+                .postIt(desk.poster, "PAYMENT", payment, """{"$field":"${org.acc("21")}","counterpartAccountId":"${org.acc("52")}"}""")
                 .code(400, "VALIDATION_FAILED")
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == '$field')].code").value("UNKNOWN_FIELD"))
         }
@@ -176,7 +176,7 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
                     lot,
                 ).first()["id"] as String
         org
-            .postIt(desk.poster, "PAYMENT", payment, org.postBody("counterpartAccountId" to org.acc("1110101")))
+            .postIt(desk.poster, "PAYMENT", payment, org.postBody("counterpartAccountId" to org.acc("52")))
             .code(409, "ASO_NOT_POSTABLE")
             .andExpect(jsonPath("$.params.reason").value("FROM_LOT"))
         val kinds = org.queue(desk.reader).ok().at<List<String>>("$.items[*].kind")
@@ -263,7 +263,7 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
                 "PAYMENT",
                 payment,
                 org.postBody(
-                    "counterpartAccountId" to org.acc("1110101"),
+                    "counterpartAccountId" to org.acc("52"),
                     "interestAccountId" to org.acc("112"),
                 ),
             ),
@@ -273,12 +273,156 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
         assertNull(org.entryOf("SAVING", saving))
     }
 
+    /** The refusal of an account: `VALIDATION_FAILED` with `NOT_ALLOWED_VALUE` on [field] and `params.reason` [reason]. */
+    private fun refused(
+        reason: String,
+        answer: org.springframework.test.web.servlet.ResultActions,
+        field: String,
+    ) = fieldCode(answer, field, "NOT_ALLOWED_VALUE")
+        .andExpect(jsonPath("$.fieldErrors[?(@.field == '$field')].params.reason").value(reason))
+
+    @Test
+    fun `TC-ASO-081-18 a system role's account, a subledger group's account and a bank account's are refused, each with its reason`() {
+        val org = Org()
+        val desk = org.ready()
+        val saving = org.saving(org.member())
+        val loan = org.live()
+        val payment = org.record(loan, org.operator, loan.plan[0].payment)
+        // A system role names 51201; the role SUPPLIERS names 44001 and its sibling 44002 sits in its group; 1110101 is the bank account's.
+        val group = UUID.randomUUID()
+        val ids = mapOf("44001" to UUID.randomUUID(), "44002" to UUID.randomUUID())
+        org.exec(
+            "INSERT INTO account (id, tenant_id, code, name, parent_id, role, status, origin) VALUES " +
+                "('$group', '${org.tenant}', '44', 'Grupo propio', '${org.acc("4")}', 'GROUP', 'ACTIVE', 'OFFICIAL')",
+        )
+        org.exec(
+            "INSERT INTO account (id, tenant_id, code, name, parent_id, role, status, origin) VALUES " +
+                "('${ids.getValue("44001")}', '${org.tenant}', '44001', 'Proveedores', '$group', 'POSTING', 'ACTIVE', 'OFFICIAL'), " +
+                "('${ids.getValue("44002")}', '${org.tenant}', '44002', 'Hermana propia', '$group', 'POSTING', 'ACTIVE', 'OFFICIAL')",
+        )
+        org.exec(
+            "INSERT INTO system_account (tenant_id, role, account_id) VALUES " +
+                "('${org.tenant}', 'VAT_DEBIT', '${org.acc("51201")}'), ('${org.tenant}', 'SUPPLIERS', '${ids.getValue("44001")}')",
+        )
+        val others = org.acc("52")
+        refused(
+            "SYSTEM_ROLE",
+            org.postIt(desk.poster, "SAVING", saving, org.postBody("counterpartAccountId" to org.acc("51201"))),
+            "counterpartAccountId",
+        )
+        refused(
+            "SYSTEM_ROLE",
+            org.postIt(
+                desk.poster,
+                "SAVING",
+                saving,
+                org.postBody(
+                    "counterpartAccountId" to ids.getValue("44001").toString(),
+                ),
+            ),
+            "counterpartAccountId",
+        )
+        refused(
+            "SUBLEDGER",
+            org.postIt(desk.poster, "SAVING", saving, org.postBody("counterpartAccountId" to ids.getValue("44002").toString())),
+            "counterpartAccountId",
+        )
+        refused(
+            "BANK_ACCOUNT",
+            org.postIt(desk.poster, "SAVING", saving, org.postBody("counterpartAccountId" to org.acc("1110101"))),
+            "counterpartAccountId",
+        )
+        // The same tests apply to a default the poster did not override (a role-named savings default), and to the interest account.
+        org.exec("UPDATE association_account_default SET account_id = '${org.acc("51201")}' WHERE key = 'SAVINGS_ORDINARY'")
+        refused(
+            "SYSTEM_ROLE",
+            org.postIt(desk.poster, "SAVING", saving, org.postBody("counterpartAccountId" to others)),
+            "ordinaryAccountId",
+        )
+        refused(
+            "SUBLEDGER",
+            org.postIt(
+                desk.poster,
+                "PAYMENT",
+                payment,
+                org.postBody(
+                    "counterpartAccountId" to others,
+                    "interestAccountId" to ids.getValue("44002").toString(),
+                ),
+            ),
+            "interestAccountId",
+        )
+        assertNull(org.entryOf("SAVING", saving))
+        assertNull(org.entryOf("PAYMENT", payment))
+        // The accounts the defaults name are none of these: the plain post still goes through.
+        org.exec("UPDATE association_account_default SET account_id = '${org.acc("21")}' WHERE key = 'SAVINGS_ORDINARY'")
+        org.postIt(desk.poster, "SAVING", saving, org.postBody("counterpartAccountId" to others)).ok()
+    }
+
+    @Test
+    fun `TC-ASO-081-17 no loan's receivable is chosen as a counterpart, an interest or a savings account`() {
+        val org = Org()
+        val desk = org.ready()
+        val saving = org.saving(org.member())
+        val loan = org.live()
+        val payment = org.record(loan, org.operator, loan.plan[0].payment)
+        val counterpart = org.acc("52")
+
+        // The stored receivable of the disbursed loan (112), as the counterpart of a saving and as the interest account of a payment.
+        refused(
+            "LOAN_RECEIVABLE",
+            org.postIt(desk.poster, "SAVING", saving, org.postBody("counterpartAccountId" to org.acc("112"))),
+            "counterpartAccountId",
+        )
+        refused(
+            "LOAN_RECEIVABLE",
+            org.postIt(
+                desk.poster,
+                "SAVING",
+                saving,
+                org.postBody(
+                    "ordinaryAccountId" to org.acc("112"),
+                    "counterpartAccountId" to counterpart,
+                ),
+            ),
+            "ordinaryAccountId",
+        )
+        refused(
+            "LOAN_RECEIVABLE",
+            org.postIt(
+                desk.poster,
+                "PAYMENT",
+                payment,
+                org.postBody(
+                    "counterpartAccountId" to counterpart,
+                    "interestAccountId" to org.acc("112"),
+                ),
+            ),
+            "interestAccountId",
+        )
+        // The account a loan product is disbursed to by default is a receivable too, though no loan holds it yet.
+        org.exec(
+            "INSERT INTO association_account_default (tenant_id, key, account_id) VALUES ('${org.tenant}', 'LOAN_BONO14', '${org.acc(
+                "51101",
+            )}')",
+        )
+        refused(
+            "LOAN_RECEIVABLE",
+            org.postIt(desk.poster, "SAVING", saving, org.postBody("counterpartAccountId" to org.acc("51101"))),
+            "counterpartAccountId",
+        )
+        assertNull(org.entryOf("SAVING", saving))
+        assertNull(org.entryOf("PAYMENT", payment))
+        // The book is untouched: the receivable is still the whole disbursement.
+        assertEquals(loan.amount, org.balance("112"))
+    }
+
     @Test
     fun `TC-ASO-081-09 the receivable's balance is the outstanding capital after posting, voiding and posting again`() {
         val org = Org()
         val desk = org.ready()
         val loan = org.live()
-        val counterpart = org.postBody("counterpartAccountId" to org.acc("1110101"))
+        val counterpart = org.postBody("counterpartAccountId" to org.acc("52"))
         val first = org.record(loan, org.operator, loan.plan[0].payment)
         org.postIt(desk.poster, "PAYMENT", first, counterpart).ok()
         assertEquals(loan.amount - loan.plan[0].capital, org.balance("112"))
@@ -322,7 +466,7 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
         org.postIt(desk.poster, "SAVING", saving).ok()
         val loan = org.live()
         val payment = org.record(loan, org.operator, loan.plan[0].payment)
-        org.postIt(desk.poster, "PAYMENT", payment, org.postBody("counterpartAccountId" to org.acc("1110101"))).ok()
+        org.postIt(desk.poster, "PAYMENT", payment, org.postBody("counterpartAccountId" to org.acc("52"))).ok()
         org
             .voidPayment(payment, org.accountant)
             .code(409, "ASO_PAYMENT_VOID_REFUSED")
@@ -398,7 +542,7 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
         val loan = org.live()
         val payment = org.record(loan, org.operator, loan.plan[0].payment)
         val (lot, _, _) = org.appliedLot(1)
-        val counterpart = org.postBody("counterpartAccountId" to org.acc("1110101"))
+        val counterpart = org.postBody("counterpartAccountId" to org.acc("52"))
         val movements = listOf(Triple("SAVING", saving, "{}"), Triple("PAYMENT", payment, counterpart), Triple("LOT", lot, "{}"))
         movements.forEach { (kind, id, body) -> org.postIt(desk.poster, kind, id, body).ok() }
         movements.forEach { (kind, id, _) ->
@@ -444,7 +588,7 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
         val loan = org.live()
         val admin = org.person(AsoPermissions.PAYMENT_CREATE, read, post, void)
         val payment = org.record(loan, admin, loan.plan[0].payment)
-        org.postIt(admin, "PAYMENT", payment, org.postBody("counterpartAccountId" to org.acc("1110101"))).ok()
+        org.postIt(admin, "PAYMENT", payment, org.postBody("counterpartAccountId" to org.acc("52"))).ok()
     }
 
     @Test
@@ -454,7 +598,7 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
         val saving = org.saving(org.member())
         val first = org.postIt(desk.poster, "SAVING", saving).ok().at<String>("$.entry.id")
         org.voidIt(desk.voider, "SAVING", saving, org.versionOf("SAVING", saving)).ok()
-        val second = org.postIt(desk.poster2, "SAVING", saving, org.postBody("counterpartAccountId" to org.acc("1110101"))).ok()
+        val second = org.postIt(desk.poster2, "SAVING", saving, org.postBody("counterpartAccountId" to org.acc("52"))).ok()
         assertTrue(first != second.at<String>("$.entry.id"))
         assertEquals(1, org.liveEntries("ASSOCIATION_SAVING", saving))
         assertEquals(
@@ -714,7 +858,7 @@ internal class AssociationPostingApiTest : AssociationPostingApiBase() {
         val member = org.member()
         org.saving(member)
         val posted = org.saving(member, "DEPOSITO", today, ordinary = 500)
-        org.postIt(desk.poster, "SAVING", posted, org.postBody("counterpartAccountId" to org.acc("1110101"))).ok()
+        org.postIt(desk.poster, "SAVING", posted, org.postBody("counterpartAccountId" to org.acc("52"))).ok()
         val loan = org.live()
         org.record(loan, org.operator, loan.plan[0].payment)
         org.appliedLot(2)

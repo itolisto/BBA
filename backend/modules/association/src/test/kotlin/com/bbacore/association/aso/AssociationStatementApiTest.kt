@@ -344,7 +344,9 @@ internal class AssociationStatementApiTest : AssociationCollectionsApiBase() {
         assertTrue(html.contains(loan.number))
         assertTrue(html.contains("Q1,234.56"), "the deposit as Q1,234.56")
         assertTrue(html.contains("REC-"), "a payment's reference")
-        assertTrue(html.contains("Estado de cuenta al"))
+        assertTrue(html.contains("Saldos al"))
+        assertTrue(html.contains("<title>Estado de cuenta individual</title>"), "V338's title")
+        assertTrue(html.contains("Ahorros y aporte patronal") && html.contains("Aplicación de pagos"), "V338's section titles")
         assertEquals(before + 1, org.count("SELECT count(*) FROM association_log WHERE event = 'association_statement.copy'"))
         val row =
             org

@@ -126,7 +126,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
         /** Posts a deposit for real (UC-ASO-081, S6): the savings account and the bank's, so the record holds a live entry. */
         fun post(saving: String) {
             val poster = signedIn(tenant, AsoPermissions.ENTRY_READ, AsoPermissions.ENTRY_POST)
-            val body = """{"ordinaryAccountId":"${chart.getValue("21")}","counterpartAccountId":"${chart.getValue("1110101")}"}"""
+            val body = """{"ordinaryAccountId":"${chart.getValue("21")}","counterpartAccountId":"${chart.getValue("52")}"}"""
             poster.post("$base/postings/SAVING/$saving", body, key()).andExpect(status().isOk)
         }
 

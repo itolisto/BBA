@@ -363,7 +363,7 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
          */
         fun markPosted(payment: String) {
             val poster = person(AsoPermissions.ENTRY_READ, AsoPermissions.ENTRY_POST)
-            val body = """{"counterpartAccountId":"${accounts.getValue("1110101")}","interestAccountId":"${accounts.getValue("42")}"}"""
+            val body = """{"counterpartAccountId":"${accounts.getValue("52")}","interestAccountId":"${accounts.getValue("42")}"}"""
             val answer =
                 poster.client.post(
                     "$base/postings/PAYMENT/$payment",

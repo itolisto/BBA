@@ -32,7 +32,7 @@ internal class AssociationPostingDatabaseTest : AssociationPostingApiBase() {
         val lotPayment: String
 
         init {
-            val counterpart = org.postBody("counterpartAccountId" to org.acc("1110101"))
+            val counterpart = org.postBody("counterpartAccountId" to org.acc("52"))
             org.postIt(desk.poster, "SAVING", saving).ok()
             org.postIt(desk.poster, "PAYMENT", payment, counterpart).ok()
             org.postIt(desk.poster, "LOT", lot).ok()

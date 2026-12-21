@@ -124,6 +124,6 @@
 | TC-ASO-082-10 | The database bars the poster and the careless | A posted record; owner-role `UPDATE`s | Clear `entry_id` as the poster; with no updater; with the entry live; change another column with it; set posting columns on a posted record | Refused | Each refused with its guard's message; the voider who is not the poster succeeds only with the entry `VOIDED` | db |
 | TC-ASO-082-12 | The three columns move together | A posted saving, payment and lot; the guards set aside | `UPDATE` `posted_by` or `posted_at` to NULL | Refused | The table's `*_posting_ck` | db |
 | TC-ASO-082-11 | A lot's other columns are frozen | An applied, posted lot; its payment | `UPDATE` a lot's row count; a lot's payment's entry | Refused | "a APLICADO lot does not change"; "posted with its lot, never alone" | db |
-| TC-ASO-082-20 | Void on screen | A posted movement | Void with a reason as another user | Screen | The movement returns to "Por contabilizar" (`aso.accounting.spec.ts`; web pending) | e2e |
+| TC-ASO-082-20 | Void on screen | A posted movement | Void with a reason as another user | Screen | The movement returns to "Por contabilizar" (`aso.ledger.spec.ts`; web pending) | e2e |
 
 ---

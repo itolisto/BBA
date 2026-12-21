@@ -92,6 +92,6 @@
 | TC-ASO-080-04 | Invalid values | None | `?sort=member`; `?state=ALL`; `?kind=X`; `?month=2026-13`; `?foo=1`; `?size=201` | `400` | `SORT_FIELD_INVALID` with `params.field`; `QUERY_PARAM_INVALID` with `params.param`; `PAGE_SIZE_INVALID` | api |
 | TC-ASO-080-05 | Permission, gate and tenant | A user without `association_entry.read`; a company without settings; two companies | `GET` as each | `403`; `409`; each sees its own | `AUTH_FORBIDDEN` with `params.permission`; `ASO_NOT_ENABLED`; no movement of the other company | api |
 | TC-ASO-080-06 | The proposal | A payroll saving and a deposit; a payment of a loan with its disbursement; defaults set but the counterpart's | `GET` | `200` | A payroll saving's counterpart is `EMPLOYER_RECEIVABLE`; a deposit's and a payment's counterpart has no account; the payment's capital line is `fixed` with the loan's receivable account | api |
-| TC-ASO-080-20 | The tab on screen | Unposted movements | Open "Integración contable" | Screen | The queue with its lines and the counterpart to choose (`aso.accounting.spec.ts`; web pending) | e2e |
+| TC-ASO-080-20 | The tab on screen | Unposted movements | Open "Integración contable" | Screen | The queue with its lines and the counterpart to choose (`aso.ledger.spec.ts`; web pending) | e2e |
 
 ---

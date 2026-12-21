@@ -1335,6 +1335,8 @@ def xlsx_of(sheet, data):
 
 ASOC_FIRST = "Asociado historia 1"  # the story's mark: when this member exists the step has run
 ASOC_RECEIVABLE = "1120102"  # a posting account of group 112; the seeds set no LOAN_* default, so each disbursement names it
+ASOC_SAVINGS = "311"  # the members' savings (ordinary): the seeds set a default for the employer's account and the interest, not for this
+ASOC_COUNTERPART = "1110101"  # Caja General, under 111: the counterpart of what HR deducted and the members paid (never a bank's ledger account, BR-ASO-029)
 
 
 def put_to_store(target, content):
@@ -1515,15 +1517,68 @@ def association_story(made):
     # Gerencia (the loan is under its limit), which decides it live.
     exception = operaciones.post("/association/loans/%s/exceptions" % exception_loan["id"], {
         "amount": 100_00, "reason": "EMERGENCIA_FAMILIAR", "reference": "SOL-H-EXC-%s" % stamp[-6:]})
+    posted = association_postings(operaciones, contador, [live["memberId"], exception_loan["memberId"]], today, applied["number"])
     made["association"] = {
         "members": 7, "quote": stages["quote"]["folio"], "in approval": stages["approval"]["folio"], "approved": stages["approved"]["folio"],
         "in release": stages["release"]["folio"], "authorised": stages["authorised"]["folio"], "disbursed": [live["loanNumber"], exception_loan["loanNumber"]],
-        "lot": (applied["number"], applied["status"], q(total)), "exception": (exception["number"], exception["status"])}
+        "lot": (applied["number"], applied["status"], q(total)), "exception": (exception["number"], exception["status"]),
+        "postings": posted}
     print("association: seven members; loans quote %s, in approval %s, approved %s, in release %s, authorised %s, disbursed %s; "
           "lot %s %s (%s); exception %s %s (waiting for the Gerencia)" % (
               stages["quote"]["folio"], stages["approval"]["folio"], stages["approved"]["folio"], stages["release"]["folio"],
               stages["authorised"]["folio"], ", ".join(made["association"]["disbursed"]), applied["number"], applied["status"], q(total),
               exception["number"], exception["status"]))
+    print("association ledger: %d movements posted, %d left in the queue (%s)" % (
+        posted["posted"], posted["queued"], ", ".join(posted["left"])))
+
+
+def asoc_account(session, code):
+    """The id of the association's posting account with [code] (any family), read from its chart."""
+    page = 1
+    while True:
+        data = session.get("/accounts?sort=code&size=200&page=%d" % page)
+        found = next((a["id"] for a in data["items"] if a["code"] == code), None)
+        if found:
+            return found
+        if not data["page"]["hasNext"]:
+            sys.exit("no account %s in the association's chart" % code)
+        page += 1
+
+
+def association_postings(operaciones, contador, member_ids, today, lot_number):
+    """T-ASOC S6 (UC-ASO-080..081): two payroll savings are recorded (the members need an instruction first), then the accountant posts
+    the savings and the applied lot to the ledger, choosing the ordinary-savings account and the cash account as the counterpart (the
+    seeds set only the employer's and the interest defaults). The last saving stays in the queue, so "Por contabilizar" has one."""
+    for number, member_id in enumerate(member_ids, 1):
+        operaciones.post("/association/members/%s/instructions" % member_id, {
+            "effectiveMonth": "2020-03", "state": "HABILITADA", "baseSalary": 1_000_000, "ordinaryBps": 500,
+            "extraMode": "NO_APLICA", "otherAmount": 0})
+        operaciones.post("/association/members/%s/savings/payroll" % member_id, {
+            "date": today, "reference": "PLA-H%d-%s" % (number, today.replace("-", "")), "salary": 1_000_000, "ordinary": 50_000,
+            "extraordinary": 0, "employer": 30_000})
+    savings, counterpart = asoc_account(contador, ASOC_SAVINGS), asoc_account(contador, ASOC_COUNTERPART)
+    queue = items(contador.get("/association/postings?state=UNPOSTED&size=200"))
+    ours = [m for m in queue if m["number"] == lot_number or m.get("memberId") in member_ids]
+    ours.sort(key=lambda m: (m["kind"] != "LOT", m["number"]))
+    left = ours[-1:] if any(m["kind"] == "SAVING" for m in ours) else []
+    for movement in ours:
+        if movement in left:
+            continue
+        # Accounts only (the amounts are the record's own): the account each editable line proposes, else the one chosen here.
+        fields = {"SAVINGS_ORDINARY": ("ordinaryAccountId", savings), "COUNTERPART": ("counterpartAccountId", counterpart),
+                  "SAVINGS_EXTRAORDINARY": ("extraordinaryAccountId", None), "EMPLOYER_CONTRIBUTION": ("employerAccountId", None),
+                  "INTEREST": ("interestAccountId", None)}
+        body = {}
+        for line in movement["lines"]:
+            if line.get("fixed") or line.get("role") not in fields:
+                continue
+            field, chosen = fields[line["role"]]
+            account = line.get("accountId") or chosen
+            if account is None:
+                sys.exit("movement %s: no account for its %s line" % (movement["number"], line["role"]))
+            body[field] = account
+        contador.post("/association/postings/%s/%s" % (movement["kind"], movement["id"]), body)
+    return {"posted": len(ours) - len(left), "queued": len(left), "left": [m["number"] for m in left]}
 
 
 def reconcile_month(tesoreria, bank_id, year, month, first):

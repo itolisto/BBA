@@ -13,14 +13,14 @@ internal object StatementHtml {
         out.append("<!DOCTYPE html>\n<html lang=\"es-GT\">\n<head>\n<meta charset=\"utf-8\">\n")
         out.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
         out.append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n")
-        out.append("<title>Estado de cuenta ${escape(statement.member.number)}</title>\n<style>$CSS</style>\n</head>\n<body>\n")
+        out.append("<title>Estado de cuenta individual</title>\n<style>$CSS</style>\n</head>\n<body>\n")
         out.append("<h1>${escape(statement.association)}</h1>\n")
-        out.append("<h2>Estado de cuenta al ${date(statement.asOf)}</h2>\n")
+        out.append("<h2>Saldos al ${date(statement.asOf)}</h2>\n")
         member(out, statement.member)
         totals(out, statement.totals)
         savings(out, statement.savings)
         statement.loans.forEach { loan(out, it) }
-        if (statement.loans.isEmpty()) out.append("<p class=\"muted\">Sin préstamos desembolsados a esta fecha.</p>\n")
+        if (statement.loans.isEmpty()) out.append("<p class=\"muted\">Sin préstamos vigentes registrados.</p>\n")
         out.append("<p class=\"muted\">Copia de solo lectura hecha por el personal de la asociación; no es un documento firmado.</p>\n")
         out.append("</body>\n</html>\n")
         return out.toString()
@@ -49,7 +49,7 @@ internal object StatementHtml {
         out.append("<h3>Resumen</h3>\n<table class=\"kv\">\n")
         row(out, "Ahorro propio", money(totals.savingsOwn))
         row(out, "Ahorro total (con aporte patronal)", money(totals.savingsTotal))
-        row(out, "Saldo de préstamos", money(totals.loanBalance))
+        row(out, "Capital pendiente", money(totals.loanBalance))
         row(out, "Intereses por pagar", money(totals.interestDue))
         row(out, "Mora", money(totals.arrears))
         out.append("</table>\n")
@@ -59,9 +59,9 @@ internal object StatementHtml {
         out: StringBuilder,
         savings: StatementSavings,
     ) {
-        out.append("<h3>Ahorros</h3>\n")
+        out.append("<h3>Ahorros y aporte patronal</h3>\n")
         if (savings.items.isEmpty()) {
-            out.append("<p class=\"muted\">Sin movimientos de ahorro a esta fecha.</p>\n")
+            out.append("<p class=\"muted\">Sin movimientos registrados a la fecha.</p>\n")
             return
         }
         out.append("<table>\n<tr><th>Fecha</th><th>Número</th><th>Tipo</th><th>Referencia</th>")
@@ -110,7 +110,7 @@ internal object StatementHtml {
             }
             out.append("</table>\n")
         }
-        out.append("<h4>Pagos</h4>\n")
+        out.append("<h4>Aplicación de pagos</h4>\n")
         if (loan.payments.isEmpty()) {
             out.append("<p class=\"muted\">Sin pagos a esta fecha.</p>\n")
         } else {
@@ -128,7 +128,7 @@ internal object StatementHtml {
             out.append("</table>\n")
         }
         if (loan.nextInstalments.isNotEmpty()) {
-            out.append("<h4>Próximas cuotas</h4>\n<table>\n<tr><th>Cuota</th><th>Vence</th><th class=\"n\">Interés</th>")
+            out.append("<h4>Próxima cuota por préstamo</h4>\n<table>\n<tr><th>Cuota</th><th>Vence</th><th class=\"n\">Interés</th>")
             out.append("<th class=\"n\">Capital</th><th class=\"n\">Cuota</th><th class=\"n\">Saldo</th></tr>\n")
             loan.nextInstalments.forEach {
                 out.append("<tr><td>${it.number}</td><td>${date(it.dueOn)}</td><td class=\"n\">${money(it.interest)}</td>")

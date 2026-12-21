@@ -13,6 +13,8 @@ import {
   ErrorStateComponent,
   FiltersBarComponent,
   PageHeaderComponent,
+  type TabLink,
+  TabsComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -25,6 +27,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { LotsSummary } from './summary-panel';
 import { LOT_CREATE, LOT_STATUSES, LOT_TONE, type LotStatus, monthOf, shiftMonth, statusOf } from './lot-rules';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; value: T };
@@ -52,226 +55,240 @@ const SIZE = 50;
     SpinnerComponent,
     StatusTagComponent,
     TableComponent,
+    TabsComponent,
+    LotsSummary,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header [title]="'association.lots.title' | translate" [subtitle]="'association.lots.subtitle' | translate" />
 
-    <section class="panel" data-testid="month-panel" [attr.aria-label]="'association.lots.month.title' | translate">
-      <div class="month-bar">
-        <bba-button
-          variant="outlined"
-          icon="chevron_left"
-          data-testid="month-previous"
-          [label]="'association.lots.month.previous' | translate"
-          (clicked)="goToMonth(shift(-1))"
+    <bba-tabs [label]="'association.lots.views' | translate" [tabs]="tabs()">
+      @if (vista() === 'resumen') {
+        <bba-lots-summary
+          [month]="month()"
+          [monthName]="monthName()"
+          [previousMonth]="shift(-1)"
+          [nextMonth]="shift(1)"
+          (monthChange)="goToMonth($event)"
         />
-        <h2 class="month-name" data-testid="month-name">{{ monthName() }}</h2>
-        <bba-button
-          variant="outlined"
-          icon="chevron_right"
-          data-testid="month-next"
-          [label]="'association.lots.month.next' | translate"
-          (clicked)="goToMonth(shift(1))"
-        />
-      </div>
+      } @else {
+        <section class="panel" data-testid="month-panel" [attr.aria-label]="'association.lots.month.title' | translate">
+          <div class="month-bar">
+            <bba-button
+              variant="outlined"
+              icon="chevron_left"
+              data-testid="month-previous"
+              [label]="'association.lots.month.previous' | translate"
+              (clicked)="goToMonth(shift(-1))"
+            />
+            <h2 class="month-name" data-testid="month-name">{{ monthName() }}</h2>
+            <bba-button
+              variant="outlined"
+              icon="chevron_right"
+              data-testid="month-next"
+              [label]="'association.lots.month.next' | translate"
+              (clicked)="goToMonth(shift(1))"
+            />
+          </div>
 
-      @switch (preview().state) {
-        @case ('loading') {
-          <bba-spinner [label]="'association.lots.month.loading' | translate" />
-        }
-        @case ('error') {
-          <bba-error-state [error]="previewError()!" (retry)="loadPreview()" />
-        }
-        @default {
-          @if (previewValue(); as month) {
-            @if (month.openLot; as open) {
-              <bba-banner tone="info" data-testid="open-lot">
-                {{
-                  'association.lots.month.openLot'
-                    | translate: { number: open.number, status: ('association.lots.status.' + open.status | translate) }
-                }}
-                <a class="link" data-testid="open-lot-link" [routerLink]="['/asociacion/descuentos', open.id]">{{
-                  'association.lots.month.openLotLink' | translate
-                }}</a>
-              </bba-banner>
+          @switch (preview().state) {
+            @case ('loading') {
+              <bba-spinner [label]="'association.lots.month.loading' | translate" />
             }
-            @if (month.pendingExceptions.length > 0) {
-              <bba-banner tone="warning" data-testid="pending-exceptions">
-                {{ 'association.lots.month.pendingExceptions' | translate: { count: month.pendingExceptions.length } }}
-                @for (exception of month.pendingExceptions; track exception.id) {
-                  <span class="chip mono">{{ exception.number }} · {{ exception.loanNumber }}</span>
+            @case ('error') {
+              <bba-error-state [error]="previewError()!" (retry)="loadPreview()" />
+            }
+            @default {
+              @if (previewValue(); as month) {
+                @if (month.openLot; as open) {
+                  <bba-banner tone="info" data-testid="open-lot">
+                    {{
+                      'association.lots.month.openLot'
+                        | translate: { number: open.number, status: ('association.lots.status.' + open.status | translate) }
+                    }}
+                    <a class="link" data-testid="open-lot-link" [routerLink]="['/asociacion/descuentos', open.id]">{{
+                      'association.lots.month.openLotLink' | translate
+                    }}</a>
+                  </bba-banner>
                 }
-                <a class="link" [routerLink]="['/asociacion/excepciones']" [queryParams]="{ estado: 'PENDIENTE' }">{{
-                  'association.lots.month.pendingExceptionsLink' | translate
-                }}</a>
-              </bba-banner>
-            }
+                @if (month.pendingExceptions.length > 0) {
+                  <bba-banner tone="warning" data-testid="pending-exceptions">
+                    {{ 'association.lots.month.pendingExceptions' | translate: { count: month.pendingExceptions.length } }}
+                    @for (exception of month.pendingExceptions; track exception.id) {
+                      <span class="chip mono">{{ exception.number }} · {{ exception.loanNumber }}</span>
+                    }
+                    <a class="link" [routerLink]="['/asociacion/excepciones']" [queryParams]="{ estado: 'PENDIENTE' }">{{
+                      'association.lots.month.pendingExceptionsLink' | translate
+                    }}</a>
+                  </bba-banner>
+                }
 
-            @if (month.rows.length === 0) {
-              <bba-empty-state
-                icon="payments"
-                data-testid="month-empty"
-                [title]="'association.lots.month.emptyTitle' | translate"
-                [body]="'association.lots.month.emptyBody' | translate"
-              />
+                @if (month.rows.length === 0) {
+                  <bba-empty-state
+                    icon="payments"
+                    data-testid="month-empty"
+                    [title]="'association.lots.month.emptyTitle' | translate"
+                    [body]="'association.lots.month.emptyBody' | translate"
+                  />
+                } @else {
+                  <p class="summary" data-testid="month-summary">
+                    {{ 'association.lots.month.summary' | translate: { count: month.rowCount, total: money(month.expectedTotal) } }}
+                  </p>
+                  <bba-table data-testid="month-rows" [label]="'association.lots.month.rowsLabel' | translate">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'association.lots.fields.member' | translate }}</th>
+                        <th scope="col">{{ 'association.lots.fields.loan' | translate }}</th>
+                        <th scope="col" class="hide-sm">{{ 'association.lots.fields.instalment' | translate }}</th>
+                        <th scope="col" class="hide-sm">{{ 'association.lots.fields.dueOn' | translate }}</th>
+                        <th scope="col" class="num">{{ 'association.lots.fields.planned' | translate }}</th>
+                        <th scope="col" class="num">{{ 'association.lots.fields.expected' | translate }}</th>
+                        <th scope="col">{{ 'association.lots.fields.notes' | translate }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of month.rows; track row.loanId) {
+                        <tr [attr.data-loan]="row.loanNumber">
+                          <th scope="row">
+                            {{ row.memberName }} <span class="text-secondary mono">{{ row.memberCode }}</span>
+                          </th>
+                          <td class="mono cell-nowrap">{{ row.loanNumber }}</td>
+                          <td class="hide-sm">{{ row.instalment }}</td>
+                          <td class="hide-sm cell-nowrap">{{ day(row.dueOn) }}</td>
+                          <td class="num cell-nowrap">Q {{ money(row.planned) }}</td>
+                          <td class="num cell-nowrap" data-testid="row-expected">Q {{ money(row.expected) }}</td>
+                          <td>
+                            @for (warning of row.warnings; track warning) {
+                              <bba-status-tag tone="warning" [label]="'association.lots.warning.' + warning | translate" />
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </bba-table>
+                }
+
+                @if (month.skipped.length > 0) {
+                  <details class="skipped" data-testid="month-skipped">
+                    <summary>{{ 'association.lots.month.skipped' | translate: { count: month.skipped.length } }}</summary>
+                    <ul>
+                      @for (skip of month.skipped; track skip.loanId) {
+                        <li>
+                          <span class="mono">{{ skip.loanNumber }}</span> · {{ skip.memberName }} ·
+                          {{ 'association.lots.skip.' + skip.reason | translate: { date: day(skip.dueOn) } }}
+                        </li>
+                      }
+                    </ul>
+                  </details>
+                }
+
+                @if (session.can(createCode)) {
+                  <div class="issue">
+                    <bba-button
+                      variant="filled"
+                      icon="description"
+                      data-testid="issue"
+                      [label]="'association.lots.issue.open' | translate"
+                      [disabled]="!month.canIssue"
+                      (clicked)="issue(month)"
+                    />
+                    @if (!month.canIssue && month.rows.length > 0) {
+                      <span class="text-secondary" data-testid="issue-blocked">{{ 'association.lots.issue.blocked' | translate }}</span>
+                    }
+                  </div>
+                }
+              }
+            }
+          }
+        </section>
+
+        <h2 class="section">{{ 'association.lots.list.title' | translate }}</h2>
+        <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
+          <bba-select
+            class="filter"
+            data-testid="status-filter"
+            [label]="'association.lots.list.status' | translate"
+            [control]="statusControl"
+            [options]="statusOptions"
+            [emptyLabel]="'association.lots.list.allStatuses' | translate"
+          />
+        </bba-filters-bar>
+        @if (cancelacion()) {
+          <bba-banner tone="info" data-testid="cancel-filter-note">{{ 'association.lots.list.onlyCancellations' | translate }}</bba-banner>
+        }
+
+        @switch (list().state) {
+          @case ('loading') {
+            <bba-spinner [label]="'association.lots.list.loading' | translate" />
+          }
+          @case ('error') {
+            <bba-error-state [error]="listError()!" (retry)="loadList()" />
+          }
+          @default {
+            @if (shownLots().length === 0) {
+              @if (filtered()) {
+                <bba-empty-state variant="filtered" (clearFilters)="clearFilters()" />
+              } @else {
+                <bba-empty-state
+                  icon="description"
+                  data-testid="lots-empty"
+                  [title]="'association.lots.list.emptyTitle' | translate"
+                  [body]="'association.lots.list.emptyBody' | translate"
+                />
+              }
             } @else {
-              <p class="summary" data-testid="month-summary">
-                {{ 'association.lots.month.summary' | translate: { count: month.rowCount, total: money(month.expectedTotal) } }}
-              </p>
-              <bba-table data-testid="month-rows" [label]="'association.lots.month.rowsLabel' | translate">
+              <bba-table
+                data-testid="lots"
+                [label]="'association.lots.list.title' | translate"
+                [paged]="true"
+                [page]="page()"
+                [hasNext]="hasNext()"
+                (pageChange)="goToPage($event)"
+              >
                 <thead>
                   <tr>
-                    <th scope="col">{{ 'association.lots.fields.member' | translate }}</th>
-                    <th scope="col">{{ 'association.lots.fields.loan' | translate }}</th>
-                    <th scope="col" class="hide-sm">{{ 'association.lots.fields.instalment' | translate }}</th>
-                    <th scope="col" class="hide-sm">{{ 'association.lots.fields.dueOn' | translate }}</th>
-                    <th scope="col" class="num">{{ 'association.lots.fields.planned' | translate }}</th>
+                    <th scope="col">{{ 'association.lots.fields.number' | translate }}</th>
+                    <th scope="col">{{ 'association.lots.fields.month' | translate }}</th>
+                    <th scope="col">{{ 'association.lots.fields.status' | translate }}</th>
+                    <th scope="col" class="num hide-sm">{{ 'association.lots.fields.rows' | translate }}</th>
                     <th scope="col" class="num">{{ 'association.lots.fields.expected' | translate }}</th>
-                    <th scope="col">{{ 'association.lots.fields.notes' | translate }}</th>
+                    <th scope="col" class="hide-sm">{{ 'association.lots.fields.sentReference' | translate }}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (row of month.rows; track row.loanId) {
-                    <tr [attr.data-loan]="row.loanNumber">
-                      <th scope="row">
-                        {{ row.memberName }} <span class="text-secondary mono">{{ row.memberCode }}</span>
+                  @for (lot of shownLots(); track lot.id) {
+                    <tr [attr.data-lot]="lot.number" [attr.data-status]="lot.status">
+                      <th scope="row" class="cell-nowrap">
+                        <a class="link" data-testid="lot-link" [routerLink]="['/asociacion/descuentos', lot.id]">{{ lot.number }}</a>
                       </th>
-                      <td class="mono cell-nowrap">{{ row.loanNumber }}</td>
-                      <td class="hide-sm">{{ row.instalment }}</td>
-                      <td class="hide-sm cell-nowrap">{{ day(row.dueOn) }}</td>
-                      <td class="num cell-nowrap">Q {{ money(row.planned) }}</td>
-                      <td class="num cell-nowrap" data-testid="row-expected">Q {{ money(row.expected) }}</td>
+                      <td class="cell-nowrap">{{ lot.month }}</td>
                       <td>
-                        @for (warning of row.warnings; track warning) {
-                          <bba-status-tag tone="warning" [label]="'association.lots.warning.' + warning | translate" />
+                        <bba-status-tag
+                          data-testid="lot-status"
+                          [tone]="tone(lot.status)"
+                          [label]="'association.lots.status.' + lot.status | translate"
+                        />
+                        @if (lot.cancelPending) {
+                          <bba-status-tag
+                            data-testid="lot-cancel-pending"
+                            tone="warning"
+                            [label]="'association.lots.cancelPending' | translate"
+                          />
                         }
                       </td>
+                      <td class="num hide-sm">{{ lot.rowCount }}</td>
+                      <td class="num cell-nowrap">Q {{ money(lot.expectedTotal) }}</td>
+                      <td class="hide-sm mono">{{ lot.sentReference ?? '' }}</td>
                     </tr>
                   }
                 </tbody>
               </bba-table>
             }
-
-            @if (month.skipped.length > 0) {
-              <details class="skipped" data-testid="month-skipped">
-                <summary>{{ 'association.lots.month.skipped' | translate: { count: month.skipped.length } }}</summary>
-                <ul>
-                  @for (skip of month.skipped; track skip.loanId) {
-                    <li>
-                      <span class="mono">{{ skip.loanNumber }}</span> · {{ skip.memberName }} ·
-                      {{ 'association.lots.skip.' + skip.reason | translate: { date: day(skip.dueOn) } }}
-                    </li>
-                  }
-                </ul>
-              </details>
-            }
-
-            @if (session.can(createCode)) {
-              <div class="issue">
-                <bba-button
-                  variant="filled"
-                  icon="description"
-                  data-testid="issue"
-                  [label]="'association.lots.issue.open' | translate"
-                  [disabled]="!month.canIssue"
-                  (clicked)="issue(month)"
-                />
-                @if (!month.canIssue && month.rows.length > 0) {
-                  <span class="text-secondary" data-testid="issue-blocked">{{ 'association.lots.issue.blocked' | translate }}</span>
-                }
-              </div>
-            }
           }
         }
       }
-    </section>
-
-    <h2 class="section">{{ 'association.lots.list.title' | translate }}</h2>
-    <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
-      <bba-select
-        class="filter"
-        data-testid="status-filter"
-        [label]="'association.lots.list.status' | translate"
-        [control]="statusControl"
-        [options]="statusOptions"
-        [emptyLabel]="'association.lots.list.allStatuses' | translate"
-      />
-    </bba-filters-bar>
-    @if (cancelacion()) {
-      <bba-banner tone="info" data-testid="cancel-filter-note">{{ 'association.lots.list.onlyCancellations' | translate }}</bba-banner>
-    }
-
-    @switch (list().state) {
-      @case ('loading') {
-        <bba-spinner [label]="'association.lots.list.loading' | translate" />
-      }
-      @case ('error') {
-        <bba-error-state [error]="listError()!" (retry)="loadList()" />
-      }
-      @default {
-        @if (shownLots().length === 0) {
-          @if (filtered()) {
-            <bba-empty-state variant="filtered" (clearFilters)="clearFilters()" />
-          } @else {
-            <bba-empty-state
-              icon="description"
-              data-testid="lots-empty"
-              [title]="'association.lots.list.emptyTitle' | translate"
-              [body]="'association.lots.list.emptyBody' | translate"
-            />
-          }
-        } @else {
-          <bba-table
-            data-testid="lots"
-            [label]="'association.lots.list.title' | translate"
-            [paged]="true"
-            [page]="page()"
-            [hasNext]="hasNext()"
-            (pageChange)="goToPage($event)"
-          >
-            <thead>
-              <tr>
-                <th scope="col">{{ 'association.lots.fields.number' | translate }}</th>
-                <th scope="col">{{ 'association.lots.fields.month' | translate }}</th>
-                <th scope="col">{{ 'association.lots.fields.status' | translate }}</th>
-                <th scope="col" class="num hide-sm">{{ 'association.lots.fields.rows' | translate }}</th>
-                <th scope="col" class="num">{{ 'association.lots.fields.expected' | translate }}</th>
-                <th scope="col" class="hide-sm">{{ 'association.lots.fields.sentReference' | translate }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (lot of shownLots(); track lot.id) {
-                <tr [attr.data-lot]="lot.number" [attr.data-status]="lot.status">
-                  <th scope="row" class="cell-nowrap">
-                    <a class="link" data-testid="lot-link" [routerLink]="['/asociacion/descuentos', lot.id]">{{ lot.number }}</a>
-                  </th>
-                  <td class="cell-nowrap">{{ lot.month }}</td>
-                  <td>
-                    <bba-status-tag
-                      data-testid="lot-status"
-                      [tone]="tone(lot.status)"
-                      [label]="'association.lots.status.' + lot.status | translate"
-                    />
-                    @if (lot.cancelPending) {
-                      <bba-status-tag
-                        data-testid="lot-cancel-pending"
-                        tone="warning"
-                        [label]="'association.lots.cancelPending' | translate"
-                      />
-                    }
-                  </td>
-                  <td class="num hide-sm">{{ lot.rowCount }}</td>
-                  <td class="num cell-nowrap">Q {{ money(lot.expectedTotal) }}</td>
-                  <td class="hide-sm mono">{{ lot.sentReference ?? '' }}</td>
-                </tr>
-              }
-            </tbody>
-          </bba-table>
-        }
-      }
-    }
+    </bba-tabs>
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -347,6 +364,8 @@ export class LotsPage {
   readonly estado = input<string | undefined>();
   readonly cancelacion = input<string | undefined>();
   readonly pagina = input<string | undefined>();
+  /** `resumen` opens the HR summary of the month (UC-ASO-086); any other value is the month's home and the lots. */
+  readonly vista = input<string | undefined>();
 
   private readonly api = inject(AsoApi);
   private readonly router = inject(Router);
@@ -395,12 +414,34 @@ export class LotsPage {
     return this.cancelacion() ? list.value.filter((lot) => lot.cancelPending) : list.value;
   });
 
+  protected readonly tabs = computed<TabLink[]>(() => {
+    const summary = this.vista() === 'resumen';
+    return [
+      {
+        id: 'descuentos',
+        label: this.translate.instant('association.lots.tabs.descuentos') as string,
+        route: '/asociacion/descuentos',
+        queryParams: { vista: null, pagina: null },
+        active: !summary
+      },
+      {
+        id: 'resumen',
+        label: this.translate.instant('association.lots.tabs.resumen') as string,
+        route: '/asociacion/descuentos',
+        queryParams: { vista: 'resumen', pagina: null },
+        active: summary
+      }
+    ];
+  });
+
   constructor() {
     effect(() => {
+      if (this.vista() === 'resumen') return;
       this.month();
       untracked(() => void this.loadPreview());
     });
     effect(() => {
+      if (this.vista() === 'resumen') return;
       this.status();
       this.page();
       untracked(() => void this.loadList());

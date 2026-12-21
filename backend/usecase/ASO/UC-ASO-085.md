@@ -102,5 +102,6 @@ Nothing is written. Text is in codes; the web translates.
 | TC-ASO-085-06 | No PDF, no parameter | None | `?format=pdf`; `?foo=1` | `400` | `QUERY_PARAM_INVALID` with `params.param` | api |
 | TC-ASO-085-07 | Permission, gate and tenant | A user with `association_member.read` only; a company without settings; two companies | `GET` as each | `403`; `409`; each sees its own | `AUTH_FORBIDDEN` with `params.permission` `association_report.read`; `ASO_NOT_ENABLED`; no row of the other company | api |
 | TC-ASO-085-20 | The report on screen and in print | A company with loans and flagged rows | Open "Junta Directiva", print | Screen | Alerts first, then the loans with their signatures, then the log (`aso.board.spec.ts`; web pending) | e2e |
+| TC-ASO-085-21 | A reader sees the report and changes nothing | The auditor | Open "Junta Directiva" | Screen | The tiles are shown and no action button is offered (`aso.board.spec.ts`; web pending) | e2e |
 
 ---

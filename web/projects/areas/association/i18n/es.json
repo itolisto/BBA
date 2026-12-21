@@ -11,7 +11,11 @@
       "approvals": "Autorizaciones de crédito",
       "disbursements": "Desembolso de préstamos",
       "lots": "Descuentos para RR. HH.",
-      "exceptions": "Excepciones"
+      "exceptions": "Excepciones",
+      "statement": "Estado de cuenta",
+      "board": "Junta Directiva",
+      "ledger": "Integración contable",
+      "mobile": "Consulta móvil del socio"
     },
     "members": {
       "list": {
@@ -27,7 +31,9 @@
         "count": "{{count}} asociados",
         "countFiltered": "{{count}} asociados con este filtro",
         "bank": "Datos bancarios",
-        "instruction": "Instrucción"
+        "instruction": "Instrucción",
+        "statement": "Estado de cuenta",
+        "statementLink": "Ver estado de cuenta"
       },
       "fields": {
         "number": "Número",
@@ -90,7 +96,8 @@
           "message": "Confirma que la cuenta {{account}} de {{bank}} es de {{name}}.",
           "confirm": "Verificar"
         },
-        "verified": "Datos bancarios verificados."
+        "verified": "Datos bancarios verificados.",
+        "statement": "Estado de cuenta"
       },
       "bank": {
         "dialogTitle": "Datos bancarios",
@@ -610,7 +617,8 @@
         "AUTORIZADO": "Autorizado",
         "VIGENTE": "Vigente",
         "RECHAZADO": "Rechazado",
-        "DESCARTADO": "Descartado"
+        "DESCARTADO": "Descartado",
+        "PAGADO": "Pagado"
       },
       "dialog": {
         "cancel": "Cancelar"
@@ -1238,6 +1246,34 @@
         "rejectMessage": "El lote sigue su curso.",
         "rejectReason": "Motivo del rechazo",
         "rejected": "Anulación de {{number}} rechazada."
+      },
+      "views": "Vistas de los descuentos para RR. HH.",
+      "tabs": {
+        "descuentos": "Descuentos",
+        "resumen": "Resumen para RR. HH."
+      },
+      "summary": {
+        "title": "Resumen para RR. HH.",
+        "loading": "Cargando resumen del mes…",
+        "emptyTitle": "El mes no tiene lotes",
+        "emptyBody": "Cuando se emita un lote de descuentos para este mes, su resultado aparece aquí.",
+        "source": {
+          "APPLIED": "Descontado: los pagos que registró la aplicación del retorno.",
+          "RETURN": "Descontado según el último retorno de RR. HH., todavía sin aplicar.",
+          "NONE": "Sin retorno de RR. HH. todavía."
+        },
+        "rows": "Descuentos por asociado",
+        "expected": "Solicitado",
+        "deducted": "Descontado",
+        "difference": "Diferencia",
+        "reason": "Motivo",
+        "lotTotal": "Total del lote",
+        "totals": {
+          "expected": "Solicitado (lotes aplicados)",
+          "deducted": "Descontado (lotes aplicados)",
+          "difference": "Diferencia (lotes aplicados)",
+          "rowsWithDifference": "Descuentos con diferencia"
+        }
       }
     },
     "exceptions": {
@@ -1381,6 +1417,305 @@
         "confirm": "Revocar",
         "reason": "Motivo de la revocación",
         "done": "Excepción {{number}} revocada."
+      }
+    },
+    "ledger": {
+      "title": "Integración contable",
+      "subtitle": "Los ahorros, los pagos manuales y los lotes aplicados que esperan su partida contable, y los que ya la tienen.",
+      "views": "Vistas de la integración contable",
+      "tabs": {
+        "pendientes": "Por contabilizar",
+        "contabilizadas": "Contabilizadas"
+      },
+      "filters": {
+        "kind": "Tipo de movimiento",
+        "allKinds": "Todos los tipos",
+        "month": "Mes",
+        "allMonths": "Todos los meses"
+      },
+      "loading": "Cargando movimientos…",
+      "empty": {
+        "pendientesTitle": "Nada por contabilizar",
+        "pendientesBody": "Los ahorros, pagos manuales y lotes aplicados llegan aquí al registrarse y salen al contabilizarlos.",
+        "contabilizadasTitle": "Todavía no hay movimientos contabilizados",
+        "contabilizadasBody": "Los movimientos que se contabilicen aparecen aquí con su partida."
+      },
+      "fields": {
+        "number": "Movimiento",
+        "reference": "Referencia",
+        "date": "Fecha",
+        "kind": "Tipo",
+        "member": "Asociado",
+        "total": "Total",
+        "lines": "Líneas de la partida",
+        "actions": "Acciones"
+      },
+      "kinds": {
+        "SAVING": "Ahorro",
+        "PAYMENT": "Pago manual",
+        "LOT": "Lote aplicado"
+      },
+      "roles": {
+        "SAVINGS_ORDINARY": "Ahorro ordinario",
+        "SAVINGS_EXTRAORDINARY": "Ahorro extraordinario",
+        "EMPLOYER_CONTRIBUTION": "Aporte patronal",
+        "CAPITAL": "Capital del préstamo",
+        "INTEREST": "Intereses",
+        "COUNTERPART": "Contrapartida"
+      },
+      "sides": {
+        "DEBIT": "Debe",
+        "CREDIT": "Haber"
+      },
+      "noMember": "Sin asociado: un lote",
+      "missingAccount": "Falta elegir la cuenta",
+      "fixed": "(cuenta fija)",
+      "entry": "Partida",
+      "postedAt": "contabilizada el {{date}}",
+      "byYou": "por usted",
+      "post": {
+        "open": "Contabilizar",
+        "title": "Contabilizar el movimiento {{number}}",
+        "hint": "Los montos, la fecha y la referencia son los del movimiento; aquí solo se eligen las cuentas.",
+        "accountsFailed": "No se pudo leer el plan de cuentas: no hay cuentas para elegir. Recargue la página.",
+        "account": "Cuenta",
+        "fixed": "Cuenta por cobrar del préstamo: no se cambia.",
+        "balanced": "La partida cuadra: debe {{debit}}, haber {{credit}}.",
+        "unbalanced": "La partida no cuadra: debe {{debit}}, haber {{credit}}.",
+        "save": "Contabilizar",
+        "done": "Movimiento {{number}} contabilizado.",
+        "accountReason": {
+          "GROUP": "Es una cuenta de grupo: elija una cuenta de movimiento.",
+          "DIMENSION_REQUIRED": "Esa cuenta exige dimensiones, que una partida de la asociación no lleva.",
+          "SYSTEM_ROLE": "Es una cuenta del sistema (impuestos, planillas, banco): se mueve solo con sus propios documentos.",
+          "SUBLEDGER": "Es la cuenta de un auxiliar (clientes, proveedores): se mueve solo con sus propios documentos.",
+          "BANK_ACCOUNT": "Es la cuenta contable de una cuenta bancaria: se mueve solo con sus extractos y movimientos de banco. Elija otra.",
+          "LOAN_RECEIVABLE": "Es la cuenta por cobrar de los préstamos: se mueve solo con el capital de cada préstamo.",
+          "SAME_ACCOUNT": "La contrapartida no puede ser la misma cuenta de otra línea de la partida."
+        }
+      },
+      "void": {
+        "open": "Anular contabilización",
+        "barred": "La contabilizó usted: debe anularla otra persona.",
+        "title": "¿Anular la contabilización de {{number}}?",
+        "message": "Se revierte la partida {{entry}} y el movimiento del {{date}} vuelve a «Por contabilizar», para contabilizarlo otra vez.",
+        "reason": "Motivo",
+        "confirm": "Anular contabilización",
+        "done": "Contabilización de {{number}} anulada."
+      }
+    },
+    "statement": {
+      "title": "Estado de cuenta",
+      "subtitle": "Los ahorros y los préstamos del asociado a una fecha. Se imprime desde el navegador.",
+      "document": "Estado de cuenta del asociado",
+      "asOf": "Al {{date}}",
+      "copy": "Descargar copia",
+      "filters": "Asociado y fecha del estado de cuenta",
+      "date": "A la fecha",
+      "dateHint": "Desde el 01/01/2000 hasta hoy.",
+      "pickTitle": "Elija un asociado",
+      "pickBody": "Busque por nombre, número de asociado o código del empleador.",
+      "loading": "Cargando estado de cuenta…",
+      "footer": "Estado preparado por el personal de la asociación a partir de sus registros. No es un acceso del asociado.",
+      "member": {
+        "pick": "Asociado",
+        "name": "Nombre",
+        "number": "Número",
+        "employerCode": "Código del empleador",
+        "position": "Puesto",
+        "area": "Área",
+        "status": "Estado",
+        "affiliatedOn": "Afiliado desde",
+        "leftOn": "Retirado el"
+      },
+      "totals": {
+        "title": "Resumen",
+        "savingsOwn": "Ahorro propio",
+        "savingsTotal": "Ahorro total",
+        "loanBalance": "Saldo de préstamos",
+        "interestDue": "Intereses por pagar",
+        "arrears": "Mora"
+      },
+      "savings": {
+        "title": "Ahorros",
+        "empty": "Sin movimientos de ahorro a la fecha.",
+        "number": "Registro",
+        "date": "Fecha",
+        "kind": "Tipo",
+        "reference": "Referencia",
+        "ordinary": "Ordinario",
+        "extraordinary": "Extraordinario",
+        "employer": "Aporte patronal",
+        "balance": "Saldo total",
+        "own": "Ahorro propio",
+        "total": "Total con aporte patronal"
+      },
+      "loans": {
+        "title": "Préstamos",
+        "empty": "Sin préstamos desembolsados a la fecha.",
+        "owed": "Cuotas pendientes de pago",
+        "payments": "Pagos",
+        "noPayments": "Sin pagos a la fecha.",
+        "paidOn": "Fecha",
+        "kind": "Tipo",
+        "amount": "Monto",
+        "balanceAfter": "Saldo después",
+        "next": "Próximas cuotas",
+        "noNext": "Sin cuotas por venir.",
+        "planSource": {
+          "ORIGINAL": "(plan original)",
+          "REVISED": "(plan revisado por un abono a capital)"
+        },
+        "contract": "Contrato",
+        "method": "Método",
+        "rate": "Tasa",
+        "term": "Plazo en meses",
+        "disbursement": "Desembolso",
+        "maturity": "Vencimiento",
+        "balance": "Saldo",
+        "interestDue": "Intereses por pagar",
+        "arrears": "Mora"
+      },
+      "phone": {
+        "title": "Consulta móvil del socio",
+        "subtitle": "El estado de cuenta en el ancho de un teléfono. Lo prepara el personal: el asociado no ingresa al sistema.",
+        "nextInstalment": "Próxima cuota {{number}} · {{date}}"
+      }
+    },
+    "board": {
+      "title": "Junta Directiva",
+      "subtitle": "La posición de la asociación: solicitudes, alertas, préstamos con sus firmas y la bitácora.",
+      "views": "Vistas de la Junta Directiva",
+      "tabs": {
+        "resumen": "Informe de la Junta",
+        "bitacora": "Bitácora"
+      },
+      "loading": "Cargando informe…",
+      "tiles": {
+        "title": "Indicadores",
+        "requests": "Solicitudes en trámite",
+        "pending": "Autorizaciones pendientes",
+        "capital": "Capital por cobrar",
+        "alerts": "Alertas de los últimos 30 días",
+        "pendingDetail": "{{credits}} créditos · {{releases}} liberaciones · {{exceptions}} excepciones · {{lots}} anulaciones de lote"
+      },
+      "alerts": {
+        "title": "Alertas",
+        "empty": "Sin alertas en los últimos 30 días.",
+        "truncated": "Se muestran las 200 alertas más recientes; la bitácora las tiene todas."
+      },
+      "loans": {
+        "title": "Préstamos solicitados",
+        "empty": "Todavía no hay solicitudes.",
+        "folio": "Folio",
+        "member": "Asociado",
+        "product": "Producto",
+        "amount": "Monto",
+        "status": "Estado",
+        "route": "Ruta",
+        "signatures": "Firmas"
+      },
+      "fullLog": {
+        "title": "Bitácora completa",
+        "empty": "La bitácora no tiene registros.",
+        "emptyTitle": "La bitácora está vacía",
+        "truncated": "Se muestran los 2,000 registros más recientes; la pestaña «Bitácora» tiene todos."
+      },
+      "filters": {
+        "subject": "Sujeto",
+        "allSubjects": "Todos los sujetos",
+        "flag": "Marca",
+        "allFlags": "Todas",
+        "flags": {
+          "si": "Solo marcados",
+          "no": "Solo no marcados"
+        }
+      },
+      "subjects": {
+        "ASSOCIATION_LOAN": "Préstamo",
+        "ASSOCIATION_LOT": "Lote de descuentos",
+        "ASSOCIATION_MEMBER": "Asociado",
+        "ASSOCIATION_MOVEMENT": "Contabilización",
+        "ASSOCIATION_PAYMENT": "Pago",
+        "ASSOCIATION_RATE": "Tasa",
+        "ASSOCIATION_SAVING": "Ahorro",
+        "ASSOCIATION_SETTINGS": "Configuración"
+      },
+      "log": {
+        "at": "Fecha y hora",
+        "event": "Hecho",
+        "subject": "Sujeto",
+        "actor": "Quién",
+        "detail": "Detalle",
+        "flag": "Marca",
+        "flagged": "Marcado",
+        "you": "Usted",
+        "system": "Sistema"
+      },
+      "events": {
+        "association_disbursement": {
+          "create": "Desembolso de préstamo registrado",
+          "void": "Desembolso de préstamo anulado"
+        },
+        "association_entry": {
+          "post": "Movimiento de la asociación contabilizado",
+          "void": "Contabilización de la asociación anulada"
+        },
+        "association_exception": {
+          "request": "Excepción de cuota solicitada",
+          "decide": "Excepción de cuota resuelta",
+          "revoke": "Excepción de cuota revocada"
+        },
+        "association_lot": {
+          "issue": "Lote de descuentos emitido",
+          "send": "Lote de descuentos enviado a RR. HH.",
+          "return": "Retorno de RR. HH. cargado",
+          "apply": "Retorno de RR. HH. aplicado: pagos del lote registrados",
+          "cancel_request": "Anulación del lote solicitada",
+          "cancel_approve": "Anulación del lote aprobada",
+          "cancel_reject": "Anulación del lote rechazada"
+        },
+        "association_instruction": {
+          "create": "Instrucción de descuento del asociado registrada",
+          "export": "Archivo de descuentos de la planilla descargado"
+        },
+        "association_loan": {
+          "quote": "Cotización de préstamo guardada",
+          "update": "Cotización de préstamo modificada",
+          "discard": "Cotización de préstamo descartada",
+          "receive": "Solicitud de préstamo recibida y analizada",
+          "approve": "Crédito aprobado",
+          "reject": "Crédito rechazado",
+          "promissory_issue": "Pagaré emitido",
+          "promissory_upload": "Pagaré firmado adjuntado",
+          "sign": "Firma de la liberación del préstamo",
+          "release_reject": "Liberación del préstamo rechazada",
+          "export": "Plan de préstamo descargado"
+        },
+        "association_member": {
+          "create": "Asociado registrado",
+          "update": "Asociado modificado",
+          "bank_set": "Datos bancarios del asociado registrados",
+          "bank_verify": "Datos bancarios del asociado verificados"
+        },
+        "association_payment": {
+          "create": "Pago de préstamo registrado",
+          "void": "Pago de préstamo anulado"
+        },
+        "association_rate": {
+          "create": "Acuerdo de tasa registrado"
+        },
+        "association_saving": {
+          "create": "Ahorro del asociado registrado",
+          "void": "Ahorro del asociado anulado"
+        },
+        "association_settings": {
+          "accounts": "Cuenta predeterminada de la asociación cambiada",
+          "limit": "Límite de aprobación de la Gerencia cambiado"
+        },
+        "association_statement": {
+          "copy": "Copia del estado de cuenta del asociado descargada"
+        }
       }
     }
   }
