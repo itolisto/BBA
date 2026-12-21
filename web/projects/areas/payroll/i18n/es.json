@@ -423,7 +423,7 @@
         "hourDivisorHint": "Horas con que se divide el salario mensual para el valor de una hora (30 × 8 = 240).",
         "defaultFrequency": "Frecuencia de pago por defecto",
         "employerIgssNumber": "Número patronal del IGSS",
-        "employerIgssNumberHint": "Solo dígitos, de 1 a 20. Va en el encabezado del libro de salarios; vacío lo quita."
+        "employerIgssNumberHint": "Solo dígitos, de 1 a 20. Va en el encabezado del libro de salarios. Una vez registrado no se cambia aquí: se cambia con una solicitud de identidad."
       },
       "dialog": {
         "title": "Editar política de nómina",

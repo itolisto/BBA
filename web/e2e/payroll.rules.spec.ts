@@ -67,11 +67,16 @@ test.describe('UC-PRL-001, UC-PRL-002, UC-PRL-041 Reglas Guatemala', () => {
       await expect(page.getByTestId('policy')).toContainText('232');
       await expect(page.getByTestId('policy-changed')).toContainText('Cambiada el');
     } finally {
-      const current = (await (await page.request.get('/api/v1/payroll/settings')).json()) as { version: number; hourDivisor: number };
+      const current = (await (await page.request.get('/api/v1/payroll/settings')).json()) as {
+        version: number;
+        hourDivisor: number;
+        employerIgssNumber?: string | null;
+      };
+      // A held employer number is sent back as it is: this write never changes it (BR-PRL-072).
       if (current.hourDivisor !== DEFAULTS.hourDivisor)
         await page.request.put('/api/v1/payroll/settings', {
           headers: await headers(page, { 'If-Match': `"${current.version}"` }),
-          data: DEFAULTS
+          data: { ...DEFAULTS, employerIgssNumber: current.employerIgssNumber ?? null }
         });
     }
   });

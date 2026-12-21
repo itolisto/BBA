@@ -100,23 +100,34 @@ internal class PayrollSettingsService(
     @Transactional(readOnly = true)
     fun get(): PayrollSettingsResponse = row(lock = null)?.response ?: DEFAULT
 
-    /** UC-PRL-041. */
+    /**
+     * UC-PRL-041. The employer's IGSS number is set here only while the settings hold none: a number held is never changed or cleared
+     * by this write, whatever else it changes (BR-PRL-072; it changes through an authorised `IDENTIDAD` request, UC-PRL-117).
+     */
     @Transactional
     fun set(
         expectedVersion: Long,
         values: PayrollSettingsRequest,
         session: CurrentSession,
-    ): PayrollSettingsResponse = set(expectedVersion, values, session.userId)
+    ): PayrollSettingsResponse = set(expectedVersion, values, session.userId, numberIsHeld = true)
 
     private fun set(
         expectedVersion: Long,
         values: PayrollSettingsRequest,
         actor: UUID,
+        numberIsHeld: Boolean = false,
     ): PayrollSettingsResponse {
         val current = row(lock = "FOR UPDATE")
         val version = current?.response?.version ?: 0
         if (version != expectedVersion) throw versionConflict(version) // E3
         val before = current?.response ?: DEFAULT
+        if (numberIsHeld && before.employerIgssNumber != null && values.employerIgssNumber != before.employerIgssNumber) {
+            // E4: nothing is written.
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(EMPLOYER_IGSS, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("reason" to "HELD"))),
+            )
+        }
         if (valuesOf(before) == values) return before // nothing changed
         val now = clock.instant().toSqlTimestamp()
         val params =
@@ -230,6 +241,7 @@ internal class PayrollSettingsService(
     companion object {
         const val ENTITY = "payroll_settings"
         const val MAX_DIVISOR = 744L
+        private const val EMPLOYER_IGSS = "employerIgssNumber"
 
         /**
          * The four rate columns of `payroll_settings` are NOT NULL and stay in the table, unread, until a-71 is answered (T-PRL P2,
