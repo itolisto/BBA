@@ -36,6 +36,7 @@ internal class OperatorReportService(
     private val runs: PayrollRunService,
     private val store: OperatorStore,
     private val composition: OperatorComposition,
+    private val gate: OperatorGate,
     private val monthlyEntries: MonthlyEntryService,
     private val advanceCut: PayrollAdvanceCut,
     private val control: PersonnelControl,
@@ -72,7 +73,7 @@ internal class OperatorReportService(
                 throw ApiException(PrlErrorCode.PRL_ADVANCE_LOAD_UNCONFIRMED)
             }
         }
-        if (OperatorCardService.hasCards(run)) requireCards(run) // E8
+        if (OperatorCardService.hasCards(run)) gate.requireCards(run) // E8
         val stamp = composition.reportStamp(run)
         val latest = store.latestReport(runId)
         if (latest != null && latest.generatedBy == session.userId && latest.checkedBy == null && latest.stamp == stamp) {
@@ -101,21 +102,6 @@ internal class OperatorReportService(
         if (run.rosterFingerprint != control.roster(run.periodId, run.frequency).fingerprint) {
             throw PersonnelControlGate.notConfirmed(Refusal(ControlRefusal.ROSTER_CHANGED, emptyList()))
         }
-    }
-
-    /** E8 (BR-PRL-062): every employee the run pays has a card whose stamp is the one computed now; the codes of the others, at most 100. */
-    private fun requireCards(run: PayrollRunService.Run) {
-        val saved = store.cards(run.id).associateBy { it.employeeId }
-        val missing = composition.cardStamps(run).filter { (employee, stamp) -> saved[employee]?.stamp != stamp }.keys
-        if (missing.isEmpty()) return
-        val codes =
-            store
-                .files(missing)
-                .values
-                .map { it.code }
-                .sorted()
-                .take(MAX_LISTED)
-        throw ApiException(PrlErrorCode.PRL_CARDS_UNSAVED, mapOf("employees" to codes))
     }
 
     // ---- UC-PRL-093 ---------------------------------------------------------------------------------------------------------
@@ -238,6 +224,5 @@ internal class OperatorReportService(
         const val ENTITY = "payroll_operator_report"
         const val ROSTER = "ROSTER"
         const val ANNEX = "ANNEX"
-        const val MAX_LISTED = 100
     }
 }

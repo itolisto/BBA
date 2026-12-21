@@ -45,7 +45,7 @@ internal class OperatorCardService(
         runs.versionCheck(run, expectedVersion) // E2
         // E4: an advance, a `Q1` run and every other kind have no card; an employee the run does not pay has none either.
         if (!hasCards(run)) throw runs.notFound()
-        val stamp = composition.cardStamps(run)[employeeId] ?: throw runs.notFound()
+        val stamp = composition.cardStamp(run, employeeId) ?: throw runs.notFound()
         monthlyEntries.requireCurrent(run) // E6
         val existing = store.card(runId, employeeId)
         val saved =
@@ -54,6 +54,8 @@ internal class OperatorCardService(
             } else {
                 store.replaceCard(existing, stamp, session.userId)
             }
+        // BR-PRL-053: whoever saves a card is a maker of the run, a replaced card's earlier saver included (the rows are never removed).
+        store.recordMaker(runId, session.userId, "CARD")
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),

@@ -34,6 +34,8 @@ import com.bbacore.payroll.prl.hr.PersonnelControl
 import com.bbacore.payroll.prl.hr.PersonnelControlGate
 import com.bbacore.payroll.prl.hr.PersonnelMovements
 import com.bbacore.payroll.prl.hr.Refusal
+import com.bbacore.payroll.prl.operator.OperatorCheck
+import com.bbacore.payroll.prl.operator.OperatorGate
 import com.bbacore.payroll.prl.operator.OperatorRunReads
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
@@ -95,6 +97,7 @@ internal class PayrollRunService(
     private val monthlyEntries: MonthlyEntryService,
     private val deductions: RunDeductionChecks,
     private val operatorReads: OperatorRunReads,
+    private val operatorGate: OperatorGate,
 ) {
     internal class Run(
         val id: UUID,
@@ -1015,6 +1018,7 @@ internal class PayrollRunService(
         id: UUID,
         expectedVersion: Long,
         session: CurrentSession,
+        check: OperatorCheck? = null,
     ): PayrollRunResponse {
         val (run, period) = lockRun(id)
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
@@ -1039,6 +1043,8 @@ internal class PayrollRunService(
             val pending = documents.pendingFiles(storedFiles(id), run.periodStart, run.periodEnd)
             if (pending.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_CHANGES_PENDING, mapOf("employees" to pending))
         }
+        // E15 to E17 (RUN-5, BR-PRL-062): the operator's cards and report, after every other check and before anything is written.
+        val checkedReport = operatorGate.require(run, check, session.userId)
         val round = approvals.submit(Subject(SubjectType.PAYROLL, id), session.userId)
         // BR-PRL-051 (UC-PRL-021 E7): the recipients' snapshot, taken while the run is still BORRADOR; BR-PRL-053: the run's makers.
         lots.takeSnapshot(run, session.userId)
@@ -1054,6 +1060,8 @@ internal class PayrollRunService(
             mapOf("user" to session.userId, "round" to round.id),
             session,
         )
+        // BR-PRL-062: the report is checked once, after the status update (the database refuses the check on a draft run).
+        checkedReport?.let { operatorGate.markChecked(it, session.userId) }
         annexes.freeze(id) // BR-PRL-081: the annex of the submission, after the status update so `submitted_by` is set
         audit.write(
             AuditEvent(
@@ -1062,7 +1070,9 @@ internal class PayrollRunService(
                 entityType = ENTITY,
                 entityId = id,
                 before = mapOf("number" to run.number, "status" to run.status.name),
-                after = mapOf("number" to run.number, "status" to RunStatus.EN_REVISION.name, "round" to round.number),
+                after =
+                    mapOf("number" to run.number, "status" to RunStatus.EN_REVISION.name, "round" to round.number) +
+                        (checkedReport?.let { mapOf("operatorReport" to it.number) } ?: emptyMap()),
             ),
         )
         return get(id, session)

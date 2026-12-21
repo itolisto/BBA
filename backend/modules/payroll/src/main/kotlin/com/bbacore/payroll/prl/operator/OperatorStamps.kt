@@ -27,6 +27,37 @@ internal class StampEntry(
     val savedAtMicros: Long,
 )
 
+/** One `payroll_run_deduction` row (RUN-4, UC-PRL-088) as the stamps read it: the typed figures and the instant they were saved. */
+internal class StampDeduction(
+    val employeeId: UUID,
+    val judicialAmount: Long,
+    val courtOrder: String?,
+    val loanAmount: Long?,
+    val loanReference: String?,
+    val feeMode: String?,
+    val feeAmount: Long?,
+    val feeReference: String?,
+    val savedAtMicros: Long,
+)
+
+/** One `payroll_run_isr_entry` row (RUN-4, UC-PRL-089): the operator's ISR or the choice of the rule's own, and when it was saved. */
+internal class StampIsr(
+    val employeeId: UUID,
+    val mode: String,
+    val amount: Long?,
+    val reference: String?,
+    val savedAtMicros: Long,
+)
+
+/** One decision of the run on a salary advance (RUN-4, UC-PRL-090), as the seam `SalaryAdvances` holds it now. */
+internal class StampAdvance(
+    val employeeId: UUID,
+    val advanceId: UUID,
+    val decision: String,
+    val amount: Long,
+    val reason: String?,
+)
+
 /**
  * UC-PRL-091 and UC-PRL-092, "The stamp (exact)": the canonical lines of a card's and of an operator report's stamp, and their SHA-256 (the
  * lowercase hexadecimal of the UTF-8 text, lines joined by `\n`, no trailing newline). A null value is `-`, a boolean `T` or `F`, and in a
@@ -76,6 +107,35 @@ internal object OperatorStamps {
         )
 
     /**
+     * The settlement's input lines of one employee, in the order a stamp holds them: their deduction row (`D`), their ISR entry (`I`), then
+     * their decisions on salary advances (`S`) by advance id. `saved_at` is in the first two so that a save which changes nothing visible, or a
+     * change back to the defaults, still moves the stamp (the run's own check, `PRL_DEDUCTION_CHANGED`, reads it the same way).
+     */
+    fun inputLines(
+        deduction: StampDeduction?,
+        isr: StampIsr?,
+        advances: List<StampAdvance>,
+    ): List<String> =
+        listOfNotNull(
+            deduction?.let {
+                line(
+                    "D",
+                    it.employeeId,
+                    it.judicialAmount,
+                    it.courtOrder,
+                    it.loanAmount,
+                    it.loanReference,
+                    it.feeMode,
+                    it.feeAmount,
+                    it.feeReference,
+                    it.savedAtMicros,
+                )
+            },
+            isr?.let { line("I", it.employeeId, it.mode, it.amount, it.reference, it.savedAtMicros) },
+        ) +
+            advances.sortedBy { it.advanceId.toString() }.map { line("S", it.employeeId, it.advanceId, it.decision, it.amount, it.reason) }
+
+    /**
      * The card's lines: the employee's [lines] by line number, each numbered by its position among the employee's lines (1, 2, ...), never by
      * the run's `line_no`, which moves when another employee's lines change; then its [entry] (or `E|-|-`).
      */
@@ -83,22 +143,26 @@ internal object OperatorStamps {
         runId: UUID,
         employeeId: UUID,
         lines: List<StampLine>,
+        inputs: List<String>,
         entry: StampEntry?,
     ): List<String> =
         listOf(line("CARD1", runId, employeeId)) +
             lines.sortedBy { it.lineNo }.mapIndexed { i, l -> lineOf(l, null, i + 1) } +
+            inputs +
             line("E", entry?.id, entry?.savedAtMicros)
 
-    /** The report's lines: every line of the run by employee id (the id's text order, which is the database's) then line number, the excluded files by employee id, the annex's fingerprint. */
+    /** The report's lines: every line of the run by employee id (the id's text order, which is the database's) then line number, the excluded files by employee id, the employees' [inputLines] in the same id order, the annex's fingerprint. */
     fun reportLines(
         runId: UUID,
         runKind: String,
         lines: List<StampLine>,
+        inputs: List<String>,
         excluded: List<Pair<UUID, String>>,
         annexFingerprint: String,
     ): List<String> =
         listOf(line("REPORT1", runId, runKind)) +
             lines.sortedWith(compareBy({ it.employeeId.toString() }, { it.lineNo })).map { lineOf(it, it.employeeId, it.lineNo) } +
             excluded.sortedBy { it.first.toString() }.map { line("X", it.first, it.second) } +
+            inputs +
             line("A", annexFingerprint)
 }

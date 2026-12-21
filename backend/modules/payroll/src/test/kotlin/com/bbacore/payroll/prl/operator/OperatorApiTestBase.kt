@@ -7,6 +7,7 @@ import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestDimensions
 import com.bbacore.testsupport.TestTenants
+import com.bbacore.testsupport.TestUsers
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.test.web.servlet.ResultActions
@@ -77,6 +78,19 @@ abstract class OperatorApiTestBase : AbstractApiTest() {
 
     protected inner class Company {
         val tenant: UUID = TestTenants.create()
+        private val ids = mutableMapOf<TestClient, String>()
+
+        /** A browser signed in as a new user of this company with [permissions]; its user id is [userOf]. */
+        fun person(vararg permissions: String): TestClient {
+            val person = TestUsers.createPerson()
+            val profile = TestUsers.createProfile(tenant, "P_${UUID.randomUUID().toString().take(8).uppercase()}", *permissions)
+            val id = TestUsers.addUser(person, tenant, profile)
+            return client().also { it.signIn(person.email) }.also { ids[it] = id.toString() }
+        }
+
+        /** The user id behind [client], a browser made by [person] or one of this company's own. */
+        fun userOf(client: TestClient): String = ids.getValue(client)
+
         val chart: Map<String, UUID> = LedgerSeed.chart(tenant)
         private val preparerPermissions =
             arrayOf(
@@ -87,13 +101,13 @@ abstract class OperatorApiTestBase : AbstractApiTest() {
                 "employee.read",
                 "employee.create",
             )
-        val hr = signedIn(tenant, *preparerPermissions)
-        val hr2 = signedIn(tenant, *preparerPermissions)
-        val operator = signedIn(tenant, PrlPermissions.READ, PrlPermissions.PREPARE, PrlPermissions.REVIEW)
-        val signedInWithout = signedIn(tenant, PrlPermissions.PREPARE)
-        val validator = signedIn(tenant, PrlPermissions.VALIDATE, PrlPermissions.READ)
-        val reviewer = signedIn(tenant, PrlPermissions.REVIEW, PrlPermissions.READ)
-        val reader = signedIn(tenant, PrlPermissions.READ)
+        val hr = person(*preparerPermissions)
+        val hr2 = person(*preparerPermissions)
+        val operator = person(PrlPermissions.READ, PrlPermissions.PREPARE, PrlPermissions.REVIEW)
+        val signedInWithout = person(PrlPermissions.PREPARE)
+        val validator = person(PrlPermissions.VALIDATE, PrlPermissions.READ)
+        val reviewer = person(PrlPermissions.REVIEW, PrlPermissions.READ)
+        val reader = person(PrlPermissions.READ)
         val branch: UUID = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
         val costCentre: UUID = TestDimensions.costCenter(tenant, "11")
         val businessLine: UUID = TestDimensions.businessLine(tenant, "01")
@@ -212,6 +226,26 @@ abstract class OperatorApiTestBase : AbstractApiTest() {
         fun version(run: String): Long = hr.get("$runs/$run").read<Int>("$.version").toLong()
 
         fun ifMatch(run: String): Map<String, String> = mapOf("If-Match" to "\"${version(run)}\"")
+
+        /** Everyone who is a maker of [run] from a card (BR-PRL-053). */
+        fun cardMakers(run: String): Set<String> =
+            query(
+                "SELECT user_id::text AS u FROM payroll_run_maker WHERE run_id = ?::uuid AND source = 'CARD'",
+                run,
+            ).map { it["u"] as String }.toSet()
+
+        /** The submission's body for [run] as [client]: every card saved and the report generated and checked (UC-PRL-021, rev.), or null. */
+        fun checkBody(
+            run: String,
+            client: TestClient = hr,
+        ): String? = OperatorFixtures.checkBody(client, run)
+
+        /** The submission of [run] by [client], with its operator check unless a [body] is given. */
+        fun submit(
+            run: String,
+            client: TestClient = hr,
+            body: String? = checkBody(run, client),
+        ): ResultActions = client.post("$runs/$run/submit", body, ifMatch(run))
 
         fun recompute(run: String) {
             val (period, frequency) =

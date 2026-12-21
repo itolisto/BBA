@@ -1,6 +1,7 @@
 package com.bbacore.payroll.prl
 
 import com.bbacore.kernel.SortKey
+import com.bbacore.payroll.prl.operator.OperatorCheck
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -216,12 +217,31 @@ internal class PayrollRunController(
     @RequiresPermission(PrlPermissions.PREPARE)
     @PostMapping("/{id}/submit")
     @Operation(operationId = "submitPayrollRun", summary = "UC-PRL-021: Submit a payroll run for review and approval")
+    @OpenApiBody(required = false, content = [Content(schema = Schema(implementation = PayrollRunSubmitRequest::class))])
     fun submit(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = RUN_IF_MATCH, required = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch:
             String?,
+        @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<PayrollRunResponse> = answer(runs.submit(uuid(id), IfMatch.parse(ifMatch), session))
+    ): ResponseEntity<PayrollRunResponse> {
+        val runId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        return answer(runs.submit(runId, version, session, operatorCheck(body)))
+    }
+
+    /**
+     * UC-PRL-021 (RUN-5): the body of an `ORDINARIA` run's or an `ANTICIPO`'s submission, `{operatorReportId, checked}`; no body for any other
+     * kind. Both fields are optional here: what a missing one means is the gate's answer (`PRL_OPERATOR_REPORT_NOT_CHECKED`), not a 400.
+     */
+    private fun operatorCheck(body: JsonNode?): OperatorCheck? {
+        if (body == null || body.isNull) return null
+        val fields = JsonBody.of(body, OPERATOR_REPORT_ID, CHECKED)
+        val report = fields.optionalUuid(OPERATOR_REPORT_ID)
+        val checked = fields.patchBoolean(CHECKED)
+        fields.validate()
+        return OperatorCheck(report, checked)
+    }
 
     // ---- UC-PRL-048 ---------------------------------------------------------------------------------------------------------
 
@@ -342,6 +362,8 @@ internal class PayrollRunController(
 
     companion object {
         const val PATH = "/api/v1/payroll/runs"
+        private const val OPERATOR_REPORT_ID = "operatorReportId"
+        private const val CHECKED = "checked"
         private const val PERIOD_ID = "periodId"
         private const val KIND = "kind"
         private const val FREQUENCY = "frequency"

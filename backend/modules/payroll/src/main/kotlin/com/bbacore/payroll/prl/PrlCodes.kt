@@ -307,19 +307,19 @@ internal enum class PrlErrorCode(
 
     /**
      * BR-PRL-062 (T-PRL-RUN RUN-5): an employee the run pays has no card saved on the current figures; `params.employees` (the codes, at most 100).
-     * Raised by the report's generation (UC-PRL-092 E8); the submission's own gate (UC-PRL-021) is built after RUN-4.
+     * Raised by the report's generation (UC-PRL-092 E8) and by the submission's gate (UC-PRL-021 E15, `OperatorGate`).
      */
     PRL_CARDS_UNSAVED(409),
 
     /**
      * BR-PRL-062 (RUN-5, UC-PRL-021 rev.): the report the submission names is not the run's latest, is already checked or no longer matches the
-     * figures; `params.reason` (`SUPERSEDED`, `CHANGED`, `ALREADY_CHECKED`). Declared with the registry; the submission's gate is built after RUN-4.
+     * figures; `params.reason` (`SUPERSEDED`, `CHANGED`, `ALREADY_CHECKED`). Raised by the submission's gate (UC-PRL-021 E16).
      */
     PRL_OPERATOR_REPORT_STALE(409),
 
     /**
      * BR-PRL-062 (RUN-5, UC-PRL-021 rev.): the submission names no report, does not confirm the check, or names another user's report;
-     * `params.reason` (`NO_REPORT`, `NOT_CONFIRMED`, `OTHER_AUTHOR`). Declared with the registry; the submission's gate is built after RUN-4.
+     * `params.reason` (`NO_REPORT`, `NOT_CONFIRMED`, `OTHER_AUTHOR`). Raised by the submission's gate (UC-PRL-021 E17).
      */
     PRL_OPERATOR_REPORT_NOT_CHECKED(422),
     ;

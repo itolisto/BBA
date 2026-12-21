@@ -122,7 +122,7 @@ class OperatorCardApiTest : OperatorApiTestBase() {
         val run = c.prepare(c.fortnight())
         c.saveCard(run, f1).andExpect(status().isCreated)
         val stamp = c.one("SELECT stamp FROM payroll_run_card WHERE run_id = '$run'")
-        c.hr.post("$runs/$run/submit", null, c.ifMatch(run)).andExpect(status().isOk)
+        c.submit(run).andExpect(status().isOk)
         c.saveCard(run, f1).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("EN_REVISION"))
         assertEquals(stamp, c.one("SELECT stamp FROM payroll_run_card WHERE run_id = '$run'"))
         assertEquals(1, c.count("SELECT count(*) FROM payroll_run_card"))
@@ -210,21 +210,23 @@ class OperatorCardApiTest : OperatorApiTestBase() {
     }
 
     @Test
-    fun `TC-PRL-091-14 a card saver becomes a maker of the run`() {
+    fun `TC-PRL-091-14 a card saver becomes a maker of the run, a replaced saver too`() {
         val c = Company()
         val f1 = c.file("C-1")
         val f2 = c.file("C-2")
         val run = c.prepare(c.fortnight())
-        // hr2 saves f1's card first and is replaced by the operator: only the latest saver of each card is a maker
+        // hr2 saves f1's card first and the operator replaces it: both are makers (BR-PRL-053), recorded at the save and never removed
         c.saveCard(run, f1, c.hr2).andExpect(status().isCreated)
         c.saveCard(run, f1, c.operator).andExpect(status().isOk)
         c.saveCard(run, f2, c.operator).andExpect(status().isCreated)
-        c.generate(run, c.hr2).andExpect(status().isCreated)
-        c.hr.post("$runs/$run/submit", null, c.ifMatch(run)).andExpect(status().isOk)
         val savers = c.query("SELECT DISTINCT saved_by::text AS u FROM payroll_run_card WHERE run_id = ?::uuid", run)
-        assertEquals(1, savers.size)
+        assertEquals(1, savers.size) // only the operator's cards stand
+        val before = c.query("SELECT user_id::text AS u FROM payroll_run_maker WHERE run_id = ?::uuid AND source = 'CARD'", run)
+        assertEquals(2, before.size, "the savers are makers as soon as they save, while the run is a draft")
+        val id = c.generate(run).andExpect(status().isCreated).read<String>("$.id")
+        c.submit(run, body = """{"operatorReportId":"$id","checked":true}""").andExpect(status().isOk)
         val cardMakers = c.query("SELECT user_id::text AS u FROM payroll_run_maker WHERE run_id = ?::uuid AND source = 'CARD'", run)
-        assertEquals(savers.map { it["u"] }, cardMakers.map { it["u"] })
+        assertEquals(before.map { it["u"] }.toSet(), cardMakers.map { it["u"] }.toSet())
         val generator = c.one("SELECT generated_by FROM payroll_operator_report WHERE run_id = '$run'")
         assertEquals(
             listOf(generator),
@@ -267,7 +269,7 @@ class OperatorCardApiTest : OperatorApiTestBase() {
         assertTrue(c.refusedWith("UPDATE $sql SET payroll_employee_id = '$f2' WHERE run_id = '$run'").contains("never change"))
         // a run past its draft
         c.saveCard(run, f2).andExpect(status().isCreated)
-        c.hr.post("$runs/$run/submit", null, c.ifMatch(run)).andExpect(status().isOk)
+        c.submit(run).andExpect(status().isOk)
         assertTrue(c.refusedWith("UPDATE $sql SET stamp = '$hex64' WHERE run_id = '$run'").contains("while the run is a draft"))
         assertTrue(c.refusedWith(insert(run, f2, hex64)).isNotEmpty())
         // an advance has none: a Q1 ordinary run neither

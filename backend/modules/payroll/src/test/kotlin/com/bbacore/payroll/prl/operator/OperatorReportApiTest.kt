@@ -178,9 +178,9 @@ class OperatorReportApiTest : OperatorApiTestBase() {
                 .read<String>("$.id")
         c.generate(complementary).expectError(404, "RESOURCE_NOT_FOUND")
         c.generate(UUID.randomUUID().toString(), headers = c.ifMatch(run) + key()).expectError(404, "RESOURCE_NOT_FOUND")
-        c.hr.post("$runs/$run/submit", null, c.ifMatch(run)).andExpect(status().isOk)
+        c.submit(run).andExpect(status().isOk)
         c.generate(run).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("EN_REVISION"))
-        assertEquals(0, c.count("SELECT count(*) FROM payroll_operator_report"))
+        assertEquals(1, c.count("SELECT count(*) FROM payroll_operator_report")) // the submission's own, none for the refused call
     }
 
     @Test
@@ -260,11 +260,12 @@ class OperatorReportApiTest : OperatorApiTestBase() {
         assertTrue(c.refusedWith("UPDATE $sql SET stamp = '${"b".repeat(64)}' WHERE run_id = '$run'").contains("kept as it was generated"))
         assertTrue(c.refusedWith("DELETE FROM $sql WHERE run_id = '$run'").isNotEmpty())
         assertTrue(c.refusedWith("TRUNCATE $sql").isNotEmpty())
-        c.hr.post("$runs/$run/submit", null, c.ifMatch(run)).andExpect(status().isOk)
-        assertTrue(c.refusedWith(insert(run, 2, "$number-OP2", "")).contains("only while the run is a draft"))
-        c.owner(check)
+        c.submit(run).andExpect(status().isOk)
+        // the submission generated the next revision (the owner's was not the stamp) and checked it: once, as the submitter
+        assertTrue(c.refusedWith(insert(run, 3, "$number-OP3", "")).contains("only while the run is a draft"))
         assertTrue(c.refusedWith(check).contains("set once"))
         assertEquals(1, c.count("SELECT count(*) FROM $sql WHERE checked_by IS NOT NULL"))
+        assertEquals("$number-OP2", c.one("SELECT number FROM $sql WHERE checked_by IS NOT NULL"))
         // RLS: another company sees none of it
         val other = Company()
         assertEquals(0, other.count("SELECT count(*) FROM $sql"))
@@ -319,9 +320,7 @@ class OperatorReportApiTest : OperatorApiTestBase() {
         val (run) = ready(c)
         val out = c.one("SELECT id FROM payroll_employee WHERE employee_code = 'R-3'")!!
         val id = c.generate(run).andExpect(status().isCreated).read<String>("$.id")
-        c.hr.post("$runs/$run/submit", null, c.ifMatch(run)).andExpect(status().isOk)
-        // the submission's gate is built later: the check is set as the owner would (the table's guard allows it once the run left its draft)
-        c.owner("UPDATE payroll_operator_report SET checked_by = generated_by, checked_at = now() WHERE id = '$id'")
+        c.submit(run).andExpect(status().isOk)
         val read = c.reader.get("$reports/$id").andExpect(status().isOk)
         assertNull(read.read<Any?>("$.current"))
         assertEquals(read.read<String>("$.generatedBy.id"), read.read<String>("$.checkedBy.id"))

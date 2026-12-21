@@ -74,6 +74,16 @@ internal data class PayrollPaymentRequest(
     val lotId: UUID? = null,
 )
 
+/** UC-PRL-021 (RUN-5): the body of the submission of an `ORDINARIA` run or an `ANTICIPO`; every other kind sends none. */
+internal data class PayrollRunSubmitRequest(
+    @field:Schema(
+        description = "The operator report the submitter generated and checked (UC-PRL-092): the run's latest revision, not yet checked",
+    )
+    val operatorReportId: UUID?,
+    @field:Schema(description = "Must be `true`: the submitter attests that they checked the report")
+    val checked: Boolean?,
+)
+
 /** UC-PRL-023's and UC-PRL-025's and UC-PRL-029's body. */
 internal data class PayrollRunReasonRequest(
     val reason: String,

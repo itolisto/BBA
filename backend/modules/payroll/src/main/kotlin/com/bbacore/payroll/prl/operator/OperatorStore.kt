@@ -53,15 +53,19 @@ internal class OperatorStore(
     private val jdbc: JdbcClient,
     private val clock: Clock,
 ) {
-    /** Every line of a run, by employee id then line number. */
-    fun lines(runId: UUID): List<StampLine> =
+    /** Every line of a run, by employee id then line number; only [employeeId]'s when given. */
+    fun lines(
+        runId: UUID,
+        employeeId: UUID? = null,
+    ): List<StampLine> =
         jdbc
             .sql(
                 "SELECT payroll_employee_id, line_no, concept, quantity, amount, branch_id, cost_centre_id, business_line_id, " +
                     "project_id, adjust_reason, salary_changed FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run " +
-                    "ORDER BY payroll_employee_id, line_no",
+                    (if (employeeId == null) "" else "AND payroll_employee_id = :employee ") + "ORDER BY payroll_employee_id, line_no",
             ).param("tenant", TenantContext.require())
             .param("run", runId)
+            .let { if (employeeId == null) it else it.param("employee", employeeId) }
             .query { rs, _ ->
                 StampLine(
                     employeeId = rs.getObject("payroll_employee_id", UUID::class.java),
@@ -91,6 +95,49 @@ internal class OperatorStore(
                     StampEntry(rs.getObject("id", UUID::class.java), ChronoUnit.MICROS.between(Instant.EPOCH, rs.instant("saved_at")))
             }.list()
             .toMap()
+
+    private fun micros(rs: ResultSet) = ChronoUnit.MICROS.between(Instant.EPOCH, rs.instant("saved_at"))
+
+    /** The run's deduction rows (RUN-4), one per file. */
+    fun deductions(runId: UUID): List<StampDeduction> =
+        jdbc
+            .sql(
+                "SELECT payroll_employee_id, judicial_amount, court_order, loan_amount, loan_reference, fee_mode, fee_amount, " +
+                    "fee_reference, saved_at FROM payroll_run_deduction WHERE tenant_id = :tenant AND run_id = :run " +
+                    "ORDER BY payroll_employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("run", runId)
+            .query { rs, _ ->
+                StampDeduction(
+                    employeeId = rs.getObject("payroll_employee_id", UUID::class.java),
+                    judicialAmount = rs.getLong("judicial_amount"),
+                    courtOrder = rs.getString("court_order"),
+                    loanAmount = rs.getLong("loan_amount").takeUnless { rs.wasNull() },
+                    loanReference = rs.getString("loan_reference"),
+                    feeMode = rs.getString("fee_mode"),
+                    feeAmount = rs.getLong("fee_amount").takeUnless { rs.wasNull() },
+                    feeReference = rs.getString("fee_reference"),
+                    savedAtMicros = micros(rs),
+                )
+            }.list()
+
+    /** The run's ISR entries (RUN-4), one per file. */
+    fun isrEntries(runId: UUID): List<StampIsr> =
+        jdbc
+            .sql(
+                "SELECT payroll_employee_id, mode, amount, reference, saved_at FROM payroll_run_isr_entry WHERE tenant_id = :tenant " +
+                    "AND run_id = :run ORDER BY payroll_employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("run", runId)
+            .query { rs, _ ->
+                StampIsr(
+                    employeeId = rs.getObject("payroll_employee_id", UUID::class.java),
+                    mode = rs.getString("mode"),
+                    amount = rs.getLong("amount").takeUnless { rs.wasNull() },
+                    reference = rs.getString("reference"),
+                    savedAtMicros = micros(rs),
+                )
+            }.list()
 
     /** The code and the employee partner of each labour file among [ids]. */
     fun files(ids: Collection<UUID>): Map<UUID, FileRow> =
@@ -247,6 +294,42 @@ internal class OperatorStore(
             .param("now", now.toSqlTimestamp())
             .update()
         return ReportRow(id, runId, revision, number, stamp, by, now, null, null)
+    }
+
+    /** The submission checks the report: its two columns, once (the update guard refuses a second time and a draft run). */
+    fun checkReport(
+        id: UUID,
+        by: UUID,
+    ) {
+        val changed =
+            jdbc
+                .sql(
+                    "UPDATE payroll_operator_report SET checked_by = :by, checked_at = :now WHERE tenant_id = :tenant AND id = :id " +
+                        "AND checked_by IS NULL",
+                ).param("by", by)
+                .param("now", clock.instant().toSqlTimestamp())
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .update()
+        check(changed == 1) { "the report is checked once" }
+    }
+
+    /** BR-PRL-053: [user] is a maker of the run from [source] (`CARD`); written once, never removed. */
+    fun recordMaker(
+        runId: UUID,
+        user: UUID,
+        source: String,
+    ) {
+        jdbc
+            .sql(
+                "INSERT INTO payroll_run_maker (tenant_id, run_id, user_id, source, created_at) " +
+                    "VALUES (:tenant, :run, :user, :source, :now) ON CONFLICT DO NOTHING",
+            ).param("tenant", TenantContext.require())
+            .param("run", runId)
+            .param("user", user)
+            .param("source", source)
+            .param("now", clock.instant().toSqlTimestamp())
+            .update()
     }
 
     private companion object {
