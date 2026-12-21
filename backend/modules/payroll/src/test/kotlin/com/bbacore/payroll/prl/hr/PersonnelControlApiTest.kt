@@ -394,7 +394,7 @@ class PersonnelControlApiTest : AbstractApiTest() {
         val view = c.control(q1).andExpect(status().isOk)
         assertEquals(
             setOf("PC-S", "PC-G", "PC-B", "PC-OK"),
-            c.codes(view, "$.roster.included[*].employeeCode").filter { !it.startsWith("EM-") }.toSet(),
+            c.codes(view, "$.roster.included[*].employeeCode").filter { !it.startsWith("EXP-") }.toSet(),
         )
         assertEquals(5, view.read<List<String>>("$.roster.included[*].employeeCode").size, "the registered Alta is included too")
         assertEquals(setOf("PC-LATE"), c.codes(view, "$.roster.excluded[*].employeeCode"))
@@ -460,7 +460,7 @@ class PersonnelControlApiTest : AbstractApiTest() {
         val view = c.control(month, "MENSUAL").andExpect(status().isOk)
         assertEquals(
             setOf("PC-L1", "PC-L2", "PC-N"),
-            c.codes(view, "$.roster.included[*].employeeCode").filter { !it.startsWith("EM-") }.toSet(),
+            c.codes(view, "$.roster.included[*].employeeCode").filter { !it.startsWith("EXP-") }.toSet(),
         )
         assertEquals(setOf("PC-L3", "PC-L4"), c.codes(view, "$.roster.excluded[*].employeeCode"))
         assertEquals(setOf("SUSPENSION_VIGENTE"), view.read<List<String>>("$.roster.excluded[*].reason").toSet())
