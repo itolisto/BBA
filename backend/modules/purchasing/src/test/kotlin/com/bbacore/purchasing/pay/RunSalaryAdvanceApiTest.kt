@@ -672,26 +672,53 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-088-15 a run with an open case cannot be voided or returned, so its decisions stay claimed until the case is released`() {
+    fun `TC-PRL-088-15 a held Alta withdrawn frees the employee's decision, the advance stays open, an open case blocks the void and the return`() {
         val a = Desk()
         val c = a.c
         val (partnerA, fileA) = a.employee("RS-1")
         val (partnerB, fileB) = a.employee("RS-2")
         val advA = a.paid(partnerA, 100_000)
         val advB = a.paid(partnerB, 100_000)
+        val account = c.account(ADVANCES_ACCOUNT)
         val run = a.settlement()
+        // B's Alta is registered in the month (written as the owner: the hire's own flow is T-PRL-HR's, not this one's).
+        c.owner(
+            "ALTER TABLE payroll_employee DISABLE TRIGGER payroll_employee_guard_tg",
+            "UPDATE payroll_employee SET status = 'ALTA_REGISTRADA', version = version + 1, " +
+                "hire_date = (SELECT start_date FROM payroll_period WHERE id = '${a.settlementPeriod}') WHERE id = '$fileB'",
+            "ALTER TABLE payroll_employee ENABLE TRIGGER payroll_employee_guard_tg",
+            "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
+                "effective_from, recorded_by, created_by) SELECT '${UUID.randomUUID()}', '${c.tenant}', 'MOV-2026-000901', 'ALTA', " +
+                "'REGISTRADA', id, 'MENSUAL', '$fileB', (SELECT hire_date FROM payroll_employee WHERE id = '$fileB'), " +
+                "'${UUID.randomUUID()}', '${UUID.randomUUID()}' FROM payroll_period WHERE id = '${a.settlementPeriod}'",
+        )
         a.deduct(run, fileA, advances(descontar(advA))).andExpect(status().isOk)
         a.deduct(run, fileB, advances(descontar(advB))).andExpect(status().isOk)
-        a.act(run, "recompute").andExpect(status().isOk)
+        a.act(run, "recompute").ok()
         a.reviewed(run)
-        a.mark(run, fileB).andExpect(status().isCreated)
+        val case = a.mark(run, fileB).andExpect(status().isCreated).read<String>("$.id")
         a.act(run, "approve", a.payrollApprover).andExpect(status().isOk)
         // BR-PRL-051: no way out of the run but the case's release: neither the void nor the return is taken, so no decision is dropped half way.
         a.voider.post("$RUNS/$run/void", """{"reason":"Error de monto"}""", a.version(run)).expectError(409, "PRL_CASES_OPEN")
         a.manager.post("$RUNS/$run/reject", """{"reason":"Falta revisar el personal"}""", a.version(run)).expectError(409, "PRL_CASES_OPEN")
         assertEquals(listOf("VIGENTE", "VIGENTE"), a.decisions(run).map { it["status"] })
-        val open = a.inTenant { salaryAdvances.open(listOf(partnerA, partnerB), UUID.randomUUID()) }
-        assertEquals(listOf(a.runNumber(run), a.runNumber(run)), open.sortedBy { it.number }.map { it.claimedByRunNumber })
+        // The first lot pays A: its advance is settled, B's stays claimed by the run.
+        a.pay(run).andExpect(status().isCreated)
+        assertEquals(listOf("LIQUIDADA", "VIGENTE"), a.decisions(run).map { it["status"] })
+        // The Alta is withdrawn: the release frees B's decision in its own transaction; its line leaves the case and the advance stays PAGADO.
+        a
+            .caseAct(case, "answer", a.reviewer, """{"outcome":"RETIRAR_ALTA","note":"El alta se registró por error"}""")
+            .andExpect(status().isOk)
+        a.caseAct(case, "release", a.manager).andExpect(status().isOk)
+        assertEquals(listOf("LIQUIDADA", "LIBERADA"), a.decisions(run).map { it["status"] })
+        assertEquals("PAGADO", a.row("advance", advB)["status"])
+        assertEquals("LIQUIDADO", a.row("advance", advA)["status"])
+        assertEquals(0, c.query("SELECT 1 FROM payroll_held_case_line WHERE held_case_id = ?::uuid", case).size)
+        assertEquals("PAGADA", a.preparer.get("$RUNS/$run").read<String>("$.status"))
+        // Only A's advance was recovered: B's still stands on the books, and the next month is offered it with no claim on it.
+        assertEquals(100_000L, a.balanceOf(account))
+        val open = a.inTenant { salaryAdvances.open(listOf(partnerB), UUID.randomUUID()) }
+        assertEquals(listOf(null), open.map { it.claimedByRunNumber })
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
 

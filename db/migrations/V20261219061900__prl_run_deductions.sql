@@ -321,6 +321,10 @@ BEGIN
   IF r.status NOT IN ('DESCARTADA', 'ANULADA') AND EXISTS (
        SELECT 1 FROM public.payroll_run_line l
         WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id AND l.concept = 'ANTICIPO_EXTRAORDINARIO'
+          -- (the line of an employee whose Alta a held case withdrew stays in the run with no decision: the case paid nothing)
+          AND NOT EXISTS (SELECT 1 FROM public.payroll_held_case hc
+                           WHERE hc.tenant_id = r.tenant_id AND hc.run_id = r.id AND hc.payroll_employee_id = l.payroll_employee_id
+                             AND hc.removed_at IS NULL AND hc.stage = 'RESUELTA' AND hc.outcome = 'RETIRAR_ALTA')
           AND NOT EXISTS (SELECT 1 FROM public.advance a JOIN public.salary_advance_decision d ON d.tenant_id = a.tenant_id AND d.advance_id = a.id
                                                          JOIN public.payroll_employee pe ON pe.tenant_id = a.tenant_id AND pe.employee_id = a.employee_id
                            WHERE a.tenant_id = l.tenant_id AND a.id = l.salary_advance_id AND a.kind = 'SUELDO'
@@ -842,8 +846,14 @@ BEGIN
     -- set), discarded or voided. A DIFERIR row is a record, not a claim: settle releases a run's deferrals of the paid employees at any status.
     IF OLD.status = 'VIGENTE' AND NEW.status = 'LIBERADA' AND OLD.decision = 'DESCONTAR' THEN
       SELECT number, status INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.payroll_run_id FOR SHARE;
-      IF r.status IS NULL OR r.status NOT IN ('BORRADOR', 'DESCARTADA', 'ANULADA') THEN
-        RAISE EXCEPTION 'salary_advance_decision: a discount is released while its run is a draft, discarded or voided (BR-PRL-059)'
+      -- ... or when a held case of the run, answered and released as RETIRAR_ALTA, took the advance's employee off the payroll.
+      IF (r.status IS NULL OR r.status NOT IN ('BORRADOR', 'DESCARTADA', 'ANULADA'))
+         AND NOT EXISTS (SELECT 1 FROM public.payroll_held_case hc
+                           JOIN public.payroll_employee pe ON pe.tenant_id = hc.tenant_id AND pe.id = hc.payroll_employee_id
+                           JOIN public.advance av ON av.tenant_id = hc.tenant_id AND av.employee_id = pe.employee_id
+                          WHERE hc.tenant_id = NEW.tenant_id AND hc.run_id = NEW.payroll_run_id AND av.id = NEW.advance_id
+                            AND hc.removed_at IS NULL AND hc.stage = 'RESUELTA' AND hc.outcome = 'RETIRAR_ALTA') THEN
+        RAISE EXCEPTION 'salary_advance_decision: a discount is released while its run is a draft, discarded or voided, or its employee''s Alta was withdrawn by a held case (BR-PRL-059)'
           USING ERRCODE = 'check_violation';
       END IF;
     END IF;

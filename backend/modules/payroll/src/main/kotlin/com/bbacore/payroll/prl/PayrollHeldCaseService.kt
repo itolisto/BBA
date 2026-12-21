@@ -13,6 +13,7 @@ import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.partners.api.Employees
+import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.payroll.prl.hr.MovementViews
 import com.bbacore.payroll.prl.hr.PersonnelMovements
 import com.bbacore.payroll.prl.hr.RegisteredMovement
@@ -27,6 +28,7 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
@@ -191,6 +193,7 @@ internal class PayrollHeldCaseService(
     private val computation: PayrollRunComputation,
     private val movements: PersonnelMovements,
     private val employees: Employees,
+    private val salaryAdvances: ObjectProvider<SalaryAdvances>,
 ) {
     // ---- UC-PRL-075 ---------------------------------------------------------------------------------------------------------
 
@@ -410,6 +413,18 @@ internal class PayrollHeldCaseService(
             .param("tenant", TenantContext.require())
             .param("id", id)
             .update()
+        // RUN-4 (BR-PRL-059): an Alta withdrawn leaves nothing to recover the employee's salary advance with: its decision is released, the
+        // advance stays PAGADO and open for the next month. The case is RESUELTA first (the decision guard reads it).
+        if (outcome == CaseOutcome.RETIRAR_ALTA) {
+            val partner =
+                jdbc
+                    .sql("SELECT employee_id FROM payroll_employee WHERE tenant_id = :tenant AND id = :id")
+                    .param("tenant", TenantContext.require())
+                    .param("id", case.fileId)
+                    .query(UUID::class.java)
+                    .single()
+            salaryAdvances.getIfAvailable()?.releaseEmployees(run.id, listOf(partner), session.userId)
+        }
         // (5), (6) the employee joins the open lot, or a complementary one; a lot of total 0 is paid at once.
         var lotId: UUID? = null
         if (stored.isNotEmpty()) lotId = place(run, case, finalNet, session)
@@ -637,14 +652,7 @@ internal class PayrollHeldCaseService(
                     throw ApiException(PrlErrorCode.PRL_CASE_OUTCOME_INVALID, mapOf("outcome" to outcome.name, "reason" to "NO_MOVEMENT"))
                 }
                 val own = runLinesOf(run.id, case.fileId)
-                // RUN-4 (BR-PRL-059): an employee the case takes off the payroll cannot be left with a salary advance the run discounts: the advance
-                // would stay claimed by a run that never recovers it. The run is voided (and prepared again) instead.
-                if (outcome == CaseOutcome.RETIRAR_ALTA && own.any { it.concept == PayrollCalculator.ANTICIPO_EXTRAORDINARIO }) {
-                    throw ApiException(
-                        PrlErrorCode.PRL_CASE_OUTCOME_INVALID,
-                        mapOf("outcome" to outcome.name, "reason" to "SALARY_ADVANCE"),
-                    )
-                }
+                // RUN-4 (BR-PRL-059): the release of a RETIRAR_ALTA frees the employee's salary advances (`releaseOf`).
                 if (outcome == CaseOutcome.RETIRAR_ALTA) emptyList() else own
             }
             CaseOutcome.SUELDO_ANTERIOR -> {

@@ -208,6 +208,23 @@ internal class JdbcSalaryAdvances(
         decisionsOf(runId, lock = true).filter { it.status == "VIGENTE" }.sortedBy { it.id }.forEach { release(it, actor, "RUN_ENDED") }
     }
 
+    override fun releaseEmployees(
+        runId: UUID,
+        employeeIds: Collection<UUID>,
+        actor: UUID,
+    ) {
+        if (employeeIds.isEmpty()) return
+        val employees = employeeIds.toSet()
+        val byAdvance = employeesOfAdvances(decisionsOf(runId, lock = false).filter { it.status == "VIGENTE" }.map { it.advanceId })
+        val mine = byAdvance.filterValues { it in employees }.keys
+        if (mine.isEmpty()) return
+        advances.lockAll(mine)
+        decisionsOf(runId, lock = true)
+            .filter { it.status == "VIGENTE" && it.advanceId in mine }
+            .sortedBy { it.id }
+            .forEach { release(it, actor, "CASE_WITHDRAWN") }
+    }
+
     override fun settle(
         runId: UUID,
         employeeIds: Collection<UUID>,
