@@ -444,25 +444,25 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Related / Conflicts | BR-PRL-042, BR-PRL-044, BR-PRL-045, BR-PRL-028 (the concepts' ISR), BR-PRL-029, BR-PRL-031, BR-COA-007. Revised 2026-12-19 (V338 HR-1; BR-PRL-072): a concept row is also written by an Alta's extra bonus (`BONO_EXTRA`, from the hire date, linked to the movement with no approved change; its amount corrected with the movement while it is `REGISTRADA`, UC-PRL-104) |
 | Last reviewed | 2026-12-19 (V338 HR-1: the Alta's bonus); 2026-12-14 |
 
-### BR-PRL-044: Commissions and the extra bonus are in the IGSS, IRTRA and INTECAP base
+### BR-PRL-044: Commissions, the extra bonus and the productivity incentive are in the IGSS, IRTRA and INTECAP base
 | Field | Value |
 |---|---|
-| Statement | The commission and the extra salary bonus paid in a run are always part of the base on which the worker's IGSS and the employer's IGSS, INTECAP and IRTRA are computed (BR-PRL-027), for every employee and with no opt-in. |
-| Source | R-38 (user, 2026-12-13: commissions and the extra bonus always in the base; register); V270 L33591-33594; `docs/decisions/lists/v270/T-PRL.md`, P3 |
+| Statement | The commission, the extra salary bonus and the productivity incentive paid in a run are always part of the base on which the worker's IGSS and the employer's IGSS, INTECAP and IRTRA are computed (BR-PRL-027), for every employee and with no opt-in. **Revised by T-PRL-RUN RUN-5 (2026-12-21; V3-C9, provisional on conflict #39): the productivity incentive joins the commission and the extra bonus in the always-in base (V338 L35240); it was in the base only with the opt-in of BR-PRL-045. The provisions do not take it (BR-PRL-029) and it stays outside the ISR income (BR-PRL-028), whose projected IGSS deduction now counts it.** |
+| Source | R-38 (user, 2026-12-13: commissions and the extra bonus always in the base; register); V270 L33591-33594; `docs/decisions/lists/v270/T-PRL.md`, P3; V3-C9 (`docs/decisions/lists/v338/T-PRL-RUN.md`, RUN-5; V338 L35240) |
 | Status | Draft (the labour reviewer: pendiente; it widens the base BR-PRL-002 lists, open conflict #39) |
-| Enforced by | UC-PRL-017 (T-PRL P3, built 2026-12-15) |
+| Enforced by | UC-PRL-017 (T-PRL P3, built 2026-12-15; the productivity incentive since RUN-5, 2026-12-21) |
 | Related / Conflicts | **Open conflict #39** (`README.md`): BR-PRL-002 (Confirmed) enumerates what the base contains and its text is not edited; this rule is recorded in that conflict's row, not as a new one. BR-PRL-027 (the base; its statement is not edited either), BR-PRL-001, BR-PRL-043 |
-| Last reviewed | 2026-12-14 |
+| Last reviewed | 2026-12-21 |
 
 ### BR-PRL-045: The incentive opt-in
 | Field | Value |
 |---|---|
-| Statement | An employee may opt in, by an approved `COTIZACION_INCENTIVO` pay change (off by default, effective on a date like any change), to add the incentive bonus (BR-PRL-003) and the productivity incentive paid in a run to the base of the worker's IGSS and the employer's IGSS, INTECAP and IRTRA; the run reads the opt-in in force on the period's end. Without the opt-in the bonus stays outside the base, as BR-PRL-002 says. |
+| Statement | An employee may opt in, by an approved `COTIZACION_INCENTIVO` pay change (off by default, effective on a date like any change), to add the incentive bonus (BR-PRL-003, the Q250) paid in a run to the base of the worker's IGSS and the employer's IGSS, INTECAP and IRTRA; the run reads the opt-in in force on the period's end. Without the opt-in the bonus stays outside the base, as BR-PRL-002 says. **Revised by T-PRL-RUN RUN-5 (2026-12-21; V3-C9, provisional on conflict #39): the opt-in adds the incentive bonus only; the productivity incentive no longer depends on it (BR-PRL-044, V338 L35240).** |
 | Source | R-38 (user, 2026-12-13: the opt-in too, provisional, against the recommendation; register); V270 L33591-33594; `docs/decisions/lists/v270/T-PRL.md`, P3; open conflict #39 |
 | Status | Draft (provisional on conflict #39: built as the user chose, BR-PRL-002's text unchanged until the labour reviewer answers) |
 | Enforced by | UC-PRL-051 (E2), UC-PRL-053, UC-PRL-017 (T-PRL P3, built 2026-12-15) |
 | Related / Conflicts | **Open conflict #39** (`README.md`): BR-PRL-002 (Confirmed) keeps the bonus out of the base. BR-PRL-027 only gains Related links. BR-PRL-003, BR-PRL-043, BR-PRL-044, BR-TAX-022 |
-| Last reviewed | 2026-12-14 |
+| Last reviewed | 2026-12-21 |
 
 ### BR-PRL-046: Loan instalments and association fees
 | Field | Value |

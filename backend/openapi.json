@@ -28278,7 +28278,7 @@
             "type" : "string"
           },
           "optIn" : {
-            "description" : "The opt-in of the incentive in the IGSS base (COTIZACION_INCENTIVO only)",
+            "description" : "The opt-in of the incentive bonus in the IGSS base (COTIZACION_INCENTIVO only)",
             "type" : [ "boolean", "null" ]
           },
           "principal" : {

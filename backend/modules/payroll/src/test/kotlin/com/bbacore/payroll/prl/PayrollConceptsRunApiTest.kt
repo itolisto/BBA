@@ -407,23 +407,25 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-017-23 the contribution base and the ISR`() {
+    fun `TC-PRL-017-23 the contribution base and the ISR, TC-PRL-017-49 the productivity incentive is always in the base, its posting`() {
         val c = Company()
         val salary = 500_000L
         c.file("CR-5", salary)
         val commissioned = c.file("CR-6", salary)
+        val productive = c.file("CR-6B", salary)
         val optedIn = c.file("CR-7", salary)
-        listOf(commissioned, optedIn).forEach {
+        listOf(commissioned, productive, optedIn).forEach {
             c.change(it, "COMISION", "2026-11-01", commission)
             c.change(it, "BONO_EXTRA", "2026-11-01", bonus)
         }
-        c.change(optedIn, "INCENTIVO_PRODUCTIVIDAD", "2026-11-01", productivity)
+        listOf(productive, optedIn).forEach { c.change(it, "INCENTIVO_PRODUCTIVIDAD", "2026-11-01", productivity) }
         c.change(optedIn, "COTIZACION_INCENTIVO", "2026-11-01", """"optIn":true""")
         val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
 
         fun igss(base: Long) = (base * 483 + 5_000) / 10_000
         val a = c.lines(run, "CR-5")
         val b = c.lines(run, "CR-6")
+        val p = c.lines(run, "CR-6B")
         val d = c.lines(run, "CR-7")
         assertEquals(igss(salary), a["IGSS_LABORAL"])
         assertEquals(
@@ -431,9 +433,37 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             b["IGSS_LABORAL"],
             "the commission and the extra bonus are in the base whoever the employee is",
         )
+        // V3-C9 (BR-PRL-044): the productivity incentive too, with no opt-in; the incentive bonus stays out of it.
+        assertEquals(
+            igss(salary + 150_000 + 30_000 + 20_000),
+            p["IGSS_LABORAL"],
+            "the productivity incentive is in the base with no opt-in",
+        )
+        assertEquals(25_000L, p["BONIFICACION"], "the incentive bonus is paid and stays outside this base")
         val incentive = d.getValue("BONIFICACION")
-        assertEquals(igss(salary + 150_000 + 30_000 + incentive + 20_000), d["IGSS_LABORAL"], "with the opt-in the incentives join it")
+        assertEquals(
+            igss(salary + 150_000 + 30_000 + incentive + 20_000),
+            d["IGSS_LABORAL"],
+            "with the opt-in the incentive bonus joins it",
+        )
         assertNull(a["COMISION"])
+        // The employer's contributions follow the same base (BR-PRL-027): the base of CR-6B is Q7,000.00 and CR-7's Q7,250.00.
+        assertEquals(74_690L, p["IGSS_PATRONAL"])
+        assertEquals(7_000L, p["INTECAP"])
+        assertEquals(7_000L, p["IRTRA"])
+        assertEquals(77_358L, d["IGSS_PATRONAL"])
+        assertEquals(7_250L, d["INTECAP"])
+        assertEquals(7_250L, d["IRTRA"])
+        // The posting: the NOM credits what the lines hold, per role, so the larger base reaches the books (BR-PRL-031).
+        val body = c.hr.get("$runs/$run").body()
+
+        fun credit(role: String) = JsonPath.read<List<Number>>(body, "$.entryPreview[?(@.role == '$role')].credit").sumOf { it.toLong() }
+        val all = listOf("CR-5", "CR-6", "CR-6B", "CR-7").map { c.lines(run, it) }
+
+        fun total(vararg concepts: String) = all.sumOf { lines -> concepts.sumOf { lines[it] ?: 0L } }
+        assertEquals(total("IGSS_LABORAL"), credit("IGSS_EMPLOYEE_PAYABLE"))
+        assertEquals(total("IGSS_PATRONAL", "INTECAP"), credit("IGSS_EMPLOYER_PAYABLE"))
+        assertEquals(total("IRTRA"), credit("IRTRA_PAYABLE"))
     }
 
     @Test

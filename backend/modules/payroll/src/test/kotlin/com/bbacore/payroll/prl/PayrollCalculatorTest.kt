@@ -265,6 +265,39 @@ class PayrollCalculatorTest {
     }
 
     @Test
+    fun `TC-PRL-017-49 the productivity incentive is always in the contribution base, the incentive bonus only with the opt-in`() {
+        val earner = facts(500_000).copy(commission = 150_000, extraBonus = 30_000, productivity = 20_000)
+        // The base is Q5,000.00 + Q1,500.00 + Q300.00 + Q200.00 = Q7,000.00 whoever the employee is (V3-C9, BR-PRL-044).
+        val plain = PayrollCalculator.ordinary(june, earner, parameters)
+        assertEquals(33_810, plain.amount("IGSS_LABORAL"))
+        assertEquals(74_690, plain.amount("IGSS_PATRONAL"))
+        assertEquals(7_000, plain.amount("INTECAP"))
+        assertEquals(7_000, plain.amount("IRTRA"))
+        assertEquals(25_000, plain.amount("BONIFICACION"), "the incentive bonus is paid and stays out of the base")
+        // The opt-in adds the incentive bonus alone: Q7,250.00, half up to the cent.
+        val opted = PayrollCalculator.ordinary(june, earner.copy(optIn = true), parameters)
+        assertEquals(35_018, opted.amount("IGSS_LABORAL"))
+        assertEquals(77_358, opted.amount("IGSS_PATRONAL"))
+        assertEquals(7_250, opted.amount("INTECAP"))
+        assertEquals(7_250, opted.amount("IRTRA"))
+        // Without the productivity incentive the base is Q6,800.00, as it was.
+        assertEquals(32_844, PayrollCalculator.ordinary(june, earner.copy(productivity = 0), parameters).amount("IGSS_LABORAL"))
+        // The provisions do not take it (BR-PRL-029): the wage is the same with and without it.
+        assertEquals(
+            PayrollCalculator.ordinary(june, earner.copy(productivity = 0), parameters).amount("PROVISION_VACATION"),
+            plain.amount("PROVISION_VACATION"),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-017-50 the productivity incentive lowers the ISR through the IGSS it always pays`() {
+        val none = PayrollCalculator.ordinary(june, facts(5_000_000), parameters)
+        val productive = PayrollCalculator.ordinary(june, facts(5_000_000).copy(productivity = 200_000), parameters)
+        // Its IGSS (Q96.60 a month) is deducted from the taxable income of the 7 months left: the tax falls.
+        assertEquals(true, productive.ruleIsr < none.ruleIsr)
+    }
+
+    @Test
     fun `TC-PRL-088-02 the fee's rate is 3 percent of the month's salary, half up`() {
         assertEquals(15_000, PayrollCalculator.rateFee(500_000))
         assertEquals(10_000, PayrollCalculator.rateFee(333_335)) // 10 000.05
