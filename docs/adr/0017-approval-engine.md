@@ -331,7 +331,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 23 (2026-12-19)
 
-**Proposed** (the V338 parity build lists, `docs/decisions/lists/v338/T-PRL-RUN.md`, slices RUN-1 and RUN-2; the user's approval of the lists is pending). The status of the ADR stays Accepted. Numbered 23 by `docs/decisions/lists/v338/RECONCILE.md`, section 3, and written here with RUN-2, after RUN-1 merged without writing its half. It carries two decisions: the held case's subject (RUN-1) and the withdrawal of a `PAYROLL` round (RUN-2). It revises amendment 22 and the sentence of amendment 12 that says `PAYROLL` is not in `approval_round_withdrawn_ck`.
+**Accepted** (the user, 2026-12-19, register V338:Q16: the lists and the ADR-0017 amendments they carry were approved as recommended; the V338 parity build lists, `docs/decisions/lists/v338/T-PRL-RUN.md`, slices RUN-1 and RUN-2). The status of the ADR stays Accepted. Numbered 23 by `docs/decisions/lists/v338/RECONCILE.md`, section 3, and written here with RUN-2, after RUN-1 merged without writing its half. It carries two decisions: the held case's subject (RUN-1) and the withdrawal of a `PAYROLL` round (RUN-2). It revises amendment 22 and the sentence of amendment 12 that says `PAYROLL` is not in `approval_round_withdrawn_ck`.
 
 **`PAYROLL_HELD_CASE` allows {1}** (RUN-1; V338:Q5). A case a run's approver holds back is answered by an accountant (`SUBMIT`, `payroll.review`) and released (`APPROVE`) or asked again (`REJECT`) by a holder of `payroll.approve` other than the submitter. A case in `GERENCIA` ties to an `OPEN` round of its own and `RESUELTA` to that round `APPROVED`. It is never withdrawn. The registration migration `V20261219000000__reg_v338_codes` adds the type to the three approval objects; the plan is `PayrollHeldCaseApprovalPlans`; "Por atender" gains `PAYROLL_HELD_CASE`.
 
@@ -345,7 +345,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 24 (2026-12-19)
 
-**Proposed** (the V338 parity build lists, `docs/decisions/lists/v338/T-PRL-HR.md`, slice HR-3, registered by slice PRL-0; the user's approval of the lists is pending). The status of the ADR stays Accepted. Numbered 24 by `docs/decisions/lists/v338/RECONCILE.md`, section 3: 23 is T-PRL-RUN's (`PAYROLL_HELD_CASE` {1}, and `PAYROLL` withdrawable), 25 to 27 are T-ASOC's (`ASOC_CREDIT` {1}, `ASOC_RELEASE` {2}, `ASOC_LOT_CANCEL` {1}); each is written here when its slice merges, in this numbering, even if HR-3 merges first.
+**Accepted** (the user, 2026-12-19, register V338:Q16: the lists and the ADR-0017 amendments they carry were approved as recommended; the V338 parity build lists, `docs/decisions/lists/v338/T-PRL-HR.md`, slice HR-3, registered by slice PRL-0). The status of the ADR stays Accepted. Numbered 24 by `docs/decisions/lists/v338/RECONCILE.md`, section 3: 23 is T-PRL-RUN's (`PAYROLL_HELD_CASE` {1}, and `PAYROLL` withdrawable), 25 to 27 are T-ASOC's (`ASOC_CREDIT` {1}, `ASOC_RELEASE` {2}, `ASOC_LOT_CANCEL` {1}); each is written here when its slice merges, in this numbering, even if HR-3 merges first.
 
 **`PAYROLL_FILE_CHANGE` allows {1}.** A change to an employee's labour file in one of five scopes (identity, contract, payment, organisation, salary-book data; register V338:Q6, reversing N-37) is submitted by its proposer, a holder of `payroll.employee` (the `SUBMIT` step), and authorised or rejected straight after by another holder of `payroll_change.approve` (BR-APR-002, ADMIN included). One step: a change has no amount tiers.
 
@@ -357,7 +357,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 25 (2026-12-19)
 
-**Proposed** (the V338 parity build lists, `docs/decisions/lists/v338/T-ASOC.md`, slice S4, stage 1; ADR-0030; registered by `V20261219000000__reg_v338_codes`; the user's approval of the lists is pending). The status of the ADR stays Accepted. Numbered 25 by `docs/decisions/lists/v338/RECONCILE.md`, section 3 (24 is T-PRL-HR's; 26 is `ASOC_RELEASE` {2}, written with the second stage of this slice; 27 is `ASOC_LOT_CANCEL` {1}, S5; 23 stays with T-PRL-RUN).
+**Accepted** (the user, 2026-12-19, register V338:Q16: the lists and the ADR-0017 amendments they carry were approved as recommended; the V338 parity build lists, `docs/decisions/lists/v338/T-ASOC.md`, slice S4, stage 1; ADR-0030; registered by `V20261219000000__reg_v338_codes`). The status of the ADR stays Accepted. Numbered 25 by `docs/decisions/lists/v338/RECONCILE.md`, section 3 (24 is T-PRL-HR's; 26 is `ASOC_RELEASE` {2}, written with the second stage of this slice; 27 is `ASOC_LOT_CANCEL` {1}, S5; 23 stays with T-PRL-RUN).
 
 **`ASOC_CREDIT` allows {1}.** The credit of a loan request of the solidarity association is submitted by its analyst, a holder of `association_loan.analyze` (the `SUBMIT` step, at the reception of the signed request with a favourable analysis, UC-ASO-044), and approved or rejected straight after by another person (the `APPROVE` step), in one step. The count does not depend on the amount, so the closed list holds it, as for `PAYMENT` and `SALE_NOTE`.
 
@@ -369,7 +369,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 26 (2026-12-19)
 
-**Proposed** (the V338 parity build lists, `docs/decisions/lists/v338/T-ASOC.md`, slice S4, stage 2; ADR-0030; the user's approval of the lists is pending). The status of the ADR stays Accepted. Numbered 26 by `docs/decisions/lists/v338/RECONCILE.md`, section 3.
+**Accepted** (the user, 2026-12-19, register V338:Q16: the lists and the ADR-0017 amendments they carry were approved as recommended; the V338 parity build lists, `docs/decisions/lists/v338/T-ASOC.md`, slice S4, stage 2; ADR-0030). The status of the ADR stays Accepted. Numbered 26 by `docs/decisions/lists/v338/RECONCILE.md`, section 3.
 
 **`ASOC_RELEASE` allows {2}.** The release of an approved credit of the solidarity association (BR-ASO-020, UC-ASO-049..051) is a round of two steps: the first signature is the `VALIDATE` step, the second the `APPROVE` step. The person who files the signed pagaré (UC-ASO-049, holder of `association_loan.create`) submits it; the count does not depend on the amount, so the closed list holds it, as for `ASOC_CREDIT`.
 
@@ -383,7 +383,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 27 (2026-12-20)
 
-**Proposed** (the V338 parity build lists, `docs/decisions/lists/v338/T-ASOC.md`, slice S5, stage 1; ADR-0030; the user's approval of the lists is pending). The status of the ADR stays Accepted. Numbered 27 by `docs/decisions/lists/v338/RECONCILE.md`, section 3.
+**Accepted** (the user, 2026-12-19, register V338:Q16: the lists and the ADR-0017 amendments they carry were approved as recommended; the V338 parity build lists, `docs/decisions/lists/v338/T-ASOC.md`, slice S5, stage 1; ADR-0030). The status of the ADR stays Accepted. Numbered 27 by `docs/decisions/lists/v338/RECONCILE.md`, section 3.
 
 **`ASOC_LOT_CANCEL` allows {1}.** The cancellation of a lot of discounts for HR (BR-ASO-027, UC-ASO-067, UC-ASO-068 and UC-ASO-076) is a round of one step: a holder of `association_lot.cancel` submits it (the `SUBMIT` step) with a reason of 5 to 300 characters, and another holder of `association_lot.approve` approves or rejects it (the `APPROVE` or `REJECT` step). V338 let one person cancel; the build adds the second person (user decision V338:Q6 applied with BR-APR-007's family). The count does not depend on anything, so the closed list holds it, as for `ASOC_CREDIT`.
 

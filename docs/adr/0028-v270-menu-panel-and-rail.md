@@ -2,7 +2,7 @@
 
 - **Status:** Accepted 2026-12-14 (the user, in chat: "Accept", with Claude's choices as written; the round-1 points are the user's of 2026-12-13, option 6 of 2026-12-14)
 - **Date:** 2026-12-14
-- **Amended by:** amendment 1 below (2026-12-19, Proposed: V338's second-level panel, the company row, the 17th group)
+- **Amended by:** amendment 1 below (2026-12-19, Accepted by V338:Q16: V338's second-level panel, the company row, the 17th group)
 - **Deciders:** Mauricio Flores
 - **Amends:** ADR-0024 (the look and the shell of V231): its menu (1g: the accordion and V231's 15 groups), the rail's group titles (1b: Open Sans 800 at a fixed 15 px) and the rail's brand card. Everything else in ADR-0024 stands, 1d (only the boards go full screen) included, re-decided by the user for V270 (R-49).
 
@@ -81,7 +81,7 @@ Left to this ADR, since V270 never shows them:
 
 ## Amendment 1 (2026-12-19): V338's second-level panel, the company row and the 17th group
 
-**Status of this amendment:** Proposed 2026-12-19 (V338 build, T-UI U1), for the user's review with the T-UI list; the built part is the second panel and the 17th group (U1), the company row is U2's.
+**Status of this amendment:** Accepted (the user, 2026-12-19, register V338:Q16: the T-UI list and the ADR amendments it carries were approved as recommended); proposed 2026-12-19 (V338 build, T-UI U1); the built part is the second panel and the 17th group (U1), the company row is U2's.
 
 **Context:**
 - **The prototype:** V338 (`docs/prototype5/BBA_CORE_V338.html`, the reference since V338:Q3) keeps V270's rail and panel unchanged and adds three things to the shell (measured in Chromium on 2026-12-19; the values are restated here, and the render is recorded with the review `docs/reviews/2026-12-19-prototype-v338.md`):
