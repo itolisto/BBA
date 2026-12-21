@@ -25,6 +25,8 @@ import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.Employees
 import com.bbacore.payroll.api.SalaryAdvances
+import com.bbacore.payroll.prl.control.EntryDimensionBalance
+import com.bbacore.payroll.prl.control.EntryDimensionRow
 import com.bbacore.payroll.prl.hr.ControlRefusal
 import com.bbacore.payroll.prl.hr.MovementViews
 import com.bbacore.payroll.prl.hr.PersonnelAnnexes
@@ -32,6 +34,9 @@ import com.bbacore.payroll.prl.hr.PersonnelControl
 import com.bbacore.payroll.prl.hr.PersonnelControlGate
 import com.bbacore.payroll.prl.hr.PersonnelMovements
 import com.bbacore.payroll.prl.hr.Refusal
+import com.bbacore.payroll.prl.operator.OperatorCheck
+import com.bbacore.payroll.prl.operator.OperatorGate
+import com.bbacore.payroll.prl.operator.OperatorRunReads
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -91,6 +96,8 @@ internal class PayrollRunService(
     private val advanceLedger: PayrollAdvanceLedger,
     private val monthlyEntries: MonthlyEntryService,
     private val deductions: RunDeductionChecks,
+    private val operatorReads: OperatorRunReads,
+    private val operatorGate: OperatorGate,
 ) {
     internal class Run(
         val id: UUID,
@@ -610,6 +617,34 @@ internal class PayrollRunService(
                 .firstNotNullOfOrNull { round -> round.steps.lastOrNull { it.kind == StepKind.REJECT } }
                 ?.reason
 
+    /**
+     * UC-PRL-019, UC-PRL-093 (V3-C11): the four-dimension readout of the entry [run] would post, a function of the preview's own lines; the runs
+     * that post a NOM and a PROV only (every other kind answers none).
+     */
+    private fun dimensionsOf(
+        run: Run,
+        preview: List<EntryPreviewLine>,
+    ): List<EntryDimensionRow> =
+        if (run.kind == RunKind.ORDINARIA || run.kind == RunKind.COMPLEMENTARIA) EntryDimensionBalance.of(preview) else emptyList()
+
+    /** The readout of [run] as the operator report shows it (UC-PRL-093): the same rows as the run's own response. */
+    internal fun dimensionReadout(run: Run): List<EntryDimensionRow> =
+        dimensionsOf(
+            run,
+            (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), run.kind)).map { group ->
+                EntryPreviewLine(
+                    role = group.role,
+                    accountId = null,
+                    debit = group.debit,
+                    credit = group.credit,
+                    branchId = group.branchId,
+                    costCenterId = group.costCentreId,
+                    businessLineId = group.businessLineId,
+                    projectId = group.projectId,
+                )
+            },
+        )
+
     private fun responseOf(run: Run): PayrollRunResponse {
         val staff = withLoanBalances(staff(run.id), run)
         val round = run.roundId?.let { approvals.summaries(listOf(it))[it] }
@@ -627,6 +662,24 @@ internal class PayrollRunService(
                     round?.closedBy,
                 ),
             )
+        // An advance has no run entry: its EG is its payment's (BR-PRL-031).
+        val preview =
+            (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), run.kind)).map { group ->
+                EntryPreviewLine(
+                    role = group.role,
+                    accountId = group.accountId ?: systemAccounts.accountFor(group.role),
+                    debit = group.debit,
+                    credit = group.credit,
+                    branchId = group.branchId,
+                    costCenterId = group.costCentreId,
+                    businessLineId = group.businessLineId,
+                    projectId = group.projectId,
+                )
+            }
+        val dimensions = dimensionsOf(run, preview)
+        // UC-PRL-091..093: the cards and the latest operator report, read from their stores with the stamps computed now (no write).
+        val cards = operatorReads.cards(run)
+        val staffOut = if (cards == null) staff else staff.map { it.copy(card = cards[it.fileId]) }
         return PayrollRunResponse(
             id = run.id,
             number = run.number,
@@ -670,7 +723,8 @@ internal class PayrollRunService(
             stale = run.stale,
             approval = round?.let { approvalOf(it, names) },
             returnReason = lastReturnReason(run.id),
-            employees = staff,
+            employees = staffOut,
+            operatorReport = operatorReads.latestReport(run),
             pendingEmployees =
                 if (run.status == RunStatus.BORRADOR && (run.kind == RunKind.ORDINARIA || run.kind == RunKind.ANTICIPO)) {
                     documents.pendingFiles(staff.map { it.fileId }, run.periodStart, run.periodEnd)
@@ -689,20 +743,9 @@ internal class PayrollRunService(
                 },
             lots = lotsOf(run.id),
             heldCases = casesOf(run.id),
-            // An advance has no run entry: its EG is its payment's (BR-PRL-031).
-            entryPreview =
-                (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), run.kind)).map { group ->
-                    EntryPreviewLine(
-                        role = group.role,
-                        accountId = group.accountId ?: systemAccounts.accountFor(group.role),
-                        debit = group.debit,
-                        credit = group.credit,
-                        branchId = group.branchId,
-                        costCenterId = group.costCentreId,
-                        businessLineId = group.businessLineId,
-                        projectId = group.projectId,
-                    )
-                },
+            entryPreview = preview,
+            dimensionBalance = dimensions,
+            dimensionBalanced = EntryDimensionBalance.balanced(dimensions),
             version = run.version,
         )
     }
@@ -975,6 +1018,7 @@ internal class PayrollRunService(
         id: UUID,
         expectedVersion: Long,
         session: CurrentSession,
+        check: OperatorCheck? = null,
     ): PayrollRunResponse {
         val (run, period) = lockRun(id)
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
@@ -999,6 +1043,8 @@ internal class PayrollRunService(
             val pending = documents.pendingFiles(storedFiles(id), run.periodStart, run.periodEnd)
             if (pending.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_CHANGES_PENDING, mapOf("employees" to pending))
         }
+        // E15 to E17 (RUN-5, BR-PRL-062): the operator's cards and report, after every other check and before anything is written.
+        val checkedReport = operatorGate.require(run, check, session.userId)
         val round = approvals.submit(Subject(SubjectType.PAYROLL, id), session.userId)
         // BR-PRL-051 (UC-PRL-021 E7): the recipients' snapshot, taken while the run is still BORRADOR; BR-PRL-053: the run's makers.
         lots.takeSnapshot(run, session.userId)
@@ -1014,6 +1060,8 @@ internal class PayrollRunService(
             mapOf("user" to session.userId, "round" to round.id),
             session,
         )
+        // BR-PRL-062: the report is checked once, after the status update (the database refuses the check on a draft run).
+        checkedReport?.let { operatorGate.markChecked(it, session.userId) }
         annexes.freeze(id) // BR-PRL-081: the annex of the submission, after the status update so `submitted_by` is set
         audit.write(
             AuditEvent(
@@ -1022,7 +1070,9 @@ internal class PayrollRunService(
                 entityType = ENTITY,
                 entityId = id,
                 before = mapOf("number" to run.number, "status" to run.status.name),
-                after = mapOf("number" to run.number, "status" to RunStatus.EN_REVISION.name, "round" to round.number),
+                after =
+                    mapOf("number" to run.number, "status" to RunStatus.EN_REVISION.name, "round" to round.number) +
+                        (checkedReport?.let { mapOf("operatorReport" to it.number) } ?: emptyMap()),
             ),
         )
         return get(id, session)

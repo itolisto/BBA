@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
+import { ConsoleErrors } from './support/console';
 import {
   advanceBankId,
   sealedAdvance,
@@ -26,6 +27,7 @@ import {
   verifyEveryBank
 } from './support/payroll';
 import { choose } from './support/inventory';
+import { checkOnScreen } from './support/operator';
 import { confirmDialog } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
@@ -383,6 +385,152 @@ test.describe('UC-PRL-089 The ISR of the month on the run page (RUN-4)', () => {
   });
 });
 
+// RUN-5 read-only half (UC-PRL-091, UC-PRL-092, UC-PRL-093, BR-PRL-062): the preparer's cards and the operator report on the draft run's
+// page, and the accountant reading the report of the submitted run. Same month as the entries above (a month no other spec opens as a
+// monthly period; the specs of one file run one after the other), the run discarded and the file retired at the end. The submission's
+// check of the report is the gate's, built later, so the checker of the report stays empty here.
+test.describe.serial('UC-PRL-091..093 The operator cards and report on the run page (RUN-5)', () => {
+  test('TC-PRL-091-16 TC-PRL-092-14 TC-PRL-093-08 cards go stale with the figures, the report takes the next revision, the accountant reads it', async ({
+    page,
+    browser
+  }) => {
+    test.setTimeout(180_000);
+    const errors = new ConsoleErrors();
+    errors.watch(page);
+    await signIn(page, USERS.hr);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador fichas e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    let runId: string | null = null;
+    const operations = await personPage(browser, USERS.operations);
+    const contador = await personPage(browser, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    const readerErrors = new ConsoleErrors();
+    readerErrors.watch(contador);
+    try {
+      const code = freshEmployeeCode();
+      fileId = (await openFile(page, employeeId, code)).id;
+      const period = await openPeriod(page, ENTRIES_MONTH);
+      await validate(operations, period.id);
+      runId = await prepareOnScreen(page, ENTRIES_MONTH, period.id);
+
+      // "Fichas": the employee waits ("Pendiente"); the report is not offered while a card is missing.
+      const row = page.getByTestId('operator-cards').locator(`tr[data-testid="card-row"][data-code="${code}"]`);
+      await expect(row).toHaveAttribute('data-state', 'MISSING');
+      await expect(row.getByTestId('card-state')).toHaveText('Pendiente');
+      await expect(page.getByTestId('operator-report-panel').getByTestId('report-none')).toBeVisible();
+      await expect(page.getByTestId('generate-report').locator('button')).toBeDisabled();
+      await expect(page.getByTestId('report-blocked')).toBeVisible();
+
+      // Saving a card records who and when, and leaves the run as it was.
+      await row.getByTestId('save-card').click();
+      await expect(row).toHaveAttribute('data-state', 'CURRENT');
+      await expect(row.getByTestId('card-state')).toHaveText('Guardada');
+      await expect(row.getByTestId('card-saver')).not.toHaveText('—');
+
+      // An entry saved after the card moves that employee's figures: the card is "Desactualizada" and is saved again after the recomputation.
+      const entry = page.getByTestId('entries-table').locator(`[data-code="${code}"]`);
+      const setHours = async (hours: string) => {
+        await entry.getByTestId('entry-edit').click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByTestId('entry-hours').locator('input').fill(hours);
+        await dialog.getByTestId('entry-support').locator('input').fill('Acta 2026-010');
+        await dialog.getByTestId('save-entry').click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+      };
+      await setHours('4');
+      await expect(row).toHaveAttribute('data-state', 'STALE');
+      await expect(row.getByTestId('card-state')).toHaveText('Desactualizada');
+      await page.getByTestId('recompute-run').click();
+      await confirmDialog(page, 'Recalcular');
+      await expect(page.getByTestId('run-stale')).toHaveCount(0);
+      await expect(row).toHaveAttribute('data-state', 'STALE');
+      await row.getByTestId('save-card').click();
+      await expect(row).toHaveAttribute('data-state', 'CURRENT');
+
+      // The other files of the run are saved at once; then the report can be generated: its first revision, current, with the employee's card.
+      await page.getByTestId('save-all-cards').click();
+      await expect(page.getByTestId('cards-summary')).toHaveAttribute('data-pending', '0');
+      const panel = page.getByTestId('operator-report-panel');
+      // TC-PRL-092-14, the last step: "Enviar" waits for the report and the operator's check of it.
+      const send = page.getByTestId('submit-run').locator('button');
+      await expect(page.getByTestId('operator-hint')).toHaveAttribute('data-block', 'NO_REPORT');
+      await expect(send).toBeDisabled();
+      await page.getByTestId('generate-report').click();
+      await expect(panel.getByTestId('report-number')).toHaveText(/-OP1$/);
+      await expect(panel.getByTestId('report-state')).toHaveAttribute('data-state', 'CURRENT');
+      await expect(panel.getByTestId('report-state')).toHaveText('Vigente');
+      await expect(panel.getByTestId('report-generated')).toContainText('Generado por');
+      await expect(panel.getByTestId('report-checked')).toContainText('Sin revisar');
+      const reported = panel.locator(`tr[data-testid="report-employee"][data-code="${code}"]`);
+      await expect(reported.getByTestId('report-card')).toHaveAttribute('data-state', 'CURRENT');
+      await expect(panel.getByTestId('report-totals')).toBeVisible();
+      await expect(panel.getByTestId('dimension-readout')).toBeVisible();
+      await expect(panel.getByTestId('print-report')).toBeVisible();
+
+      // The figures move: the report is "Desactualizado" until the cards and a new report are made: `-OP2`, the first one kept.
+      await setHours('6');
+      await page.getByTestId('recompute-run').click();
+      await confirmDialog(page, 'Recalcular');
+      await expect(panel.getByTestId('report-state')).toHaveAttribute('data-state', 'STALE');
+      await expect(panel.getByTestId('report-state')).toHaveText('Desactualizado');
+      await expect(panel.getByTestId('report-stale')).toBeVisible();
+      await expect(page.getByTestId('generate-report').locator('button')).toBeDisabled();
+      await expect(page.getByTestId('operator-hint')).toHaveAttribute('data-block', 'CARDS');
+      await expect(send).toBeDisabled();
+      await page.getByTestId('save-all-cards').click();
+      await expect(page.getByTestId('cards-summary')).toHaveAttribute('data-pending', '0');
+      await expect(page.getByTestId('operator-hint')).toHaveAttribute('data-block', 'STALE');
+      await page.getByTestId('generate-report').click();
+      await expect(panel.getByTestId('report-number')).toHaveText(/-OP2$/);
+      await expect(panel.getByTestId('report-state')).toHaveAttribute('data-state', 'CURRENT');
+      await expect(page.getByTestId('generate-report')).toHaveCount(0);
+
+      // The current report, generated by the sender, opens the box; "Enviar" opens only once it is ticked.
+      const checkbox = page.getByTestId('operator-checked').getByRole('checkbox');
+      await expect(page.getByTestId('operator-hint')).toHaveCount(0);
+      await expect(checkbox).toBeEnabled();
+      await expect(checkbox).not.toBeChecked();
+      await expect(send).toBeDisabled();
+      await checkbox.check();
+      await expect(send).toBeEnabled();
+      await checkbox.uncheck();
+      await expect(send).toBeDisabled();
+      await checkbox.check();
+
+      // The run goes to the accountant, who reads the report with the cards as they were saved and the readout of the dimensions.
+      await verifyEveryBank(page.context().browser()!);
+      await send.click();
+      await confirmDialog(page, 'Enviar');
+      await expect(page.getByTestId('run-status')).toContainText('En revisión');
+      await contador.goto(`/nomina/planillas/${runId}`);
+      const read = contador.getByTestId('operator-report-panel');
+      await expect(read.getByTestId('report-number')).toHaveText(/-OP2$/);
+      await expect(read.getByTestId('report-state')).toHaveAttribute('data-state', 'FROZEN');
+      await expect(read.getByTestId('report-generated')).toContainText('Generado por');
+      await expect(read.getByTestId('generate-report')).toHaveCount(0);
+      await expect(read.locator(`tr[data-testid="report-employee"][data-code="${code}"]`).getByTestId('report-card')).toHaveAttribute(
+        'data-state',
+        'FROZEN'
+      );
+      await expect(read.getByTestId('dimension-summary')).toBeVisible();
+      // A tuple that does not net is marked and says it does not block; one that nets shows no note.
+      const balanced = await read.getByTestId('dimension-readout').getAttribute('data-balanced');
+      await expect(read.getByTestId('dimension-note')).toHaveCount(balanced === 'true' ? 0 : 1);
+      // The cards of a sent run are read-only.
+      await expect(contador.getByTestId('cards-readonly')).toBeVisible();
+      await expect(contador.getByTestId('save-card')).toHaveCount(0);
+      expect(errors.messages, 'the preparer page logs no console error').toEqual([]);
+      expect(readerErrors.messages, 'the accountant page logs no console error').toEqual([]);
+    } finally {
+      if (runId) await undoRun({ hr: page, contador, finance }, runId).catch(() => undefined);
+      await retire(browser, page, fileId, employeeId);
+      await operations.context().close();
+      await contador.context().close();
+      await finance.context().close();
+    }
+  });
+});
+
 test.describe('UC-PRL-023 Return a run', () => {
   test('TC-PRL-023-05 the accountant returns a submitted run with a reason, the preparer sees it and discards the draft', async ({
     page,
@@ -399,6 +547,7 @@ test.describe('UC-PRL-023 Return a run', () => {
       const period = await validatedPeriod({ hr: page, operations }, DISCARD_MONTH);
       const run = await prepareOnScreen(page, DISCARD_MONTH, period);
       await verifyEveryBank(page.context().browser()!);
+      await checkOnScreen(page);
       await page.getByTestId('submit-run').click();
       await confirmDialog(page, 'Enviar');
       await expect(page.getByTestId('run-status')).toContainText('En revisión');
@@ -467,6 +616,7 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
         page.locator('[data-testid="run-line"][data-concept="PRESTAMO_ABONO"]').getByTestId('run-line-loan-balance')
       ).toContainText('12,000.00');
       await verifyEveryBank(page.context().browser()!);
+      await checkOnScreen(page);
       await page.getByTestId('submit-run').click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Enviar', exact: true }).click();
@@ -480,6 +630,7 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
       await page.reload();
       await expect(page.getByTestId('run-pending-employees')).toHaveCount(0);
       await verifyEveryBank(page.context().browser()!);
+      await checkOnScreen(page);
       await page.getByTestId('submit-run').click();
       await confirmDialog(page, 'Enviar');
       await expect(page.getByTestId('run-status')).toContainText('En revisión');
@@ -548,6 +699,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     runId = await prepareOnScreen(hr, APPROVAL_MONTH, approvalPeriod);
     runNumber = (await hr.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? '';
     await verifyEveryBank(hr.context().browser()!);
+    await checkOnScreen(hr);
     await hr.getByTestId('submit-run').click();
     await confirmDialog(hr, 'Enviar');
     await expect(hr.getByTestId('run-status')).toContainText('En revisión');
@@ -602,6 +754,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     await hr.goto(`/nomina/planillas/${runId}`);
     await expect(hr.getByTestId('run-returned')).toContainText('Falta un descuento del mes');
     await verifyEveryBank(hr.context().browser()!);
+    await checkOnScreen(hr);
     await hr.getByTestId('submit-run').click();
     await confirmDialog(hr, 'Enviar');
     await expect(hr.getByTestId('run-status')).toContainText('En revisión');

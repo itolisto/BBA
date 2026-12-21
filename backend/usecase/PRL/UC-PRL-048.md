@@ -8,6 +8,8 @@
 
 **V338 HR-4 (designed 2026-12-20; BR-PRL-081).** The review also refuses a run whose **personnel annex changed** since the submission: `PayrollRunService.review` calls `annexes.requireUnchanged(id)` (one line) **right after `requireRoster`** and before the engine's `VALIDATE` step (E7). The annex is the one frozen at the run's latest submission (UC-PRL-126). Deciding a pay change or a file change as a holder of `payroll_change.approve` makes no one a maker, so a reviewer who decided one is not barred by it (TC-PRL-126-14).
 
+**T-PRL-RUN RUN-5 (designed 2026-12-20, not built; BR-PRL-062).** The reviewer reads the report the operator checked (UC-PRL-093: the run's figures, each employee with their card, who the run leaves out, the four-dimension readout) before "Revisar"; **the run's version stays the `If-Match`** of the review and the review changes nothing else. The report's checked columns were set once by the submission (UC-PRL-092, UC-PRL-021). The card savers and the report's generator are makers of the run, so, with the preparer and the other makers, **the engine already bars them from this step** (`APR_SEGREGATION_OF_DUTIES`, `EDITOR`; TC-PRL-091-14).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Accountant (`payroll.review`, profile `CONTADOR`) |
@@ -19,13 +21,15 @@
 
 **Entities:** `payroll_run` (`reviewed_by`, `reviewed_at`, the status) and the engine's `approval_step`; `payroll_run_guard` ties `VALIDADA` to a round that holds its `VALIDATE` step.
 
-**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-APR-005, BR-PRL-053, BR-PRL-075, BR-PRL-076, BR-PRL-081
+**Rules:** BR-PRL-062, BR-PRL-030, BR-APR-001, BR-APR-002, BR-APR-005, BR-PRL-053, BR-PRL-075, BR-PRL-076, BR-PRL-081
 
 **Prototype:** V270's accountant review (L33725-33729): the reviewer's "visto" is the `If-Match` on the version read (parity notes of the T-PRL list).
 
 **Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the makers' bar; TC-PRL-048-08. Before RUN-1: Built (T-PRL P1, 2026-12-14). `PayrollRunController.review`, `PayrollRunService.review`; TC-PRL-048-01 to TC-PRL-048-06. Web built (T-PRL P1 stage 3, 2026-12-15): "Revisar" on an `EN_REVISION` run for `payroll.review` (a confirmation, the run is the version read), and the run waits in "Autorizaciones", tray "Por revisar"; TC-PRL-048-07.
 
 **Implementation Status (V338 HR-2 stage 2a):** Built 2026-12-20 (backend): the gate at the review (E6), `PayrollRunService.requireRoster` and `PersonnelControl.requireConfirmed`; TC-PRL-048-09.
+
+**Implementation Status (T-PRL-RUN RUN-5):** Not built (designed 2026-12-20): the reviewer reads the checked report; the cases are hosted under UC-PRL-091 (TC-PRL-091-14, the saver barred) and UC-PRL-093 (TC-PRL-093-08, on screen), as this use case is built.
 
 **Implementation Status (V338 HR-4):** Built 2026-12-20 (backend, stage 1): E7, `PersonnelAnnexes.requireUnchanged` after `requireRoster`; TC-PRL-126-10, 126-12, 126-14 (the annex's cases are all under UC-PRL-126).
 

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
+import { ConsoleErrors } from './support/console';
 import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
 import {
@@ -217,6 +218,64 @@ test.describe('UC-PRL-084 The advance ledger of a month', () => {
         await finance.context().close();
         await hr.context().close();
       }
+    }
+  });
+});
+
+// UC-PRL-094 "Control de pagos de Gerencia" (T-PRL-RUN RUN-5): one more report of "Reportes de nómina", opened by the permission
+// `payroll.payment_control` (ADMIN, FIN_GER, CONTADOR and AUDITOR hold it), never by `payroll.read` alone. Reading a run's figures is
+// TC-PRL-094-10's, which needs a run with lots and a case and so lives in `payroll.cases.spec.ts`; this one is the gate and the empty states.
+test.describe('UC-PRL-094 The payment-control report is a permission, not a profile', () => {
+  const kindsOf = async (page: Page): Promise<string[]> => {
+    await page.getByTestId('report-kind').locator('mat-form-field').click();
+    const names = await page.getByRole('option').allTextContents();
+    await page.keyboard.press('Escape');
+    return names.map((name) => name.trim());
+  };
+
+  test('TC-PRL-094-10 the finance manager and the accountant find the report among the kinds, and it asks for a run', async ({
+    browser
+  }) => {
+    for (const email of [USERS.finance, USERS.contador]) {
+      const page = await personPage(browser, email);
+      const errors = new ConsoleErrors();
+      errors.watch(page);
+      try {
+        await page.goto('/nomina/reportes');
+        await expect(page.getByTestId('report-kind')).toBeVisible();
+        expect(await kindsOf(page), email).toContain('Control de pagos de Gerencia');
+        await choose(page, page.getByTestId('report-kind'), 'Control de pagos de Gerencia');
+        await expect(page).toHaveURL(/informe=PAYMENT_CONTROL/);
+        await expect(page.getByTestId('control-run')).toBeVisible();
+        // Nothing is read until a run is chosen: the page asks for one, and no file is offered (the report has no CSV).
+        await expect(page.getByTestId('control-idle')).toBeVisible();
+        await expect(page.getByTestId('download-csv')).toHaveCount(0);
+        expect(errors.messages, 'the page logs no console error').toEqual([]);
+      } finally {
+        await page.context().close();
+      }
+    }
+  });
+
+  test('TC-PRL-094-10 a human-resources user, who holds payroll.read and not the permission, does not find the report', async ({
+    browser
+  }) => {
+    const page = await personPage(browser, USERS.hr);
+    const errors = new ConsoleErrors();
+    errors.watch(page);
+    try {
+      await page.goto('/nomina/reportes');
+      await expect(page.getByTestId('report-kind')).toBeVisible();
+      const kinds = await kindsOf(page);
+      expect(kinds).toContain('Libro de anticipos');
+      expect(kinds).not.toContain('Control de pagos de Gerencia');
+      // A link to it opens nothing: the kind is not offered, so the page shows its own empty "elija un reporte".
+      await page.goto('/nomina/reportes?informe=PAYMENT_CONTROL');
+      await expect(page.getByTestId('control-run')).toHaveCount(0);
+      await expect(page.getByTestId('report-kind')).toBeVisible();
+      expect(errors.messages, 'the page logs no console error').toEqual([]);
+    } finally {
+      await page.context().close();
     }
   });
 });

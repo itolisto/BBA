@@ -3,6 +3,7 @@ package com.bbacore.payroll.prl
 import com.bbacore.payroll.api.HeldCasesToDecide
 import com.bbacore.payroll.api.PayrollLotsToPay
 import com.bbacore.payroll.prl.hr.PersonnelMovements
+import com.bbacore.payroll.prl.operator.OperatorFixtures
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.AbstractApiTest
@@ -505,7 +506,7 @@ class PayrollRunApiTest : AbstractApiTest() {
             if (action == "submit" && verifyOnSubmit) verifyBanks()
             if (action == "recompute" && confirmControl) confirmRunControl(run)
             val path = if (action == "payment/void") "$action${lotQ(run)}" else action
-            return client.post("$runs/$run/$path", body, version(run))
+            return client.post("$runs/$run/$path", body ?: OperatorFixtures.forAction(action, client, run), version(run))
         }
 
         /** False in a test that submits with bank details unverified. */
@@ -4842,7 +4843,8 @@ class PayrollRunApiTest : AbstractApiTest() {
         // The submission noted the recorder of the movement that takes effect as the run's maker, from the movements; not the withdrawn one's.
         val makers = c.query("SELECT source FROM payroll_run_maker WHERE run_id = '$run' ORDER BY source") { it.getString(1) }
         // V338 HR-2: the preparer also declared the control (a maker of source DECLARATION).
-        assertEquals(listOf("DECLARATION", "MOVEMENT", "PREPARER"), makers)
+        // The operator's check adds CARD and OPERATOR_REPORT.
+        assertEquals(listOf("CARD", "DECLARATION", "MOVEMENT", "OPERATOR_REPORT", "PREPARER"), makers)
         val maker = c.query("SELECT user_id::text FROM payroll_run_maker WHERE run_id = '$run' AND source = 'MOVEMENT'") { it.getString(1) }
         val recordedBy =
             c.query(
@@ -5846,7 +5848,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         // two people here); the engine's step of a maker is an EDIT, so the approval is refused as for any maker of the run (TC-PRL-022-61).
         val sources =
             c.query("SELECT source FROM payroll_run_maker WHERE run_id = '$run' ORDER BY source") { it.getString(1) }
-        assertEquals(listOf("DECLARATION", "DECLARATION", "PREPARER"), sources)
+        assertEquals(listOf("CARD", "DECLARATION", "DECLARATION", "OPERATOR_REPORT", "PREPARER"), sources)
         for (maker in listOfNotNull(c.declarant, c.confirmer)) {
             c.act(run, "approve", maker).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
         }
@@ -6426,7 +6428,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                 "SELECT source FROM payroll_run_maker WHERE run_id = '$run' AND source <> 'DECLARATION' " +
                     "ORDER BY source",
             ) { it.getString(1) }
-        assertEquals(listOf("MONTHLY_ENTRY", "PREPARER"), makers)
+        assertEquals(listOf("CARD", "MONTHLY_ENTRY", "OPERATOR_REPORT", "PREPARER"), makers)
         c.saveEntry(period, file, bonus = 20_000, version = 2).expectError(409, "PRL_MONTHLY_ENTRY_FROZEN")
         c.act(run, "review", saver).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
         c.act(run, "review", c.reviewer).andExpect(status().isOk)
@@ -6528,7 +6530,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                 "SELECT source FROM payroll_run_maker WHERE run_id = '$next' AND source <> 'DECLARATION' " +
                     "ORDER BY source",
             ) { it.getString(1) }
-        assertEquals(listOf("MONTHLY_ENTRY", "PREPARER"), makers)
+        assertEquals(listOf("CARD", "MONTHLY_ENTRY", "OPERATOR_REPORT", "PREPARER"), makers)
     }
 
     /** The total of [concept] [code]'s lines hold in the runs of [period] that are not voided or discarded (what is actually paid). */
@@ -6683,6 +6685,92 @@ class PayrollRunApiTest : AbstractApiTest() {
             .expectError(422, "PRL_MAKER_NOT_INDEPENDENT")
             .andExpect(jsonPath("$.params.role").value("RELEASER"))
             .andExpect(jsonPath("$.params.source").value("MONTHLY_ENTRY"))
+        c.caseAct(case, "release", c.manager).andExpect(status().isOk)
+    }
+
+    /** A company with four guards and an administrator of the second fortnight, validated: the run of TC-PRL-021-27's shape. */
+    private fun operatorRun(c: Company): Pair<String, String> {
+        listOf("G-1", "G-2", "G-3", "G-4").forEach { c.file(it, method = if (it == "G-2" || it == "G-3") "CHEQUE" else null) }
+        c.file("A-1", admin = true, frequency = "QUINCENAL")
+        val period = c.open("Q2", "2026-11")
+        c
+            .import(
+                period,
+                row("G-1", "2026-11-17", hours = 14_000),
+                row("G-2", "2026-11-18", hours = 12_000),
+                row("G-3", "2026-11-19", hours = 10_000),
+                row("G-4", "2026-11-20", hours = 9_000),
+            ).andExpect(status().isCreated)
+        c.validate(period).andExpect(status().isOk)
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.verifyBanks()
+        c.verifyOnSubmit = false
+        return run to c.staff(run).getValue("G-4").first
+    }
+
+    private val everyPermission =
+        arrayOf(
+            PrlPermissions.PREPARE,
+            PrlPermissions.REVIEW,
+            PrlPermissions.APPROVE,
+            PrlPermissions.VALIDATE,
+            PrlPermissions.VOID,
+            PrlPermissions.PAY,
+            PrlPermissions.READ,
+        )
+
+    @Test
+    fun `TC-PRL-021-31 a card saver, replaced or not, is barred from the approval and a held case, an administrator too`() {
+        val c = Company()
+        val (run, g4) = operatorRun(c)
+        val saver = signedIn(c.tenant, *everyPermission)
+        val replaced = signedIn(c.tenant, *everyPermission)
+        val g1 = c.staff(run).getValue("G-1").first
+        // `replaced` saves G-1's card first and `saver` takes it over; the submitter's own cards are saved by the fixture for the rest
+        replaced.post("$runs/$run/cards/$g1", """{"checked":true}""", c.version(run)).andExpect(status().isCreated)
+        saver.post("$runs/$run/cards/$g1", """{"checked":true}""", c.version(run)).andExpect(status().isOk)
+        val body = OperatorFixtures.checkBody(c.hr, run)
+        // the fixture's cards by the submitter replace the saver's: the saver and the replaced one are still makers, the rows are never removed
+        c.act(run, "submit", c.hr, body).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        val case = c.mark(run, g4).andExpect(status().isCreated).read<String>("$.id")
+        listOf(saver, replaced).forEach {
+            c.act(run, "approve", it).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        }
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.caseAct(case, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+        listOf(saver, replaced).forEach {
+            c
+                .caseAct(case, "release", it)
+                .expectError(422, "PRL_MAKER_NOT_INDEPENDENT")
+                .andExpect(jsonPath("$.params.role").value("RELEASER"))
+                .andExpect(jsonPath("$.params.source").value("CARD"))
+        }
+        c.caseAct(case, "release", c.manager).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-021-32 the generator of the report is barred from the approval and a held case when another prepared the run`() {
+        val c = Company()
+        val (run, g4) = operatorRun(c)
+        val submitter = signedIn(c.tenant, *everyPermission)
+        c.act(run, "submit", submitter).andExpect(status().isOk)
+        assertEquals(
+            listOf(c.userOf("submitted_by", run).toString()),
+            c.query("SELECT user_id::text FROM payroll_run_maker WHERE run_id = '$run' AND source = 'OPERATOR_REPORT'") { it.getString(1) },
+        )
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        val case = c.mark(run, g4).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "approve", submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.caseAct(case, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+        c
+            .caseAct(
+                case,
+                "release",
+                submitter,
+            ).expectError(422, "PRL_MAKER_NOT_INDEPENDENT")
+            .andExpect(jsonPath("$.params.role").value("RELEASER"))
         c.caseAct(case, "release", c.manager).andExpect(status().isOk)
     }
 

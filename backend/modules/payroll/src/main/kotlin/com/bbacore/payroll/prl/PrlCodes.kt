@@ -304,6 +304,24 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-081 (V338 HR-4): the run's personnel annex is not the one frozen at its submission, or it has none; `params.reason` (`CHANGED`, `NO_ANNEX`), `params.employees`. */
     PRL_ANNEX_CHANGED(409),
+
+    /**
+     * BR-PRL-062 (T-PRL-RUN RUN-5): an employee the run pays has no card saved on the current figures; `params.employees` (the codes, at most 100).
+     * Raised by the report's generation (UC-PRL-092 E8) and by the submission's gate (UC-PRL-021 E15, `OperatorGate`).
+     */
+    PRL_CARDS_UNSAVED(409),
+
+    /**
+     * BR-PRL-062 (RUN-5, UC-PRL-021 rev.): the report the submission names is not the run's latest, is already checked or no longer matches the
+     * figures; `params.reason` (`SUPERSEDED`, `CHANGED`, `ALREADY_CHECKED`). Raised by the submission's gate (UC-PRL-021 E16).
+     */
+    PRL_OPERATOR_REPORT_STALE(409),
+
+    /**
+     * BR-PRL-062 (RUN-5, UC-PRL-021 rev.): the submission names no report, does not confirm the check, or names another user's report;
+     * `params.reason` (`NO_REPORT`, `NOT_CONFIRMED`, `OTHER_AUTHOR`). Raised by the submission's gate (UC-PRL-021 E17).
+     */
+    PRL_OPERATOR_REPORT_NOT_CHECKED(422),
     ;
 
     override val code: String get() = name
@@ -318,6 +336,7 @@ internal enum class PrlPermission(
     CHANGE_APPROVE(PrlPermissions.CHANGE_APPROVE),
     EMPLOYEE(PrlPermissions.EMPLOYEE),
     PAY(PrlPermissions.PAY),
+    PAYMENT_CONTROL(PrlPermissions.PAYMENT_CONTROL),
     PREPARE(PrlPermissions.PREPARE),
     READ(PrlPermissions.READ),
     REVIEW(PrlPermissions.REVIEW),
@@ -332,6 +351,7 @@ internal object PrlPermissions {
     const val CHANGE_APPROVE = "payroll_change.approve"
     const val EMPLOYEE = "payroll.employee"
     const val PAY = "payroll.pay"
+    const val PAYMENT_CONTROL = "payroll.payment_control"
     const val PREPARE = "payroll.prepare"
     const val READ = "payroll.read"
     const val REVIEW = "payroll.review"

@@ -1,5 +1,6 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.payroll.prl.operator.OperatorFixtures
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
@@ -209,7 +210,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
                 } else {
                     ""
                 }
-            return client.post("$runs/$run/$action$lot", body, version(run))
+            return client.post("$runs/$run/$action$lot", body ?: OperatorFixtures.forAction(action, client, run), version(run))
         }
 
         fun submit(run: String): ResultActions {

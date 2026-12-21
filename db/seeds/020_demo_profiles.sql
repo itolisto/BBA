@@ -699,6 +699,14 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'payroll.review'),
   ('ADMIN', 'payroll.review');
 
+-- T-PRL-RUN RUN-5 (UC-PRL-094, BR-PRL-063; PERMISSIONS.md, "Seeded profiles"; V338 L39133): the management payment-control report is read with
+-- payroll.payment_control, not implied by payroll.read; the finance manager, the accountant, the auditor and the administrator hold it.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('FIN_GER', 'payroll.payment_control'),
+  ('CONTADOR', 'payroll.payment_control'),
+  ('AUDITOR', 'payroll.payment_control'),
+  ('ADMIN', 'payroll.payment_control');
+
 -- T-PRL P3 (BR-PRL-042, the pay changes' approval, PAYROLL_CHANGE with one step; PERMISSIONS.md): payroll_change.approve for the finance
 -- manager and the administrator, as payroll.approve. Its own statement.
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES

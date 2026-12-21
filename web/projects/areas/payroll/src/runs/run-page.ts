@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ApplicationRef, ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { PayrollLotResponse, PayrollRunResponse, RunEmployeeResponse, RunLotResponse } from '@bba/api';
@@ -9,6 +10,7 @@ import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
+  CheckboxComponent,
   ConfirmDialogService,
   ErrorStateComponent,
   type KeyValueItem,
@@ -31,9 +33,13 @@ import { HeldCaseActions } from '../cases/case-actions';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { AdvanceCutPanel } from './advance-cut';
+import { DimensionReadout } from './dimension-readout';
 import { MonthlyEntriesPanel } from './monthly-entries';
 import { RunDeductionsPanel } from './run-deductions';
 import { type AnnexRefusal, annexRefusalOf, showsAnnex } from './annex-rules';
+import { OperatorCardsPanel } from './operator-cards';
+import { OperatorReportPanel } from './operator-report';
+import { hasReport, submitBlock, submitBody } from './operator-rules';
 import { PersonnelAnnex } from './personnel-annex';
 import { PayRunDialog } from './pay-dialog';
 import {
@@ -76,6 +82,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     PageHeaderComponent,
     ButtonComponent,
     CardComponent,
+    CheckboxComponent,
     BannerComponent,
     RouterLink,
     KeyValueComponent,
@@ -85,8 +92,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     HeldCasesPanel,
     AdvanceCutPanel,
+    DimensionReadout,
     MonthlyEntriesPanel,
     RunDeductionsPanel,
+    OperatorCardsPanel,
+    OperatorReportPanel,
     PersonnelAnnex,
     TranslatePipe
   ],
@@ -106,7 +116,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (run(); as r) {
-          <div class="run-body" [class.no-print]="annexShown(r)">
+          <div class="run-body" [class.no-print]="annexShown(r) || reportPrint()">
             <bba-page-header [title]="r.number" [subtitle]="subtitle(r)">
               <div meta>
                 <bba-status-tag data-testid="run-status" [tone]="tone(r.status)" [label]="'payroll.runs.status.' + r.status | translate" />
@@ -181,7 +191,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   variant="filled"
                   icon="send"
                   data-testid="submit-run"
-                  [disabled]="r.stale || !sendable(r)"
+                  [disabled]="r.stale || !sendable(r) || !operatorOk(r)"
                   [label]="'payroll.runs.actions.submit' | translate"
                   (clicked)="submit(r)"
                 />
@@ -289,6 +299,23 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <p class="text-secondary" data-testid="submit-hint">{{ hint | translate }}</p>
             }
 
+            @if (operatorCheckShown(r)) {
+              <div class="operator-check" data-testid="operator-check">
+                <bba-checkbox
+                  data-testid="operator-checked"
+                  [label]="checkLabel(r)"
+                  [checked]="operatorChecked()"
+                  [disabled]="operatorBlock(r) !== null"
+                  (checkedChange)="operatorChecked.set($event)"
+                />
+                @if (operatorBlock(r); as block) {
+                  <p class="text-secondary" data-testid="operator-hint" [attr.data-block]="block">
+                    {{ 'payroll.operator.check.block.' + block | translate }}
+                  </p>
+                }
+              </div>
+            }
+
             <div class="sections">
               <bba-card [heading]="'payroll.runs.totals' | translate">
                 <bba-key-value data-testid="run-totals" [items]="totals()" />
@@ -305,6 +332,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-monthly-entries-panel [run]="r" (changed)="reload()" />
 
             <bba-run-deductions-panel [run]="r" (changed)="reload()" />
+            <bba-operator-cards-panel [run]="r" (changed)="reload()" />
 
             @if (liveLots(r).length > 0) {
               <section class="section" data-testid="run-lots-section">
@@ -584,11 +612,19 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     }
                   </tbody>
                 </bba-table>
+                <bba-dimension-readout [rows]="r.dimensionBalance" [options]="dimensions()" />
               }
             </section>
           </div>
+          <bba-operator-report-panel
+            [run]="r"
+            [dimensions]="dimensions()"
+            [class.no-print]="!reportPrint()"
+            (changed)="reload()"
+            (printRequested)="printReport()"
+          />
           @if (annexShown(r)) {
-            <bba-personnel-annex [runId]="r.id" [runNet]="r.net" [refreshOn]="r.version" />
+            <bba-personnel-annex [class.no-print]="reportPrint()" [runId]="r.id" [runNet]="r.net" [refreshOn]="r.version" />
           }
         }
       }
@@ -608,6 +644,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-2);
+    }
+    .operator-check {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
     }
     .sections {
       display: grid;
@@ -677,10 +718,17 @@ export class PayrollRunPage {
   private readonly heldCases = inject(HeldCaseActions);
   protected readonly session = inject(SessionStore);
   /** The names of the cost centres and business lines the preview's pairs show; empty when the person may not read them. */
-  private readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
+  protected readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly downloading = signal(false);
+  /** "Imprimir reporte" is on: only the operator report prints (the rest of the page and the annex are `no-print` meanwhile). */
+  protected readonly reportPrint = signal(false);
+  /** "He revisado el reporte del operador" (UC-PRL-092): ticked against one report; a new report or a recomputation clears it. */
+  protected readonly operatorChecked = signal(false);
+  private readonly checkScope = computed(() => `${this.run()?.operatorReport?.id}:${this.run()?.version}`);
+  private readonly appRef = inject(ApplicationRef);
+  private readonly document = inject(DOCUMENT);
   /** The cut's form differs from what the server holds (RUN-2): an advance is not sent until it is saved and sealed. */
   protected readonly cutDirty = signal(false);
   protected readonly canRecall = canRecall;
@@ -733,6 +781,10 @@ export class PayrollRunPage {
 
   constructor() {
     void this.loadDimensions();
+    effect(() => {
+      this.checkScope();
+      untracked(() => this.operatorChecked.set(false));
+    });
     effect(() => {
       this.id();
       untracked(() => void this.reload());
@@ -832,6 +884,17 @@ export class PayrollRunPage {
     return showsAnnex(run) && this.session.can('payroll.read');
   }
 
+  /** UC-PRL-092: the browser's print of the operator report alone: the page is marked `no-print` and rendered before printing, then put back. */
+  protected printReport(): void {
+    this.reportPrint.set(true);
+    this.appRef.tick();
+    try {
+      this.document.defaultView?.print();
+    } finally {
+      this.reportPrint.set(false);
+    }
+  }
+
   /** UC-PRL-020. */
   protected recompute(run: PayrollRunResponse): void {
     this.confirm
@@ -875,6 +938,25 @@ export class PayrollRunPage {
       });
   }
 
+  /** UC-PRL-092: the operator's check belongs to the draft of an ordinary run or an advance, for the one who prepared and sends it. */
+  protected operatorCheckShown(run: PayrollRunResponse): boolean {
+    return isDraft(run.status) && hasReport(run) && this.session.can('payroll.prepare') && run.preparedBy === this.session.me()?.user?.id;
+  }
+
+  /** What stops the check, or null when it may be ticked. */
+  protected operatorBlock(run: PayrollRunResponse) {
+    return submitBlock(run, this.session.me()?.user?.id);
+  }
+
+  /** "Enviar" waits for the check on a kind that has a report; the API checks it again. */
+  protected operatorOk(run: PayrollRunResponse): boolean {
+    return !hasReport(run) || (this.operatorBlock(run) === null && this.operatorChecked());
+  }
+
+  protected checkLabel(run: PayrollRunResponse): string {
+    return this.translate.instant('payroll.operator.check.label', { number: run.operatorReport?.number ?? '' });
+  }
+
   /** UC-PRL-021. */
   protected submit(run: PayrollRunResponse): void {
     this.confirm
@@ -886,7 +968,8 @@ export class PayrollRunPage {
         icon: 'send',
         // PRL_CHANGES_PENDING (UC-PRL-021 E5) names the files whose pay change or staff document is still pending (a list of codes).
         errorParams: (error) => ({ ...error.params, employees: employeesText(error.params['employees']) }),
-        action: () => this.api.submitPayrollRun({ path: { id: run.id }, header: this.headers(run) })
+        // The ordinary run and the advance name the report the operator checked (UC-PRL-021 E15..E17); the others send no body.
+        action: () => this.api.submitPayrollRun({ path: { id: run.id }, header: this.headers(run) }, submitBody(run))
       })
       .subscribe((done) => {
         if (done) this.done('payroll.runs.submitted');

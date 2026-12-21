@@ -1,6 +1,9 @@
 package com.bbacore.payroll.prl
 
 import com.bbacore.approval.api.RoundStatus
+import com.bbacore.payroll.prl.control.EntryDimensionRow
+import com.bbacore.payroll.prl.operator.RunEmployeeCard
+import com.bbacore.payroll.prl.operator.RunOperatorReport
 import com.bbacore.platform.api.list.PageInfo
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -69,6 +72,16 @@ internal data class PayrollPaymentRequest(
     val cheques: List<PayrollChequeRequest>,
     @field:Schema(description = "The lot this pays (BR-PRL-051); null pays a run built before lots existed, as it was built")
     val lotId: UUID? = null,
+)
+
+/** UC-PRL-021 (RUN-5): the body of the submission of an `ORDINARIA` run or an `ANTICIPO`; every other kind sends none. */
+internal data class PayrollRunSubmitRequest(
+    @field:Schema(
+        description = "The operator report the submitter generated and checked (UC-PRL-092): the run's latest revision, not yet checked",
+    )
+    val operatorReportId: UUID?,
+    @field:Schema(description = "Must be `true`: the submitter attests that they checked the report")
+    val checked: Boolean?,
 )
 
 /** UC-PRL-023's and UC-PRL-025's and UC-PRL-029's body. */
@@ -148,6 +161,11 @@ internal data class RunEmployeeResponse(
     val chequeNumber: String?,
     @field:Schema(description = "T-PRL P3, UC-PRL-019: the employee's loan balance before this run's instalment; null with no loan")
     val loanBalance: Long?,
+    @field:Schema(
+        description =
+            "UC-PRL-019, UC-PRL-091: the employee's saved card; null for a run with no cards and for an employee with none saved yet",
+    )
+    val card: RunEmployeeCard? = null,
     val lines: List<RunLineResponse>,
 )
 
@@ -237,6 +255,8 @@ internal data class PayrollRunResponse(
     )
     val returnReason: String?,
     val employees: List<RunEmployeeResponse>,
+    @field:Schema(description = "UC-PRL-019, UC-PRL-092: the run's latest operator report; null when none was generated")
+    val operatorReport: RunOperatorReport?,
     @field:Schema(
         description =
             "T-PRL P3, UC-PRL-019: the codes of the run's employees with a pay change or a staff document still `PENDIENTE` that the " +
@@ -244,6 +264,14 @@ internal data class PayrollRunResponse(
     )
     val pendingEmployees: List<String>,
     val entryPreview: List<EntryPreviewLine>,
+    @field:Schema(
+        description =
+            "UC-PRL-019 (V3-C11): the NOM and the PROV the run would post, netted per branch, cost centre, business line and project: a " +
+                "readout that refuses nothing (BR-PRL-041 stays per pair); empty for an `ANTICIPO` and a benefit run",
+    )
+    val dimensionBalance: List<EntryDimensionRow>,
+    @field:Schema(description = "True when every row of `dimensionBalance` nets")
+    val dimensionBalanced: Boolean,
     @field:Schema(description = "The run's payments, oldest first: at most one `PAGADO` for each lot (BR-PRL-033)")
     val payments: List<RunPaymentResponse>,
     @field:Schema(description = "The bank of the run's first paid lot, which every later lot is paid from (BR-PRL-051); null before")

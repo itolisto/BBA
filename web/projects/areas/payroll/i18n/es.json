@@ -68,7 +68,7 @@
     },
     "reports": {
       "title": "Reportes de nómina",
-      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido, la constancia anual, las provisiones, los saldos de prestaciones, la bitácora de eventos y los préstamos.",
+      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido, la constancia anual, las provisiones, los saldos de prestaciones, la bitácora de eventos, los préstamos, el libro de anticipos y el control de pagos de Gerencia.",
       "report": "Reporte",
       "year": "Año",
       "month": "Mes",
@@ -89,7 +89,8 @@
         "BENEFITS": "Saldos de prestaciones",
         "EVENTS": "Bitácora de eventos de nómina",
         "LOANS": "Préstamos al personal",
-        "ADVANCES": "Libro de anticipos"
+        "ADVANCES": "Libro de anticipos",
+        "PAYMENT_CONTROL": "Control de pagos de Gerencia"
       },
       "columns": {
         "employee": "Empleado",
@@ -184,6 +185,48 @@
           "payroll_staff_document": "Documento de personal",
           "payroll_payment": "Pago de planilla"
         }
+      },
+      "control": {
+        "run": "Planilla",
+        "pickTitle": "Elija una planilla",
+        "pickBody": "Elija la planilla para ver lo autorizado, lo que está en lotes, lo contabilizado y la diferencia de cada empleado.",
+        "emptyBody": "La planilla no tiene empleados autorizados ni pagados.",
+        "pendingNote": "La planilla aún no se autoriza: lo autorizado es el de su envío, si lo hay.",
+        "state": {
+          "PENDING_AUTHORISATION": "Pendiente de autorización",
+          "NO_DISBURSEMENT": "Sin desembolso",
+          "PENDING_LOT": "Falta el lote",
+          "PENDING_PAYMENT": "Pendiente de pago",
+          "PARTIAL_PAYMENT": "Pago parcial",
+          "PAID": "Pagada",
+          "DIFFERENCE": "Con diferencia",
+          "VOIDED": "Anulada"
+        },
+        "people": "Quiénes intervinieron",
+        "preparedBy": "Preparó",
+        "reviewedBy": "Revisó",
+        "approvedBy": "Autorizó",
+        "paidBy": "Pagó {{lot}}",
+        "lots": "Lotes de pago",
+        "noLots": "La planilla no tiene lotes de pago.",
+        "bank": "Cuenta bancaria",
+        "reference": "Referencia de la transferencia",
+        "paidOn": "Fecha de pago",
+        "entries": "Partidas",
+        "employees": "Autorizado y registrado por empleado",
+        "authorised": "Autorizado",
+        "batched": "En lotes",
+        "posted": "Contabilizado",
+        "difference": "Diferencia",
+        "markHeader": "Estado",
+        "mark": {
+          "HELD": "Retenido",
+          "DIFFERENCE": "Diferencia",
+          "RECONCILED": "Conciliado",
+          "OPEN": "Por pagar"
+        },
+        "inLot": "{{number}}: en lote {{batched}}, contabilizado {{posted}}",
+        "cases": "Casos retenidos"
       }
     },
     "status": {
@@ -1025,6 +1068,32 @@
             "referenceRequired": "Indique la referencia del ISR.",
             "textLength": "La referencia debe tener entre 3 y 160 caracteres."
           }
+        }
+      },
+      "dimensions": {
+        "title": "Neteo por dimensión",
+        "note": "Hay combinaciones de sucursal, centro de costo, línea de negocio y proyecto que no cuadran. Es una lectura: no impide enviar la planilla y el neteo por línea de negocio y centro de costo se mantiene.",
+        "noProject": "Sin proyecto",
+        "summary": {
+          "BALANCED": "Todo cuadra",
+          "UNBALANCED": "No cuadran {{count}}"
+        },
+        "mark": {
+          "BALANCED": "Cuadra",
+          "UNBALANCED": "No cuadra"
+        },
+        "document": {
+          "NOM": "Nómina (NOM)",
+          "PROV": "Provisiones (PROV)"
+        },
+        "columns": {
+          "document": "Documento",
+          "branch": "Sucursal",
+          "costCenter": "Centro de costo",
+          "businessLine": "Línea de negocio",
+          "project": "Proyecto",
+          "net": "Neto",
+          "mark": "Estado"
         }
       }
     },
@@ -2310,6 +2379,67 @@
         "CHANGED": "El anexo de personal cambió desde que se envió la planilla. Devuélvala a preparación y envíela de nuevo.",
         "CHANGED_EMPLOYEES": "El anexo de personal cambió desde que se envió la planilla (expedientes: {{employees}}). Devuélvala a preparación y envíela de nuevo.",
         "NO_ANNEX": "La planilla no tiene anexo de personal: se congela al enviarla. Devuélvala a preparación y envíela de nuevo."
+      }
+    },
+    "operator": {
+      "cards": {
+        "title": "Fichas",
+        "intro": "Guarde la ficha de cada empleado cuando haya leído las cifras que la planilla calculó para esa persona. Si se recalcula la planilla o cambia una novedad del mes, la ficha queda desactualizada y se guarda de nuevo.",
+        "readonly": "La planilla ya salió de borrador: las fichas se muestran como quedaron.",
+        "empty": "La planilla no tiene empleados.",
+        "summary": "Fichas por guardar: {{pending}} de {{total}}.",
+        "saveAll": "Guardar las fichas pendientes",
+        "save": "Guardar ficha",
+        "saveAgain": "Guardar de nuevo",
+        "saved": "Ficha de {{code}} guardada.",
+        "savedAll": "Se guardaron {{count}} fichas.",
+        "state": "Estado",
+        "savedBy": "Guardada por",
+        "states": {
+          "MISSING": "Pendiente",
+          "CURRENT": "Guardada",
+          "STALE": "Desactualizada",
+          "FROZEN": "Guardada"
+        }
+      },
+      "report": {
+        "title": "Reporte del operador",
+        "generate": "Generar reporte",
+        "regenerate": "Generar un reporte nuevo",
+        "print": "Imprimir reporte",
+        "blocked": "Guarde primero la ficha de cada empleado: el reporte se genera con todas las fichas vigentes.",
+        "none": "Aún no se generó el reporte del operador de esta planilla.",
+        "states": {
+          "CURRENT": "Vigente",
+          "STALE": "Desactualizado",
+          "FROZEN": "Congelado con la planilla"
+        },
+        "generatedBy": "Generado por {{name}} · {{at}}",
+        "checkedBy": "Revisado por {{name}} · {{at}}",
+        "unchecked": "Sin revisar: la revisión consta al enviar la planilla.",
+        "staleNote": "Las cifras de la planilla cambiaron después de generar este reporte. Genere uno nuevo antes de enviarla.",
+        "loading": "Cargando el reporte",
+        "generated": "Reporte {{number}} generado.",
+        "period": "Periodo",
+        "employees": "Empleados",
+        "card": "Ficha",
+        "excluded": "Quienes la planilla deja fuera",
+        "noExcluded": "Ninguna persona queda fuera de la planilla.",
+        "reason": "Motivo",
+        "excludedSource": {
+          "ROSTER": "Según el control de personal vigente.",
+          "ANNEX": "Según el anexo de personal congelado al enviar la planilla."
+        }
+      },
+      "check": {
+        "label": "He revisado el reporte del operador {{number}}",
+        "block": {
+          "CARDS": "Guarde la ficha de cada empleado con las cifras actuales para poder enviar la planilla.",
+          "NO_REPORT": "Genere el reporte del operador para poder enviar la planilla.",
+          "STALE": "El reporte ya no corresponde a las cifras de la planilla: genere uno nuevo.",
+          "ALREADY_CHECKED": "Este reporte ya se revisó en un envío anterior: genere uno nuevo.",
+          "OTHER_AUTHOR": "El reporte lo generó otra persona: quien envía la planilla genera y revisa el reporte."
+        }
       }
     }
   }

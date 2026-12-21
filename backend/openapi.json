@@ -16847,6 +16847,49 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "EntryDimensionRow" : {
+        "properties" : {
+          "balanced" : {
+            "description" : "`net` is 0",
+            "type" : "boolean"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "document" : {
+            "enum" : [ "NOM", "PROV" ],
+            "type" : "string"
+          },
+          "net" : {
+            "description" : "`debit` less `credit`",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "balanced", "credit", "debit", "document", "net" ],
+        "type" : "object"
+      },
       "EntryDocumentResponse" : {
         "properties" : {
           "date" : {
@@ -27498,6 +27541,280 @@
         "required" : [ "code", "id", "name", "unit" ],
         "type" : "object"
       },
+      "OperatorCardRequest" : {
+        "properties" : {
+          "checked" : {
+            "description" : "Must be `true`",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "checked" ],
+        "type" : "object"
+      },
+      "OperatorCardResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "current" : {
+            "description" : "True while the stamp is the one computed now from the run's lines and inputs",
+            "type" : "boolean"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "savedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "savedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "savedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "stamp" : {
+            "description" : "64 lowercase hexadecimal digits: the stamp of the employee's lines and monthly entry when it was saved",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "current", "employeeId", "runId", "savedAt", "savedBy", "stamp" ],
+        "type" : "object"
+      },
+      "OperatorReportActor" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "OperatorReportCard" : {
+        "properties" : {
+          "current" : {
+            "description" : "Null once the run has left its draft (its monthly entries are frozen and the figures are compared by the review)",
+            "type" : [ "boolean", "null" ]
+          },
+          "savedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "savedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "savedByName" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "savedAt", "savedBy" ],
+        "type" : "object"
+      },
+      "OperatorReportEmployee" : {
+        "properties" : {
+          "card" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OperatorReportCard"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "deductions" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "gross" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "deductions", "employeeId", "gross", "net" ],
+        "type" : "object"
+      },
+      "OperatorReportExcluded" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "description" : "`ALTA_POSTERIOR` or `SUSPENSION_VIGENTE`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "employeeId", "reason" ],
+        "type" : "object"
+      },
+      "OperatorReportResponse" : {
+        "properties" : {
+          "annexFingerprint" : {
+            "description" : "The fingerprint of the run's frozen personnel annex; null while it has none",
+            "type" : [ "string", "null" ]
+          },
+          "checkedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "checkedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OperatorReportActor"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "current" : {
+            "description" : "For a draft run: whether the stamp is the one computed now; null once the run has left its draft",
+            "type" : [ "boolean", "null" ]
+          },
+          "dimensionBalance" : {
+            "description" : "UC-PRL-093 (V3-C11): the NOM and the PROV the run would post, netted per branch, cost centre, business line and project: the run's own readout, which refuses nothing; empty for an `ANTICIPO` and a benefit run",
+            "items" : {
+              "$ref" : "#/components/schemas/EntryDimensionRow"
+            },
+            "type" : "array"
+          },
+          "dimensionBalanced" : {
+            "description" : "True when every row of `dimensionBalance` nets",
+            "type" : "boolean"
+          },
+          "employees" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OperatorReportEmployee"
+            },
+            "type" : "array"
+          },
+          "excluded" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OperatorReportExcluded"
+            },
+            "type" : "array"
+          },
+          "excludedSource" : {
+            "description" : "`ROSTER` for a draft run (the roster now), `ANNEX` once it has left its draft (the frozen annex's records)",
+            "type" : "string"
+          },
+          "generatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "generatedBy" : {
+            "$ref" : "#/components/schemas/OperatorReportActor"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`<run number>-OP<revision>`",
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "run" : {
+            "$ref" : "#/components/schemas/OperatorReportRun"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "runNumber" : {
+            "type" : "string"
+          },
+          "stamp" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "dimensionBalance", "dimensionBalanced", "employees", "excluded", "excludedSource", "generatedAt", "generatedBy", "id", "number", "revision", "run", "runId", "runNumber", "stamp" ],
+        "type" : "object"
+      },
+      "OperatorReportRun" : {
+        "properties" : {
+          "deductions" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "employerCost" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+            "type" : "string"
+          },
+          "gross" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
+            "type" : "string"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "provisions" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "deductions", "employeeCount", "employerCost", "frequency", "gross", "kind", "net", "periodEnd", "periodId", "periodStart", "provisions", "status" ],
+        "type" : "object"
+      },
       "OrderDimensionRef" : {
         "description" : "A branch or cost centre the order names",
         "properties" : {
@@ -28652,6 +28969,316 @@
         "required" : [ "amount", "employeeCode", "employeeId", "number" ],
         "type" : "object"
       },
+      "PaymentControlBank" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "PaymentControlCase" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "finalNet" : {
+            "description" : "Cents: the net once the case is released",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "outcome" : {
+            "enum" : [ "CONFIRMAR", "RETIRAR_ALTA", "RETIRAR_BAJA", "SUELDO_ANTERIOR" ],
+            "type" : [ "string", "null" ]
+          },
+          "stage" : {
+            "enum" : [ "MARCADA", "CONTABILIDAD", "GERENCIA", "RESUELTA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "employeeId", "id", "stage" ],
+        "type" : "object"
+      },
+      "PaymentControlEmployee" : {
+        "properties" : {
+          "authorised" : {
+            "description" : "Cents: the net of the recipients' snapshot of the submission, 0 until the run is approved",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "batched" : {
+            "description" : "Cents: the net of the employee's lines in the lots that are not void; null when the run has no lot",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "difference" : {
+            "description" : "Cents: `authorised - posted`",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lots" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentControlEmployeeLot"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "posted" : {
+            "description" : "Cents: the net the books hold as paid (`payroll_posted_line`), 0 when nothing is posted",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "authorised", "code", "difference", "employeeId", "lots", "posted" ],
+        "type" : "object"
+      },
+      "PaymentControlEmployeeLot" : {
+        "properties" : {
+          "batched" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lotId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "posted" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "batched", "lotId", "number", "posted" ],
+        "type" : "object"
+      },
+      "PaymentControlLot" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: the sum of the lot's lines",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PaymentControlBank"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "entryNumber" : {
+            "description" : "The NOM entry of the payment; null until the lot is paid",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "paidOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "provisionEntryNumber" : {
+            "description" : "The PROV entry of the payment; null until paid or when the lot has none",
+            "type" : [ "string", "null" ]
+          },
+          "sequence" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "POR_PAGAR", "PAGADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "transferReference" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "id", "number", "sequence", "status" ],
+        "type" : "object"
+      },
+      "PaymentControlPayer" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lotNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "at", "id" ],
+        "type" : "object"
+      },
+      "PaymentControlPeople" : {
+        "properties" : {
+          "approvedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PaymentControlPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "payers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentControlPayer"
+            },
+            "type" : "array"
+          },
+          "preparedBy" : {
+            "$ref" : "#/components/schemas/PaymentControlPerson"
+          },
+          "reviewedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PaymentControlPerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "payers", "preparedBy" ],
+        "type" : "object"
+      },
+      "PaymentControlPerson" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "PaymentControlResponse" : {
+        "properties" : {
+          "employees" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentControlEmployee"
+            },
+            "type" : "array"
+          },
+          "heldCases" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentControlCase"
+            },
+            "type" : "array"
+          },
+          "lots" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentControlLot"
+            },
+            "type" : "array"
+          },
+          "people" : {
+            "$ref" : "#/components/schemas/PaymentControlPeople"
+          },
+          "run" : {
+            "$ref" : "#/components/schemas/PaymentControlRun"
+          },
+          "state" : {
+            "enum" : [ "PENDING_AUTHORISATION", "NO_DISBURSEMENT", "PENDING_LOT", "PENDING_PAYMENT", "PARTIAL_PAYMENT", "PAID", "DIFFERENCE", "VOIDED" ],
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/PaymentControlTotals"
+          }
+        },
+        "required" : [ "employees", "heldCases", "lots", "people", "run", "state", "totals" ],
+        "type" : "object"
+      },
+      "PaymentControlRun" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "kind", "number", "periodEnd", "periodStart", "status" ],
+        "type" : "object"
+      },
+      "PaymentControlTotals" : {
+        "properties" : {
+          "authorised" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "batched" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "difference" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "posted" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "authorised", "difference", "posted" ],
+        "type" : "object"
+      },
       "PaymentInvoiceRef" : {
         "description" : "An invoice a payment pays, as it stands now",
         "properties" : {
@@ -29719,6 +30346,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "dimensionBalance" : {
+            "description" : "UC-PRL-019 (V3-C11): the NOM and the PROV the run would post, netted per branch, cost centre, business line and project: a readout that refuses nothing (BR-PRL-041 stays per pair); empty for an `ANTICIPO` and a benefit run",
+            "items" : {
+              "$ref" : "#/components/schemas/EntryDimensionRow"
+            },
+            "type" : "array"
+          },
+          "dimensionBalanced" : {
+            "description" : "True when every row of `dimensionBalance` nets",
+            "type" : "boolean"
+          },
           "employeeCount" : {
             "format" : "int32",
             "type" : "integer"
@@ -29786,6 +30424,13 @@
           },
           "number" : {
             "type" : "string"
+          },
+          "operatorReport" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RunOperatorReport"
+            }, {
+              "type" : "null"
+            } ]
           },
           "payments" : {
             "description" : "The run's payments, oldest first: at most one `PAGADO` for each lot (BR-PRL-033)",
@@ -29889,7 +30534,21 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "heldCases", "id", "kind", "lineCount", "lots", "net", "number", "payments", "pendingEmployees", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "version" ],
+        "required" : [ "deductions", "dimensionBalance", "dimensionBalanced", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "heldCases", "id", "kind", "lineCount", "lots", "net", "number", "payments", "pendingEmployees", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "version" ],
+        "type" : "object"
+      },
+      "PayrollRunSubmitRequest" : {
+        "properties" : {
+          "checked" : {
+            "description" : "Must be `true`: the submitter attests that they checked the report",
+            "type" : [ "boolean", "null" ]
+          },
+          "operatorReportId" : {
+            "description" : "The operator report the submitter generated and checked (UC-PRL-092): the run's latest revision, not yet checked",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
         "type" : "object"
       },
       "PayrollSavingRequest" : {
@@ -35891,6 +36550,27 @@
         "required" : [ "deductions", "isrEntries", "runVersion" ],
         "type" : "object"
       },
+      "RunEmployeeCard" : {
+        "properties" : {
+          "current" : {
+            "description" : "For a draft run: whether the saved stamp is the one computed now; null once the run has left its draft",
+            "type" : [ "boolean", "null" ]
+          },
+          "savedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "savedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "savedByName" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "savedAt", "savedBy" ],
+        "type" : "object"
+      },
       "RunEmployeeChoice" : {
         "properties" : {
           "employeeId" : {
@@ -35904,6 +36584,13 @@
       },
       "RunEmployeeResponse" : {
         "properties" : {
+          "card" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RunEmployeeCard"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "chequeNumber" : {
             "description" : "The number of the employee's cheque once the run is paid by cheque; null otherwise",
             "type" : [ "string", "null" ]
@@ -36072,6 +36759,49 @@
           }
         },
         "required" : [ "amount", "employeeCount", "id", "number", "sequence", "status" ],
+        "type" : "object"
+      },
+      "RunOperatorReport" : {
+        "properties" : {
+          "checkedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "checkedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "checkedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "current" : {
+            "description" : "For a draft run: whether the report's stamp is the one computed now; null once the run has left its draft",
+            "type" : [ "boolean", "null" ]
+          },
+          "generatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "generatedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "generatedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "generatedAt", "generatedBy", "id", "number", "revision" ],
         "type" : "object"
       },
       "RunPaymentResponse" : {
@@ -63434,6 +64164,34 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/operator-reports/{id}" : {
+      "get" : {
+        "operationId" : "getPayrollOperatorReport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OperatorReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-093: See an operator report (what the reviewer reads)",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/pay-changes" : {
       "get" : {
         "operationId" : "listPayChanges",
@@ -64664,6 +65422,35 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/reports/payment-control" : {
+      "get" : {
+        "operationId" : "getPayrollPaymentControl",
+        "parameters" : [ {
+          "description" : "The run's id",
+          "in" : "query",
+          "name" : "runId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentControlResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-094: A run's payment control: authorised, batched, posted and the difference, per employee",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/reports/provisions" : {
       "get" : {
         "operationId" : "getPayrollProvisions",
@@ -65010,6 +65797,68 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/runs/{id}/cards/{employeeId}" : {
+      "post" : {
+        "operationId" : "savePayrollRunCard",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt (accepted, not required: a save is a replacement)",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OperatorCardRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OperatorCardResponse"
+                }
+              }
+            },
+            "description" : "The first save of the employee's card; `200` for a replacement"
+          }
+        },
+        "summary" : "UC-PRL-091: Save an employee's card (the operator's check of one computed employee)",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/runs/{id}/deductions" : {
       "get" : {
         "operationId" : "listRunDeductions",
@@ -65277,6 +66126,50 @@
           }
         },
         "summary" : "UC-PRL-082: Confirm the load of an advance (the operator's seal)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/operator-reports" : {
+      "post" : {
+        "operationId" : "generatePayrollOperatorReport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OperatorReportResponse"
+                }
+              }
+            },
+            "description" : "A new revision; `200` when the caller's own unchecked report of the same figures is returned again"
+          }
+        },
+        "summary" : "UC-PRL-092: Generate the operator report of a draft run",
         "tags" : [ "PRL" ]
       }
     },
@@ -65705,6 +66598,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollRunSubmitRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "200" : {
             "content" : {

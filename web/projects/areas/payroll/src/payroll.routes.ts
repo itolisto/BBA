@@ -42,7 +42,8 @@ export const PAYROLL_ROUTES: Routes = [
   { path: 'reglas', component: RulesPage, canActivate: canRead },
   // Slice 20g: "Pagos de cuotas" (UC-PRL-030..032, UC-PRL-043) and "Reportes de nómina" (UC-PRL-033..035, UC-PRL-044).
   { path: 'cuotas', component: ContributionsPage, canActivate: [requireAnyPermission('payroll.read', 'payroll.pay')] },
-  { path: 'reportes', component: PayrollReportsPage, canActivate: canRead },
+  // Gerencia's payment control (UC-PRL-094) opens with its own code, which does not imply `payroll.read`; the page lists only the reports the person's codes open.
+  { path: 'reportes', component: PayrollReportsPage, canActivate: [requireAnyPermission('payroll.read', 'payroll.payment_control')] },
   // T-PRL P4: the yearly page of the salary book (UC-PRL-033), its own menu entry `salary-book`.
   { path: 'libro-de-salarios', component: SalaryBookPage, canActivate: canRead },
   { path: 'planillas', component: PayrollRunsPage, canActivate: canRead },

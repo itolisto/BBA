@@ -1,5 +1,6 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.payroll.prl.operator.OperatorFixtures
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestDimensions
@@ -229,7 +230,7 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                 hr
                     .post(
                         "/api/v1/payroll/runs/$earlierRun/submit",
-                        null,
+                        OperatorFixtures.checkBody(hr, earlierRun),
                         ifMatchOf("/api/v1/payroll/runs/$earlierRun"),
                     ).andExpect(status().isOk)
                 reviewer
@@ -315,8 +316,9 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                     .response.contentAsString
             return mapOf("If-Match" to "\"${JsonPath.read<Int>(body, "$.version")}\"")
         }
+        val check = OperatorFixtures.checkBody(hr, run) // the cards and the report are the operator's, outside the submission's own time
         val sent = System.nanoTime()
-        hr.post("/api/v1/payroll/runs/$run/submit", null, ifMatch()).andExpect(status().isOk)
+        hr.post("/api/v1/payroll/runs/$run/submit", check, ifMatch()).andExpect(status().isOk)
         val submitMs = ms(sent)
         val approved = System.nanoTime()
         reviewer.post("/api/v1/payroll/runs/$run/review", null, ifMatch()).andExpect(status().isOk)

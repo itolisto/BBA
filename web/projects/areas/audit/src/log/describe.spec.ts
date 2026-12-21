@@ -34,6 +34,14 @@ describe('the words of an audit event', () => {
       params: { code: 'CLI-2026-000001' }
     });
     expect(actionText('sale.void_request').key).toBe('audit.action.sale.void_request');
+    // T-PRL-RUN RUN-5 (UC-PRL-091, UC-PRL-092): an employee's card and the operator report.
+    expect(actionText('payroll_run_card.save').key).toBe('audit.action.payroll_run_card.save');
+    expect(actionText('payroll_operator_report.generate').key).toBe('audit.action.payroll_operator_report.generate');
+    expect(recordText('payroll_operator_report', { number: 'NOM-2026-000123-OP1' })).toEqual({
+      key: 'audit.record.payrollOperatorReportNumber',
+      params: { number: 'NOM-2026-000123-OP1' }
+    });
+    expect(recordText('payroll_run_card', {}).key).toBe('audit.entity.payroll_run_card');
     // Slice 21a: a batch by its number, a generation that billed nothing and a pre-invoice by their kind.
     expect(recordText('billing_batch', { number: 'FM-2026-000001' })).toEqual({
       key: 'audit.record.billingBatch',

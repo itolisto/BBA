@@ -3,6 +3,7 @@ package com.bbacore.payroll.prl.decisions
 import com.bbacore.payroll.prl.ControlFixtures
 import com.bbacore.payroll.prl.FileChangeFixtures
 import com.bbacore.payroll.prl.PrlPermissions
+import com.bbacore.payroll.prl.operator.OperatorFixtures
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
@@ -1034,7 +1035,11 @@ class DecisionBoardApiTest : AbstractApiTest() {
             action: String,
             client: TestClient,
         ): ResultActions =
-            client.post("$runs/$run/$action", null, mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\""))
+            client.post(
+                "$runs/$run/$action",
+                OperatorFixtures.forAction(action, client, run),
+                mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\""),
+            )
 
         /** A run of the fortnight prepared and sent by human resources. */
         fun submitted(period: String): String {
