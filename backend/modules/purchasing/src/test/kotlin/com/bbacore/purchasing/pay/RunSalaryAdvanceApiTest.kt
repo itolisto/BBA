@@ -672,7 +672,7 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-088-15 a held Alta withdrawn frees the employee's decision, the advance stays open, an open case blocks the void and the return`() {
+    fun `TC-PRL-088-15 a held Alta withdrawn frees the employee's decision, an open case blocks the void and the return`() {
         val a = Desk()
         val c = a.c
         val (partnerA, fileA) = a.employee("RS-1")
@@ -687,6 +687,10 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
             "UPDATE payroll_employee SET status = 'ALTA_REGISTRADA', version = version + 1, " +
                 "hire_date = (SELECT start_date FROM payroll_period WHERE id = '${a.settlementPeriod}') WHERE id = '$fileB'",
             "ALTER TABLE payroll_employee ENABLE TRIGGER payroll_employee_guard_tg",
+            "ALTER TABLE payroll_salary DISABLE TRIGGER payroll_salary_guard_tg",
+            "UPDATE payroll_salary SET valid_from = (SELECT hire_date FROM payroll_employee WHERE id = '$fileB') " +
+                "WHERE payroll_employee_id = '$fileB' AND kind = 'INGRESO'",
+            "ALTER TABLE payroll_salary ENABLE TRIGGER payroll_salary_guard_tg",
             "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
                 "effective_from, recorded_by, created_by) SELECT '${UUID.randomUUID()}', '${c.tenant}', 'MOV-2026-000901', 'ALTA', " +
                 "'REGISTRADA', id, 'MENSUAL', '$fileB', (SELECT hire_date FROM payroll_employee WHERE id = '$fileB'), " +
@@ -694,6 +698,7 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         )
         a.deduct(run, fileA, advances(descontar(advA))).andExpect(status().isOk)
         a.deduct(run, fileB, advances(descontar(advB))).andExpect(status().isOk)
+        a.confirmControl(a.settlementPeriod, "MENSUAL") // the personnel control is confirmed again after the movement
         a.act(run, "recompute").ok()
         a.reviewed(run)
         val case = a.mark(run, fileB).andExpect(status().isCreated).read<String>("$.id")
