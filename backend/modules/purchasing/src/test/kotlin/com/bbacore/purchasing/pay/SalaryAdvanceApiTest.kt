@@ -863,7 +863,7 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
             run: String,
             action: String,
             by: TestClient,
-        ) = by.post("$runs/$run/$action", null, version(run)).andExpect(status().isOk)
+        ) = by.post("$runs/$run/$action", OperatorCheckBody.of(by, run, action), version(run)).andExpect(status().isOk)
 
         fun period(kind: String): String =
             preparer.post(periods, """{"kind":"$kind","month":"2026-11"}""", key()).andExpect(status().is2xxSuccessful).read("$.id")
