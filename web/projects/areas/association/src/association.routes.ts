@@ -1,6 +1,9 @@
 import { Routes } from '@angular/router';
 import { requireAnyPermission, requirePermission } from '@bba/core';
 import { DECIDING_CODES } from './approvals/approvals-rules';
+import { BoardPage } from './board/board-page';
+import { PostingsPage } from './ledger/postings-page';
+import { StatementPage } from './statement/statement-page';
 import { ExceptionsPage } from './exceptions/exceptions-page';
 import { LotPage } from './lots/lot-page';
 import { LotsPage } from './lots/lots-page';
@@ -38,5 +41,23 @@ export const ASSOCIATION_ROUTES: Routes = [
   // T-ASOC S5: HR's lots of discounts (UC-ASO-060..068, 075, 076) and the instalment exceptions' queue (UC-ASO-073).
   { path: 'descuentos', component: LotsPage, canActivate: [requirePermission('association_lot.read')] },
   { path: 'descuentos/:id', component: LotPage, canActivate: [requirePermission('association_lot.read')] },
-  { path: 'excepciones', component: ExceptionsPage, canActivate: [requirePermission('association_loan.read')] }
+  { path: 'excepciones', component: ExceptionsPage, canActivate: [requirePermission('association_loan.read')] },
+  // T-ASOC S6: the ledger integration (UC-ASO-080..082), the member's statement and its phone-width view (UC-ASO-083, 084) and the Board's
+  // report with the association's log (UC-ASO-085, 087). The statement's route takes the member as a path segment, so the picker's choice is in the address.
+  { path: 'integracion-contable', component: PostingsPage, canActivate: [requirePermission('association_entry.read')] },
+  { path: 'estado-de-cuenta', component: StatementPage, canActivate: [requirePermission('association_member.read')] },
+  { path: 'estado-de-cuenta/:id', component: StatementPage, canActivate: [requirePermission('association_member.read')] },
+  {
+    path: 'consulta-movil',
+    component: StatementPage,
+    data: { layout: 'phone' },
+    canActivate: [requirePermission('association_member.read')]
+  },
+  {
+    path: 'consulta-movil/:id',
+    component: StatementPage,
+    data: { layout: 'phone' },
+    canActivate: [requirePermission('association_member.read')]
+  },
+  { path: 'junta-directiva', component: BoardPage, canActivate: [requirePermission('association_report.read')] }
 ];

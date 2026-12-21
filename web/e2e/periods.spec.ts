@@ -4,6 +4,7 @@ import { CLOSE_YEAR, ensureYear, periodsOf, postEntry, requestReopen, setPeriod,
 import { USERS, signIn } from './support/session';
 import { WEB_URL } from './support/stack';
 import { menuIds } from './support/menu';
+import { postableSaving } from './support/ledger';
 
 // The seeded year, whose months TC-PER-001-01 reads.
 const SEEDED = 2026;
@@ -238,6 +239,27 @@ test.describe('UC-PER-006 The close checks of a period', () => {
       await line.getByTestId('check-link').click();
       await expect(page).toHaveURL(/\/ventas\/caja\/sesiones\?estado=ABIERTA/);
     });
+  });
+
+  // T-ASOC S6 (BR-ASO-029): the association answers the month's close with its unposted movements, a blocking check of its own company
+  // (ASTRA's list above has none). A savings record dated today and left unposted makes it fail in the current month.
+  test('TC-ASO-081-32 the association close check on screen', async ({ browser }) => {
+    const operator = await personIn(browser, USERS.asoOperations);
+    const admin = await personIn(browser, USERS.asoAdmin);
+    try {
+      await postableSaving(operator);
+      const { year, month } = currentMonth();
+      await admin.goto(`/contabilidad/periodos?anio=${year}`);
+      await admin.locator(`tr[data-period="${month}"]`).getByRole('button', { name: 'Ver las verificaciones del período' }).click();
+      const line = dialog(admin).locator('tr[data-check="ASO_MOVEMENTS_UNPOSTED"]');
+      await expect(line).toContainText('Movimientos de la asociación sin contabilizar');
+      await expect(line).toContainText('Pendiente');
+      await line.getByTestId('check-link').click();
+      await expect(admin).toHaveURL(/\/asociacion\/integracion-contable/);
+    } finally {
+      await operator.context().close();
+      await admin.context().close();
+    }
   });
 });
 

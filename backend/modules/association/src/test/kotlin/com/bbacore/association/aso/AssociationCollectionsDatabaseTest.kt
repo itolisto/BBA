@@ -1034,9 +1034,13 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             "a lot's payment, or a posted one, is not voided",
             "ALTER TABLE association_loan_payment DISABLE TRIGGER association_loan_payment_guard_tg",
             "ALTER TABLE association_loan_payment DISABLE TRIGGER association_loan_payment_check_tg",
-            "UPDATE association_loan_payment SET entry_id = '${UUID.randomUUID()}' WHERE id = '${p2.id}'",
+            "ALTER TABLE association_loan_payment DISABLE TRIGGER association_payment_posting_tg",
+            // Any live entry of the company will do: the void's guard reads only that the payment names one (the disbursement's own here).
+            "UPDATE association_loan_payment SET entry_id = (SELECT entry_id FROM association_disbursement WHERE loan_id = '$loan'), " +
+                "posted_by = '${org.voider}', posted_at = now() WHERE id = '${p2.id}'",
             "ALTER TABLE association_loan_payment ENABLE TRIGGER association_loan_payment_guard_tg",
             "ALTER TABLE association_loan_payment ENABLE TRIGGER association_loan_payment_check_tg",
+            "ALTER TABLE association_loan_payment ENABLE TRIGGER association_payment_posting_tg",
             void(p2.id, org.voider),
         )
         // The void and the loan's return, by another person, commit; a payment that settled the loan is not voided.
@@ -1903,7 +1907,11 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         for (column in listOf("applied_sha256", "applied_by", "cancelled_by", "entry_id", "sent_reference")) {
             assertFalse(privilege("association_lot", column, "INSERT"), "INSERT lot $column")
         }
-        assertFalse(privilege("association_lot", "entry_id", "UPDATE"))
+        // S6's posting (`aso_posting`): the application sets and clears the entry with its poster and time, on a lot, a payment and a saving.
+        for (column in listOf("entry_id", "posted_by", "posted_at")) {
+            assertTrue(privilege("association_lot", column, "UPDATE"), "UPDATE lot $column")
+            assertFalse(privilege("association_lot", column, "INSERT"), "INSERT lot $column")
+        }
         for (column in listOf("sha256", "payroll_entry_reference", "payroll_entry_total", "errors", "deductions", "actual_total")) {
             assertTrue(privilege("association_lot_return", column, "INSERT"), "INSERT return $column")
             assertFalse(privilege("association_lot_return", column, "UPDATE"), "UPDATE return $column")
@@ -1926,7 +1934,10 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             assertFalse(privilege("association_loan_payment", column, "UPDATE"), "UPDATE payment $column")
         }
         assertFalse(privilege("association_loan_payment", "entry_id", "INSERT"))
-        assertFalse(privilege("association_loan_payment", "entry_id", "UPDATE"))
+        for (column in listOf("entry_id", "posted_by", "posted_at")) {
+            assertTrue(privilege("association_loan_payment", column, "UPDATE"), "UPDATE payment $column")
+            assertFalse(privilege("association_loan_payment", column, "INSERT"), "INSERT payment $column")
+        }
         for (column in listOf("void_reason", "voided_at", "voided_by")) {
             assertTrue(privilege("association_loan_payment", column, "UPDATE"), "UPDATE payment $column")
             assertFalse(privilege("association_loan_payment", column, "INSERT"), "INSERT payment $column")

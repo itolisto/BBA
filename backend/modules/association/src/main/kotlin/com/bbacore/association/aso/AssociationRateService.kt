@@ -113,6 +113,7 @@ internal class AssociationRateService(
                 "effectiveOn" to request.effectiveOn,
                 "act" to request.actReference,
             ),
+            flag = true,
         )
         return agreements().first { it.id == id }
     }

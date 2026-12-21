@@ -22,8 +22,11 @@ describe('the close checks on screen (UC-PER-006)', () => {
     expect(checkLink('PUR_INVOICES_WAITING')).toEqual({ route: '/compras/facturas', query: { estado: 'PENDIENTE_AUTORIZACION' } });
     expect(checkLink('AST_DEPRECIATION_MISSING')).toEqual({ route: '/activos-fijos/depreciacion', query: {} });
     expect(checkLink('PRL_PERIODS_UNPAID')).toEqual({ route: '/nomina/planillas', query: {} });
+    expect(checkLink('ASO_MOVEMENTS_UNPOSTED')).toEqual({ route: '/asociacion/integracion-contable', query: {} });
     expect(checkLink('DEPOSITS_IN_TRANSIT')).toBeNull();
-    expect([isKnownCheck('AST_DEPRECIATION_MISSING'), isKnownCheck('DEPOSITS_IN_TRANSIT')]).toEqual([true, false]);
+    expect([isKnownCheck('AST_DEPRECIATION_MISSING'), isKnownCheck('ASO_MOVEMENTS_UNPOSTED'), isKnownCheck('DEPOSITS_IN_TRANSIT')]).toEqual(
+      [true, true, false]
+    );
   });
 });
 

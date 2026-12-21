@@ -95,6 +95,13 @@ type Load =
             </div>
             <div actions>
               <bba-button variant="text" icon="arrow_back" [label]="'association.members.page.back' | translate" (clicked)="back()" />
+              <bba-button
+                variant="outlined"
+                icon="description"
+                data-testid="member-statement"
+                [label]="'association.members.page.statement' | translate"
+                (clicked)="statement()"
+              />
               @if (session.can('association_member.update')) {
                 <bba-button
                   variant="outlined"
@@ -367,6 +374,11 @@ export class MemberPage {
   protected extraCaption(instruction: InstructionResponse): string {
     if (instruction.extraMode === 'PORCENTAJE' && instruction.extraBps != null) return this.percent(instruction.extraBps);
     return this.translate.instant(`association.instruction.mode.${instruction.extraMode}`) as string;
+  }
+
+  /** UC-ASO-083: the member's statement as at today (the date is chosen there). */
+  protected statement(): void {
+    void this.router.navigate(['/asociacion/estado-de-cuenta', this.id()]);
   }
 
   protected back(): void {
