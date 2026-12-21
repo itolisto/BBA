@@ -553,6 +553,12 @@
       },
       "payroll_settlement_draft": {
         "save": "Proyecto de finiquito guardado"
+      },
+      "payroll_run_card": {
+        "save": "Ficha del empleado guardada en la planilla"
+      },
+      "payroll_operator_report": {
+        "generate": "Reporte del operador generado"
       }
     },
     "entity": {
@@ -653,7 +659,9 @@
       "association_rate": "Acuerdo de tasa",
       "association_saving": "Ahorro del asociado",
       "association_settings": "Configuración de la asociación",
-      "payroll_settlement_draft": "Proyecto de finiquito"
+      "payroll_settlement_draft": "Proyecto de finiquito",
+      "payroll_run_card": "Ficha de empleado de la planilla",
+      "payroll_operator_report": "Reporte del operador"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -759,7 +767,8 @@
       "importDucaNumber": "DUCA {{number}}",
       "cashFlowCommitment": "Compromiso «{{description}}»",
       "cashFlowExpectedDate": "Fecha esperada de {{number}}",
-      "storeCreditMatrixNumber": "Matriz de cuotas {{number}}"
+      "storeCreditMatrixNumber": "Matriz de cuotas {{number}}",
+      "payrollOperatorReportNumber": "Reporte {{number}}"
     },
     "field": {
       "account": "Cuenta",

@@ -279,6 +279,13 @@ describe('the rail catalogue against the real menu', () => {
     expect(ids(other, 'payroll')).not.toContain('payroll-process');
   });
 
+  it('opens the payroll reports for the payment-control code alone, which `payroll.read` does not imply (UC-PRL-094)', () => {
+    // The entry is the reports' (any reader opens it); a person with only Gerencia's code reaches the one report it opens.
+    expect(ids(buildRail(MENU, only('payroll.payment_control'), true), 'payroll')).toContain('payroll-reports');
+    expect(ids(buildRail(MENU, only('payroll.read'), true), 'payroll')).toContain('payroll-reports');
+    expect(ids(buildRail(MENU, only('account.read'), true), 'payroll')).not.toContain('payroll-reports');
+  });
+
   it("drops the submenu when none of its entries shows, and keeps the group's other entries", () => {
     // Treasury pays the batches (`payroll.pay`) and reads no payroll: no trigger, but "Lotes de pago" is still an entry of Nóminas.
     const treasurer = buildRail(MENU, only('payroll.pay'), true);

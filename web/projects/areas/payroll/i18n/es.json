@@ -68,7 +68,7 @@
     },
     "reports": {
       "title": "Reportes de nómina",
-      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido, la constancia anual, las provisiones, los saldos de prestaciones, la bitácora de eventos y los préstamos.",
+      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido, la constancia anual, las provisiones, los saldos de prestaciones, la bitácora de eventos, los préstamos, el libro de anticipos y el control de pagos de Gerencia.",
       "report": "Reporte",
       "year": "Año",
       "month": "Mes",
@@ -89,7 +89,8 @@
         "BENEFITS": "Saldos de prestaciones",
         "EVENTS": "Bitácora de eventos de nómina",
         "LOANS": "Préstamos al personal",
-        "ADVANCES": "Libro de anticipos"
+        "ADVANCES": "Libro de anticipos",
+        "PAYMENT_CONTROL": "Control de pagos de Gerencia"
       },
       "columns": {
         "employee": "Empleado",
@@ -184,6 +185,48 @@
           "payroll_staff_document": "Documento de personal",
           "payroll_payment": "Pago de planilla"
         }
+      },
+      "control": {
+        "run": "Planilla",
+        "pickTitle": "Elija una planilla",
+        "pickBody": "Elija la planilla para ver lo autorizado, lo que está en lotes, lo contabilizado y la diferencia de cada empleado.",
+        "emptyBody": "La planilla no tiene empleados autorizados ni pagados.",
+        "pendingNote": "La planilla aún no se autoriza: lo autorizado es el de su envío, si lo hay.",
+        "state": {
+          "PENDING_AUTHORISATION": "Pendiente de autorización",
+          "NO_DISBURSEMENT": "Sin desembolso",
+          "PENDING_LOT": "Falta el lote",
+          "PENDING_PAYMENT": "Pendiente de pago",
+          "PARTIAL_PAYMENT": "Pago parcial",
+          "PAID": "Pagada",
+          "DIFFERENCE": "Con diferencia",
+          "VOIDED": "Anulada"
+        },
+        "people": "Quiénes intervinieron",
+        "preparedBy": "Preparó",
+        "reviewedBy": "Revisó",
+        "approvedBy": "Autorizó",
+        "paidBy": "Pagó {{lot}}",
+        "lots": "Lotes de pago",
+        "noLots": "La planilla no tiene lotes de pago.",
+        "bank": "Cuenta bancaria",
+        "reference": "Referencia de la transferencia",
+        "paidOn": "Fecha de pago",
+        "entries": "Partidas",
+        "employees": "Autorizado y registrado por empleado",
+        "authorised": "Autorizado",
+        "batched": "En lotes",
+        "posted": "Contabilizado",
+        "difference": "Diferencia",
+        "markHeader": "Estado",
+        "mark": {
+          "HELD": "Retenido",
+          "DIFFERENCE": "Diferencia",
+          "RECONCILED": "Conciliado",
+          "OPEN": "Por pagar"
+        },
+        "inLot": "{{number}}: en lote {{batched}}, contabilizado {{posted}}",
+        "cases": "Casos retenidos"
       }
     },
     "status": {
@@ -1025,6 +1068,32 @@
             "referenceRequired": "Indique la referencia del ISR.",
             "textLength": "La referencia debe tener entre 3 y 160 caracteres."
           }
+        }
+      },
+      "dimensions": {
+        "title": "Neteo por dimensión",
+        "note": "Hay combinaciones de sucursal, centro de costo, línea de negocio y proyecto que no cuadran. Es una lectura: no impide enviar la planilla y el neteo por línea de negocio y centro de costo se mantiene.",
+        "noProject": "Sin proyecto",
+        "summary": {
+          "BALANCED": "Todo cuadra",
+          "UNBALANCED": "No cuadran {{count}}"
+        },
+        "mark": {
+          "BALANCED": "Cuadra",
+          "UNBALANCED": "No cuadra"
+        },
+        "document": {
+          "NOM": "Nómina (NOM)",
+          "PROV": "Provisiones (PROV)"
+        },
+        "columns": {
+          "document": "Documento",
+          "branch": "Sucursal",
+          "costCenter": "Centro de costo",
+          "businessLine": "Línea de negocio",
+          "project": "Proyecto",
+          "net": "Neto",
+          "mark": "Estado"
         }
       }
     },

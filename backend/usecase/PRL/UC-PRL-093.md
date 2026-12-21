@@ -28,7 +28,7 @@
 
 **Prototype:** V338 `operatorReportData` L35273-35279 (rows, annex, excluded, changes, cards by employee with user and time, the cut's answers, roster, bank); the report on screen L37720, L38184.
 
-**Implementation Status:** Built (2026-12-20, T-PRL-RUN RUN-5 read-only half, backend): `GET /api/v1/payroll/operator-reports/{id}`; TC-PRL-093-01..03, 06 and 07 are `OperatorReportApiTest`. `dimensionBalance` and `dimensionBalanced` (TC-PRL-093-04, 093-05) and the web (TC-PRL-093-08) are not built.
+**Implementation Status:** Built (2026-12-20, T-PRL-RUN RUN-5 read-only half, backend): `GET /api/v1/payroll/operator-reports/{id}`; TC-PRL-093-01..03, 06 and 07 are `OperatorReportApiTest`. `dimensionBalance` and `dimensionBalanced` (TC-PRL-093-04, 093-05) and the web (TC-PRL-093-08) are not built. Web, 2026-12-20: the readout is on the run's page (`bba-dimension-readout`, from UC-PRL-019's rows); the report's page waits for the report to be findable (UC-PRL-092).
 
 #### Main Success Scenario (Basic Flow)
 

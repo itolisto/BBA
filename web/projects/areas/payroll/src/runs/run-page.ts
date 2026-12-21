@@ -31,6 +31,7 @@ import { HeldCaseActions } from '../cases/case-actions';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { AdvanceCutPanel } from './advance-cut';
+import { DimensionReadout } from './dimension-readout';
 import { MonthlyEntriesPanel } from './monthly-entries';
 import { RunDeductionsPanel } from './run-deductions';
 import { type AnnexRefusal, annexRefusalOf, showsAnnex } from './annex-rules';
@@ -85,6 +86,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     HeldCasesPanel,
     AdvanceCutPanel,
+    DimensionReadout,
     MonthlyEntriesPanel,
     RunDeductionsPanel,
     PersonnelAnnex,
@@ -584,6 +586,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     }
                   </tbody>
                 </bba-table>
+                <bba-dimension-readout [rows]="r.dimensionBalance" [options]="dimensions()" />
               }
             </section>
           </div>
@@ -677,7 +680,7 @@ export class PayrollRunPage {
   private readonly heldCases = inject(HeldCaseActions);
   protected readonly session = inject(SessionStore);
   /** The names of the cost centres and business lines the preview's pairs show; empty when the person may not read them. */
-  private readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
+  protected readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly downloading = signal(false);

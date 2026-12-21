@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { IgssReportResponse, IsrCertificateResponse, IsrReportResponse, SalaryBookResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, FileDownload, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -27,8 +27,9 @@ import { AdvancesReportComponent } from './advances-report';
 import { BenefitsReportComponent } from './benefits-report';
 import { EventsReportComponent } from './events-report';
 import { LoansReportComponent } from './loans-report';
+import { PaymentControlReportComponent } from './payment-control-report';
 import { ProvisionsReportComponent } from './provisions-report';
-import { REPORT_KINDS, type ReportKind, isInsight, yearChoices } from './reports-rules';
+import { type ReportKind, isInsight, kindsFor, yearChoices } from './reports-rules';
 
 type Data =
   | { kind: 'SALARY_BOOK'; book: SalaryBookResponse }
@@ -56,6 +57,7 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
     BenefitsReportComponent,
     EventsReportComponent,
     LoansReportComponent,
+    PaymentControlReportComponent,
     ProvisionsReportComponent,
     TranslatePipe
   ],
@@ -125,6 +127,9 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
         }
         @case ('ADVANCES') {
           <bba-advances-report />
+        }
+        @case ('PAYMENT_CONTROL') {
+          <bba-payment-control-report />
         }
       }
     } @else {
@@ -340,6 +345,7 @@ export class PayrollReportsPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'idle' });
   protected readonly downloading = signal(false);
@@ -351,7 +357,9 @@ export class PayrollReportsPage implements OnInit {
   protected readonly monthControl = new FormControl<string | null>(previousMonth(this.today));
   protected readonly employeeControl = new FormControl<string | null>(null);
 
-  protected readonly kindOptions: SelectOption[] = REPORT_KINDS.map((kind) => ({
+  /** The reports the person may open: payment control needs `payroll.payment_control`, the others `payroll.read` (UC-PRL-094). */
+  private readonly kinds = kindsFor((code) => this.session.can(code));
+  protected readonly kindOptions: SelectOption[] = this.kinds.map((kind) => ({
     value: kind,
     label: this.translate.instant(`payroll.reports.kind.${kind}`)
   }));
@@ -366,8 +374,7 @@ export class PayrollReportsPage implements OnInit {
   ngOnInit(): void {
     // `?informe=` opens a report (a link to the provisions, the balances or the event log).
     const wanted = this.route.snapshot.queryParamMap.get('informe');
-    if (wanted && (REPORT_KINDS as readonly string[]).includes(wanted))
-      this.kindControl.setValue(wanted as ReportKind, { emitEvent: false });
+    if (wanted && (this.kinds as readonly string[]).includes(wanted)) this.kindControl.setValue(wanted as ReportKind, { emitEvent: false });
     this.kindControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((kind) => {
       void this.router.navigate([], { queryParams: { informe: kind }, replaceUrl: true });
     });

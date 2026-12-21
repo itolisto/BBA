@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { LOAN_SORTS, REPORT_KINDS, RECONCILIATION_TONE, isInsight, isLedgerMonth, reconciliationState, yearChoices } from './reports-rules';
+import {
+  EMPLOYEE_MARK_TONE,
+  LOAN_SORTS,
+  PAYMENT_STATES,
+  PAYMENT_STATE_TONE,
+  REPORT_KINDS,
+  RECONCILIATION_TONE,
+  employeeMark,
+  isInsight,
+  isLedgerMonth,
+  kindsFor,
+  reconciliationState,
+  runChoice,
+  yearChoices
+} from './reports-rules';
 
 describe('reports-rules', () => {
   it('the loans report is a component of its own, like the three of T-PRL P4', () => {
@@ -30,5 +44,42 @@ describe('reports-rules', () => {
     expect(reconciliationState(true)).toBe('RECONCILED');
     expect(reconciliationState(false)).toBe('DIFFERENCE');
     expect(RECONCILIATION_TONE).toEqual({ RECONCILED: 'success', DIFFERENCE: 'danger' });
+  });
+
+  it('payment control is an insight report that only the permission opens, never payroll.read alone', () => {
+    expect(isInsight('PAYMENT_CONTROL')).toBe(true);
+    const only = (...codes: string[]) => kindsFor((code) => codes.includes(code));
+    expect(only('payroll.read')).not.toContain('PAYMENT_CONTROL');
+    expect(only('payroll.read')).toContain('ADVANCES');
+    expect(only('payroll.read', 'payroll.payment_control')).toEqual([...REPORT_KINDS]);
+    // The code alone opens that report and none of the salary ones.
+    expect(only('payroll.payment_control')).toEqual(['PAYMENT_CONTROL']);
+    expect(only()).toEqual([]);
+  });
+
+  it('every state of the report has a tone, and a missing lot or a difference is danger', () => {
+    expect(Object.keys(PAYMENT_STATE_TONE).sort()).toEqual([...PAYMENT_STATES].sort());
+    expect(PAYMENT_STATE_TONE.PAID).toBe('success');
+    expect(PAYMENT_STATE_TONE.DIFFERENCE).toBe('danger');
+    expect(PAYMENT_STATE_TONE.PENDING_LOT).toBe('danger');
+    expect(PAYMENT_STATE_TONE.PARTIAL_PAYMENT).toBe('warning');
+  });
+
+  it('an employee is held, different, reconciled or still open, in that order of precedence', () => {
+    const row = { authorised: 440000, batched: 440000, difference: 0 };
+    expect(employeeMark(row, false)).toBe('RECONCILED');
+    expect(employeeMark({ ...row, difference: 440000 }, false)).toBe('OPEN');
+    expect(employeeMark({ ...row, batched: null, difference: 440000 }, false)).toBe('OPEN');
+    expect(employeeMark({ ...row, batched: 439999 }, false)).toBe('DIFFERENCE');
+    expect(employeeMark({ ...row, batched: 439999 }, true)).toBe('HELD');
+    expect(EMPLOYEE_MARK_TONE).toEqual({ HELD: 'warning', DIFFERENCE: 'danger', RECONCILED: 'success', OPEN: 'neutral' });
+  });
+
+  it('the picker names a run by its number and period', () => {
+    expect(
+      runChoice({ number: 'NOM-2026-000123', periodStart: '2026-12-01', periodEnd: '2026-12-31' }, (iso) =>
+        iso.split('-').reverse().join('/')
+      )
+    ).toBe('NOM-2026-000123 · 01/12/2026 - 31/12/2026');
   });
 });

@@ -1,10 +1,14 @@
 import { type Page, expect, test } from '@playwright/test';
+import { headers } from './support/api';
+import { ConsoleErrors } from './support/console';
 import { choose } from './support/inventory';
 import {
   type RunJson,
+  advanceBankId,
   createVerifiedEmployee,
   freshEmployeeCode,
   openFile,
+  payLot,
   prepareRun,
   readRun,
   retire,
@@ -139,6 +143,31 @@ test.describe.serial('UC-PRL-074..080 Held cases and the lot', () => {
     await expect(row).toHaveCount(0);
   });
 
+  test('TC-PRL-094-10 Gerencia reads the payment control while the case is open: the lot to pay, the held employee marked', async () => {
+    const { finance } = people;
+    const errors = new ConsoleErrors().watch(finance);
+    await finance.goto(`/nomina/reportes?informe=PAYMENT_CONTROL&planilla=${runId}`);
+    // Nothing is paid yet, so the run is on its way: pending payment (or partial, while a case is open).
+    await expect(finance.getByTestId('control-state')).toHaveAttribute('data-state', /^(PENDING_PAYMENT|PARTIAL_PAYMENT)$/);
+    await expect(finance.getByTestId('control-run-number')).toBeVisible();
+    // The lot with no payment reference yet, and the people who prepared, reviewed and authorized the run.
+    const lot = finance.locator(`tr[data-testid="control-lot"][data-number="${lotNumber}"]`);
+    await expect(lot).toHaveAttribute('data-status', 'POR_PAGAR');
+    await expect(lot.getByTestId('control-lot-reference')).toHaveText('—');
+    await expect(finance.getByTestId('control-people')).toContainText('Autorizó');
+    // The kept employee is in the lot: authorised, batched equal, nothing posted; the held one is marked as held, with her case listed.
+    const keptRow = finance.locator(`tr[data-testid="control-employee"][data-code="${kept.code}"]`);
+    await expect(keptRow.getByTestId('control-authorised')).toHaveText(/\S/);
+    expect(await keptRow.getByTestId('control-batched').textContent()).toBe(await keptRow.getByTestId('control-authorised').textContent());
+    await expect(keptRow.getByTestId('control-mark')).toHaveText('Por pagar');
+    const heldRow = finance.locator(`tr[data-testid="control-employee"][data-code="${held.code}"]`);
+    await expect(heldRow.getByTestId('control-mark')).toHaveText('Retenido');
+    const heldCase = finance.locator(`tr[data-testid="control-case"][data-code="${held.code}"]`);
+    await expect(heldCase).toHaveAttribute('data-stage', 'GERENCIA');
+    await expect(finance.getByTestId('control-total')).toBeVisible();
+    expect(errors.messages, 'the page logs no console error').toEqual([]);
+  });
+
   test('TC-PRL-078-08 TC-REP-004-21 Gerencia finds the answered case in "Por atender" and releases it into the lot', async () => {
     const { admin, treasury } = people;
     await admin.goto('/por-atender');
@@ -177,5 +206,38 @@ test.describe.serial('UC-PRL-074..080 Held cases and the lot', () => {
       'data-status',
       'POR_PAGAR'
     );
+  });
+
+  test('TC-PRL-094-10 the paid lot is reconciled: its reference, the entries and a difference of zero', async () => {
+    const { treasury, finance } = people;
+    const errors = new ConsoleErrors().watch(finance);
+    let run: RunJson = await readRun(treasury, runId);
+    const lot = run.lots[0];
+    const reference = `TR-E2E-${Date.now()}`;
+    await payLot(treasury, runId, lot.id, await advanceBankId(treasury), { reference });
+    try {
+      await finance.goto(`/nomina/reportes?informe=PAYMENT_CONTROL&planilla=${runId}`);
+      await expect(finance.getByTestId('control-state')).toHaveAttribute('data-state', 'PAID');
+      const row = finance.locator(`tr[data-testid="control-lot"][data-number="${lotNumber}"]`);
+      await expect(row).toHaveAttribute('data-status', 'PAGADO');
+      await expect(row.getByTestId('control-lot-reference')).toHaveText(reference);
+      for (const employee of [held, kept]) {
+        const line = finance.locator(`tr[data-testid="control-employee"][data-code="${employee.code}"]`);
+        await expect(line.getByTestId('control-mark')).toHaveText('Conciliado');
+        expect(await line.getByTestId('control-posted').textContent()).toBe(await line.getByTestId('control-authorised').textContent());
+      }
+      expect(await finance.getByTestId('control-total-posted').textContent()).toBe(
+        await finance.getByTestId('control-total-authorised').textContent()
+      );
+      await expect(finance.getByTestId('control-total-difference')).toContainText('0.00');
+      expect(errors.messages, 'the page logs no console error').toEqual([]);
+    } finally {
+      // The payment is voided by someone other than the payer (treasury paid it), so the stack goes back to an unpaid lot.
+      run = await readRun(finance, runId);
+      await finance.request.post(`/api/v1/payroll/runs/${runId}/payment/void?lotId=${lot.id}`, {
+        headers: await headers(finance, { 'If-Match': `"${run.version}"` }),
+        data: { reason: 'Prueba e2e' }
+      });
+    }
   });
 });

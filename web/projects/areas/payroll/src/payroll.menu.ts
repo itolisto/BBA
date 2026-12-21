@@ -121,6 +121,7 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'description',
       route: '/nomina/reportes',
       permission: 'payroll.read',
+      anyOf: ['payroll.payment_control'],
       group: 'payroll'
     },
     // T-PRL P4: the yearly page of the book (UC-PRL-033) and the payroll entries (UC-PRL-024: the journal, filtered to payroll's `PL-`).
