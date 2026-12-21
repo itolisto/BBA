@@ -27,7 +27,7 @@ describe('Lotes de nómina on screen (UC-PRL-050)', () => {
   it('opens the lot of a row that has one, and the run of a row built before the lots', () => {
     expect(batchRoute({ lotId: 'l1', runId: 'r1' })).toEqual(['/nomina/lotes', 'l1']);
     expect(batchRoute({ lotId: null, runId: 'r1' })).toEqual(['/nomina/planillas', 'r1']);
-    expect(batchNumber({ lotNumber: 'LOT-2026-11-Q2', number: 'NOM-1' })).toBe('LOT-2026-11-Q2');
+    expect(batchNumber({ lotNumber: 'LOT-2026-000001', number: 'NOM-1' })).toBe('LOT-2026-000001');
     expect(batchNumber({ lotNumber: null, number: 'NOM-1' })).toBe('NOM-1');
   });
 });

@@ -42,6 +42,10 @@ class PayrollAdvanceRulesMigrationTest {
             connection.run(run(tenant, settlement, 2, month, "ORDINARIA", advance, rounds.getValue(settlement)))
             connection.run(line(tenant, advance, "ANTICIPO", 100_000, employee))
             connection.run(line(tenant, settlement, "ANTICIPO_APLICADO", 100_000, employee))
+            // The lots are seeded with the new shape of their number (NUM stage 2, BR-NUM-002): the schema before still holds the check of the
+            // derived one, so the seed swaps it for the new shape, which the migration of the number's check then restates.
+            connection.run("ALTER TABLE payroll_lot DROP CONSTRAINT payroll_lot_number_ck")
+            connection.run("ALTER TABLE payroll_lot ADD CONSTRAINT payroll_lot_number_ck CHECK (number ~ '^LOT-[0-9]{4}-[0-9]{6,7}$')")
             listOf(advance to 100_000, settlement to 250_000).forEachIndexed { i, (run, amount) ->
                 connection.run(lot(tenant, run, i + 1, amount))
                 connection.run(payment(tenant, run, amount))
@@ -144,7 +148,7 @@ class PayrollAdvanceRulesMigrationTest {
         amount: Int,
     ) = "INSERT INTO payroll_lot (id, tenant_id, run_id, number, sequence, status, amount, bank_account_id, created_by, " +
         "updated_by) VALUES " +
-        "('${UUID.randomUUID()}', '$tenant', '$run', 'LOT-2026-11-${if (n == 1) "Q1" else "MES"}', 0, 'PAGADO', $amount, " +
+        "('${UUID.randomUUID()}', '$tenant', '$run', 'LOT-2026-00000$n', 0, 'PAGADO', $amount, " +
         "'${UUID.randomUUID()}', '${UUID.randomUUID()}', '${UUID.randomUUID()}')"
 
     private fun payment(

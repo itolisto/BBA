@@ -731,7 +731,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     await expect(lots).toHaveCount(1);
     await expect(lots.first()).toHaveAttribute('data-status', 'POR_PAGAR');
     lotNumber = (await lots.first().getByTestId('lot-link').textContent())?.trim() ?? '';
-    expect(lotNumber).toMatch(/^LOT-2026-05-MES/);
+    expect(lotNumber).toMatch(/^LOT-2026-\d{6}$/);
     // Nothing is posted yet: the entry is a preview (BR-PRL-031).
     await expect(finance.getByTestId('run-entry')).toBeVisible();
     await expect(finance.getByTestId('run-approval')).not.toContainText('PL-');
@@ -770,7 +770,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     await expect(lots).toHaveCount(1);
     await expect(lots.first()).toHaveAttribute('data-status', 'POR_PAGAR');
     lotNumber = (await lots.first().getByTestId('lot-link').textContent())?.trim() ?? '';
-    expect(lotNumber).toMatch(/^LOT-2026-05-MES/);
+    expect(lotNumber).toMatch(/^LOT-2026-\d{6}$/);
   });
 
   test('TC-PRL-026-08 TC-PRL-026-05 TC-PRL-026-24 TC-PRL-050-07 treasury pays the lot: a transfer and a cheque', async () => {

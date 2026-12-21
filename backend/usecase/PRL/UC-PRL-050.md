@@ -74,6 +74,6 @@
 | TC-PRL-050-08 | A reader of payroll without payment, a user with neither | A holder of `payroll.read` only; a holder of neither | Opens "Lotes de nómina" | The first sees the list without "Pagar"; the second is refused | | e2e |
 | TC-PRL-050-09 | The advances (T-PRL P2) | An `APROBADA` `ANTICIPO` run, a paid one, an `APROBADA` `ORDINARIA` run and a closed run | `GET`; `status=APROBADA`; the paid advance's payment voided | `200`, `200`, `200` | The unpaid advance among the waiting with its split and no payment fields; the paid one with its bank, reference, date and `entryNumber`, no `plEntryNumber`; `status=APROBADA` lists the advance only, never the `ORDINARIA` run; the voided advance back among the waiting | api |
 | TC-PRL-050-10 | The advance on screen (T-PRL P2) | Treasury opens "Lotes de nómina" with an approved advance | The list; "Pagar" | The advance row with kind "Anticipo"; the run opens | | e2e |
-| TC-PRL-050-11 | Lots, not runs (RUN-1) | A run with a paid first lot and an unpaid `-C01`; a legacy closed run unpaid | List | `200` | Three rows: `LOT-..-Q1` `PAGADO`, `-C01` `POR_PAGAR`, the legacy row; the dropped lot absent; the split, bank and reference from the payment | api |
+| TC-PRL-050-11 | Lots, not runs (RUN-1) | A run with a paid first lot and an unpaid complementary lot; a legacy closed run unpaid | List | `200` | Three rows: `LOT-2026-000001` `PAGADO`, the complementary lot `POR_PAGAR`, the legacy row; the dropped lot absent; the split, bank and reference from the payment | api |
 
 ---

@@ -226,7 +226,9 @@ export class PayrollLotPage {
   }
 
   protected subtitle(lot: PayrollLotResponse): string {
-    return `${lot.periodMonth} · ${this.translate.instant(`payroll.lots.period.${lot.periodKind}`)}`;
+    // The month, the cut and the sequence come from the lot's own fields: its number (LOT-YYYY-NNNNNN) carries none of them.
+    const period = `${lot.periodMonth} · ${this.translate.instant(`payroll.lots.period.${lot.periodKind}`)}`;
+    return lot.sequence > 0 ? `${period} · ${this.translate.instant('payroll.lots.complement', { n: lot.sequence })}` : period;
   }
 
   protected money(cents: number): string {

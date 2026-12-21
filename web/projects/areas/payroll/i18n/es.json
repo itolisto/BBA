@@ -1584,6 +1584,7 @@
       "openRun": "Abrir la planilla {{number}}",
       "lines": "Empleados del lote",
       "fromCase": "Caso liberado",
+      "complement": "Complementario {{n}}",
       "columns": {
         "bank": "Banco",
         "account": "Cuenta (enmascarada)"

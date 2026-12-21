@@ -352,6 +352,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <tr data-testid="run-lot" [attr.data-number]="lot.number" [attr.data-status]="lot.status">
                         <td class="cell-nowrap">
                           <a class="mono" data-testid="lot-link" [routerLink]="['/nomina/lotes', lot.id]">{{ lot.number }}</a>
+                          @if (lot.sequence > 0) {
+                            <span class="text-secondary" data-testid="lot-complement">
+                              · {{ 'payroll.lots.complement' | translate: { n: lot.sequence } }}</span
+                            >
+                          }
                         </td>
                         <td>
                           <bba-status-tag [tone]="lotTone(lot.status)" [label]="'payroll.lots.status.' + lot.status | translate" />

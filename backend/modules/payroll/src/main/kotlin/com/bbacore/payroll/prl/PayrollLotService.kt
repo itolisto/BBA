@@ -13,6 +13,7 @@ import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.SystemAccounts
+import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.EmployeeRef
 import com.bbacore.partners.api.Employees
 import com.bbacore.payroll.api.SalaryAdvances
@@ -54,6 +55,7 @@ internal class PayrollLotService(
     private val advanceLedger: PayrollAdvanceLedger,
     private val salaryAdvances: ObjectProvider<SalaryAdvances>,
     private val operatorMakers: OperatorMakers,
+    private val numbers: NumberSequences,
 ) {
     /** One employee of a run with the net of its lines and the labour file's method. */
     internal class Net(
@@ -483,30 +485,11 @@ internal class PayrollLotService(
     }
 
     /**
-     * BR-PRL-051: `LOT-YYYY-MM-<Q1, Q2 or MES>`, and `-Cnn` from the run's second lot; another run of the same period that holds the
-     * name already takes the next free `-Cnn` (provisional: the name is unique in the company, the period alone does not make it so).
+     * BR-PRL-051, BR-NUM-002 (the user, V338 wave end): `LOT-YYYY-NNNNNN` from the `LOT` counter, the year that of the run's period end
+     * as NOM's is. The counter row serialises two lots of the tenant and year until the creating transaction ends, so no number is
+     * skipped or reused; the month, the cut and the sequence show from the lot's own fields, not from its number.
      */
-    private fun numberFor(run: PayrollRunService.Run): String {
-        val base = "LOT-${run.periodMonth}-${run.periodKind.name}"
-        jdbc
-            .sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
-            .param("key", "payroll.lot:${TenantContext.require()}:$base")
-            .query { _, _ -> 1 }
-            .list()
-        val used =
-            jdbc
-                .sql("SELECT number FROM payroll_lot WHERE tenant_id = :tenant AND number LIKE :like")
-                .param("tenant", TenantContext.require())
-                .param("like", "$base%")
-                .query(String::class.java)
-                .list()
-                .toSet()
-        for (n in 0..MAX_SEQUENCE) {
-            val candidate = if (n == 0) base else "$base-C${"%02d".format(n)}"
-            if (candidate !in used) return candidate
-        }
-        throw ApiException(GenericErrorCode.VALIDATION_FAILED)
-    }
+    private fun numberFor(run: PayrollRunService.Run): String = numbers.next(NUMBER_SERIES, run.periodEnd.year)
 
     // ---- posting -------------------------------------------------------------------------------------------------------------
 
@@ -784,7 +767,7 @@ internal class PayrollLotService(
         private const val ENTRY_TYPE = "PL"
         private const val MAX_CONCEPT = 200
         private const val MAX_LISTED = 100
-        private const val MAX_SEQUENCE = 99
+        private const val NUMBER_SERIES = "LOT"
         private const val SELECT_LOT =
             "SELECT t.id, t.run_id, t.number, t.sequence, t.status, t.amount, t.bank_account_id, t.created_by, t.created_at, t.version " +
                 "FROM payroll_lot t"

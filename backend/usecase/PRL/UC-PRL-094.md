@@ -79,11 +79,11 @@ Response `200` (cents; `null` where V338 shows "—"):
 {
   "run": {"id": "…", "number": "NOM-2026-000123", "kind": "ORDINARIA", "status": "APROBADA", "periodStart": "2026-12-01", "periodEnd": "2026-12-31"},
   "state": "PARTIAL_PAYMENT",
-  "people": {"preparedBy": {"id": "…", "name": "…", "at": "…"}, "reviewedBy": {…}, "approvedBy": {…}, "payers": [{"lotNumber": "LOT-2026-12-MES", "id": "…", "name": "…", "at": "…"}]},
-  "lots": [{"id": "…", "number": "LOT-2026-12-MES", "sequence": 0, "status": "PAGADO", "amount": 880000, "bankAccount": {"id": "…", "name": "…"},
+  "people": {"preparedBy": {"id": "…", "name": "…", "at": "…"}, "reviewedBy": {…}, "approvedBy": {…}, "payers": [{"lotNumber": "LOT-2026-000001", "id": "…", "name": "…", "at": "…"}]},
+  "lots": [{"id": "…", "number": "LOT-2026-000001", "sequence": 0, "status": "PAGADO", "amount": 880000, "bankAccount": {"id": "…", "name": "…"},
             "transferReference": "TR-0001", "paidOn": "2026-12-31", "entryNumber": "PL-…", "provisionEntryNumber": "PL-…"}],
   "employees": [{"employeeId": "…", "code": "EM-D01", "name": "…", "authorised": 440000, "batched": 440000, "posted": 440000, "difference": 0,
-                 "lots": [{"lotId": "…", "number": "LOT-2026-12-MES", "batched": 440000, "posted": 440000}]}],
+                 "lots": [{"lotId": "…", "number": "LOT-2026-000001", "batched": 440000, "posted": 440000}]}],
   "totals": {"authorised": 880000, "batched": 880000, "posted": 440000, "difference": 440000},
   "heldCases": [{"id": "…", "employeeId": "…", "code": "EM-D02", "stage": "GERENCIA", "outcome": null, "finalNet": null}]
 }
@@ -99,7 +99,7 @@ Response `200` (cents; `null` where V338 shows "—"):
 | TC-PRL-094-02 | Before the approval | A run `EN_REVISION` | `GET` | `200` | `state` `PENDING_AUTHORISATION`; each `authorised` is the net of the submission's snapshot, `batched` null, `posted` 0; no lot. A draft never submitted: the rows empty | api |
 | TC-PRL-094-03 | A lot not yet paid | The same run approved, its lot `POR_PAGAR` | `GET` | `200` | `PENDING_PAYMENT`; `batched` equal to `authorised`; `posted` 0; `difference` equal to `authorised` | api |
 | TC-PRL-094-04 | A held case explains a difference | Two employees, one held and the case open; the other's lot paid | `GET` | `200` | `PARTIAL_PAYMENT`, not `DIFFERENCE`; the held case listed with its stage; the held employee's `batched` null or 0 and `posted` 0 | api |
-| TC-PRL-094-05 | A released case and a second lot | The case released to a second lot (`-C01`) and paid | `GET` | `200` | `PAID`; the employee's `posted` is split across the two lots in `lots`; `authorised` equal to the sum | api |
+| TC-PRL-094-05 | A released case and a second lot | The case released to a second lot (sequence 1) and paid | `GET` | `200` | `PAID`; the employee's `posted` is split across the two lots in `lots`; `authorised` equal to the sum | api |
 | TC-PRL-094-06 | A real difference | A lot line whose net the owner role moved by a cent after the approval | `GET` | `200` | `DIFFERENCE`; the employee's row shows `batched` ≠ `authorised` | api |
 | TC-PRL-094-07 | A zero-net run and a voided one | An approved run whose total is 0; a run whose payment was voided and the run voided | `GET` each | `200` | `NO_DISBURSEMENT`; `VOIDED` with `posted` 0 | api |
 | TC-PRL-094-08 | The permission, by the code | A custom profile with `payroll.payment_control` only; one with `payroll.read` only; `FIN_GER`, `CONTADOR`, `AUDITOR`, `ADMIN`; `RRHH` and `TESORERIA` | `GET` each | `200`; `403` with `params.permission`; `200`; `403` | The first reads without `payroll.read`; the decision never reads a profile name | api |

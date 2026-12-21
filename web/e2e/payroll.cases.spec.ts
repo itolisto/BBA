@@ -23,7 +23,7 @@ import { personPage } from './support/suppliers';
 // February 2026 (a month no other spec opens as a monthly period) with two employees of the spec's own: Gerencia (FIN_GER) holds the
 // first out of the reviewed run with a note, takes the mark back and holds it again, then authorizes the run; the accountant (CONTADOR)
 // answers the case from "Autorizaciones"; another holder of `payroll.approve` (ADMIN: neither the one who marked and sent it, the
-// reviewer nor the answerer, BR-PRL-053) releases it and the employee joins the lot still to pay (or a complementary lot `LOT-…-C01` when it was paid), which treasury
+// reviewer nor the answerer, BR-PRL-053) releases it and the employee joins the lot still to pay (or a complementary lot (its own `LOT-…` number) when it was paid), which treasury
 // sees on "Por atender". A run with a released case cannot be voided (`PRL_CASES_OPEN`): the run stays authorized, its month is this spec's alone, and the e2e stack is fresh
 // for each run (`scripts/e2e.sh`). RRHH prepares, OPE_JEF validates the period's novedades, CONTADOR reviews, FIN_GER authorizes.
 const MONTH = '2026-02';
