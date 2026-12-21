@@ -905,9 +905,20 @@ def main():
             control = rrhh.call("PUT", "%s/declarations/%s" % (base, kind), body)[0]
         return rrhh.post("%s/confirm" % base, {"frequency": frequency, "seen": control["rosterFingerprint"]})
 
+    def operator_check(run):
+        """The operator's check before the send (UC-PRL-091, UC-PRL-092, UC-PRL-021): `rrhh@` saves the card of each employee of a run
+        of a closing period (`Q2` or `MES`), generates the operator report, and returns the body that names it with the check; the
+        one who sends the run is the one who generated the report."""
+        current = rrhh.get("/payroll/runs/%s" % run["id"])
+        if current["kind"] == "ORDINARIA" and current["periodKind"] != "Q1":
+            for line in current["employees"]:
+                rrhh.post("/payroll/runs/%s/cards/%s" % (run["id"], line["fileId"]), {"checked": True}, version=current["version"])
+        report = rrhh.post("/payroll/runs/%s/operator-reports" % run["id"], None, version=current["version"])
+        return {"operatorReportId": report["id"], "checked": True}
+
     confirm_control(september["id"], "MENSUAL")
     payroll_run = rrhh.post("/payroll/runs", {"periodId": september["id"], "kind": "ORDINARIA", "frequency": "MENSUAL"})
-    payroll_run = rrhh.act("/payroll/runs/%s/submit" % payroll_run["id"], {})
+    payroll_run = rrhh.act("/payroll/runs/%s/submit" % payroll_run["id"], operator_check(payroll_run))
     payroll_run = contador.act("/payroll/runs/%s/review" % payroll_run["id"], {})
     payroll_run = finanzas.act("/payroll/runs/%s/approve" % payroll_run["id"], {})
     paid = pay_first_lot(payroll_run, "SEP-1")
@@ -917,7 +928,7 @@ def main():
     # is paid too (BR-PRL-037); the month has no advance, so it settles whole (BR-PRL-021).
     confirm_control(september["id"], "MENSUAL_ANTICIPO")
     settlement = rrhh.post("/payroll/runs", {"periodId": september["id"], "kind": "ORDINARIA", "frequency": "MENSUAL_ANTICIPO"})
-    settlement = rrhh.act("/payroll/runs/%s/submit" % settlement["id"], {})
+    settlement = rrhh.act("/payroll/runs/%s/submit" % settlement["id"], operator_check(settlement))
     settlement = contador.act("/payroll/runs/%s/review" % settlement["id"], {})
     settlement = finanzas.act("/payroll/runs/%s/approve" % settlement["id"], {})
     pay_first_lot(settlement, "SEP-2")
