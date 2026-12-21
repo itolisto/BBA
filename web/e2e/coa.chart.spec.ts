@@ -32,8 +32,10 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     // CASH_OVERAGE (provisional on a-32); slice 14h: twenty-seven, the five tax roles (provisional on N-9);
     // slice 14c-1: twenty-eight, ADVANCES on V41's 112040105 (provisional on a-52); slice 14e: twenty-nine, CASH_IN_TRANSIT;
     // slice 14f: CUSTOMER_ADVANCES and VAT_WITHHELD_RECEIVED (provisional on a-63 and a-39); slice 20d: the sixteen payroll roles
-    // (provisional on a-71 a, a-72 a): forty-seven; slice 16c: forty-eight, DUCA_PAYABLE; slice 22: forty-nine, YEAR_RESULT on 311040101 (provisional on a-55); slice 14d-1: fifty, SUPPLIER_DEBIT_BALANCES on the provisional 112040112 (BR-PAY-049); T-PRL P2: fifty-one, PAYROLL_ADVANCES on the provisional 112040113 (D-1 b); T-PRL P3: fifty-four, PAYROLL_COMMISSIONS on V41's 612010102, EMPLOYEE_LOANS on 112040101 and ASSOCIATION_FEES_PAYABLE on 211020301.
-    await expect(table.locator('tbody tr')).toHaveCount(54);
+    // (provisional on a-71 a, a-72 a): forty-seven; slice 16c: forty-eight, DUCA_PAYABLE; slice 22: forty-nine, YEAR_RESULT on 311040101 (provisional on a-55); slice 14d-1: fifty, SUPPLIER_DEBIT_BALANCES on the provisional 112040112 (BR-PAY-049); T-PRL P2: fifty-one, PAYROLL_ADVANCES on the provisional 112040113 (D-1 b); T-PRL P3: fifty-four, PAYROLL_COMMISSIONS on V41's 612010102, EMPLOYEE_LOANS on 112040101 and ASSOCIATION_FEES_PAYABLE on 211020301; T-PRL-RUN RUN-4: fifty-five, JUDICIAL_WITHHOLDINGS_PAYABLE on the provisional 211020113.
+    await expect(table.locator('tbody tr')).toHaveCount(55);
+    // T-PRL-RUN RUN-4: a court-ordered withholding on the provisional 211020113 (seed 070, BR-PRL-058).
+    await expect(table.locator('tr[data-role="JUDICIAL_WITHHOLDINGS_PAYABLE"]').getByTestId('role-account')).toContainText('211020113');
     // Slice 14f: a customer's advance on the provisional 211020111, the IVA a customer withholds on V41's 112020106 (seed 070).
     await expect(table.locator('tr[data-role="CUSTOMER_ADVANCES"]').getByTestId('role-account')).toContainText('211020111');
     await expect(table.locator('tr[data-role="VAT_WITHHELD_RECEIVED"]').getByTestId('role-account')).toContainText('112020106');
@@ -143,8 +145,9 @@ test.describe('UC-COA-001 List account families', () => {
     // "Anticipos de clientes" 211020111 (a liability, a-63 a), and since slice 14d-1 the provisional "Saldos a favor con proveedores"
     // 112040112 (an asset, BR-PAY-049), and since slice 20g the provisional "Cuota IRTRA por pagar" 211020112 (a liability, role
     // IRTRA_PAYABLE; the Activo drawer is unchanged), and since T-PRL P2 the provisional "Anticipos de nómina" 112040113 (an asset, role
-    // PAYROLL_ADVANCES, D-1 b).
-    await expect(catalogue).toContainText('375 cuentas · 262 de movimiento');
+    // PAYROLL_ADVANCES, D-1 b), and since T-PRL-RUN RUN-4 the provisional "Retenciones judiciales por pagar" 211020113 (a liability, role
+    // JUDICIAL_WITHHOLDINGS_PAYABLE; the Activo drawer is unchanged).
+    await expect(catalogue).toContainText('376 cuentas · 263 de movimiento');
     await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('128 cuentas · 90 de movimiento');
   });
 });

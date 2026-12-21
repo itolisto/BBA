@@ -142,6 +142,18 @@ internal class PayLoanService(
         userId: UUID,
     ): List<String> = lowerForLines(runLines(runId), runId, userId)
 
+    /** BR-PRL-060 (RUN-4): the loan instalments the preparer overrode for the settlement [runId], by labour file. */
+    private fun overrides(runId: UUID): Map<UUID, Long> =
+        jdbc
+            .sql(
+                "SELECT payroll_employee_id, loan_amount FROM payroll_run_deduction WHERE tenant_id = :tenant AND run_id = :run " +
+                    "AND loan_amount IS NOT NULL ORDER BY payroll_employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("run", runId)
+            .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("loan_amount") }
+            .list()
+            .toMap()
+
     /** What a lot's `PRESTAMO_ABONO` lines say each of its employees owes now (T-PRL-RUN RUN-1: a lot's payment lowers its own loans). */
     fun lotLines(lotId: UUID): Map<UUID, Long> =
         jdbc
@@ -164,9 +176,13 @@ internal class PayLoanService(
         val active = lockActive(lines.keys)
         val differing = sortedSetOf<String>()
         val byFile = active.associateBy { it.fileId }
+        val overrides = overrides(runId)
         for ((fileId, amount) in lines) {
             val loan = byFile[fileId]
-            if (loan == null || minOf(loan.instalment, loan.balance) != amount) {
+            // BR-PRL-060: the month's override of the instalment (0 up to the balance) is what the run's line says; else the standing one.
+            val expected =
+                overrides[fileId]?.takeIf { loan != null && it <= loan.balance } ?: loan?.let { minOf(it.instalment, it.balance) }
+            if (loan == null || expected != amount) {
                 differing += loan?.code ?: codeOf(fileId)
             }
         }

@@ -10,6 +10,8 @@ internal class ConceptSum(
     val businessLineId: UUID?,
     val projectId: UUID?,
     val amount: Long,
+    /** The account a salary advance's line was recovered from (BR-PRL-059): its own, for the NOM's credit; null for every other concept. */
+    val accountId: UUID? = null,
 )
 
 /** One line of the entry PL: the system role its account comes from, one side, and the dimensions it carries. */
@@ -75,6 +77,8 @@ internal object PayrollRunEntry {
             // T-PRL P3 (BR-PRL-031, BR-PRL-046): the loan's instalment and the association fee, each on the file's own dimensions.
             PayrollCalculator.PRESTAMO_ABONO to "EMPLOYEE_LOANS",
             PayrollCalculator.CUOTA_ASOCIACION to "ASSOCIATION_FEES_PAYABLE",
+            // T-PRL-RUN RUN-4 (BR-PRL-058): a court-ordered withholding has its own payable.
+            PayrollCalculator.RETENCION_JUDICIAL to "JUDICIAL_WITHHOLDINGS_PAYABLE",
         )
 
     /** The roles in the order their lines are written: debits first, then credits. */
@@ -100,7 +104,15 @@ internal object PayrollRunEntry {
             "PAYROLL_ADVANCES",
             "EMPLOYEE_LOANS",
             "ASSOCIATION_FEES_PAYABLE",
+            "JUDICIAL_WITHHOLDINGS_PAYABLE",
+            SALARY_ADVANCES,
         )
+
+    /**
+     * BR-PRL-059: the label of the credits that recover a salary advance (`ANTICIPO_EXTRAORDINARIO`): not a system role, since each line credits the
+     * account its advance's payment debited, as stored (the database function `payroll_lot_entry_lines` uses the same label).
+     */
+    const val SALARY_ADVANCES = "SALARY_ADVANCES"
 
     /** The most lines a journal entry holds (BR-JRN-001). */
     const val MAX_LINES = 500
@@ -112,6 +124,7 @@ internal object PayrollRunEntry {
         val costCentreId: UUID?,
         val businessLineId: UUID?,
         val projectId: UUID?,
+        val accountId: UUID? = null,
     )
 
     /**
@@ -159,6 +172,9 @@ internal object PayrollRunEntry {
             CREDIT_ROLE[sum.concept]?.let { role ->
                 add(Key(role, true, sum.branchId, sum.costCentreId, sum.businessLineId, null), sum.amount)
             }
+            if (sum.concept == PayrollCalculator.ANTICIPO_EXTRAORDINARIO) {
+                add(Key(SALARY_ADVANCES, true, sum.branchId, sum.costCentreId, sum.businessLineId, null, sum.accountId), sum.amount)
+            }
             val net =
                 when (sum.concept) {
                     in Computation.GROSS -> sum.amount
@@ -191,6 +207,10 @@ internal object PayrollRunEntry {
                             it.key.projectId
                                 ?.toString()
                                 .orEmpty()
+                        }.thenBy {
+                            it.key.accountId
+                                ?.toString()
+                                .orEmpty()
                         },
                 ).map { (key, amount) ->
                     EntryGroup(
@@ -201,6 +221,7 @@ internal object PayrollRunEntry {
                         costCentreId = key.costCentreId,
                         businessLineId = key.businessLineId,
                         projectId = key.projectId,
+                        accountId = key.accountId,
                     )
                 }
         check(groups.sumOf { it.debit } == groups.sumOf { it.credit }) { "a run's entry balances by its own figures" }

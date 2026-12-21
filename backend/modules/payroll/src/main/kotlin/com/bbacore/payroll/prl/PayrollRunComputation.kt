@@ -1,5 +1,7 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.payroll.api.SalaryAdvanceDecision
+import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.payroll.prl.hr.DateSpan
 import com.bbacore.payroll.prl.hr.PersonnelControl
 import com.bbacore.payroll.prl.hr.PersonnelRoster
@@ -10,6 +12,7 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.tax.api.LegalParameter
 import com.bbacore.tax.api.LegalParameters
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
@@ -30,6 +33,10 @@ internal class RunLineRow(
     val projectId: UUID?,
     val adjustReason: String? = null,
     val salaryChanged: Boolean = false,
+    /** BR-PRL-059: only an `ANTICIPO_EXTRAORDINARIO` line names its salary advance: its id, number and the account its payment debited. */
+    val salaryAdvanceId: UUID? = null,
+    val salaryAdvanceNumber: String? = null,
+    val salaryAdvanceAccountId: UUID? = null,
 )
 
 /** A run's lines with the figures the run row stores (the database proves them again at commit, BR-PRL-030). */
@@ -38,6 +45,8 @@ internal class Computation(
     val pendingKeys: List<String>,
     /** The fingerprint of the roster the lines were computed on (BR-PRL-076): set by an `ORDINARIA` run and an `ANTICIPO`, null for the rest. */
     val rosterFingerprint: String? = null,
+    /** BR-PRL-061: the rule's ISR for each file that has an operator's entry in the run, kept beside the typed amount as its `estimated`. */
+    val isrEstimates: Map<UUID, Long> = emptyMap(),
 ) {
     val gross: Long = lines.filter { it.concept in GROSS }.sumOf { it.amount }
     val deductions: Long = lines.filter { it.concept in DEDUCTIONS }.sumOf { it.amount }
@@ -72,6 +81,8 @@ internal class Computation(
                 PayrollCalculator.ANTICIPO_APLICADO,
                 PayrollCalculator.PRESTAMO_ABONO,
                 PayrollCalculator.CUOTA_ASOCIACION,
+                PayrollCalculator.RETENCION_JUDICIAL,
+                PayrollCalculator.ANTICIPO_EXTRAORDINARIO,
             )
         val EMPLOYER = setOf(PayrollCalculator.IGSS_PATRONAL, PayrollCalculator.INTECAP, PayrollCalculator.IRTRA)
         val PROVISIONS =
@@ -105,6 +116,8 @@ internal class Computation(
                 PayrollCalculator.ANTICIPO_APLICADO,
                 PayrollCalculator.PRESTAMO_ABONO,
                 PayrollCalculator.CUOTA_ASOCIACION,
+                PayrollCalculator.RETENCION_JUDICIAL,
+                PayrollCalculator.ANTICIPO_EXTRAORDINARIO,
                 PayrollCalculator.IGSS_PATRONAL,
                 PayrollCalculator.INTECAP,
                 PayrollCalculator.IRTRA,
@@ -129,9 +142,12 @@ internal class PayrollRunComputation(
     private val documents: StaffDocumentService,
     private val benefitReads: BenefitRunReads,
     private val control: PersonnelControl,
+    private val salaryAdvances: ObjectProvider<SalaryAdvances>,
 ) {
     private class FileRow(
         val id: UUID,
+        /** The `partners` employee's id: what the salary advances seam knows the person by (T-TRE). */
+        val partnerId: UUID,
         val code: String,
         val guard: Boolean,
         val hireDate: LocalDate,
@@ -209,6 +225,24 @@ internal class PayrollRunComputation(
         // productivity and is its only source of overtime hours; a file with none keeps the standing values and has no overtime.
         val entries = if (facts.closesMonth) monthlyEntries(period.id, fileIds) else emptyMap()
         val loans = if (facts.closesMonth) loanInstalments(fileIds) else emptyMap()
+        // T-PRL-RUN RUN-4 (BR-PRL-058, BR-PRL-060, BR-PRL-061): the settlement's own deductions and the operator's ISR, saved against this run.
+        val deductions = if (facts.closesMonth && selfRun != null) deductionRows(selfRun, fileIds) else emptyMap()
+        val isrEntries = if (facts.closesMonth && selfRun != null) isrRows(selfRun, fileIds) else emptyMap()
+        val estimates = mutableMapOf<UUID, Long>()
+        val badLoans = sortedSetOf<String>()
+        // BR-PRL-059: the salary advances this run discounts, by the employee's `partners` id: T-TRE's decisions of the run, read with no lock
+        // (the caller holds the run). Nothing before the run exists (a creation has no decisions) or with no implementation of the seam wired.
+        val discounted =
+            if (facts.closesMonth && selfRun != null) {
+                salaryAdvances
+                    .getIfAvailable()
+                    ?.open(files.map { it.partnerId }, selfRun)
+                    ?.filter { it.decision == SalaryAdvanceDecision.DESCONTAR }
+                    ?.groupBy { it.employeeId }
+                    .orEmpty()
+            } else {
+                emptyMap()
+            }
         val documentDays =
             documents
                 .approvedDays(
@@ -234,6 +268,17 @@ internal class PayrollRunComputation(
                         file.suspensionSpans.none { !d.fact.date.isBefore(it.from) && !d.fact.date.isAfter(it.to) }
                 }
             val novelty = novelties[file.id].orEmpty()
+            val deduction = deductions[file.id]
+            val isrAmount = isrEntries[file.id]?.takeIf { it.operator }?.amount
+            // BR-PRL-046, BR-PRL-060: the month's instalment is the standing one, or the override (0 up to the loan's balance now).
+            val loan = loans[file.id]
+            val instalment =
+                if (deduction?.loanAmount == null) {
+                    loan?.due ?: 0
+                } else {
+                    if (deduction.loanAmount > (loan?.balance ?: 0)) badLoans += file.code
+                    deduction.loanAmount
+                }
             val result =
                 PayrollCalculator.ordinary(
                     facts,
@@ -256,9 +301,11 @@ internal class PayrollRunComputation(
                         extraBonus = entries[file.id]?.extraBonus ?: closing[file.id]?.extraBonus ?: 0,
                         productivity = entries[file.id]?.productivity ?: closing[file.id]?.productivity ?: 0,
                         optIn = closing[file.id]?.optIn ?: false,
-                        loanInstalment = loans[file.id] ?: 0,
-                        fee = closing[file.id]?.fee ?: 0,
+                        loanInstalment = instalment,
+                        // BR-PRL-060: an override of the fee is added below, once the month's salary after absences is known.
+                        fee = if (deduction?.feeMode == null) closing[file.id]?.fee ?: 0 else 0,
                         absenceAdjustmentCents = file.absenceAdjustment,
+                        isrOverride = isrAmount,
                     ),
                     parameters,
                 )
@@ -267,17 +314,42 @@ internal class PayrollRunComputation(
             // BR-PRL-026: the earnings less the IGSS, the ISR, the loan's instalment and the fee are what the advance may be netted from; the advance
             // netted is the least of what is owed (the month's advance and the carried balance), what the file has earned in the month and that
             // available pay, and the rest stays carried (BR-PRL-056). Only what the file owes besides the advance can leave it below 0.
+            if (isrAmount != null) estimates[file.id] = result.ruleIsr
+            val earned =
+                PayrollCalculator.earnedTo(salary, file.hireDate, file.payEnd, monthStart, monthEnd, documentDays[file.id] ?: 0)
+            // BR-PRL-060 (V338 L35213): `TASA` is 3 % of the month's salary after absences: the salary of the days in service in the month, less
+            // the absences this run pays (a monthly run's own, a `Q2`'s fortnight; the earlier fortnight's are not taken out, provisional).
+            val feeBase =
+                PayrollCalculator.earnedTo(salary, file.hireDate, file.payEnd, monthStart, monthEnd, 0) +
+                    result.amount(PayrollCalculator.AUSENCIA)
+            val fee =
+                when (deduction?.feeMode) {
+                    "TASA" -> PayrollCalculator.rateFee(feeBase)
+                    "MONTO" -> deduction.feeAmount ?: 0
+                    else -> 0
+                }
+            val lines = result.lines + if (fee > 0) listOf(ComputedLine(PayrollCalculator.CUOTA_ASOCIACION, null, fee)) else emptyList()
             val available =
-                result.lines.filter { it.concept in Computation.GROSS }.sumOf { it.amount } -
-                    result.lines
+                lines.filter { it.concept in Computation.GROSS }.sumOf { it.amount } -
+                    lines
                         .filter { it.concept in BEFORE_NET }
                         .sumOf { it.amount }
             if (available < 0) negative += file.code
-            val earned =
-                PayrollCalculator.earnedTo(salary, file.hireDate, file.payEnd, monthStart, monthEnd, documentDays[file.id] ?: 0)
             val advance = minOf(due, maxOf(available, 0), earned)
             val netted = if (advance > 0) listOf(ComputedLine(PayrollCalculator.ANTICIPO_APLICADO, null, advance)) else emptyList()
-            (result.lines + netted)
+            // BR-PRL-058: the judicial deduction comes after the advance; what it leaves below 0 refuses the run (BR-PRL-026).
+            val judicialAmount = deduction?.judicial ?: 0
+            val recovered = discounted[file.partnerId].orEmpty().sortedBy { it.number }
+            if (judicialAmount + recovered.sumOf { it.amount } > maxOf(available, 0) - advance) negative += file.code
+            val judicial =
+                if (judicialAmount >
+                    0
+                ) {
+                    listOf(ComputedLine(PayrollCalculator.RETENCION_JUDICIAL, null, judicialAmount))
+                } else {
+                    emptyList()
+                }
+            (lines + netted + judicial)
                 .sortedBy { Computation.ORDER.indexOf(it.concept) }
                 .forEach { line ->
                     val pieces = if (line.splittable) split(line.amount, shares) else listOf(file.projectId to line.amount)
@@ -297,7 +369,27 @@ internal class PayrollRunComputation(
                         first = false
                     }
                 }
+            // BR-PRL-059: the discounted salary advances come last (the judicial deduction before them), each whole, one line per advance, on the
+            // file's dimensions and its own project; it copies the advance's number and the account its payment debited.
+            recovered.forEach { advance ->
+                rows +=
+                    RunLineRow(
+                        fileId = file.id,
+                        concept = PayrollCalculator.ANTICIPO_EXTRAORDINARIO,
+                        quantity = null,
+                        amount = advance.amount,
+                        branchId = file.branchId,
+                        costCentreId = file.costCentreId,
+                        businessLineId = file.businessLineId,
+                        projectId = file.projectId,
+                        salaryAdvanceId = advance.advanceId,
+                        salaryAdvanceNumber = advance.number,
+                        salaryAdvanceAccountId = advance.accountId,
+                    )
+            }
         }
+        // BR-PRL-060 (E5): a loan override above the loan's balance now (it fell since the save) is refused before anything else.
+        if (badLoans.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_LOAN_OVERRIDE_INVALID, mapOf("employees" to badLoans.toList()))
         if (negative.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_NET_NEGATIVE, mapOf("employees" to negative.toList()))
         return Computation(
             rows,
@@ -307,6 +399,7 @@ internal class PayrollRunComputation(
                 .distinct()
                 .sorted(),
             roster.fingerprint,
+            estimates,
         )
     }
 
@@ -803,7 +896,7 @@ internal class PayrollRunComputation(
             if (roster == null) "(f.frequency = :frequency OR f.id = ANY(:also))" else "f.id = ANY(:ids)"
         return jdbc
             .sql(
-                "SELECT f.id, f.employee_code, f.scheme, f.hire_date, f.termination_date, f.branch_id, f.cost_centre_id, " +
+                "SELECT f.id, f.employee_id, f.employee_code, f.scheme, f.hire_date, f.termination_date, f.branch_id, f.cost_centre_id, " +
                     "f.business_line_id, f.project_id, " +
                     "(SELECT s.monthly_salary FROM payroll_salary s WHERE s.tenant_id = f.tenant_id AND s.payroll_employee_id = f.id " +
                     "AND s.kind <> 'CASO' AND s.valid_from <= :end ORDER BY s.valid_from DESC LIMIT 1) AS salary, " +
@@ -827,6 +920,7 @@ internal class PayrollRunComputation(
                 val entry = entries[id]
                 FileRow(
                     id = id,
+                    partnerId = rs.getObject("employee_id", UUID::class.java),
                     code = rs.getString("employee_code"),
                     guard = rs.getString("scheme") == "TURNOS",
                     hireDate = rs.getObject("hire_date", LocalDate::class.java),
@@ -1044,19 +1138,90 @@ internal class PayrollRunComputation(
                 .toMap()
         }
 
-    /** BR-PRL-046: what each employee's `ACTIVO` loan deducts now: the instalment capped at the balance. */
-    private fun loanInstalments(ids: List<UUID>): Map<UUID, Long> =
+    /** BR-PRL-046: the instalment due of an employee's `ACTIVO` loan (capped at the balance) and its balance. */
+    private class LoanDue(
+        val due: Long,
+        val balance: Long,
+    )
+
+    /** BR-PRL-060: the judicial amount and the overrides the preparer saved for a file of the settlement; a tombstone holds the defaults. */
+    private class DeductionValues(
+        val judicial: Long,
+        val loanAmount: Long?,
+        val feeMode: String?,
+        val feeAmount: Long?,
+    )
+
+    /** BR-PRL-061: the operator's ISR entry of a file (a tombstone, `AUTOMATICO`, has no amount). */
+    private class IsrValues(
+        val operator: Boolean,
+        val amount: Long?,
+    )
+
+    private fun deductionRows(
+        runId: UUID,
+        ids: List<UUID>,
+    ): Map<UUID, DeductionValues> =
         if (ids.isEmpty()) {
             emptyMap()
         } else {
             jdbc
                 .sql(
-                    "SELECT payroll_employee_id, least(instalment, balance) AS due FROM payroll_loan WHERE tenant_id = :tenant " +
+                    "SELECT payroll_employee_id, judicial_amount, loan_amount, fee_mode, fee_amount FROM payroll_run_deduction " +
+                        "WHERE tenant_id = :tenant AND run_id = :run AND payroll_employee_id = ANY(:ids) ORDER BY payroll_employee_id",
+                ).param("tenant", TenantContext.require())
+                .param("run", runId)
+                .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+                .query { rs, _ ->
+                    rs.getObject("payroll_employee_id", UUID::class.java) to
+                        DeductionValues(
+                            rs.getLong("judicial_amount"),
+                            rs.getLong("loan_amount").takeUnless { rs.wasNull() },
+                            rs.getString("fee_mode"),
+                            rs.getLong("fee_amount").takeUnless { rs.wasNull() },
+                        )
+                }.list()
+                .toMap()
+        }
+
+    private fun isrRows(
+        runId: UUID,
+        ids: List<UUID>,
+    ): Map<UUID, IsrValues> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            jdbc
+                .sql(
+                    "SELECT payroll_employee_id, mode, amount FROM payroll_run_isr_entry WHERE tenant_id = :tenant AND run_id = :run " +
+                        "AND payroll_employee_id = ANY(:ids) ORDER BY payroll_employee_id",
+                ).param("tenant", TenantContext.require())
+                .param("run", runId)
+                .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+                .query { rs, _ ->
+                    rs.getObject("payroll_employee_id", UUID::class.java) to
+                        IsrValues(rs.getString("mode") == "OPERADOR", rs.getLong("amount").takeUnless { rs.wasNull() })
+                }.list()
+                .toMap()
+        }
+
+    /** BR-PRL-046: what each employee's `ACTIVO` loan deducts now: the instalment capped at the balance. */
+    private fun loanInstalments(ids: List<UUID>): Map<UUID, LoanDue> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            jdbc
+                .sql(
+                    "SELECT payroll_employee_id, least(instalment, balance) AS due, balance FROM payroll_loan WHERE tenant_id = :tenant " +
                         "AND payroll_employee_id = ANY(:ids) AND status = 'ACTIVO' ORDER BY payroll_employee_id",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
-                .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("due") }
-                .list()
+                .query {
+                    rs,
+                    _,
+                    ->
+                    rs.getObject("payroll_employee_id", UUID::class.java) to LoanDue(rs.getLong("due"), rs.getLong("balance"))
+                }.list()
                 .toMap()
         }
 

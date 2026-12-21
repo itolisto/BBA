@@ -263,4 +263,32 @@ class PayrollCalculatorTest {
         assertEquals(2, PayrollMath.mulDiv(5, 1, 3))
         assertEquals(Long.MAX_VALUE / 2, PayrollMath.mulDiv(Long.MAX_VALUE / 2, 1_000_000_000, 1_000_000_000))
     }
+
+    @Test
+    fun `TC-PRL-088-02 the fee's rate is 3 percent of the month's salary, half up`() {
+        assertEquals(15_000, PayrollCalculator.rateFee(500_000))
+        assertEquals(10_000, PayrollCalculator.rateFee(333_335)) // 10 000.05
+        assertEquals(10_001, PayrollCalculator.rateFee(333_350)) // 10 000.5 rounds up
+        assertEquals(0, PayrollCalculator.rateFee(-5), "a base below 0 owes no fee")
+    }
+
+    @Test
+    fun `TC-PRL-089-01 the operator's ISR replaces the rule's, which is kept, and binds only a closing run`() {
+        val rule = PayrollCalculator.ordinary(june, facts(5_000_000), parameters)
+        assertEquals(true, rule.amount("ISR") > 12_000)
+        assertEquals(rule.amount("ISR"), rule.ruleIsr)
+        val typed = PayrollCalculator.ordinary(june, facts(5_000_000).copy(isrOverride = 12_000), parameters)
+        assertEquals(12_000, typed.amount("ISR"))
+        assertEquals(rule.ruleIsr, typed.ruleIsr, "the rule's figure is kept beside the typed one")
+        // An ISR of 0 is no line.
+        assertEquals(
+            0,
+            PayrollCalculator.ordinary(june, facts(5_000_000).copy(isrOverride = 0), parameters).lines.count {
+                it.concept ==
+                    "ISR"
+            },
+        )
+        // A run that does not close the month withholds none, typed or not.
+        assertEquals(0, PayrollCalculator.ordinary(q1, facts(5_000_000).copy(isrOverride = 12_000), parameters).amount("ISR"))
+    }
 }

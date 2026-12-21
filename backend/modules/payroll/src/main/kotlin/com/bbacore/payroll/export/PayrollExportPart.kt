@@ -46,6 +46,8 @@ internal class PayrollExportPart : ExportPart {
             "payroll_request_revision",
             "payroll_run",
             "payroll_run_annex",
+            "payroll_run_deduction",
+            "payroll_run_isr_entry",
             "payroll_run_line",
             "payroll_run_maker",
             "payroll_run_recipient",

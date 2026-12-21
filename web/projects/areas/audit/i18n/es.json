@@ -373,6 +373,8 @@
         "void": "Planilla anulada",
         "advance_rules": "Corte del anticipo guardado",
         "load_confirm": "Carga del anticipo confirmada",
+        "deductions": "Descuentos de la planilla del mes guardados",
+        "isr_entry": "ISR del mes de la planilla guardado",
         "recall": "Anticipo retirado para editarlo",
         "annex_freeze": "Anexo de personal de la planilla congelado al enviarla"
       },
@@ -729,7 +731,8 @@
         "SUPPLIER_DEBIT_BALANCES": "Cuenta del sistema: Saldos a favor con proveedores",
         "PAYROLL_COMMISSIONS": "Cuenta del sistema: Comisiones (gasto)",
         "EMPLOYEE_LOANS": "Cuenta del sistema: Préstamos a empleados",
-        "ASSOCIATION_FEES_PAYABLE": "Cuenta del sistema: Cuotas de asociación por pagar"
+        "ASSOCIATION_FEES_PAYABLE": "Cuenta del sistema: Cuotas de asociación por pagar",
+        "JUDICIAL_WITHHOLDINGS_PAYABLE": "Cuenta del sistema: Retenciones judiciales por pagar"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",

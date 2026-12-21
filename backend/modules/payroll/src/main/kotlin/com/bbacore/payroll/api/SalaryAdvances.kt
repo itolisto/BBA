@@ -105,6 +105,16 @@ interface SalaryAdvances {
     )
 
     /**
+     * A held case of the approved run [runId] withdrew the Alta of [employeeIds] (`RETIRAR_ALTA`, RUN-4): their live decisions in that
+     * run are released in the caller's transaction, so the advances stay `PAGADO` and are offered to the next month. Locks like `settle`.
+     */
+    fun releaseEmployees(
+        runId: UUID,
+        employeeIds: Collection<UUID>,
+        actor: UUID,
+    )
+
+    /**
      * The payment that pays the net of run [runId] (or a complementary lot's, for the held employees) was posted as [entryId]: the
      * `DESCONTAR` decisions of [employeeIds] become settled by it, their advances `LIQUIDADO`, and the run's deferrals of those
      * employees are released (BR-PAY-054).

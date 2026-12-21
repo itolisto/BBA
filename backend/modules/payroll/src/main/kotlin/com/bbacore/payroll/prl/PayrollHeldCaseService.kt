@@ -13,6 +13,7 @@ import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.partners.api.Employees
+import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.payroll.prl.hr.MovementViews
 import com.bbacore.payroll.prl.hr.PersonnelMovements
 import com.bbacore.payroll.prl.hr.RegisteredMovement
@@ -27,6 +28,7 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
@@ -191,6 +193,7 @@ internal class PayrollHeldCaseService(
     private val computation: PayrollRunComputation,
     private val movements: PersonnelMovements,
     private val employees: Employees,
+    private val salaryAdvances: ObjectProvider<SalaryAdvances>,
 ) {
     // ---- UC-PRL-075 ---------------------------------------------------------------------------------------------------------
 
@@ -410,6 +413,18 @@ internal class PayrollHeldCaseService(
             .param("tenant", TenantContext.require())
             .param("id", id)
             .update()
+        // RUN-4 (BR-PRL-059): an Alta withdrawn leaves nothing to recover the employee's salary advance with: its decision is released, the
+        // advance stays PAGADO and open for the next month. The case is RESUELTA first (the decision guard reads it).
+        if (outcome == CaseOutcome.RETIRAR_ALTA) {
+            val partner =
+                jdbc
+                    .sql("SELECT employee_id FROM payroll_employee WHERE tenant_id = :tenant AND id = :id")
+                    .param("tenant", TenantContext.require())
+                    .param("id", case.fileId)
+                    .query(UUID::class.java)
+                    .single()
+            salaryAdvances.getIfAvailable()?.releaseEmployees(run.id, listOf(partner), session.userId)
+        }
         // (5), (6) the employee joins the open lot, or a complementary one; a lot of total 0 is paid at once.
         var lotId: UUID? = null
         if (stored.isNotEmpty()) lotId = place(run, case, finalNet, session)
@@ -636,7 +651,9 @@ internal class PayrollHeldCaseService(
                 if (movementOf(run, case.fileId, outcome) == null) {
                     throw ApiException(PrlErrorCode.PRL_CASE_OUTCOME_INVALID, mapOf("outcome" to outcome.name, "reason" to "NO_MOVEMENT"))
                 }
-                if (outcome == CaseOutcome.RETIRAR_ALTA) emptyList() else runLinesOf(run.id, case.fileId)
+                val own = runLinesOf(run.id, case.fileId)
+                // RUN-4 (BR-PRL-059): the release of a RETIRAR_ALTA frees the employee's salary advances (`releaseOf`).
+                if (outcome == CaseOutcome.RETIRAR_ALTA) emptyList() else own
             }
             CaseOutcome.SUELDO_ANTERIOR -> {
                 val change =
@@ -680,7 +697,7 @@ internal class PayrollHeldCaseService(
         jdbc
             .sql(
                 "SELECT concept, quantity, amount, branch_id, cost_centre_id, business_line_id, project_id, " +
-                    "adjust_reason, salary_changed " +
+                    "adjust_reason, salary_changed, salary_advance_id, salary_advance_number, salary_advance_account_id " +
                     "FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run AND payroll_employee_id = :file ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("run", runId)
@@ -692,7 +709,8 @@ internal class PayrollHeldCaseService(
         jdbc
             .sql(
                 "SELECT payroll_employee_id, concept, quantity, amount, branch_id, cost_centre_id, business_line_id, project_id, " +
-                    "adjust_reason, salary_changed FROM payroll_held_case_line WHERE tenant_id = :tenant AND held_case_id = :case ORDER BY line_no",
+                    "adjust_reason, salary_changed, salary_advance_id, salary_advance_number, salary_advance_account_id " +
+                    "FROM payroll_held_case_line WHERE tenant_id = :tenant AND held_case_id = :case ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("case", caseId)
             .query { rs, _ -> lineOf(rs, rs.getObject("payroll_employee_id", UUID::class.java)) }
@@ -712,6 +730,9 @@ internal class PayrollHeldCaseService(
         projectId = rs.getObject("project_id", UUID::class.java),
         adjustReason = rs.getString("adjust_reason"),
         salaryChanged = rs.getBoolean("salary_changed"),
+        salaryAdvanceId = rs.getObject("salary_advance_id", UUID::class.java),
+        salaryAdvanceNumber = rs.getString("salary_advance_number"),
+        salaryAdvanceAccountId = rs.getObject("salary_advance_account_id", UUID::class.java),
     )
 
     private fun insertLines(
@@ -723,9 +744,11 @@ internal class PayrollHeldCaseService(
                 .sql(
                     "INSERT INTO payroll_held_case_line (tenant_id, held_case_id, line_no, payroll_employee_id, concept, " +
                         "quantity, amount, " +
-                        "branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed) VALUES " +
+                        "branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed, salary_advance_id, " +
+                        "salary_advance_number, salary_advance_account_id) VALUES " +
                         "(:tenant, :case, :no, " +
-                        ":file, :concept, :quantity, :amount, :branch, :cc, :bl, :project, :reason, :changed)",
+                        ":file, :concept, :quantity, :amount, :branch, :cc, :bl, :project, :reason, :changed, :advance, " +
+                        ":advanceNumber, :advanceAccount)",
                 ).param("tenant", TenantContext.require())
                 .param("case", caseId)
                 .param("no", index + 1)
@@ -739,6 +762,9 @@ internal class PayrollHeldCaseService(
                 .param("project", line.projectId)
                 .param("reason", line.adjustReason)
                 .param("changed", line.salaryChanged)
+                .param("advance", line.salaryAdvanceId)
+                .param("advanceNumber", line.salaryAdvanceNumber)
+                .param("advanceAccount", line.salaryAdvanceAccountId)
                 .update()
         }
     }
@@ -751,7 +777,16 @@ internal class PayrollHeldCaseService(
     private fun signature(lines: List<RunLineRow>): List<String> =
         lines
             .map {
-                listOf(it.concept, it.quantity, it.amount, it.branchId, it.costCentreId, it.businessLineId, it.projectId).joinToString("|")
+                listOf(
+                    it.concept,
+                    it.quantity,
+                    it.amount,
+                    it.branchId,
+                    it.costCentreId,
+                    it.businessLineId,
+                    it.projectId,
+                    it.salaryAdvanceId,
+                ).joinToString("|")
             }.sorted()
 
     // ---- shared -------------------------------------------------------------------------------------------------------------

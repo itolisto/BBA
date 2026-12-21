@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35155-L35158, L39710.
 
-**Implementation Status:** Not built (designed 2026-12-20, T-PRL-RUN RUN-4).
+**Implementation Status:** Built (T-PRL-RUN RUN-4 stage 2, 2026-12-20, backend only): `RunDeductionService.openAdvances`, `RunDeductionController` (`listRunSalaryAdvances`); the list holds only the advances confirmed and due by the month's end, and is empty for a run that is not a settlement; TC-PRL-090-01 (`purchasing.pay.RunSalaryAdvanceApiTest`, the real seam), 090-02 and 090-03 (`PayrollConceptsRunApiTest`).
 
 #### Main Success Scenario (Basic Flow)
 

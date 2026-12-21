@@ -240,7 +240,17 @@ export const EARNING_CONCEPTS = [
   'ANTICIPO'
 ] as const;
 /** T-PRL P3 adds the loan's instalment and the association fee: positive deductions (BR-PRL-046), so a pay slip shows them on the employee's side. */
-export const DEDUCTION_CONCEPTS = ['IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION'] as const;
+export const DEDUCTION_CONCEPTS = [
+  'IGSS_LABORAL',
+  'ISR',
+  'ANTICIPO_APLICADO',
+  'PRESTAMO_ABONO',
+  'CUOTA_ASOCIACION',
+  // T-PRL-RUN RUN-4 (BR-PRL-058): a court-ordered withholding, taken after the advance.
+  'RETENCION_JUDICIAL',
+  // T-PRL-RUN RUN-4 (BR-PRL-059): an extraordinary salary advance the settlement recovers, one line per advance.
+  'ANTICIPO_EXTRAORDINARIO'
+] as const;
 export const EMPLOYER_CONCEPTS = ['IGSS_PATRONAL', 'INTECAP', 'IRTRA'] as const;
 export const PROVISION_CONCEPTS = ['PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE', 'PROVISION_VACATION'] as const;
 

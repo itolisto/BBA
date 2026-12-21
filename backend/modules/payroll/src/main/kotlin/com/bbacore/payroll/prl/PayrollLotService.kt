@@ -15,6 +15,7 @@ import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.SystemAccounts
 import com.bbacore.partners.api.EmployeeRef
 import com.bbacore.partners.api.Employees
+import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.payroll.prl.hr.PersonnelControl
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
@@ -23,6 +24,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.treasury.api.BankAccounts
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -49,6 +51,7 @@ internal class PayrollLotService(
     private val bankAccounts: BankAccounts,
     private val control: PersonnelControl,
     private val advanceLedger: PayrollAdvanceLedger,
+    private val salaryAdvances: ObjectProvider<SalaryAdvances>,
 ) {
     /** One employee of a run with the net of its lines and the labour file's method. */
     internal class Net(
@@ -275,6 +278,15 @@ internal class PayrollLotService(
             .list()
             .filterNotNull()
             .forEach { found.add(it to "MONTHLY_ENTRY") }
+        // RUN-4 (BR-PRL-053): who saved a deduction, a salary advance decision or the operator's ISR was recorded at the save.
+        jdbc
+            .sql(
+                "SELECT user_id, source FROM payroll_run_maker WHERE tenant_id = :tenant AND run_id = :run AND source IN ('DEDUCTION', 'ISR')",
+            ).param("tenant", TenantContext.require())
+            .param("run", run.id)
+            .query { rs, _ -> rs.getObject("user_id", UUID::class.java) to rs.getString("source") }
+            .list()
+            .forEach { found.add(it) }
         found.forEach { (user, source) ->
             jdbc
                 .sql(
@@ -635,19 +647,35 @@ internal class PayrollLotService(
         advanceLedger.requireReconciled(run)
         checkSize(groups.size)
         PayrollRunEntry.checkPairs(groups)
-        return postings.post(
-            PostingCommand(
-                document = DocumentRef(DocumentType.PAYROLL_LOT, lot.id),
-                purpose = PostingPurpose.MAIN,
-                type = ENTRY_TYPE,
-                date = run.periodEnd,
-                concept = "Planilla ${run.number} · lote ${lot.number}".take(MAX_CONCEPT),
-                reference = lot.number,
-                lines = linesOf(groups, lot.number),
-                actor = actor,
-            ),
-        )
+        val entry =
+            postings.post(
+                PostingCommand(
+                    document = DocumentRef(DocumentType.PAYROLL_LOT, lot.id),
+                    purpose = PostingPurpose.MAIN,
+                    type = ENTRY_TYPE,
+                    date = run.periodEnd,
+                    concept = "Planilla ${run.number} · lote ${lot.number}".take(MAX_CONCEPT),
+                    reference = lot.number,
+                    lines = linesOf(groups, lot.number),
+                    actor = actor,
+                ),
+            )
+        // BR-PRL-059: a zero lot pays nothing, so its entry is what settles the salary advances its employees discounted (T-TRE's seam).
+        salaryAdvances.getIfAvailable()?.settle(run.id, partnersOf(lot.id), entry.id, actor)
+        return entry
     }
+
+    /** The `partners` ids of a lot's employees (its lines, from the run or from a released case). */
+    private fun partnersOf(lotId: UUID): List<UUID> =
+        jdbc
+            .sql(
+                "SELECT DISTINCT f.employee_id FROM payroll_lot_lines(:tenant, :lot) l JOIN payroll_employee f ON " +
+                    "f.tenant_id = :tenant AND f.id = l.payroll_employee_id ORDER BY f.employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("lot", lotId)
+            .query(UUID::class.java)
+            .list()
+            .filterNotNull()
 
     // ---- UC-PRL-074 ----------------------------------------------------------------------------------------------------------
 

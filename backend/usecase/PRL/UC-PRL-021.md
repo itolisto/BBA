@@ -23,7 +23,7 @@
 
 **Rules:** BR-PRL-030, BR-PRL-081, BR-APR-001, BR-PRL-031, BR-JRN-001, BR-PRL-042, BR-PRL-047, BR-PRL-051, BR-PRL-053, BR-PRL-054, BR-PRL-055, BR-PRL-071, BR-PRL-075, BR-PRL-076, BR-PRL-057, BR-PRL-059, BR-PRL-061
 
-**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the submission also refuses an employee with a salary advance due and no decision (`PRL_SALARY_ADVANCE_UNDECIDED`, `params.employees`), an `OPERADOR` file without its ISR entry (`PRL_ISR_ENTRY_MISSING`), and a deduction or ISR row saved after the computation or an advance changed or voided since (`PRL_DEDUCTION_CHANGED`).
+**Revised by T-PRL-RUN RUN-4 (built 2026-12-20, backend):** the submission also refuses an employee with a salary advance due and no decision (`PRL_SALARY_ADVANCE_UNDECIDED`, `params.employees`), an `OPERADOR` file without its ISR entry (`PRL_ISR_ENTRY_MISSING`), and a deduction or ISR row saved after the computation or an advance changed or voided since (`PRL_DEDUCTION_CHANGED`).
 
 **Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19; backend and web): the advance's cut is checked at the submission (E8; TC-PRL-021-16). Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the recipients' snapshot, the makers; TC-PRL-021-06..10. **V338 HR-1 review (2026-12-20):** E7 (HR-1's stopgap `PRL_RUN_MOVEMENTS_CHANGED`) is retired; `payroll_run.computed_at` is still written, and RUN-3's `PRL_RUN_ENTRIES_CHANGED` (E10) reads it. **V338 HR-2 stage 2a (2026-12-20):** E9, the "Control de personal" gate at the submission (`PayrollRunService.requireRoster`, `PersonnelControl.requireConfirmed`, `payroll_run.roster_fingerprint`, `V20261219061200__prl_run_roster_fingerprint`; TC-PRL-021-11..15, 17..19). Before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the submit confirmation names the files in `PRL_CHANGES_PENDING`; e2e TC-PRL-021-05 in `payroll.runs.spec.ts`; `PayrollRunService.submit` answers `PRL_CHANGES_PENDING`; TC-PRL-021-03, TC-PRL-021-04 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the round has two steps and the run turns `EN_REVISION`. `PayrollRunService.submit`; TC-PRL-021-01, TC-PRL-017-03. Web built (T-PRL P1 stage 3, 2026-12-15): "Enviar a revisión" for the preparer of a draft; the run shows "En revisión". RUN-3 (2026-12-20): the submission refuses a run stale against an entry (`PRL_RUN_ENTRIES_CHANGED`) or a permission withdrawn (`PRL_CONCEPT_NOT_ALLOWED`) and freezes the entries (`MonthlyEntryService.requireCurrent`, `requireAllowed`, `freeze`; the savers are makers); TC-PRL-021-24..26. **V338 HR-4 (designed 2026-12-20):** the annex frozen at the submission (UC-PRL-126; BR-PRL-081); to build: the migration `prl_run_annex`, `PersonnelAnnexService.freeze` and its one call in `PayrollRunService.submit`; TC-PRL-126-01, 07, 08.
 
@@ -102,13 +102,31 @@
 |---|---|---|
 | 1 | System | Only for an `ORDINARIA` run: a run line `HORAS_EXTRA` of a `SALARIO_FIJO` file with the overtime permission off, or `INCENTIVO_PRODUCTIVIDAD` of a file with the productivity permission off (the permission was withdrawn after the entry or the standing concept): `422`, `params.concept`, `params.employees`. Nothing is written |
 
+**E12: A deduction or an ISR entry changed after the run was computed** (at Step 2) `PRL_DEDUCTION_CHANGED` (BR-PRL-058, BR-PRL-060, BR-PRL-061)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run of a `Q2` or `MES` period: a deduction row (UC-PRL-088) or an ISR entry (UC-PRL-089) of the run was saved after the run's last computation (`saved_at` against `payroll_run.computed_at`; a removal is a save, the row stays as a tombstone of defaults; the ISR's `estimated`, written by a recomputation, never moves `saved_at`): `409`, `params.employees` (the codes, at most 100); the run is recomputed first. Nothing is written |
+
+**E13: An `OPERADOR` file with no ISR entry** (at Step 2) `PRL_ISR_ENTRY_MISSING` (BR-PRL-061)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run of a `Q2` or `MES` period (the month's close): a file of the run whose `isr_method` is `OPERADOR` has no entry of mode `OPERADOR` (UC-PRL-089): `422`, `params.employees` (the codes, at most 100). Nothing is written |
+
+**E14: A salary advance due with no decision** (at Step 2) `PRL_SALARY_ADVANCE_UNDECIDED` (BR-PRL-059)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run of a `Q2` or `MES` period with a `SalaryAdvances` implementation wired: an employee of the run has a salary advance that is confirmed, due by the month's end, not claimed by another live run, and has no decision of this run (UC-PRL-088, UC-PRL-090): `422`, `params.employees` (the codes, at most 100). Nothing is written |
+
 **A-entries: The submission freezes the entries** (at Step 5): the monthly entries of the run's period and frequency that are `BORRADOR` and whose file the run pays (it has a line) become `EN_PLANILLA` with the run's id; an entry of a file the roster leaves out stays a draft, and the database refuses to freeze one into a run with no line of its file; their savers are makers of the run (`payroll_run_maker.source` `MONTHLY_ENTRY`, BR-PRL-053).
 
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/submit`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ENTRY_TOO_LARGE` (422), `PRL_CHANGES_PENDING` (409), `PRL_BANK_NOT_VERIFIED` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_EXCESS_UNCONFIRMED` (422), `PRL_ADVANCE_MONTH_UNCONFIRMED` (422), `PRL_ADVANCE_ZERO_UNCONFIRMED` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_RUN_ENTRIES_CHANGED` (409), `PRL_CONCEPT_NOT_ALLOWED` (422).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ENTRY_TOO_LARGE` (422), `PRL_CHANGES_PENDING` (409), `PRL_BANK_NOT_VERIFIED` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_EXCESS_UNCONFIRMED` (422), `PRL_ADVANCE_MONTH_UNCONFIRMED` (422), `PRL_ADVANCE_ZERO_UNCONFIRMED` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_RUN_ENTRIES_CHANGED` (409), `PRL_CONCEPT_NOT_ALLOWED` (422), `PRL_DEDUCTION_CHANGED` (409), `PRL_ISR_ENTRY_MISSING` (422), `PRL_SALARY_ADVANCE_UNDECIDED` (422).
 
 #### Test Cases
 
@@ -144,3 +162,5 @@
 | TC-PRL-021-28 | An entry of a file the roster leaves out is not frozen or integrated while unpaid | Two fortnightly fixed-salary files with an entry each, saved by two people; the second file's hire moved after the cut-off (the owner's correction) | Prepare; submit and approve; the owner freezes the second entry into the run | The run has one employee; `23514` for the owner's freeze | The paid file's entry is `INTEGRADA`, the other's stays `BORRADOR` with no run; the second saver is no maker; the paid total is 10 000 and 0 (BR-PRL-057) | api |
 
 ---
+| TC-PRL-021-29 | A deduction or an ISR entry changed after the computation trips the check; an `OPERADOR` file with no entry is refused | A prepared monthly draft | Save a deduction; submit; recompute; submit; (an `OPERADOR` file) submit with no entry | `409` `PRL_DEDUCTION_CHANGED` with `params.employees`; `200`; `422` `PRL_ISR_ENTRY_MISSING` | A reset to the defaults after the computation is a change too | api |
+| TC-PRL-021-30 | A salary advance due with no decision refuses the submission; one changed after the computation too | A settlement with two employees, each with an advance due | Submit; decide one; submit; recompute; submit; defer the other; recompute; change a decision through the seam; submit | `422` `PRL_SALARY_ADVANCE_UNDECIDED` with `params.employees`; `409` `PRL_DEDUCTION_CHANGED`; `200` | The line copies the advance's id, number and account; a save once the run is submitted is refused | api |

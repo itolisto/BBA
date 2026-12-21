@@ -681,7 +681,9 @@
         "INCENTIVO_PRODUCTIVIDAD": "Incentivo de productividad",
         "PRESTAMO_ABONO": "Cuota de préstamo",
         "CUOTA_ASOCIACION": "Cuota de asociación",
-        "APLICACION_NETEADA": "Aplicación neteada"
+        "APLICACION_NETEADA": "Aplicación neteada",
+        "RETENCION_JUDICIAL": "Retención judicial",
+        "ANTICIPO_EXTRAORDINARIO": "Anticipo extraordinario recuperado"
       },
       "role": {
         "PAYROLL_SALARIES": "Gasto de sueldos",
@@ -703,7 +705,9 @@
         "PAYROLL_ADVANCES": "Anticipos de nómina",
         "PAYROLL_COMMISSIONS": "Gasto de comisiones",
         "EMPLOYEE_LOANS": "Préstamos a empleados",
-        "ASSOCIATION_FEES_PAYABLE": "Cuotas de asociación por pagar"
+        "ASSOCIATION_FEES_PAYABLE": "Cuotas de asociación por pagar",
+        "JUDICIAL_WITHHOLDINGS_PAYABLE": "Retenciones judiciales por pagar",
+        "SALARY_ADVANCES": "Anticipos de sueldo al personal"
       },
       "prepare": {
         "title": "Preparar planilla",

@@ -192,6 +192,8 @@ internal class PayrollReportService(
                     "ISR",
                     "Préstamo",
                     "Cuota asociación",
+                    "Retención judicial",
+                    "Anticipo extraordinario",
                     "Anticipo aplicado",
                     "Deducciones",
                     "Líquido",
@@ -509,7 +511,7 @@ internal class PayrollReportService(
                     "OR (l.concept = 'APLICACION_NETEADA' AND r.kind = 'BONO14')), 0) AS bono14, " +
                     lines("igss", "IGSS_LABORAL") + ", " +
                     lines("isr", "ISR") + ", " +
-                    lines("deductions", "PRESTAMO_ABONO", "CUOTA_ASOCIACION") + ", " +
+                    lines("deductions", "PRESTAMO_ABONO", "CUOTA_ASOCIACION", "RETENCION_JUDICIAL", "ANTICIPO_EXTRAORDINARIO") + ", " +
                     lines("advance", "ANTICIPO") + " " +
                     "FROM payroll_posted_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                     "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
@@ -664,13 +666,15 @@ internal class PayrollReportService(
         val isr = rs.getLong("f_isr")
         val loan = rs.getLong("f_loan")
         val associationFee = rs.getLong("f_fee")
+        val judicial = rs.getLong("f_judicial")
+        val salaryAdvance = rs.getLong("f_salary_advance")
         val advanceApplied = rs.getLong("f_advance_applied")
         // The advance and its settlement's netting stay in their own fields, outside gross and deductions, so that the sum over an
         // advance run and its settlement counts the month's earnings once; the net still equals the run line's own net.
         val gross =
             salary + absence + relief + overtime + double + vacation + bonus + aguinaldo + bono14 + adjustment +
                 commission + extraBonus + productivityIncentive + nettedApplication
-        val deductions = igss + isr + loan + associationFee
+        val deductions = igss + isr + loan + associationFee + judicial + salaryAdvance
         return PayrollFigures(
             salary = salary,
             absence = absence,
@@ -692,6 +696,8 @@ internal class PayrollReportService(
             isr = isr,
             loan = loan,
             associationFee = associationFee,
+            judicial = judicial,
+            salaryAdvance = salaryAdvance,
             advanceApplied = advanceApplied,
             deductions = deductions,
             net = gross - deductions + advance - advanceApplied,
@@ -720,6 +726,8 @@ internal class PayrollReportService(
             isr = figures.sumOf { it.isr },
             loan = figures.sumOf { it.loan },
             associationFee = figures.sumOf { it.associationFee },
+            judicial = figures.sumOf { it.judicial },
+            salaryAdvance = figures.sumOf { it.salaryAdvance },
             advanceApplied = figures.sumOf { it.advanceApplied },
             deductions = figures.sumOf { it.deductions },
             net = figures.sumOf { it.net },
@@ -747,6 +755,8 @@ internal class PayrollReportService(
             f.isr,
             f.loan,
             f.associationFee,
+            f.judicial,
+            f.salaryAdvance,
             f.advanceApplied,
             f.deductions,
             f.net,
@@ -808,6 +818,8 @@ internal class PayrollReportService(
                 "isr" to "ISR",
                 "loan" to "PRESTAMO_ABONO",
                 "fee" to "CUOTA_ASOCIACION",
+                "judicial" to "RETENCION_JUDICIAL",
+                "salary_advance" to "ANTICIPO_EXTRAORDINARIO",
                 "advance_applied" to "ANTICIPO_APLICADO",
             ).joinToString(", ") { (name, concept) -> "coalesce(sum(l.amount) FILTER (WHERE l.concept = '$concept'), 0) AS f_$name" }
     }

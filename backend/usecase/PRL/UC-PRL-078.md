@@ -75,7 +75,7 @@
 
 **A1: The same request again** (at Step 1): the stored answer, `200` with the same case and lot.
 
-**A2: An outcome with no lines** (at Step 5): `RETIRAR_ALTA` leaves the employee out of every lot; the case is `RESUELTA` with `final_net` 0 and no lot is made.
+**A2: An outcome with no lines** (at Step 5): `RETIRAR_ALTA` leaves the employee out of every lot; the case is `RESUELTA` with `final_net` 0 and no lot is made. RUN-4 (BR-PRL-059): when the employee's run lines discount a salary advance, the release frees the decision in the same transaction (`SalaryAdvances.releaseEmployees`, after the case is `RESUELTA`): the advance stays `PAGADO` and is offered to the next month; the decision guard and the run's proof allow exactly that.
 
 #### API Endpoint
 
