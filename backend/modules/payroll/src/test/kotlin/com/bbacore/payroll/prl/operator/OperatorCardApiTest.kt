@@ -242,6 +242,29 @@ class OperatorCardApiTest : OperatorApiTestBase() {
     }
 
     @Test
+    fun `TC-PRL-091-18 a card replaced by a direct statement keeps both savers as makers`() {
+        val c = Company()
+        val f1 = c.file("C-1")
+        val run = c.prepare(c.fortnight())
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        val makers = "SELECT count(*) FROM payroll_run_maker WHERE run_id = '$run' AND source = 'CARD'"
+        // a card written without the application: the guard records its saver as a maker
+        c.owner(
+            "INSERT INTO payroll_run_card (id, tenant_id, run_id, payroll_employee_id, stamp, saved_by, saved_at) " +
+                "SELECT '${UUID.randomUUID()}', tenant_id, id, '$f1', '${"a".repeat(64)}', '$first', now() " +
+                "FROM payroll_run WHERE id = '$run'",
+        )
+        assertEquals(1, c.count("$makers AND user_id = '$first'"))
+        // replaced by a direct UPDATE: the earlier saver stays a maker, and so does the new one
+        c.owner("UPDATE payroll_run_card SET saved_by = '$second', saved_at = now() + interval '1 second' WHERE run_id = '$run'")
+        assertEquals(second.toString(), c.one("SELECT saved_by FROM payroll_run_card WHERE run_id = '$run'"))
+        assertEquals(1, c.count("$makers AND user_id = '$first'"))
+        assertEquals(1, c.count("$makers AND user_id = '$second'"))
+        assertEquals(2, c.count(makers))
+    }
+
+    @Test
     fun `TC-PRL-091-15 the database proves the card`() {
         val c = Company()
         val f1 = c.file("C-1")

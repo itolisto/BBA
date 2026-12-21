@@ -7,8 +7,9 @@ import java.util.UUID
 
 /**
  * BR-PRL-053, BR-PRL-062: the makers the operator's check adds to a run, read by `PayrollLotService.recordMakers` when the run is submitted.
- * A card's saver is a maker of source `CARD`, recorded at the save (`OperatorStore.recordMaker`, so a replaced card's earlier saver stays one);
- * this adds the savers of the cards that stand, which are the same rows. The generator of the run's latest operator report is a maker of
+ * Every user who saved a card of the run is a maker of source `CARD`, a replaced card's earlier saver included: the row is written at the save
+ * (`OperatorStore.recordMaker`) and by the card's database guard on any insert or update, and never removed. The query also reads the savers of
+ * the cards that stand (the same users). The generator of the run's latest operator report is a maker of
  * source `OPERATOR_REPORT`. Reads only: depends on no service,
  * so the lot service can take it.
  */

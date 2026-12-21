@@ -82,7 +82,7 @@ The stamp holds the employee's computed lines, their settlement inputs and the m
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The unique row `(run, employee)` is updated in place: another preparer may replace it, and the new saver is the card's `saved_by`. The earlier saver is not kept on the row (only in the audit events): **only the latest saver of each employee's card is a maker of the run** (BR-PRL-053), as V338 overwrites the card and reads its authors from what is stored (L35326, L35306) |
+| 1 | System | The unique row `(run, employee)` is updated in place: another preparer may replace it, and the new saver is the card's `saved_by`. The earlier saver is not kept on the row (the audit events keep it), but **every saver of a card, a replaced one too, is a maker of the run** (BR-PRL-053): the row `payroll_run_maker` (`CARD`) is written at the save and by the card's database guard, and never removed (V338 reads its authors from what is stored, L35326, L35306; the invariant of segregation of duties wins) |
 
 **A2: A recomputation does not delete cards** (at Step 3)
 
@@ -138,5 +138,6 @@ The gate that reads the cards is the submission's (UC-PRL-021, rev.): `PRL_CARDS
 | TC-PRL-091-15 | The database proves the card | The owner role | Insert a card for an employee with no line in the run; for a run past `BORRADOR`; for an `ANTICIPO` run; a card whose stamp is not 64 lowercase hex digits; update a card of a run past `BORRADOR`; delete a card | Refused | `check_violation` each (`payroll_run_card_guard` and the table's checks); the row is unchanged | api |
 | TC-PRL-091-16 | On screen | A draft `MES` run of two employees | Open "Fichas"; save the first card; recompute; look at the list; save it again | The first row shows "Guardada" with its saver and time; after the recomputation it shows "Desactualizada"; the second is "Pendiente"; saving makes it current | | e2e |
 | TC-PRL-091-17 | A card saved by A and saved again by B: both are makers (BR-PRL-053) | A draft run; A (holding `payroll.review`) saves an employee's card, B saves it again; the submitter generates the report and submits | Submit; A reviews | `200`; `422` `APR_SEGREGATION_OF_DUTIES` (`params.role` `EDITOR`) | `payroll_run_maker` holds `CARD` rows for A and B; A holds no card now. The saver is recorded at the save, while the run is a draft, and never removed; a card saved after the submission is refused (TC-PRL-092-15) | api |
+| TC-PRL-091-18 | A card replaced by a direct statement keeps both savers as makers (BR-PRL-053) | The owner role; a draft run | Insert a card for user X without the application; update its `saved_by` to user Y | Accepted | `payroll_run_maker` holds `CARD` rows for X (written by `payroll_run_card_guard` at the insert) and for Y; the card's `saved_by` is Y; no maker is removed | api |
 
 ---

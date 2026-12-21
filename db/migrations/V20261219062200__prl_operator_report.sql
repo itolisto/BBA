@@ -1,13 +1,13 @@
 -- The operator's cards and report of a run (slice RUN-5, read-only half, of T-PRL-RUN, V338 parity build, 2026-12-20). Owning module: payroll
 -- (package prl.operator). Implements: BR-PRL-062 (before a run is submitted its operator saves a card for each employee it pays and generates
--- the operator report on the current figures), BR-PRL-053 (the card savers and the report's generator are makers of the run), UC-PRL-091 (a
--- card), UC-PRL-092 (the report's generation), UC-PRL-093 (its reading). Source: docs/decisions/lists/v338/T-PRL-RUN.md, "RUN-5" (Entities);
--- ASTRA338 L35273-35329, L35927-35929. Stamp fixed by the coordinator, past main's latest (`061800`, HR-4's annex). This migration creates two
--- tables and restates nothing.
+-- the operator report on the current figures), BR-PRL-053 (every card saver, a replaced one too, is a maker of the run, recorded by
+-- the guard; so is the report's generator, recorded by the application), UC-PRL-091 (a card), UC-PRL-092 (the report's generation), UC-PRL-093 (its reading). Source: docs/decisions/lists/v338/T-PRL-RUN.md, "RUN-5" (Entities);
+-- ASTRA338 L35273-35329, L35927-35929. This migration creates two tables and restates nothing; it follows RUN-4's `062100`.
 --
 -- `payroll_run_card`. One live row per run and employee (a labour file): the employee's `stamp` at the moment the preparer saved it, and who and
 -- when. A second save of the same employee REPLACES the row in place (UPDATE of `stamp`, `saved_by`, `saved_at`: the earlier saver is not kept
--- here, the audit event keeps both; only the latest saver is a maker of the run, BR-PRL-053). `stamp` is the lowercase hexadecimal SHA-256 the
+-- here, the audit event keeps both; but every saver, the earlier ones too, is a maker of the run and stays one, BR-PRL-053: the guard records them
+-- in `payroll_run_maker` (source `CARD`) before the row changes, see below). `stamp` is the lowercase hexadecimal SHA-256 the
 -- application computes from the employee's lines and monthly entry (UC-PRL-091 gives the text); whether a card is still current is never stored,
 -- the application compares the stamp with the one computed now. A recomputation deletes and rewrites the run's lines and leaves the cards.
 -- Not a resource and not append-only: no `version`, `created_*` or `updated_*` (`saved_by` and `saved_at` are its who and when, db/SCHEMA_NOTES.md,
@@ -19,6 +19,10 @@
 -- it `FOR NO KEY UPDATE` after the period, so the guard is the last reader of rows it already holds); the period's kind never changes, so it is
 -- read unlocked, which keeps the run-then-period order of the guard from reversing the application's period-then-run. A card is never deleted
 -- (the table refuses DELETE and TRUNCATE through `refuse_delete` and `refuse_truncate`, which raise a plain exception, not a `check_violation`).
+-- Segregation of duties in the database: on every INSERT and UPDATE the guard writes `payroll_run_maker (tenant_id, run_id, user_id, 'CARD')` for
+-- `NEW.saved_by` and, on an UPDATE, for `OLD.saved_by` (`ON CONFLICT DO NOTHING`; the rows are never removed), so a card replaced by a direct
+-- statement still leaves its earlier saver barred from reviewing, validating, approving or paying the run (the application records the same row at
+-- the save). The role has INSERT on the table, so the guard needs no SECURITY DEFINER.
 --
 -- `payroll_operator_report`. Append-only except two columns set once: one row per revision of an `ORDINARIA` run or an `ANTICIPO`
 -- (BR-PRL-081 covers the same two kinds), `revision` 1, 2, ... per run, `number` the run's number, `-OP` and the revision (V338 L35297), `stamp`
@@ -30,7 +34,8 @@
 -- The guards: BEFORE INSERT takes the run `FOR NO KEY UPDATE` (so two inserts of one run serialise; the unique constraint is the second line)
 -- and proves the kind, that the run is a `BORRADOR`, that `revision` is one more than the run's highest, the number, and that nothing is checked
 -- yet. BEFORE UPDATE allows one change only: `checked_by` and `checked_at` from null to a value, on a run that has left `BORRADOR` (the
--- submission sets them after its status update); everything else, the stamp included, is frozen. DELETE and TRUNCATE are refused.
+-- submission sets them after its status update) and by the report's own generator (`checked_by = generated_by`, the gate's `OTHER_AUTHOR`
+-- rule: whoever submits must have generated the report); everything else, the stamp included, is frozen. DELETE and TRUNCATE are refused.
 --
 -- Indexes, each for a named query of UseCase-PRL.md:
 --   - `payroll_run_card_employee_uq (tenant_id, run_id, payroll_employee_id)`: the card of an employee (UC-PRL-091's replacement), the run's
@@ -63,7 +68,7 @@ CREATE TABLE payroll_operator_report (
   tenant_id    uuid        NOT NULL REFERENCES tenant (id),
   run_id       uuid        NOT NULL,
   revision     integer     NOT NULL CONSTRAINT payroll_operator_report_revision_ck CHECK (revision BETWEEN 1 AND 1000),
-  number       text        NOT NULL CONSTRAINT payroll_operator_report_number_ck CHECK (number ~ '^NOM-[0-9]{4}-[0-9]{6,7}-OP[0-9]{1,4}$'),
+  number       text        COLLATE "C" NOT NULL CONSTRAINT payroll_operator_report_number_ck CHECK (number ~ '^NOM-[0-9]{4}-[0-9]{6,7}-OP[0-9]{1,4}$'),
   stamp        text        NOT NULL CONSTRAINT payroll_operator_report_stamp_ck CHECK (stamp ~ '^[0-9a-f]{64}$'),
   generated_by uuid        NOT NULL,
   generated_at timestamptz NOT NULL,
@@ -95,6 +100,13 @@ BEGIN
   SELECT kind, status, period_id INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.run_id FOR SHARE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'payroll_run_card: the run does not exist' USING ERRCODE = 'foreign_key_violation';
+  END IF;
+  -- BR-PRL-053: every saver of a card is a maker of the run, and a replaced card keeps its earlier saver as one (never removed).
+  INSERT INTO public.payroll_run_maker (tenant_id, run_id, user_id, source, created_at)
+    VALUES (NEW.tenant_id, NEW.run_id, NEW.saved_by, 'CARD', now()) ON CONFLICT DO NOTHING;
+  IF TG_OP = 'UPDATE' THEN
+    INSERT INTO public.payroll_run_maker (tenant_id, run_id, user_id, source, created_at)
+      VALUES (OLD.tenant_id, OLD.run_id, OLD.saved_by, 'CARD', now()) ON CONFLICT DO NOTHING;
   END IF;
   IF r.kind <> 'ORDINARIA' THEN
     RAISE EXCEPTION 'payroll_run_card: only an ordinary run has cards (BR-PRL-062)' USING ERRCODE = 'check_violation';
@@ -161,6 +173,9 @@ BEGIN
   END IF;
   IF OLD.checked_by IS NOT NULL OR NEW.checked_by IS NULL THEN
     RAISE EXCEPTION 'payroll_operator_report: the check is set once (BR-PRL-062)' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.checked_by IS DISTINCT FROM OLD.generated_by THEN
+    RAISE EXCEPTION 'payroll_operator_report: a report is checked by the user who generated it (BR-PRL-062)' USING ERRCODE = 'check_violation';
   END IF;
   SELECT status INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.run_id FOR SHARE;
   IF NOT FOUND OR r.status = 'BORRADOR' THEN

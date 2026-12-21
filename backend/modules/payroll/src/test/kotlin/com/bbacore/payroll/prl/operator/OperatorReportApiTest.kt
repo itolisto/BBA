@@ -260,6 +260,12 @@ class OperatorReportApiTest : OperatorApiTestBase() {
         assertTrue(c.refusedWith("UPDATE $sql SET stamp = '${"b".repeat(64)}' WHERE run_id = '$run'").contains("kept as it was generated"))
         assertTrue(c.refusedWith("DELETE FROM $sql WHERE run_id = '$run'").isNotEmpty())
         assertTrue(c.refusedWith("TRUNCATE $sql").isNotEmpty())
+        // a report is checked by its own generator (the gate's OTHER_AUTHOR rule): another user's check is refused
+        assertTrue(
+            c
+                .refusedWith("UPDATE $sql SET checked_by = '${UUID.randomUUID()}', checked_at = now() WHERE run_id = '$run'")
+                .contains("checked by the user who generated it"),
+        )
         c.submit(run).andExpect(status().isOk)
         // the submission generated the next revision (the owner's was not the stamp) and checked it: once, as the submitter
         assertTrue(c.refusedWith(insert(run, 3, "$number-OP3", "")).contains("only while the run is a draft"))
