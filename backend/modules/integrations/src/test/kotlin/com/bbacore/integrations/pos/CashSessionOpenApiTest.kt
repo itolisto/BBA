@@ -353,8 +353,8 @@ class CashSessionOpenApiTest : SaleTestBase() {
         // twenty-nine since slice 14e (CASH_IN_TRANSIT), thirty-one since slice 14f (CUSTOMER_ADVANCES and VAT_WITHHELD_RECEIVED, last).
         // 31 with slice 14f; 47 with slice 20d (the sixteen payroll roles); 48 with slice 16c (DUCA_PAYABLE); 49 with slice 22
         // (YEAR_RESULT); 50 with slice 14d-1 (SUPPLIER_DEBIT_BALANCES); 51 with T-PRL P2 (PAYROLL_ADVANCES, TC-COA-006-06); 54 with T-PRL P3 (PAYROLL_COMMISSIONS, EMPLOYEE_LOANS,
-        // ASSOCIATION_FEES_PAYABLE).
-        assertEquals(54, roles.size)
+        // ASSOCIATION_FEES_PAYABLE); 55 with T-PRL-RUN RUN-4 (JUDICIAL_WITHHOLDINGS_PAYABLE).
+        assertEquals(55, roles.size)
         // The positions moved with every slice that added roles (stale on main since slice 20d): the six keep their relative order.
         val six = listOf("COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF")
         assertEquals(six, roles.filter { it in six })

@@ -145,8 +145,9 @@ test.describe('UC-COA-001 List account families', () => {
     // "Anticipos de clientes" 211020111 (a liability, a-63 a), and since slice 14d-1 the provisional "Saldos a favor con proveedores"
     // 112040112 (an asset, BR-PAY-049), and since slice 20g the provisional "Cuota IRTRA por pagar" 211020112 (a liability, role
     // IRTRA_PAYABLE; the Activo drawer is unchanged), and since T-PRL P2 the provisional "Anticipos de nómina" 112040113 (an asset, role
-    // PAYROLL_ADVANCES, D-1 b).
-    await expect(catalogue).toContainText('375 cuentas · 262 de movimiento');
+    // PAYROLL_ADVANCES, D-1 b), and since T-PRL-RUN RUN-4 the provisional "Retenciones judiciales por pagar" 211020113 (a liability, role
+    // JUDICIAL_WITHHOLDINGS_PAYABLE; the Activo drawer is unchanged).
+    await expect(catalogue).toContainText('376 cuentas · 263 de movimiento');
     await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('128 cuentas · 90 de movimiento');
   });
 });

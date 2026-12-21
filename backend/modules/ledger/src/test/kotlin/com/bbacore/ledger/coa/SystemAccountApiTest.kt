@@ -321,7 +321,13 @@ class SystemAccountApiTest : CoaApiTest() {
         val listed = JsonPath.read<List<String>>(list, "$.items[*].role")
         assertEquals(55, listed.size)
         assertEquals(
-            listOf("PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE"),
+            listOf(
+                "PAYROLL_ADVANCES",
+                "PAYROLL_COMMISSIONS",
+                "EMPLOYEE_LOANS",
+                "ASSOCIATION_FEES_PAYABLE",
+                "JUDICIAL_WITHHOLDINGS_PAYABLE",
+            ),
             listed.takeLast(5),
         )
         assertEquals(listOf(0), JsonPath.read<List<Int>>(list, "$.items[?(@.role=='PAYROLL_ADVANCES')].version"))
