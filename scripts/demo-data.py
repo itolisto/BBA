@@ -58,7 +58,7 @@ the result):
     never the emitter). Nothing is deducted by the payroll run: slice 20f's payroll instalments are gone.
   * T-ASOC S5 (tenant `...0003`, the Asociación Solidarista; its own users, `operaciones3@` and the rest): seven invented members
     ("Asociado historia 1..7") and their loans, one in each stage (quote, in approval, approved, in release, authorised, and two
-    disbursed by cheque: one planned last month, so its first instalment falls due this month, one planned today); the month's
+    disbursed by cheque today: one a single payment due this month, so the lot holds it, one an ordinary plan); the month's
     lot of descuentos for RR. HH. issued, sent, returned (one instalment deducted in part, with its reason) and applied through
     the API with a synthetic workbook, the lot's payment on the loan; and an instalment exception left pending for the Gerencia.
     The step skips itself when "Asociado historia 1" already exists, so a second run does not repeat it. The disbursements name the
@@ -1414,9 +1414,13 @@ def association_story(made):
     presidencia, junta_tesoreria = Session("presidencia3"), Session("tesoreriajd3")
     tesoreria, contador = Session("tesoreria3"), Session("contador3")
     today = TODAY.isoformat()
-    # The same day of the month before (the 28th at most): a loan planned then has its first instalment this month, so the month's
-    # lot holds it, and HR's payroll entry of today is inside the lot's month.
-    last = datetime.date(TODAY.year if TODAY.month > 1 else TODAY.year - 1, TODAY.month - 1 if TODAY.month > 1 else 12, min(TODAY.day, 28))
+    # A date the API checks is checked on the day it is acted on: a quote dated before today is refused when it is received or approved
+    # (ASO_DATE_PASSED, UC-ASO-044/045), and a loan is paid out on its planned date and not before (UC-ASO-053), so every loan paid out
+    # here is planned for today. The month's lot then needs a payment due this month: member 6's loan is a single payment (BONO14 from
+    # December to June, AGUINALDO from July to November, BR-ASO-011) maturing on the month's last day. On that day itself nothing can
+    # mature in the month (a maturity is after the disbursement), so member 6 takes the ordinary plan and the month's lot is skipped.
+    month_end = (datetime.date(TODAY.year + TODAY.month // 12, TODAY.month % 12 + 1, 1) - datetime.timedelta(days=1)).isoformat()
+    lot_possible = today < month_end
 
     def member(number, bank):
         created = operaciones.post("/association/members", {
@@ -1429,10 +1433,12 @@ def association_story(made):
             gerencia.call("POST", "/association/members/%s/bank/verify" % created["id"], {}, etag=created["version"])
         return created
 
-    def quote(who, disbursed_on, amount=1_000_000):
-        return operaciones.post("/association/loans", {
-            "product": "FINANCIAMIENTO", "amount": amount, "termMonths": 24, "method": "VENCIDA", "policy": "TARIFARIO",
-            "disbursedOn": disbursed_on, "memberId": who["id"], "purpose": "Compra del hogar (historia de la demostración)"})
+    def quote(who, disbursed_on, amount=1_000_000, maturity=None):
+        spec = {"product": "FINANCIAMIENTO", "termMonths": 24, "method": "VENCIDA"}
+        if maturity:  # a single payment: no term and no method (UC-ASO-030)
+            spec = {"product": "AGUINALDO" if 7 <= TODAY.month <= 11 else "BONO14", "maturity": maturity}
+        return operaciones.post("/association/loans", dict(spec, amount=amount, policy="TARIFARIO", disbursedOn=disbursed_on,
+                                                            memberId=who["id"], purpose="Compra del hogar (historia de la demostración)"))
 
     def step(session, loan, path, body=None):
         """A write on the loan with the version it has now (If-Match); answers the loan as read after it."""
@@ -1486,8 +1492,8 @@ def association_story(made):
     stages["approved"] = approve(receive(quote(member(3, False), in_thirty)), False)
     stages["release"] = file_signed_pagare(approve(receive(quote(member(4, True), in_thirty)), True))
     stages["authorised"] = authorise(file_signed_pagare(approve(receive(quote(member(5, True), today)), True)))
-    # Two loans paid out by cheque: member 6's planned last month (its first instalment is this month's: the lot's), member 7's today.
-    live = authorise(file_signed_pagare(approve(receive(quote(member(6, False), last.isoformat())), True)))
+    # Two loans paid out by cheque today: member 6's has its payment due this month (the lot's), member 7's has its first instalment next month.
+    live = authorise(file_signed_pagare(approve(receive(quote(member(6, False), today, maturity=month_end if lot_possible else None)), True)))
     disburse(live, "%s1" % stamp)
     exception_loan = authorise(file_signed_pagare(approve(receive(quote(member(7, False), today)), True)))
     disburse(exception_loan, "%s2" % stamp)
@@ -1496,37 +1502,41 @@ def association_story(made):
 
     # The month's lot (UC-ASO-060..066): the operator issues what the month shows, sends it, uploads HR's return (the lot's own
     # file, one instalment deducted short with its reason) and applies it with the payroll entry's total; its payment is on the loan.
-    month = live["plan"]["instalments"][0]["dueOn"][:7]
-    preview = operaciones.get("/association/deduction-lots/preview?month=%s" % month)
-    lot = operaciones.post("/association/deduction-lots", {"month": month, "loans": [
-        {"loanId": r["loanId"], "version": r["loanVersion"], "instalment": r["instalment"], "expected": r["expected"]} for r in preview["rows"]]})
-    lot = operaciones.act("/association/deduction-lots/%s/send" % lot["id"], {"reference": "ENV-H%s" % month.replace("-", "")}, version=lot["version"])
-    link = operaciones.get("/association/deduction-lots/%s/file" % lot["id"])
-    with urllib.request.urlopen(link["url"]) as r:
-        workbook, total = lot_return(r.read(), live["loanNumber"])
-    asked = operaciones.post("/association/deduction-lots/%s/returns/upload" % lot["id"], {
-        "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "size": len(workbook)})
-    put_to_store(asked["retorno"], workbook)
-    operaciones.post("/association/deduction-lots/%s/returns" % lot["id"], {
-        "uploadId": asked["uploadId"], "payrollEntryReference": "POL-H%s" % month.replace("-", ""), "payrollEntryDate": today,
-        "payrollEntryTotal": total})
-    current = operaciones.get("/association/deduction-lots/%s" % lot["id"])
-    applied = operaciones.post("/association/deduction-lots/%s/apply" % lot["id"], {"confirmTotal": total}, version=current["version"])
+    # On the month's last day there is no payment due in the month, so no lot is issued.
+    applied, total = None, 0
+    if lot_possible:
+        month = live["plan"]["instalments"][0]["dueOn"][:7]
+        preview = operaciones.get("/association/deduction-lots/preview?month=%s" % month)
+        lot = operaciones.post("/association/deduction-lots", {"month": month, "loans": [
+            {"loanId": r["loanId"], "version": r["loanVersion"], "instalment": r["instalment"], "expected": r["expected"]} for r in preview["rows"]]})
+        lot = operaciones.act("/association/deduction-lots/%s/send" % lot["id"], {"reference": "ENV-H%s" % month.replace("-", "")}, version=lot["version"])
+        link = operaciones.get("/association/deduction-lots/%s/file" % lot["id"])
+        with urllib.request.urlopen(link["url"]) as r:
+            workbook, total = lot_return(r.read(), live["loanNumber"])
+        asked = operaciones.post("/association/deduction-lots/%s/returns/upload" % lot["id"], {
+            "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "size": len(workbook)})
+        put_to_store(asked["retorno"], workbook)
+        operaciones.post("/association/deduction-lots/%s/returns" % lot["id"], {
+            "uploadId": asked["uploadId"], "payrollEntryReference": "POL-H%s" % month.replace("-", ""), "payrollEntryDate": today,
+            "payrollEntryTotal": total})
+        current = operaciones.get("/association/deduction-lots/%s" % lot["id"])
+        applied = operaciones.post("/association/deduction-lots/%s/apply" % lot["id"], {"confirmTotal": total}, version=current["version"])
 
     # An instalment exception (UC-ASO-071): the operator asks to pay less of the next instalment of member 7's loan; it waits for the
     # Gerencia (the loan is under its limit), which decides it live.
     exception = operaciones.post("/association/loans/%s/exceptions" % exception_loan["id"], {
         "amount": 100_00, "reason": "EMERGENCIA_FAMILIAR", "reference": "SOL-H-EXC-%s" % stamp[-6:]})
-    posted = association_postings(operaciones, contador, [live["memberId"], exception_loan["memberId"]], today, applied["number"])
+    posted = association_postings(operaciones, contador, [live["memberId"], exception_loan["memberId"]], today, applied["number"] if applied else None)
     made["association"] = {
         "members": 7, "quote": stages["quote"]["folio"], "in approval": stages["approval"]["folio"], "approved": stages["approved"]["folio"],
         "in release": stages["release"]["folio"], "authorised": stages["authorised"]["folio"], "disbursed": [live["loanNumber"], exception_loan["loanNumber"]],
-        "lot": (applied["number"], applied["status"], q(total)), "exception": (exception["number"], exception["status"]),
+        "lot": (applied["number"], applied["status"], q(total)) if applied else None, "exception": (exception["number"], exception["status"]),
         "postings": posted}
     print("association: seven members; loans quote %s, in approval %s, approved %s, in release %s, authorised %s, disbursed %s; "
-          "lot %s %s (%s); exception %s %s (waiting for the Gerencia)" % (
+          "lot %s; exception %s %s (waiting for the Gerencia)" % (
               stages["quote"]["folio"], stages["approval"]["folio"], stages["approved"]["folio"], stages["release"]["folio"],
-              stages["authorised"]["folio"], ", ".join(made["association"]["disbursed"]), applied["number"], applied["status"], q(total),
+              stages["authorised"]["folio"], ", ".join(made["association"]["disbursed"]),
+              "%s %s (%s)" % (applied["number"], applied["status"], q(total)) if applied else "none (the month's last day)",
               exception["number"], exception["status"]))
     print("association ledger: %d movements posted, %d left in the queue (%s)" % (
         posted["posted"], posted["queued"], ", ".join(posted["left"])))
