@@ -140,7 +140,8 @@ abstract class OperatorApiTestBase : AbstractApiTest() {
             return hr
                 .post(
                     filesPath,
-                    """{"employeeId":"$partner","employeeCode":"$code","scheme":"SALARIO_FIJO","frequency":"$frequency","restWeekday":7,""" +
+                    """{"employeeId":"$partner","employeeCode":"$code","scheme":"SALARIO_FIJO","frequency":"$frequency",""" +
+                        """"restWeekday":7,""" +
                         """"position":"Puesto demo","hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
                         """"branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine",""" +
                         """"monthlySalary":400228,"paymentMethod":"CHEQUE"}""",
@@ -167,7 +168,7 @@ abstract class OperatorApiTestBase : AbstractApiTest() {
             return id
         }
 
-        /** A draft `ANTICIPO` of the month's [period] (`MES`, `MENSUAL_ANTICIPO` files), its control confirmed; answers its id. */
+        /** A draft `ANTICIPO` of the month's `Q1` [period] (`MENSUAL_ANTICIPO` files; it needs no validated period), its control confirmed. */
         fun advance(period: String): String {
             ControlFixtures.confirm(hr, period, "MENSUAL_ANTICIPO")
             return hr
@@ -266,8 +267,8 @@ abstract class OperatorApiTestBase : AbstractApiTest() {
             file: String,
         ): List<Map<String, Any?>> =
             query(
-                "SELECT line_no, concept, quantity, amount, branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed " +
-                    "FROM payroll_run_line WHERE run_id = ?::uuid AND payroll_employee_id = ?::uuid ORDER BY line_no",
+                "SELECT line_no, concept, quantity, amount, branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, " +
+                    "salary_changed FROM payroll_run_line WHERE run_id = ?::uuid AND payroll_employee_id = ?::uuid ORDER BY line_no",
                 run,
                 file,
             )
@@ -290,12 +291,13 @@ abstract class OperatorApiTestBase : AbstractApiTest() {
     private fun lineOf(
         l: Map<String, Any?>,
         employee: String?,
+        number: Any? = l["line_no"],
     ): String =
         joined(
             *(
                 listOf<Any?>("L") + listOfNotNull(employee) +
                     listOf(
-                        l["line_no"],
+                        number,
                         l["concept"],
                         l["quantity"],
                         l["amount"],
@@ -318,14 +320,14 @@ abstract class OperatorApiTestBase : AbstractApiTest() {
         val entry =
             c
                 .query(
-                    "SELECT e.id::text AS id, e.version FROM payroll_monthly_entry e JOIN payroll_run r ON r.period_id = e.period_id " +
-                        "WHERE r.id = ?::uuid AND e.payroll_employee_id = ?::uuid AND e.status <> 'DESCARTADA'",
+                    "SELECT e.id::text AS id, (extract(epoch FROM e.saved_at) * 1000000)::bigint AS saved FROM payroll_monthly_entry e " +
+                        "JOIN payroll_run r ON r.period_id = e.period_id WHERE r.id = ?::uuid AND e.payroll_employee_id = ?::uuid AND e.status <> 'DESCARTADA'",
                     run,
                     file,
                 ).singleOrNull()
         return sha(
-            listOf(joined("CARD1", run, file)) + c.runLines(run, file).map { lineOf(it, null) } +
-                joined("E", entry?.get("id"), entry?.get("version")),
+            listOf(joined("CARD1", run, file)) + c.runLines(run, file).mapIndexed { i, l -> lineOf(l, null, i + 1) } +
+                joined("E", entry?.get("id"), entry?.get("saved")),
         )
     }
 
@@ -339,8 +341,8 @@ abstract class OperatorApiTestBase : AbstractApiTest() {
     ): String {
         val lines =
             c.query(
-                "SELECT payroll_employee_id::text AS employee, line_no, concept, quantity, amount, branch_id, cost_centre_id, business_line_id, " +
-                    "project_id, adjust_reason, salary_changed FROM payroll_run_line WHERE run_id = ?::uuid " +
+                "SELECT payroll_employee_id::text AS employee, line_no, concept, quantity, amount, branch_id, cost_centre_id, " +
+                    "business_line_id, project_id, adjust_reason, salary_changed FROM payroll_run_line WHERE run_id = ?::uuid " +
                     "ORDER BY payroll_employee_id::text, line_no",
                 run,
             )

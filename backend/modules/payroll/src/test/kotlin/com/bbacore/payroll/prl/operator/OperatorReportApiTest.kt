@@ -152,7 +152,7 @@ class OperatorReportApiTest : OperatorApiTestBase() {
         // (d) an advance whose load another user confirmed
         val e = Company()
         e.file("AD-1", frequency = "MENSUAL_ANTICIPO")
-        val month = e.open("MES", "2026-11").also { e.validate(it) }
+        val month = e.open("Q1", "2026-11")
         val advance = e.advance(month)
         e.generate(advance).expectError(409, "PRL_ADVANCE_LOAD_UNCONFIRMED")
         e.sealLoad(advance, e.hr2).andExpect(status().isOk)
@@ -208,7 +208,7 @@ class OperatorReportApiTest : OperatorApiTestBase() {
     fun `TC-PRL-092-08 an advance has a report and no cards`() {
         val c = Company()
         c.file("AD-1", frequency = "MENSUAL_ANTICIPO")
-        val month = c.open("MES", "2026-11").also { c.validate(it) }
+        val month = c.open("Q1", "2026-11")
         val advance = c.advance(month)
         c.sealLoad(advance).andExpect(status().isOk)
         val made = c.generate(advance).andExpect(status().isCreated)
@@ -225,7 +225,8 @@ class OperatorReportApiTest : OperatorApiTestBase() {
         val sql = "payroll_operator_report"
         val hexA = "a".repeat(64)
         val insert = { target: String, revision: Int, number: String, extra: String ->
-            "INSERT INTO $sql (id, tenant_id, run_id, revision, number, stamp, generated_by, generated_at${if (extra.isEmpty()) "" else ", checked_by, checked_at"}) " +
+            val checkedColumns = if (extra.isEmpty()) "" else ", checked_by, checked_at"
+            "INSERT INTO $sql (id, tenant_id, run_id, revision, number, stamp, generated_by, generated_at$checkedColumns) " +
                 "SELECT '${UUID.randomUUID()}', tenant_id, id, $revision, '$number', '$hexA', prepared_by, now()$extra " +
                 "FROM payroll_run WHERE id = '$target'"
         }
@@ -341,7 +342,7 @@ class OperatorReportApiTest : OperatorApiTestBase() {
     fun `TC-PRL-093-06 an advance`() {
         val c = Company()
         c.file("AD-1", frequency = "MENSUAL_ANTICIPO")
-        val month = c.open("MES", "2026-11").also { c.validate(it) }
+        val month = c.open("Q1", "2026-11")
         val advance = c.advance(month)
         c.sealLoad(advance).andExpect(status().isOk)
         val id = c.generate(advance).andExpect(status().isCreated).read<String>("$.id")

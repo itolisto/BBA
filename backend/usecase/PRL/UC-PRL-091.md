@@ -8,8 +8,8 @@
 
 ```
 CARD1|<runId>|<employeeId>
-L|<lineNo>|<concept>|<quantity>|<amount>|<branchId>|<costCentreId>|<businessLineId>|<projectId>|<adjustReason>|<salaryChanged>   one per line of the employee in the run, by line_no
-E|<entryId>|<entryVersion>       the employee's live monthly entry of the run's period (UC-PRL-095), or E|-|-
+L|<n>|<concept>|<quantity>|<amount>|<branchId>|<costCentreId>|<businessLineId>|<projectId>|<adjustReason>|<salaryChanged>   one per line of the employee in the run, by line_no; <n> is the line's position among the employee's lines (1, 2, ...), not the run's line_no, which moves when another employee's lines change
+E|<entryId>|<savedAt>       the employee's live monthly entry of the run's period (UC-PRL-095) and its saved_at in microseconds since the epoch (only a save or a discard moves it; its version also moves with a run's freeze, integration and thaw), or E|-|-
 ```
 
 Only what exists on main is hashed: the employee's computed lines and the monthly entry the computation read. **RUN-4's deductions, ISR rows and salary advances (UC-PRL-088..090) join the composition, as lines `D|...`, `I|...` and `S|...` before `E`, when RUN-4 merges** (one version of the stamp: `CARD1` stays, because a card saved before that is stale anyway). A card is **current** while its stored stamp equals the stamp computed now from the run's lines and inputs; a recomputation that changes the employee's lines, or an entry saved or discarded after the save, makes the card stale. A stale card is not deleted: the run's page shows it as stale (UC-PRL-019, `employees[].card.current`) and the preparer saves it again.
@@ -27,7 +27,7 @@ Only what exists on main is hashed: the employee's computed lines and the monthl
 
 **Prototype:** V338 `PayrollGT` `markCard` L35324-35329 (the card holds `stamp`, `user`, `at`; the event "Ficha de nómina guardada"); `monthlyCards` L35311-35323 (a card is `saved` only when its stamp equals the current one); the save on screen L38153.
 
-**Implementation Status:** Built (2026-12-20, T-PRL-RUN RUN-5 read-only half, backend): `POST /api/v1/payroll/runs/{id}/cards/{employeeId}`, `payroll_run_card` (`V20261219062100`), package `prl.operator`; TC-PRL-091-01..10, 14 (the makers) and 15 are `OperatorCardApiTest`. The submission's gate (TC-PRL-091-11..13) waits for RUN-4; TC-PRL-091-16 and the card in UC-PRL-019's `employees[]` are not built.
+**Implementation Status:** Built (2026-12-20, T-PRL-RUN RUN-5 read-only half, backend): `POST /api/v1/payroll/runs/{id}/cards/{employeeId}`, `payroll_run_card` (`V20261219062200`), package `prl.operator`; TC-PRL-091-01..10, 14 (the makers) and 15 are `OperatorCardApiTest`. The submission's gate (TC-PRL-091-11..13) waits for RUN-4; TC-PRL-091-16 and the card in UC-PRL-019's `employees[]` are not built.
 
 #### Main Success Scenario (Basic Flow)
 

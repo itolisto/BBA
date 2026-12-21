@@ -18,10 +18,13 @@ internal class StampLine(
     val salaryChanged: Boolean,
 )
 
-/** The employee's live monthly entry of the run's period (UC-PRL-095): its id and version, which every save moves. */
+/**
+ * The employee's live monthly entry of the run's period (UC-PRL-095): its id and [savedAtMicros], the microseconds since the epoch of its
+ * `saved_at`, which only a save or a discard moves (its `version` also moves with the freeze, the integration and the thaw of a run).
+ */
 internal class StampEntry(
     val id: UUID,
-    val version: Long,
+    val savedAtMicros: Long,
 )
 
 /**
@@ -48,15 +51,17 @@ internal object OperatorStamps {
             .digest(lines.joinToString("\n").toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
+    /** A line's text; [employee] only in the report's, [position] is the number the line carries. */
     private fun lineOf(
         l: StampLine,
-        withEmployee: Boolean,
+        employee: UUID?,
+        position: Int,
     ): String =
         line(
             *(
-                listOf<Any?>("L") + (if (withEmployee) listOf(l.employeeId) else emptyList()) +
+                listOf<Any?>("L") + listOfNotNull(employee) +
                     listOf(
-                        l.lineNo,
+                        position,
                         l.concept,
                         l.quantity,
                         l.amount,
@@ -70,7 +75,10 @@ internal object OperatorStamps {
             ).toTypedArray(),
         )
 
-    /** The card's lines: the employee's [lines] by line number, then its [entry] (or `E|-|-`). */
+    /**
+     * The card's lines: the employee's [lines] by line number, each numbered by its position among the employee's lines (1, 2, ...), never by
+     * the run's `line_no`, which moves when another employee's lines change; then its [entry] (or `E|-|-`).
+     */
     fun cardLines(
         runId: UUID,
         employeeId: UUID,
@@ -78,8 +86,8 @@ internal object OperatorStamps {
         entry: StampEntry?,
     ): List<String> =
         listOf(line("CARD1", runId, employeeId)) +
-            lines.sortedBy { it.lineNo }.map { lineOf(it, withEmployee = false) } +
-            line("E", entry?.id, entry?.version)
+            lines.sortedBy { it.lineNo }.mapIndexed { i, l -> lineOf(l, null, i + 1) } +
+            line("E", entry?.id, entry?.savedAtMicros)
 
     /** The report's lines: every line of the run by employee id (the id's text order, which is the database's) then line number, the excluded files by employee id, the annex's fingerprint. */
     fun reportLines(
@@ -90,7 +98,7 @@ internal object OperatorStamps {
         annexFingerprint: String,
     ): List<String> =
         listOf(line("REPORT1", runId, runKind)) +
-            lines.sortedWith(compareBy({ it.employeeId.toString() }, { it.lineNo })).map { lineOf(it, withEmployee = true) } +
+            lines.sortedWith(compareBy({ it.employeeId.toString() }, { it.lineNo })).map { lineOf(it, it.employeeId, it.lineNo) } +
             excluded.sortedBy { it.first.toString() }.map { line("X", it.first, it.second) } +
             line("A", annexFingerprint)
 }

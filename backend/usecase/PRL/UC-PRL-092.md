@@ -32,7 +32,7 @@ Only what is on main is hashed: the run's computed lines, the excluded employees
 
 **Prototype:** V338 `generateOperatorReport` L35284-35302 (who may: the operator; the draft; the roster verified; the first fortnight's advance paid before the month's report; the cards saved; the load confirmed by the same user; the event "Reporte de nómina generado" with its reference `-OPn`); `operatorReportData` L35273-35279 (what the report holds); `currentOperatorReport` L35280-35283 (current only while the data is the same).
 
-**Implementation Status:** Built (2026-12-20, T-PRL-RUN RUN-5 read-only half, backend): `POST /api/v1/payroll/runs/{id}/operator-reports`, `payroll_operator_report` (`V20261219062100`), package `prl.operator`; TC-PRL-092-01..08 and 13 are `OperatorReportApiTest`. The stamp holds what is on main (lines, roster exclusions, the annex fingerprint); RUN-4's rows join it later. The submission's gate (TC-PRL-092-09..12) and the web (TC-PRL-092-14) are not built.
+**Implementation Status:** Built (2026-12-20, T-PRL-RUN RUN-5 read-only half, backend): `POST /api/v1/payroll/runs/{id}/operator-reports`, `payroll_operator_report` (`V20261219062200`), package `prl.operator`; TC-PRL-092-01..08 and 13 are `OperatorReportApiTest`. The stamp holds what is on main (lines, roster exclusions, the annex fingerprint); RUN-4's rows join it later. The submission's gate (TC-PRL-092-09..12) and the web (TC-PRL-092-14) are not built.
 
 #### Main Success Scenario (Basic Flow)
 

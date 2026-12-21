@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** One `payroll_run_card` row (UC-PRL-091). */
@@ -44,7 +45,7 @@ internal class ReportRow(
 )
 
 /**
- * The plain SQL of `payroll_run_card` and `payroll_operator_report` (`V20261219062100__prl_operator_report`) and the reads their stamps are made
+ * The plain SQL of `payroll_run_card` and `payroll_operator_report` (`V20261219062200__prl_operator_report`) and the reads their stamps are made
  * of. Every method runs in the caller's transaction with the tenant bound; the services hold the period and the run's lock when they write.
  */
 @Component
@@ -56,8 +57,8 @@ internal class OperatorStore(
     fun lines(runId: UUID): List<StampLine> =
         jdbc
             .sql(
-                "SELECT payroll_employee_id, line_no, concept, quantity, amount, branch_id, cost_centre_id, business_line_id, project_id, " +
-                    "adjust_reason, salary_changed FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run " +
+                "SELECT payroll_employee_id, line_no, concept, quantity, amount, branch_id, cost_centre_id, business_line_id, " +
+                    "project_id, adjust_reason, salary_changed FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run " +
                     "ORDER BY payroll_employee_id, line_no",
             ).param("tenant", TenantContext.require())
             .param("run", runId)
@@ -81,13 +82,13 @@ internal class OperatorStore(
     fun entries(periodId: UUID): Map<UUID, StampEntry> =
         jdbc
             .sql(
-                "SELECT payroll_employee_id, id, version FROM payroll_monthly_entry WHERE tenant_id = :tenant AND period_id = :period " +
+                "SELECT payroll_employee_id, id, saved_at FROM payroll_monthly_entry WHERE tenant_id = :tenant AND period_id = :period " +
                     "AND status <> 'DESCARTADA' ORDER BY payroll_employee_id",
             ).param("tenant", TenantContext.require())
             .param("period", periodId)
             .query { rs, _ ->
                 rs.getObject("payroll_employee_id", UUID::class.java) to
-                    StampEntry(rs.getObject("id", UUID::class.java), rs.getLong("version"))
+                    StampEntry(rs.getObject("id", UUID::class.java), ChronoUnit.MICROS.between(Instant.EPOCH, rs.instant("saved_at")))
             }.list()
             .toMap()
 
