@@ -9,7 +9,9 @@ import {
   needsReport,
   pendingCards,
   reportBlockedByCards,
-  reportState
+  reportState,
+  submitBlock,
+  submitBody
 } from './operator-rules';
 
 describe('operator-rules', () => {
@@ -64,5 +66,43 @@ describe('operator-rules', () => {
     expect(canOperate({ status: 'BORRADOR' }, true)).toBe(true);
     expect(canOperate({ status: 'BORRADOR' }, false)).toBe(false);
     expect(canOperate({ status: 'EN_REVISION' }, true)).toBe(false);
+  });
+
+  describe('the check before "Enviar"', () => {
+    const report = (over: object = {}) => ({ id: 'r1', current: true, checkedAt: null, generatedBy: 'u1', ...over });
+    const run = (over: object = {}) =>
+      ({
+        kind: 'ORDINARIA',
+        periodKind: 'MES',
+        employees: [{ card: { current: true } }],
+        operatorReport: report(),
+        ...over
+      }) as never;
+
+    it('is open for the current report of the one who sends the run', () => {
+      expect(submitBlock(run(), 'u1')).toBeNull();
+    });
+
+    it('names what is missing, in the order the API refuses it', () => {
+      expect(submitBlock(run({ employees: [{ card: null }], operatorReport: null }), 'u1')).toBe('CARDS');
+      expect(submitBlock(run({ operatorReport: null }), 'u1')).toBe('NO_REPORT');
+      expect(submitBlock(run({ operatorReport: report({ current: false }) }), 'u1')).toBe('STALE');
+      expect(submitBlock(run({ operatorReport: report({ checkedAt: '2026-12-20T10:00:00Z' }) }), 'u1')).toBe('ALREADY_CHECKED');
+      expect(submitBlock(run(), 'u2')).toBe('OTHER_AUTHOR');
+    });
+
+    it('a run with no cards (an advance, a first fortnight) needs the report only', () => {
+      const advance = run({ kind: 'ANTICIPO', periodKind: 'Q1', employees: [{ card: null }] });
+      expect(submitBlock(advance, 'u1')).toBeNull();
+      const first = run({ periodKind: 'Q1', employees: [{ card: null }] });
+      expect(submitBlock(first, 'u1')).toBeNull();
+    });
+
+    it('sends the named report with the check for an ordinary run and an advance, and no body for another kind', () => {
+      expect(submitBody(run())).toEqual({ operatorReportId: 'r1', checked: true });
+      expect(submitBody(run({ kind: 'ANTICIPO' }))).toEqual({ operatorReportId: 'r1', checked: true });
+      expect(submitBody(run({ kind: 'AGUINALDO' }))).toBeUndefined();
+      expect(submitBody(run({ operatorReport: null }))).toBeUndefined();
+    });
   });
 });

@@ -2430,6 +2430,16 @@
           "ROSTER": "Según el control de personal vigente.",
           "ANNEX": "Según el anexo de personal congelado al enviar la planilla."
         }
+      },
+      "check": {
+        "label": "He revisado el reporte del operador {{number}}",
+        "block": {
+          "CARDS": "Guarde la ficha de cada empleado con las cifras actuales para poder enviar la planilla.",
+          "NO_REPORT": "Genere el reporte del operador para poder enviar la planilla.",
+          "STALE": "El reporte ya no corresponde a las cifras de la planilla: genere uno nuevo.",
+          "ALREADY_CHECKED": "Este reporte ya se revisó en un envío anterior: genere uno nuevo.",
+          "OTHER_AUTHOR": "El reporte lo generó otra persona: quien envía la planilla genera y revisa el reporte."
+        }
       }
     }
   }
