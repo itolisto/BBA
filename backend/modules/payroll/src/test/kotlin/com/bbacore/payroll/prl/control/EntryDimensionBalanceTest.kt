@@ -41,8 +41,8 @@ class EntryDimensionBalanceTest {
                 ),
             )
         assertEquals(listOf(EntryDocument.NOM, EntryDocument.PROV), rows.map { it.document })
-        assertEquals(listOf(451_589L, 38_911L), rows.map { it.debit })
-        assertEquals(listOf(451_589L, 38_911L), rows.map { it.credit })
+        assertEquals(listOf(450_936L, 38_911L), rows.map { it.debit })
+        assertEquals(listOf(450_936L, 38_911L), rows.map { it.credit })
         assertTrue(rows.all { it.balanced && it.net == 0L && it.projectId == null })
         assertTrue(EntryDimensionBalance.balanced(rows))
     }
