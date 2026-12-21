@@ -297,12 +297,12 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-028: ISR on salaries
 | Field | Value |
 |---|---|
-| Statement | The run that closes a month (`Q2` or `MES`) withholds ISR: the year's projected taxable income (the taxable pay so far this year, plus the monthly ordinary salary times the months left with this one, plus the aguinaldo and Bono 14 above their exemption) less the single deduction and the worker's IGSS paid and projected, taxed by BR-TAX-012's bands, and the tax less what was withheld so far spread over the months left, never below 0; the incentive bonus is outside the income; from T-PRL P3 the commission and the extra bonus are taxable income (provisional on a-72) and the productivity incentive is outside it, like the incentive bonus. | **Revised by T-PRL-RUN RUN-4 (2026-12-20, designed):** the amount the operator types for a file (BR-PRL-061) replaces the rule's figure for that employee and month; the rule's figure is kept beside it.
+| Statement | The run that closes a month (`Q2` or `MES`) withholds ISR: the year's projected taxable income (the taxable pay so far this year, plus the monthly ordinary salary times the months left with this one, plus the aguinaldo and Bono 14 above their exemption) less the single deduction and the worker's IGSS paid and projected, taxed by BR-TAX-012's bands, and the tax less what was withheld so far spread over the months left, never below 0; the incentive bonus is outside the income; from T-PRL P3 the commission and the extra bonus are taxable income (provisional on a-72); from T-PRL-RUN RUN-5 the productivity incentive is taxable income too, as V338 has it (`gross = wage + legal + productivity`, ASTRA338 L35242 and `projected`, L35247), and the IGSS projected is on the whole base of BR-PRL-044 and BR-PRL-045. | **Revised by T-PRL-RUN RUN-5 (2026-12-21; V338 wins under Q6, a labour and tax point under Q7: provisional on a-72 and conflict #62):** the productivity incentive joins the income; the Q250 stays outside it. **Revised by T-PRL-RUN RUN-4 (2026-12-20, designed):** the amount the operator types for a file (BR-PRL-061) replaces the rule's figure for that employee and month; the rule's figure is kept beside it.
 | Source | 20-21 list (2026-12-11), a-72 a (provisional: BBA computes the ISR on salaries); BR-TAX-012, BR-PRL-016; revised by T-PRL P3 (2026-12-14): the concepts' ISR, taken provisionally in `docs/decisions/lists/v270/T-PRL.md`, P3 ("Taken provisionally") |
 | Status | Draft (provisional on a-72; the accountant's flag) |
 | Enforced by | UC-PRL-017, UC-PRL-035 (designed, slices 20d and 20g); UC-PRL-017 (the concepts, T-PRL P3, built 2026-12-15); UC-PRL-089 (RUN-4) |
-| Related / Conflicts | BR-TAX-012, BR-PRL-016, BR-PRL-036, BR-PRL-043 |
-| Last reviewed | 2026-12-14 (T-PRL P3: the concepts); 2026-12-11 |
+| Related / Conflicts | BR-TAX-012, BR-PRL-016, BR-PRL-036, BR-PRL-043; conflict #62 |
+| Last reviewed | 2026-12-21 (RUN-5: the productivity incentive); 2026-12-14 (T-PRL P3: the concepts); 2026-12-11 |
 
 ### BR-PRL-029: Provisions
 | Field | Value |
@@ -450,7 +450,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | The commission, the extra salary bonus and the productivity incentive paid in a run are always part of the base on which the worker's IGSS and the employer's IGSS, INTECAP and IRTRA are computed (BR-PRL-027), for every employee and with no opt-in. **Revised by T-PRL-RUN RUN-5 (2026-12-21; V3-C9, provisional on conflict #39): the productivity incentive joins the commission and the extra bonus in the always-in base (V338 L35240); it was in the base only with the opt-in of BR-PRL-045. The provisions do not take it (BR-PRL-029) and it stays outside the ISR income (BR-PRL-028), whose projected IGSS deduction now counts it.** |
 | Source | R-38 (user, 2026-12-13: commissions and the extra bonus always in the base; register); V270 L33591-33594; `docs/decisions/lists/v270/T-PRL.md`, P3; V3-C9 (`docs/decisions/lists/v338/T-PRL-RUN.md`, RUN-5; V338 L35240) |
 | Status | Draft (the labour reviewer: pendiente; it widens the base BR-PRL-002 lists, open conflict #39) |
-| Enforced by | UC-PRL-017 (T-PRL P3, built 2026-12-15; the productivity incentive since RUN-5, 2026-12-21) |
+| Enforced by | UC-PRL-017 (T-PRL P3, built 2026-12-15; the productivity incentive since RUN-5, 2026-12-21); UC-PRL-034 (the IGSS report, RUN-5) |
 | Related / Conflicts | **Open conflict #39** (`README.md`): BR-PRL-002 (Confirmed) enumerates what the base contains and its text is not edited; this rule is recorded in that conflict's row, not as a new one. BR-PRL-027 (the base; its statement is not edited either), BR-PRL-001, BR-PRL-043 |
 | Last reviewed | 2026-12-21 |
 
@@ -460,7 +460,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | An employee may opt in, by an approved `COTIZACION_INCENTIVO` pay change (off by default, effective on a date like any change), to add the incentive bonus (BR-PRL-003, the Q250) paid in a run to the base of the worker's IGSS and the employer's IGSS, INTECAP and IRTRA; the run reads the opt-in in force on the period's end. Without the opt-in the bonus stays outside the base, as BR-PRL-002 says. **Revised by T-PRL-RUN RUN-5 (2026-12-21; V3-C9, provisional on conflict #39): the opt-in adds the incentive bonus only; the productivity incentive no longer depends on it (BR-PRL-044, V338 L35240).** |
 | Source | R-38 (user, 2026-12-13: the opt-in too, provisional, against the recommendation; register); V270 L33591-33594; `docs/decisions/lists/v270/T-PRL.md`, P3; open conflict #39 |
 | Status | Draft (provisional on conflict #39: built as the user chose, BR-PRL-002's text unchanged until the labour reviewer answers) |
-| Enforced by | UC-PRL-051 (E2), UC-PRL-053, UC-PRL-017 (T-PRL P3, built 2026-12-15) |
+| Enforced by | UC-PRL-051 (E2), UC-PRL-053, UC-PRL-017 (T-PRL P3, built 2026-12-15); UC-PRL-034 (the IGSS report, RUN-5) |
 | Related / Conflicts | **Open conflict #39** (`README.md`): BR-PRL-002 (Confirmed) keeps the bonus out of the base. BR-PRL-027 only gains Related links. BR-PRL-003, BR-PRL-043, BR-PRL-044, BR-TAX-022 |
 | Last reviewed | 2026-12-21 |
 

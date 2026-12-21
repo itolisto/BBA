@@ -19632,7 +19632,7 @@
       "IgssRow" : {
         "properties" : {
           "base" : {
-            "description" : "Cents: the base of BR-PRL-027, the salary, relief, vacation, overtime and double pay less the absences",
+            "description" : "Cents: the contribution base of BR-PRL-027, as the run took it: salary, relief, vacation, overtime and double pay less the absences, the commission, the extra bonus, the productivity incentive and, with the file's opt-in, the incentive bonus",
             "format" : "int64",
             "type" : "integer"
           },

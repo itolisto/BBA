@@ -407,7 +407,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-017-23 the contribution base and the ISR, TC-PRL-017-49 the productivity incentive is always in the base, its posting`() {
+    fun `TC-PRL-017-23 and TC-PRL-017-49 the contribution base, its posting, TC-PRL-034-04 the IGSS report`() {
         val c = Company()
         val salary = 500_000L
         c.file("CR-5", salary)
@@ -464,6 +464,17 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         assertEquals(total("IGSS_LABORAL"), credit("IGSS_EMPLOYEE_PAYABLE"))
         assertEquals(total("IGSS_PATRONAL", "INTECAP"), credit("IGSS_EMPLOYER_PAYABLE"))
         assertEquals(total("IRTRA"), credit("IRTRA_PAYABLE"))
+        // UC-PRL-034: the report's base is the one the contribution came from, read back by figure (BR-PRL-044, BR-PRL-045).
+        c.approve(run)
+        c.pay(run).andExpect(status().isCreated) // the report reads the posted lines: the first lot is paid
+        val report = c.hr.get("/api/v1/payroll/reports/igss?month=2026-11").andExpect(status().isOk)
+        assertEquals(4, report.read<List<Any>>("$.rows").size)
+        mapOf("CR-5" to 500_000L, "CR-6" to 680_000L, "CR-6B" to 700_000L, "CR-7" to 725_000L).forEach { (code, base) ->
+            val row = report.read<List<Map<String, Number>>>("$.rows[?(@.employeeCode == '$code')]").single()
+            assertEquals(base, row.getValue("base").toLong(), "the base of $code")
+            assertEquals(igss(base), row.getValue("worker").toLong(), "$code's base x 4.83 % is its IGSS line")
+            assertEquals(c.lines(run, code)["IGSS_LABORAL"], row.getValue("worker").toLong())
+        }
     }
 
     @Test

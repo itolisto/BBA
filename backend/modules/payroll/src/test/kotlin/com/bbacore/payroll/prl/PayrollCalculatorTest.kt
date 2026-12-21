@@ -290,11 +290,18 @@ class PayrollCalculatorTest {
     }
 
     @Test
-    fun `TC-PRL-017-50 the productivity incentive lowers the ISR through the IGSS it always pays`() {
+    fun `TC-PRL-017-50 the productivity incentive is ISR income and its IGSS is deducted, the incentive bonus is no income`() {
+        // June closes with 7 months left; the single deduction is Q51,024.00, the first band 5 % up to Q300,000.00.
         val none = PayrollCalculator.ordinary(june, facts(5_000_000), parameters)
+        // Income 7 x 50,000.00 = 350,000.00; IGSS 7 x 2,415.00 = 16,905.00; taxable 282,071.00; tax 14,103.55; a month 2,014.79.
+        assertEquals(201_479L, none.ruleIsr)
         val productive = PayrollCalculator.ordinary(june, facts(5_000_000).copy(productivity = 200_000), parameters)
-        // Its IGSS (Q96.60 a month) is deducted from the taxable income of the 7 months left: the tax falls.
-        assertEquals(true, productive.ruleIsr < none.ruleIsr)
+        // Income 7 x 52,000.00 = 364,000.00; IGSS 7 x 2,511.60 = 17,581.20; taxable 295,394.80; tax 14,769.74; a month 2,109.96.
+        assertEquals(210_996L, productive.ruleIsr, "V338 L35242: the productivity incentive is in the income, and its IGSS is deducted")
+        // The Q250 joins the IGSS base with the opt-in and stays outside the income (R-42): only the deduction moves.
+        val opted = PayrollCalculator.ordinary(june, facts(5_000_000).copy(optIn = true), parameters)
+        // IGSS 7 x 2,427.08 = 16,989.56; taxable 281,986.44; tax 14,099.32; a month 2,014.19.
+        assertEquals(201_419L, opted.ruleIsr)
     }
 
     @Test

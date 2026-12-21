@@ -225,6 +225,34 @@ internal object PayrollCalculator {
         return minOf(days, full)
     }
 
+    /**
+     * The earnings that are always in the base of the worker's IGSS and the employer's IGSS, INTECAP and IRTRA (BR-PRL-027, BR-PRL-044,
+     * V3-C9): salary, absences, relief, overtime, double pay, vacation, commission, extra bonus and productivity incentive. The one list:
+     * the calculator and the IGSS report (UC-PRL-034) both read it.
+     */
+    val CONTRIBUTION_CONCEPTS =
+        listOf(
+            SALARIO,
+            AUSENCIA,
+            RELEVO_ORDINARIO,
+            HORAS_EXTRA,
+            HORAS_DOBLES,
+            VACACION,
+            COMISION,
+            BONO_EXTRA,
+            INCENTIVO_PRODUCTIVIDAD,
+        )
+
+    /**
+     * The contribution base: the [core] (the sum of the lines of [CONTRIBUTION_CONCEPTS]) plus the incentive bonus (BR-PRL-045, the Q250)
+     * only for a file that opts in. The calculator and the IGSS report both take it from here.
+     */
+    fun contributionBase(
+        core: Long,
+        incentiveBonus: Long,
+        optIn: Boolean,
+    ): Long = core + if (optIn) incentiveBonus else 0
+
     /** One ordinary period's concepts for one employee, in the order of BR-PRL-024..029; zero concepts are left out. */
     fun ordinary(
         period: PeriodFacts,
@@ -281,7 +309,7 @@ internal object PayrollCalculator {
         // BR-PRL-029 is the same without the productivity incentive; the ordinary pay is that wage less the overtime and the double pay.
         val ordinaryPay = basePay - absence + relief + facts.commission + facts.extraBonus
         val wage = ordinaryPay + extra + double
-        val base = wage + facts.productivity + if (facts.optIn) bonus else 0
+        val base = contributionBase(lines.filter { it.concept in CONTRIBUTION_CONCEPTS }.sumOf { it.amount }, bonus, facts.optIn)
         val igss = PayrollMath.mulDiv(base, parameters.igssLaboralBp, BP)
         add(IGSS_LABORAL, igss)
         val ruleIsr =
@@ -408,7 +436,8 @@ internal object PayrollCalculator {
      * The ISR of salaries a run that closes a month withholds (BR-PRL-028, provisional on a-72 a): the taxable pay of the months
      * before this one, plus the monthly salary for each month left (this one included), plus what an aguinaldo or Bono 14 paid
      * exceeds its exemption, less the single deduction and the worker's IGSS paid and projected; the tax of BR-TAX-012's bands,
-     * less what was withheld so far, spread over the months left, never below 0. The incentive bonus is outside the income.
+     * less what was withheld so far, spread over the months left, never below 0. The incentive bonus is outside the income; the
+     * commission, the extra bonus and the productivity incentive are in it.
      */
     fun isrOf(
         period: PeriodFacts,
@@ -421,12 +450,12 @@ internal object PayrollCalculator {
         val exempt = PayrollMath.mulDiv(salary, parameters.exemptBp, BP)
         val ytd = facts.yearToDate
         val excess = maxOf(0, ytd.aguinaldoPaid - exempt) + maxOf(0, ytd.bono14Paid - exempt)
-        // BR-PRL-028 (T-PRL P3): the commission and the extra bonus of the month are income of it and of the months left; the
-        // productivity incentive and the incentive bonus are not. The IGSS projected is on the base of BR-PRL-044 and BR-PRL-045: the
-        // productivity incentive is always in it (V3-C9), the incentive bonus only with the opt-in.
-        val monthly = salary + facts.commission + facts.extraBonus
+        // BR-PRL-028 (T-PRL P3, RUN-5): the commission, the extra bonus and the productivity incentive of the month are income of it
+        // and of the months left (V338 L35242, provisional on a-72); the incentive bonus is not (open on conflict #62). The IGSS
+        // projected is on the base of BR-PRL-044 and BR-PRL-045: the incentive bonus joins it only with the opt-in.
+        val monthly = salary + facts.commission + facts.extraBonus + facts.productivity
         val income = ytd.taxablePriorMonths + monthly * monthsLeft + excess
-        val optInPart = facts.productivity + if (facts.optIn) parameters.bonusMonthly else 0
+        val optInPart = if (facts.optIn) parameters.bonusMonthly else 0
         val igss = ytd.igssPriorMonths + PayrollMath.mulDiv(monthly + optInPart, parameters.igssLaboralBp, BP) * monthsLeft
         val taxable = maxOf(0, income - isr.singleDeduction - igss)
         val tax =

@@ -220,14 +220,37 @@ internal class PayrollReportService(
 
     // ---- UC-PRL-034 ---------------------------------------------------------------------------------------------------------
 
+    private val contributionConcepts = PayrollCalculator.CONTRIBUTION_CONCEPTS.joinToString(", ") { "'$it'" }
+
+    /** The files whose `COTIZACION_INCENTIVO` in force on [end] is on (BR-PRL-045): the last row by `valid_from`, as a run reads it. */
+    private fun incentiveOptIns(
+        files: List<UUID>,
+        end: LocalDate,
+    ): Map<UUID, Boolean> =
+        if (files.isEmpty()) {
+            emptyMap()
+        } else {
+            jdbc
+                .sql(
+                    "SELECT DISTINCT ON (payroll_employee_id) payroll_employee_id, opt_in FROM payroll_pay_concept " +
+                        "WHERE tenant_id = :tenant AND kind = 'COTIZACION_INCENTIVO' AND valid_from <= :end " +
+                        "AND payroll_employee_id = ANY(:ids) ORDER BY payroll_employee_id, valid_from DESC",
+                ).param("tenant", TenantContext.require())
+                .param("end", end)
+                .param("ids", SqlArrayValue("uuid", *files.toTypedArray()))
+                .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getBoolean("opt_in") }
+                .list()
+                .toMap()
+        }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun igss(month: YearMonth): IgssReportResponse {
         val read =
             jdbc
                 .sql(
                     "SELECT f.id AS file_id, f.employee_id, f.employee_code, f.igss_number, " +
-                        "coalesce(sum(l.amount) FILTER (WHERE l.concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', " +
-                        "'HORAS_DOBLES', 'VACACION')), 0) AS base, " +
+                        "coalesce(sum(l.amount) FILTER (WHERE l.concept IN ($contributionConcepts)), 0) AS core, " +
+                        "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'BONIFICACION' AND p.kind <> 'Q1'), 0) AS incentive_bonus, " +
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'IGSS_LABORAL'), 0) AS worker, " +
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'IGSS_PATRONAL'), 0) AS employer, " +
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'INTECAP'), 0) AS intecap, " +
@@ -242,21 +265,33 @@ internal class PayrollReportService(
                 ).param("tenant", TenantContext.require())
                 .param("month", month.atDay(1))
                 .query { rs, _ ->
-                    rs.getObject("employee_id", UUID::class.java) to
+                    Triple(
+                        rs.getObject("employee_id", UUID::class.java),
+                        rs.getLong("incentive_bonus"),
                         IgssRow(
                             fileId = rs.getObject("file_id", UUID::class.java),
                             employeeCode = rs.getString("employee_code"),
                             name = null,
                             igssNumber = rs.getString("igss_number"),
-                            base = rs.getLong("base"),
+                            base = rs.getLong("core"),
                             worker = rs.getLong("worker"),
                             employer = rs.getLong("employer"),
                             intecap = rs.getLong("intecap"),
                             irtra = rs.getLong("irtra"),
-                        )
+                        ),
+                    )
                 }.list()
+        // The base is the calculator's: the always-in earnings plus the incentive bonus of the closing run for a file that opts in, the
+        // opt-in in force on the month's end (BR-PRL-045), the one the closing run read.
+        val optIns = incentiveOptIns(read.map { it.third.fileId }, month.atEndOfMonth())
         val names = employees.byIds(read.map { it.first }.distinct())
-        val rows = read.map { (employee, row) -> row.copy(name = names[employee]?.name) }
+        val rows =
+            read.map { (employee, incentiveBonus, row) ->
+                row.copy(
+                    name = names[employee]?.name,
+                    base = PayrollCalculator.contributionBase(row.base, incentiveBonus, optIns[row.fileId] ?: false),
+                )
+            }
         val totals =
             if (rows.isEmpty()) {
                 null
