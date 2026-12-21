@@ -61,7 +61,8 @@ the result):
     disbursed by cheque today: one a single payment due this month, so the lot holds it, one an ordinary plan); the month's
     lot of descuentos for RR. HH. issued, sent, returned (one instalment deducted in part, with its reason) and applied through
     the API with a synthetic workbook, the lot's payment on the loan; and an instalment exception left pending for the Gerencia.
-    The step skips itself when "Asociado historia 1" already exists, so a second run does not repeat it. The disbursements name the
+    The seeds' own eight savings records (September and October) are posted too, so those months close; the one movement left in the
+    queue is dated today. The step skips itself when "Asociado historia 1" already exists, so a second run does not repeat it. The disbursements name the
     receivable account 1120102 (the seeds set no `LOAN_*` default).
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
     recorded, RR.HH.'s return of the store-credit batch (XLSX), and a sample product photo (PNG), for the presenter to import or
@@ -1558,7 +1559,10 @@ def asoc_account(session, code):
 def association_postings(operaciones, contador, member_ids, today, lot_number):
     """T-ASOC S6 (UC-ASO-080..081): two payroll savings are recorded (the members need an instruction first), then the accountant posts
     the savings and the applied lot to the ledger, choosing the ordinary-savings account and the cash account as the counterpart (the
-    seeds set only the employer's and the interest defaults). The last saving stays in the queue, so "Por contabilizar" has one."""
+    seeds set only the employer's and the interest defaults). The seeds' own records (the payroll, deposit and withdrawal of September and
+    October, 8 of them) are posted too: a month cannot close with a movement unposted (ASO_MOVEMENTS_UNPOSTED, UC-ASO-082), and the
+    months the script closes include theirs. The one left in the queue is the story's last saving, dated today (the open month), so
+    "Por contabilizar" has one."""
     for number, member_id in enumerate(member_ids, 1):
         operaciones.post("/association/members/%s/instructions" % member_id, {
             "effectiveMonth": "2020-03", "state": "HABILITADA", "baseSalary": 1_000_000, "ordinaryBps": 500,
@@ -1568,15 +1572,15 @@ def association_postings(operaciones, contador, member_ids, today, lot_number):
             "extraordinary": 0, "employer": 30_000})
     savings, counterpart = asoc_account(contador, ASOC_SAVINGS), asoc_account(contador, ASOC_COUNTERPART)
     queue = items(contador.get("/association/postings?state=UNPOSTED&size=200"))
-    ours = [m for m in queue if m["number"] == lot_number or m.get("memberId") in member_ids]
-    ours.sort(key=lambda m: (m["kind"] != "LOT", m["number"]))
-    left = ours[-1:] if any(m["kind"] == "SAVING" for m in ours) else []
+    ours = sorted(queue, key=lambda m: (m["kind"] != "LOT", m["date"], m["number"]))  # the whole queue: the tenant is the association's
+    today_savings = [m for m in ours if m["kind"] == "SAVING" and m["date"] == today and m.get("memberId") in member_ids]
+    left = today_savings[-1:]
     for movement in ours:
         if movement in left:
             continue
         # Accounts only (the amounts are the record's own): the account each editable line proposes, else the one chosen here.
         fields = {"SAVINGS_ORDINARY": ("ordinaryAccountId", savings), "COUNTERPART": ("counterpartAccountId", counterpart),
-                  "SAVINGS_EXTRAORDINARY": ("extraordinaryAccountId", None), "EMPLOYER_CONTRIBUTION": ("employerAccountId", None),
+                  "SAVINGS_EXTRAORDINARY": ("extraordinaryAccountId", savings), "EMPLOYER_CONTRIBUTION": ("employerAccountId", None),
                   "INTEREST": ("interestAccountId", None)}
         body = {}
         for line in movement["lines"]:
