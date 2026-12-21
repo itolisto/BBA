@@ -327,9 +327,10 @@ export class PaymentControlReportComponent implements OnInit {
   }
 
   protected mark(row: PaymentControlEmployee, report: PaymentControlResponse) {
+    // Held while the case is open: once Gerencia released it (RESUELTA) the employee is in a lot like the others and is read by her figures.
     return employeeMark(
       row,
-      report.heldCases.some((held) => held.employeeId === row.employeeId)
+      report.heldCases.some((held) => held.employeeId === row.employeeId && held.stage !== 'RESUELTA')
     );
   }
 
