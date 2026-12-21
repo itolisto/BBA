@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35152, L35198-L35219, L35255-L35259 (judicial, loan, fee, advance).
 
-**Implementation Status:** Stages 1 and 2 built (T-PRL-RUN RUN-4, 2026-12-20, backend only; the screen, TC-PRL-088-12, is stage 3): the advances (`advances` in the body, `RunDeductionService.decide` through `SalaryAdvances`, `PRL_SALARY_ADVANCE_REFUSED`, the line `ANTICIPO_EXTRAORDINARIO`, the NOM credit to the stored account, `settle` at the payment, `release` at discard and void, `unsettle` at void; tests `RunSalaryAdvanceApiTest` in `purchasing`, which owns the advance, TC-PRL-088-08..10) and, in stage 1, the judicial deduction, the fee and loan overrides: `RunDeductionService.saveDeductions`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219061900__prl_run_deductions` (`payroll_run_deduction`, its guard); TC-PRL-088-01..07, 088-11, 088-13.
+**Implementation Status:** Stages 1 and 2 built (T-PRL-RUN RUN-4, 2026-12-20, backend only; the screen, TC-PRL-088-12, is stage 3): the advances (`advances` in the body, `RunDeductionService.decide` through `SalaryAdvances`, `PRL_SALARY_ADVANCE_REFUSED`, the line `ANTICIPO_EXTRAORDINARIO`, the NOM credit to the stored account, `settle` at the payment, `release` at discard and void, `unsettle` at void; tests `RunSalaryAdvanceApiTest` in `purchasing`, which owns the advance, TC-PRL-088-08..10) and, in stage 1, the judicial deduction, the fee and loan overrides: `RunDeductionService.saveDeductions`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219062100__prl_run_deductions` (`payroll_run_deduction`, its guard); TC-PRL-088-01..07, 088-11, 088-13.
 
 #### Main Success Scenario (Basic Flow)
 

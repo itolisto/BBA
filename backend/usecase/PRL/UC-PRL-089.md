@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35124-L35139 (the ISR method and the operator's amount).
 
-**Implementation Status:** Built (T-PRL-RUN RUN-4 stage 1, 2026-12-20, backend only; whoever saves an ISR entry is recorded as a maker of the run, source `ISR`, BR-PRL-053, and can neither approve it nor release a held case of it): `RunDeductionService.saveIsr`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219061900__prl_run_deductions` (`payroll_run_isr_entry`, its guard); TC-PRL-089-01..06 (the screen, 089-07, is stage 3).
+**Implementation Status:** Built (T-PRL-RUN RUN-4 stage 1, 2026-12-20, backend only; whoever saves an ISR entry is recorded as a maker of the run, source `ISR`, BR-PRL-053, and can neither approve it nor release a held case of it): `RunDeductionService.saveIsr`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219062100__prl_run_deductions` (`payroll_run_isr_entry`, its guard); TC-PRL-089-01..06 (the screen, 089-07, is stage 3).
 
 #### Main Success Scenario (Basic Flow)
 
