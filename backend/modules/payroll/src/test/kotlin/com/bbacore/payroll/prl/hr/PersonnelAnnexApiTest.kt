@@ -4,6 +4,7 @@ import com.bbacore.payroll.export.PayrollExportPart
 import com.bbacore.payroll.prl.ControlFixtures
 import com.bbacore.payroll.prl.FileChangeFixtures
 import com.bbacore.payroll.prl.PrlPermissions
+import com.bbacore.payroll.prl.operator.OperatorFixtures
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
@@ -288,7 +289,7 @@ class PersonnelAnnexApiTest : AbstractApiTest() {
                     }
                 ControlFixtures.confirm(hr, period, frequency)
             }
-            return client.post("$runs/$run/$action", body, version(run))
+            return client.post("$runs/$run/$action", body ?: OperatorFixtures.forAction(action, client, run), version(run))
         }
 
         /** A run of the fortnight prepared and sent by human resources. */

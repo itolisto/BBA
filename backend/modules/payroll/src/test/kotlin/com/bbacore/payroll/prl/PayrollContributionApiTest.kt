@@ -2,6 +2,7 @@ package com.bbacore.payroll.prl
 
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
+import com.bbacore.payroll.prl.operator.OperatorFixtures
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
@@ -288,7 +289,8 @@ class PayrollContributionApiTest : AbstractApiTest() {
                 } else {
                     ""
                 }
-            return client.post("$runs/$run/$action$lot", body, mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\""))
+            val sent = body ?: OperatorFixtures.forAction(action, client, run)
+            return client.post("$runs/$run/$action$lot", sent, mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\""))
         }
 
         /** The entry of [run]'s live lot payment. */

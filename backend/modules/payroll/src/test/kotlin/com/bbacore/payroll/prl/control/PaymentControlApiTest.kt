@@ -2,6 +2,7 @@ package com.bbacore.payroll.prl.control
 
 import com.bbacore.payroll.prl.ControlFixtures
 import com.bbacore.payroll.prl.PrlPermissions
+import com.bbacore.payroll.prl.operator.OperatorFixtures
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
@@ -190,7 +191,7 @@ class PaymentControlApiTest : AbstractApiTest() {
             body: String? = null,
         ): ResultActions {
             val path = if (action == "payment/void") "$action${lotQ(run)}" else action
-            return client.post("$runs/$run/$path", body, version(run))
+            return client.post("$runs/$run/$path", body ?: OperatorFixtures.forAction(action, client, run), version(run))
         }
 
         private fun verifyBanks() {
