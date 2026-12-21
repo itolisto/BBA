@@ -3,6 +3,7 @@ package com.bbacore.association.aso
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.refuseVoidByAuthor
+import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -38,6 +39,7 @@ internal class AssociationSavingService(
     private val gate: AssociationGate,
     private val journal: AssociationJournal,
     private val postings: Postings,
+    private val sequences: NumberSequences,
     private val rates: AssociationRateService,
     private val instructions: InstructionsInForce,
     private val clock: Clock,
@@ -515,20 +517,8 @@ internal class AssociationSavingService(
     ): UUID {
         val now = clock.instant()
         val id = UuidV7.generate(now)
-        // One numbering at a time per company: the next number is one more than the highest (BR-NUM-002's exception, conflict #55).
-        jdbc
-            .sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
-            .param("key", "association.saving:" + TenantContext.require())
-            .query()
-            .singleRow()
-        val number =
-            jdbc
-                .sql(
-                    "SELECT 'AH-' || lpad((coalesce(max(substring(saving_number FROM 4)::bigint), 0) + 1)::text, 6, '0') " +
-                        "FROM association_saving WHERE tenant_id = :tenant",
-                ).param("tenant", TenantContext.require())
-                .query(String::class.java)
-                .single()
+        // BR-NUM-002: `AH-YYYY-NNNNNN` of the year of the record's date, from the company's counter (its row is the lock).
+        val number = sequences.next(SAVING_TYPE, date.year)
         try {
             jdbc
                 .sql(
@@ -670,6 +660,7 @@ internal class AssociationSavingService(
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
     private companion object {
+        const val SAVING_TYPE = "AH"
         const val VOID_DOCUMENT = "ASSOCIATION_SAVING"
         const val RENDIMIENTO = "RENDIMIENTO_AHORRO"
         const val ORDINARY_BPS = 300

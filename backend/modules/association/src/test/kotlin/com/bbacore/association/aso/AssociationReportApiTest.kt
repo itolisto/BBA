@@ -47,7 +47,8 @@ internal class AssociationReportApiTest : AssociationCollectionsApiBase() {
         exec(
             "INSERT INTO association_loan (id, tenant_id, folio, member_id, product, amount, rate_bps, band, policy, method, " +
                 "term_months, " +
-                "overrides, disbursement_date, purpose, created_by, updated_by) VALUES ('${UUID.randomUUID()}', '$tenant', 'SC-900001', " +
+                "overrides, disbursement_date, purpose, created_by, updated_by) VALUES ('${UUID.randomUUID()}', '$tenant', " +
+                "'SC-$NUM_YEAR-900001', " +
                 "'${member.id}', 'EXTRAFINANCIAMIENTO', 700000, 1200, 'HASTA_100K', 'TARIFARIO', 'CAPITAL_UNIFORME', 12, '[]'::jsonb, " +
                 "'$today', 'Compra', '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
         )
@@ -100,7 +101,7 @@ internal class AssociationReportApiTest : AssociationCollectionsApiBase() {
     @Test
     fun `TC-ASO-085-02 alerts first`() {
         val org = Org()
-        org.row("association_loan.reject", flag = true, ago = "'2 hours'", detail = """{"folio":"SC-000001"}""")
+        org.row("association_loan.reject", flag = true, ago = "'2 hours'", detail = """{"folio":"SC-$NUM_YEAR-000001"}""")
         org.row("association_exception.revoke", flag = true, ago = "'1 hour'")
         org.row("association_loan.update", flag = false, ago = "'30 minutes'")
         org.row("association_loan.reject", flag = true, ago = "'31 days'")
@@ -217,14 +218,14 @@ internal class AssociationReportApiTest : AssociationCollectionsApiBase() {
     fun `TC-ASO-087-01 the log by subject`() {
         val org = Org()
         val loan = UUID.randomUUID().toString()
-        org.row("association_loan.quote", subject = loan, ago = "'3 hours'", detail = """{"folio":"SC-000001"}""")
+        org.row("association_loan.quote", subject = loan, ago = "'3 hours'", detail = """{"folio":"SC-$NUM_YEAR-000001"}""")
         org.row("association_loan.receive", subject = loan, ago = "'2 hours'")
         org.row("association_loan.quote", subject = UUID.randomUUID().toString(), ago = "'1 hour'")
         org.row("association_lot.issue", type = "ASSOCIATION_LOT", subject = loan, ago = "'1 hour'")
         val answer = org.log(query = "?subjectType=ASSOCIATION_LOAN&subjectId=$loan").ok()
         val items = answer.read<List<Map<String, Any>>>("$.items")
         assertEquals(listOf("association_loan.receive", "association_loan.quote"), items.map { it["event"] })
-        assertEquals("SC-000001", (items[1]["detail"] as Map<*, *>)["folio"])
+        assertEquals("SC-$NUM_YEAR-000001", (items[1]["detail"] as Map<*, *>)["folio"])
         assertTrue(items.all { it["subjectId"] == loan && it["subjectType"] == "ASSOCIATION_LOAN" })
         assertEquals(
             1,

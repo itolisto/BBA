@@ -397,6 +397,8 @@ Designed 2026-12-19 (slice T-ASOC S4, stage 1; the migration `aso_loans`, ADR-00
 
 Built 2026-12-19: backend module `association` (package `com.bbacore.association.aso`), migration `aso_core`, the demo association's seeds `db/seeds/025_demo_asoc_profiles.sql`, `045_demo_asoc_chart.sql`, `075_demo_asoc_system_accounts.sql`, `105_demo_asoc_bank_accounts.sql` and `200_demo_association.sql`. Member numbering is one more than the highest, with no year (Open conflict #55 against BR-NUM-002). The member card's savings and loan totals join with their slices. Slice S2 stage 1 (2026-12-19, backend): migration `aso_savings` (`V20261219048500`), the savings records `AH-NNNNNN` (UC-ASO-020..026), the codes `association_saving.create` (`ASO_OPERACIONES`) and `association_saving.void` (`ASO_GERENCIA`), the demo's savings in `200_demo_association.sql`; savings numbers follow the same yearless exception as the members' (#55). Slice S2 stage 2 (2026-12-19, web): the screens "Ahorro por planilla" (`/asociacion/ahorro`, with the record dialog, HR's file and the void) and "Otros aportes y retiros" (`/asociacion/movimientos`), the member page's "Ahorros" card with the yield simulation, `web/e2e/aso.savings.spec.ts`.
 
+Numbering since 2026-12-21 (V338:Q17, closes Open conflict #55): every series of the association (`ASO`, `AH`, `SC`, `CT`, `PG`, `PR`, `SD`, `DS`, `CB`, `EX`, `RH`) is `TIPO-YYYY-NNNNNN` from `NumberSequences` (BR-NUM-002; migration `V20261219062400__aso_numbering`): UC-ASO-005, 020, 021, 040, 045, 047, 050, 053, 061, 066, 069 and 071 issue them; the advisory locks `association.member:`, `association.saving:` and `association.loan:` are gone; nothing is renumbered.
+
 ## Error Codes Used
 
 | Code | HTTP | Used by |

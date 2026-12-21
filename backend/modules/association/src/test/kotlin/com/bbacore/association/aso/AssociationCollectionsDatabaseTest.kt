@@ -47,7 +47,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             exec(
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, " +
                     "hired_on, affiliated_on, created_by) " +
-                    "VALUES ('$member', '$tenant', 'ASO-000001', 'E-1', 'Asociado demo 1', 'ACTIVO', '2019-01-10', '2020-02-15', '$creator')",
+                    "VALUES ('$member', '$tenant', 'ASO-$NUM_YEAR-000001', 'E-1', 'Asociado demo 1', 'ACTIVO', '2019-01-10', '2020-02-15', '$creator')",
                 "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id) " +
                     "VALUES ('$bank', '$tenant', 'Cuenta de prueba', 'Banco de prueba', 'MONETARIA', '1000000001', '${account(
                         "1110101",
@@ -154,7 +154,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             val credit = UUID.randomUUID().toString()
             val release = UUID.randomUUID().toString()
             val file = UUID.randomUUID().toString()
-            val contract = "CT-%06d".format(seed)
+            val contract = "CT-$NUM_YEAR-%06d".format(seed)
             exec(
                 "INSERT INTO association_loan (id, tenant_id, folio, member_id, product, amount, rate_bps, band," +
                     "policy, method, term_months, " +
@@ -186,7 +186,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
                 ),
                 up(
                     loan,
-                    "promissory_number = 'PG-${contract.takeLast(
+                    "promissory_number = 'PG-$NUM_YEAR-${contract.takeLast(
                         6,
                     )}', promissory_issue_place = 'Ciudad', promissory_payment_place = 'Ciudad', " +
                         "promissory_issued_on = '2026-12-15', promissory_issued_by = '$approver'",
@@ -248,7 +248,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             debit: UUID = account("112"),
             credit: UUID = account("1110101"),
             date: String = "2026-12-20",
-            reference: String = "DS-%06d".format(number),
+            reference: String = "DS-$NUM_YEAR-%06d".format(number),
             origin: String = "ASSOCIATION",
             lines: Int = 2,
         ): List<String> =
@@ -1266,7 +1266,8 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         version: Int = 7,
     ): String {
         val exceptionId = if (exception == null) "null" else "\"$exception\""
-        val who = """"loanNumber":"PR-000001","memberCode":"ASO-000001","memberName":"Asociado demo 1","product":"EXTRAFINANCIAMIENTO""""
+        val who =
+            """"loanNumber":"PR-$NUM_YEAR-000001","memberCode":"ASO-$NUM_YEAR-000001","memberName":"Asociado demo 1","product":"EXTRAFINANCIAMIENTO""""
         val plan = """"instalment":$instalment,"dueOn":"$due","planned":$planned,"expected":$expected,"exceptionId":$exceptionId"""
         return """{"loanId":"$loan",$who,$plan,"opening":$opening,"interest":$interest,"loanVersion":$version}"""
     }
@@ -1275,7 +1276,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
     private fun Org.lot(
         rows: List<String>,
         total: Long,
-        number: String = "RH-202701-001",
+        number: String = "RH-2027-000001",
         month: String = "2027-01",
         status: String = "EMITIDO",
         purpose: String = "association-lot-file",
@@ -1400,7 +1401,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             text: String,
             rows: List<String>,
             total: Long = rows.size * 103_000L,
-            number: String = "RH-202701-001",
+            number: String = "RH-2027-000001",
             month: String = "2027-01",
             purpose: String = "association-lot-file",
             part: String = "lote",
@@ -1417,7 +1418,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             "a row is the loan's next instalment of the month in the live plan",
             listOf(org.lotRow(loan, due = "2027-02-20")),
             month = "2027-02",
-            number = "RH-202702-001",
+            number = "RH-2027-000001",
         )
         bad(
             "a row is the loan's next instalment of the month in the live plan",
@@ -1426,7 +1427,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         )
         bad("its rows are one per loan and add up to the expected total", listOf(row), total = 103_001)
         bad("its rows are one per loan and add up to the expected total", listOf(row, row), total = 206_000)
-        bad("association_lot_number_month_ck", listOf(row), number = "RH-202702-001")
+        bad("association_lot_number_ck", listOf(row), number = "RH-202701-001")
         bad("the file is the lot's own attached XLSX", listOf(row), purpose = "association-lot-return")
         bad("the file is the lot's own attached XLSX", listOf(row), part = "retorno")
         bad(
@@ -1456,10 +1457,10 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         assertNull(org.refused(*org.lot(listOf(lowered), 50_000).second.toTypedArray()))
         // One open lot per month and per loan; an issued lot holds its loans.
         org.exec(*org.lot(listOf(lowered), 50_000, id = lot).second.toTypedArray())
-        org.bad("a loan is in one open lot only", *org.lot(listOf(lowered), 50_000, number = "RH-202701-002").second.toTypedArray())
+        org.bad("a loan is in one open lot only", *org.lot(listOf(lowered), 50_000, number = "RH-2027-000002").second.toTypedArray())
         org.bad(
             "association_lot_live_month_uq",
-            *org.lot(listOf(org.lotRow(other)), 103_000, number = "RH-202701-002").second.toTypedArray(),
+            *org.lot(listOf(org.lotRow(other)), 103_000, number = "RH-2027-000002").second.toTypedArray(),
         )
         // The loan takes payments from the lot only; no request, no decision, no revocation while the lot holds it.
         org.bad("the loan is in an open lot", org.payRow(loan, Pay(number = 5, seq = 1)))
@@ -1632,7 +1633,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             "UPDATE association_loan_payment SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '${clean.voider}', updated_by = '${clean.voider}', version = version + 1 WHERE id = '${pay.id}'",
         )
         val third = clean.live(2)
-        val (lot3, s3) = clean.lot(listOf(clean.lotRow(third)), 103_000, number = "RH-202701-002")
+        val (lot3, s3) = clean.lot(listOf(clean.lotRow(third)), 103_000, number = "RH-2027-000002")
         clean.exec(*s3.toTypedArray())
         clean.exec(send(lot3, clean.recorder))
         val (ret3, r3) = clean.returnRow(lot3, third)
@@ -1646,7 +1647,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         // The payments of an applied lot add up to the payroll entry's total: a lower deduction is a lower payment, with its reason.
         val fresh = Org()
         val fourth = fresh.live(1)
-        val (lot4, s4) = fresh.lot(listOf(fresh.lotRow(fourth)), 103_000, number = "RH-202701-001")
+        val (lot4, s4) = fresh.lot(listOf(fresh.lotRow(fourth)), 103_000, number = "RH-2027-000001")
         fresh.exec(*s4.toTypedArray())
         fresh.exec(send(lot4, fresh.recorder))
         val (ret4, r4) =
@@ -1811,7 +1812,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         assertEquals("ANULADO", org.text("SELECT status FROM association_lot WHERE id = '$lot'"))
         org.bad("a ANULADO lot does not change", lotUp(lot, "expected_total = 1", org.recorder))
         // A cancelled lot frees the month and its loans.
-        assertNull(org.refused(*org.lot(listOf(org.lotRow(loan)), 103_000, number = "RH-202701-002").second.toTypedArray()))
+        assertNull(org.refused(*org.lot(listOf(org.lotRow(loan)), 103_000, number = "RH-2027-000002").second.toTypedArray()))
     }
 
     @Test

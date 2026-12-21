@@ -74,10 +74,10 @@
 **Sample Response** `200`
 
 ```json
-{ "month": "2026-12", "rows": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-000012", "memberCode": "E-0001", "memberName": "Asociado de prueba 001",
+{ "month": "2026-12", "rows": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-2026-000012", "memberCode": "E-0001", "memberName": "Asociado de prueba 001",
     "product": "ORDINARIO", "instalment": 4, "dueOn": "2026-12-30", "planned": 450000, "expected": 450000, "exceptionId": null,
     "opening": 1650000, "interest": 13750, "arrears": 0, "warnings": [], "loanVersion": 7 } ],
-  "skipped": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000502", "loanNumber": "PR-000013", "memberName": "Asociado de prueba 002", "reason": "EARLIER_MONTH", "dueOn": "2026-11-30" } ],
+  "skipped": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000502", "loanNumber": "PR-2026-000013", "memberName": "Asociado de prueba 002", "reason": "EARLIER_MONTH", "dueOn": "2026-11-30" } ],
   "pendingExceptions": [], "openLot": null, "rowCount": 1, "expectedTotal": 450000, "canIssue": true }
 ```
 

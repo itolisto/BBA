@@ -99,7 +99,7 @@
 **Sample Response** `200`
 
 ```json
-{ "id": "0193d0a0-6e00-7a10-8c01-000000000901", "number": "EX-000001", "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-000012",
+{ "id": "0193d0a0-6e00-7a10-8c01-000000000901", "number": "EX-2026-000001", "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-2026-000012",
   "memberName": "Asociado de prueba 001", "instalment": 5, "dueOn": "2027-01-30", "planned": 450000, "amount": 100000, "reason": "EMERGENCIA_FAMILIAR",
   "reference": "SOL-2026-0031", "status": "AUTORIZADA", "route": "GERENCIA", "decidedBy": null, "decidedAt": null, "decidedWith": null, "decisionReference": null,
   "revokedBy": null, "revokedAt": null, "revokeReason": null, "createdAt": "2026-12-20T15:00:00Z", "createdBy": "0193d0a0-0000-7000-8000-0000000000a1", "version": 1 }

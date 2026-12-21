@@ -44,8 +44,8 @@ internal class DisbursementCommand(
  * loan, which posts its EG and moves the loan to `VIGENTE`, and its void. Plain SQL, the posting model of the payroll payment.
  *
  * Lock order (`V20261219060200__aso_disbursement`, the database's guards take the same): the disbursement: the loan `FOR NO KEY UPDATE`,
- * the member `FOR SHARE`, the bank account (`BankAccounts.markUsed`), the bank reference, the number `DS-` (the company's advisory lock
- * `association.loan:<tenant>`, after those row locks), `Postings.post`, the insert, then the loan's update. The void: the loan, the
+ * the member `FOR SHARE`, the bank account (`BankAccounts.markUsed`), the bank reference, the number `DS-` (the counter's own row
+ * of the disbursement's year, after those row locks), `Postings.post`, the insert, then the loan's update. The void: the loan, the
  * disbursement `FOR NO KEY UPDATE`, `Postings.voidFor`, `BankReferences.release` (a transfer's), the disbursement's update, the loan's.
  * The member's identity and payee are compared with the loan's frozen fingerprints by the SAME functions the credit and the release use
  * ([fingerprint], [payeeFingerprintOf]): the database cannot recompute them. The account number is never read into a param, an audit
@@ -102,7 +102,7 @@ internal class AssociationDisbursementService(
         val id = UuidV7.generate(clock.instant())
         val document = DocumentRef(DocumentType.ASSOCIATION_DISBURSEMENT, id)
         bankReferences.claim(bank.id, VoucherKind.valueOf(request.method), request.reference, document, session.userId)
-        val number = numbers.next(LoanSeries.DISBURSEMENT)
+        val number = numbers.next(LoanSeries.DISBURSEMENT, row.disbursedOn)
 
         // E14: the planned date's month must be open (BR-JRN-004); BR-JRN-018's late posting does not apply, so the period is asked strictly.
         postings.checkPeriod(row.disbursedOn)

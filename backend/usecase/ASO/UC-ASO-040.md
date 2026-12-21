@@ -2,7 +2,7 @@
 
 **Goal:** Save the terms of a loan for a member as a quote (`COTIZACION`) that the association can take through the credit workflow, numbered with a folio.
 
-**Description:** Body: UC-ASO-030's (`product`, `amount`, `disbursedOn`, `policy`, `vehicleNote`, `freeRateBps`, `termMonths`, `method`, `fee`, `customInstalments`, `maturity`, `dayBase`; BR-ASO-011..014) plus `memberId` and `purpose` (1-200 characters, the use of the credit). The quote is computed by the same service as the simulation (`AssociationLoanSimulationService`, reused and never copied), so what is saved is what the simulator showed. The member must be `ACTIVO` (`ASO_MEMBER_NOT_ACTIVE`). **A quote is a formal offer, so it needs a rate of the Board:** policy `LIBRE` (a free rate, simulation only) and a band with no rate at the disbursement date are refused `ASO_RATE_NOT_FORMALISABLE` (`params.reason` `FREE_RATE` or `BAND_UNDEFINED`, with `params.band`); every other refusal is the simulation's (`ASO_TERM_OUT_OF_RANGE`, `ASO_SEASON_INVALID`, `ASO_VEHICLE_NOTE_REQUIRED`, `ASO_AMOUNT_BELOW_TERM`, `ASO_INSTALMENT_BELOW_INTEREST`, `ASO_PLAN_SETTLES_EARLY`). The quote stores the frozen terms (`product`, `amount`, `rateBps`, `band`, `policy`, `vehicleNote`, `method`, `termMonths`, `fee`, the overrides, `disbursedOn`, `maturityOn`, `dayBase`, `purpose`), **never the plan**: it is computed again from the terms until the approval stores it (UC-ASO-043, UC-ASO-045). The loan is numbered with its folio `SC-NNNNNN` (BR-ASO-015). `Idempotency-Key` required. The planned date is not checked against today here (a quote may be saved for a date the reception then refuses, UC-ASO-044).
+**Description:** Body: UC-ASO-030's (`product`, `amount`, `disbursedOn`, `policy`, `vehicleNote`, `freeRateBps`, `termMonths`, `method`, `fee`, `customInstalments`, `maturity`, `dayBase`; BR-ASO-011..014) plus `memberId` and `purpose` (1-200 characters, the use of the credit). The quote is computed by the same service as the simulation (`AssociationLoanSimulationService`, reused and never copied), so what is saved is what the simulator showed. The member must be `ACTIVO` (`ASO_MEMBER_NOT_ACTIVE`). **A quote is a formal offer, so it needs a rate of the Board:** policy `LIBRE` (a free rate, simulation only) and a band with no rate at the disbursement date are refused `ASO_RATE_NOT_FORMALISABLE` (`params.reason` `FREE_RATE` or `BAND_UNDEFINED`, with `params.band`); every other refusal is the simulation's (`ASO_TERM_OUT_OF_RANGE`, `ASO_SEASON_INVALID`, `ASO_VEHICLE_NOTE_REQUIRED`, `ASO_AMOUNT_BELOW_TERM`, `ASO_INSTALMENT_BELOW_INTEREST`, `ASO_PLAN_SETTLES_EARLY`). The quote stores the frozen terms (`product`, `amount`, `rateBps`, `band`, `policy`, `vehicleNote`, `method`, `termMonths`, `fee`, the overrides, `disbursedOn`, `maturityOn`, `dayBase`, `purpose`), **never the plan**: it is computed again from the terms until the approval stores it (UC-ASO-043, UC-ASO-045). The loan is numbered with its folio `SC-YYYY-NNNNNN` (BR-ASO-015). `Idempotency-Key` required. The planned date is not checked against today here (a quote may be saved for a date the reception then refuses, UC-ASO-044).
 
 | Field | Value |
 |---|---|
@@ -11,13 +11,13 @@
 
 **Preconditions:** Permission `association_loan.create`; the member exists in the company.
 
-**Postconditions (Success):** A loan `COTIZACION`, version 1, numbered `SC-NNNNNN`, with its terms and no instalment rows; `association_loan.quote` in the log and the audit (INFO; the detail carries the folio, the member's number, the product, the amount, the rate and the dates, never the purpose).
+**Postconditions (Success):** A loan `COTIZACION`, version 1, numbered `SC-YYYY-NNNNNN`, with its terms and no instalment rows; `association_loan.quote` in the log and the audit (INFO; the detail carries the folio, the member's number, the product, the amount, the rate and the dates, never the purpose).
 
 **Rules:** BR-ASO-003, BR-ASO-011, BR-ASO-012, BR-ASO-013, BR-ASO-014, BR-ASO-015
 
 **Prototype:** V338's association layer (`ASOC338` L42359-42410 the stage and its guard, L42129-42133 and L42232 the numbers, L41989-41996 the rate at the date; the list `docs/decisions/lists/v338/T-ASOC.md`, "S4: The credit workflow and the disbursement"): ported with the deliberate changes of the list's notes (the plan is exact, the quote stores the terms and never the plan, the folio is a series of the company).
 
-**Counts:** none (a create; the folio is the highest plus one under a lock, not a counter).
+**Counts:** none (a create).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -27,7 +27,7 @@
 | 2 | System | System runs the checks of "Every authenticated request" and validates the body's shape and combination (UC-ASO-030's, plus `memberId` and `purpose`) |
 | 3 | System | System locks the member `FOR SHARE` and checks that it is `ACTIVO` (BR-ASO-003) |
 | 4 | System | System checks the term or season, takes the band and the rate in force at `disbursedOn`, and computes the plan to check its limits (BR-ASO-011..014); a `LIBRE` policy or a band with no rate is refused (BR-ASO-012) |
-| 5 | System | System takes the advisory lock `association.loan:<tenant>` and numbers the quote: the highest folio of the company plus one, no year (BR-ASO-015; Open conflict #55) |
+| 5 | System | System takes the next `SC-YYYY-NNNNNN` of the quote's year counter and numbers the quote (BR-ASO-015, BR-NUM-002) |
 | 6 | System | System inserts the loan `COTIZACION` with the frozen terms, writes the log and the audit event |
 | 7 | System | System answers `201` with the loan, its `ETag` and `Location` |
 
@@ -130,8 +130,8 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-ASO-040-01 | A quote of each product | An `ACTIVO` member; the seeded agreements | `POST` a `FINANCIAMIENTO`, an `EXTRAFINANCIAMIENTO`, a `BONO14` (June) and an `AGUINALDO` (August) quote | `201` each | `COTIZACION`, version 1, `ETag` 1, `Location`; the folio is `SC-NNNNNN`; the terms (rate, band, dates, day base, purpose) are stored; **no instalment row exists**; `GET` UC-ASO-043 computes the plan from the terms | api |
-| TC-ASO-040-02 | The folio: no year, one more than the highest, per company | Two companies; a loan with folio `SC-000007` | A quote in each company; two quotes at once (two threads) | `201` | The first company's is `SC-000008`, the second's `SC-000001`; the concurrent quotes get distinct consecutive folios (the advisory lock); a discarded or rejected loan's folio is never reused | api |
+| TC-ASO-040-01 | A quote of each product | An `ACTIVO` member; the seeded agreements | `POST` a `FINANCIAMIENTO`, an `EXTRAFINANCIAMIENTO`, a `BONO14` (June) and an `AGUINALDO` (August) quote | `201` each | `COTIZACION`, version 1, `ETag` 1, `Location`; the folio is `SC-YYYY-NNNNNN`; the terms (rate, band, dates, day base, purpose) are stored; **no instalment row exists**; `GET` UC-ASO-043 computes the plan from the terms | api |
+| TC-ASO-040-02 | The folio `SC-YYYY-NNNNNN`: one more than the year's counter, per company | Two companies; a loan with folio `SC-2026-000007` | A quote in each company; two quotes at once (two threads) | `201` | The first company's is `SC-2026-000008`, the second's `SC-2026-000001`; the concurrent quotes get distinct consecutive folios (the counter's row lock); a discarded or rejected loan's folio is never reused | api |
 | TC-ASO-040-03 | The quote equals the simulation | The same body sent to UC-ASO-030 | The quote, and the simulation | `201`; `200` | The quote's computed plan (UC-ASO-043) equals the simulation's row by row (the one service, never a copy), for each method and with overrides | api |
 | TC-ASO-040-04 | A free rate or a band with no rate is not formalised | The middle band has no rate | `LIBRE` with a rate; `TARIFARIO` for an amount in the middle band; `VEHICULO` while the vehicle band has no agreement | `422`; `422`; `422` | `ASO_RATE_NOT_FORMALISABLE` with `params.reason` `FREE_RATE`, then `BAND_UNDEFINED` with `params.band`; no loan row is written | api |
 | TC-ASO-040-05 | The member must be `ACTIVO` | Members `POR_CONFIRMAR`, `INACTIVO` and `ACTIVO` | A quote for each | `422`; `422`; `201` | `ASO_MEMBER_NOT_ACTIVE` with `params.status`; nothing stored for the first two | api |

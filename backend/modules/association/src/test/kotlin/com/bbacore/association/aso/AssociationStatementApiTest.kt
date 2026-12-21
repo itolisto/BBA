@@ -399,7 +399,7 @@ internal class AssociationStatementApiTest : AssociationCollectionsApiBase() {
         val full = org.copy(member.id, viewer).ok().body()
         assertEquals(
             1,
-            Regex("CB-[0-9]{6}")
+            Regex("CB-[0-9]{4}-[0-9]{6}")
                 .findAll(html)
                 .map { it.value }
                 .toSet()
@@ -407,7 +407,7 @@ internal class AssociationStatementApiTest : AssociationCollectionsApiBase() {
         )
         assertEquals(
             2,
-            Regex("CB-[0-9]{6}")
+            Regex("CB-[0-9]{4}-[0-9]{6}")
                 .findAll(full)
                 .map { it.value }
                 .toSet()

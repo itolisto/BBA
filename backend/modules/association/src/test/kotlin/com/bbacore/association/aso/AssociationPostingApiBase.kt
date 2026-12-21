@@ -55,7 +55,7 @@ internal abstract class AssociationPostingApiBase : AssociationLotApiBase() {
         employer: Long = if (kind == "PLANILLA") 30_000 else 0,
     ): String {
         val id = UUID.randomUUID().toString()
-        val number = "AH-%06d".format(900_000 + ++savings)
+        val number = "AH-$NUM_YEAR-%06d".format(900_000 + ++savings)
         val channel = if (kind == "PLANILLA") "NULL" else "'CAJA'"
         val salary = if (kind == "PLANILLA") "1000000" else "NULL"
         exec(

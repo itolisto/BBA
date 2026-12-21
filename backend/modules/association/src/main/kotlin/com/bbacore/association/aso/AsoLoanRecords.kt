@@ -5,6 +5,7 @@ import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
 import com.bbacore.association.loan.LoanMethod
 import com.bbacore.association.loan.LoanProduct
+import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.files.FileStorage
@@ -415,79 +416,69 @@ internal class LoanRow(
         }
 }
 
-/** The numbered series of a company's loans (BR-ASO-015, BR-ASO-018, BR-ASO-020): the prefix and the column that holds the number. */
+/**
+ * The numbered series of a company's loans (BR-ASO-015, BR-ASO-018, BR-ASO-020, BR-ASO-021, BR-ASO-022, BR-ASO-028): the type each takes
+ * from `numbering` (BR-NUM-002), so a number is `TIPO-YYYY-NNNNNN`. The year each takes is the date the number is given on: see
+ * [LoanNumbers].
+ */
 internal enum class LoanSeries(
     val prefix: String,
-    val column: String,
-    val table: String = "association_loan",
 ) {
-    FOLIO("SC", "folio"),
-    CONTRACT("CT", "contract_number"),
-    PROMISSORY("PG", "promissory_number"),
+    /** The quote's folio, the quote's date. */
+    FOLIO("SC"),
+
+    /** The contract's number, the credit's approval. */
+    CONTRACT("CT"),
+
+    /** The pagaré's number, its issue. */
+    PROMISSORY("PG"),
 
     /** From the release's second signature (BR-ASO-020): the loan's number and its disbursement order's. */
-    LOAN_NUMBER("PR", "loan_number"),
-    ORDER("SD", "order_number"),
+    LOAN_NUMBER("PR"),
+    ORDER("SD"),
 
-    /** From the disbursement (BR-ASO-021): `DS-NNNNNN`, a voided one's number is never reused. */
-    DISBURSEMENT("DS", "number", "association_disbursement"),
+    /** From the disbursement (BR-ASO-021): the disbursement's date; a voided one's number is never reused. */
+    DISBURSEMENT("DS"),
 
-    /** A payment, manual or a lot's row (BR-ASO-022): `CB-NNNNNN`, a voided one's number is never reused. */
-    PAYMENT("CB", "number", "association_loan_payment"),
+    /** A payment, manual or a lot's row (BR-ASO-022): the payment's date; a voided one's number is never reused. */
+    PAYMENT("CB"),
 
-    /** An instalment exception (BR-ASO-028): `EX-NNNNNN`. */
-    EXCEPTION("EX", "number", "association_instalment_exception"),
+    /** An instalment exception (BR-ASO-028): the request's date. */
+    EXCEPTION("EX"),
 }
 
 /**
- * The numbers `SC-`, `CT-`, `PG-`, `PR-`, `SD-`, `DS-`, `CB-` and `EX-` `NNNNNN` (BR-ASO-015, BR-ASO-018, BR-ASO-020, BR-ASO-021): one more than the company's highest, no year, under
- * the advisory lock `association.loan:<tenant>` that every series shares (BR-NUM-002's exception, conflict #55). Lock order: the
- * caller's row locks first (the member, then the loan), this one after.
+ * The numbers of the association's series (BR-NUM-002, V338:Q17, 2026-12-21): `SC`, `CT`, `PG`, `PR`, `SD`, `DS`, `CB`, `EX` and the HR
+ * lots' `RH` are `TIPO-YYYY-NNNNNN` from `NumberSequences`, the counter of the company, type and year, locked by its own row until the
+ * caller's transaction ends (the advisory lock of the company and the `max + 1` reads are gone). The caller gives the year
+ * of the date the series is counted on and takes its row locks first (the member, then the loan), the counter after.
  */
 @Component
 internal class LoanNumbers(
-    private val jdbc: JdbcClient,
+    private val sequences: NumberSequences,
 ) {
-    fun next(series: LoanSeries): String {
-        lock()
-        return jdbc
-            .sql(
-                "SELECT '${series.prefix}-' || lpad((coalesce(max(substring(${series.column} FROM 4)::bigint), 0) + 1)::text, 6, '0') " +
-                    "FROM ${series.table} WHERE tenant_id = :tenant",
-            ).param("tenant", TenantContext.require())
-            .query(String::class.java)
-            .single()
-    }
+    fun next(
+        series: LoanSeries,
+        date: LocalDate,
+    ): String = sequences.next(series.prefix, date.year)
 
     /**
-     * The number of an HR lot of [month] (`YYYY-MM`), `RH-YYYYMM-NNN` (BR-ASO-024): one more than the month's highest, three digits at
-     * least, a cancelled lot's number never reused. The same advisory lock as [next]; the caller's row locks come first.
+     * The number of an HR lot of [month] (`YYYY-MM`), `RH-YYYY-NNNNNN` of the month's year (BR-ASO-024): a cancelled lot's number is never
+     * reused. The month is its own column, no longer read from the number.
      */
-    fun nextLot(month: String): String {
-        lock()
-        return peekLot(month)
-    }
+    fun nextLot(month: String): String = sequences.next(LOT_TYPE, yearOf(month))
 
-    /** The number [nextLot] would give now, with no lock: step 1 of an issue, which `nextLot` confirms under the lock. */
-    fun peekLot(month: String): String {
-        val prefix = "RH-" + month.replace("-", "") + "-"
-        return jdbc
-            .sql(
-                "SELECT CAST(:prefix AS text) || lpad((coalesce(max(substring(number FROM 11)::bigint), 0) + 1)::text, 3, '0') " +
-                    "FROM association_lot WHERE tenant_id = :tenant AND month = :month",
-            ).param("prefix", prefix)
-            .param("tenant", TenantContext.require())
-            .param("month", month)
-            .query(String::class.java)
-            .single()
-    }
+    /**
+     * The number [nextLot] would give now, with no lock: step 1 of an issue, which `nextLot` repeats in the issue's own transaction and
+     * compares (another lot of the year taking the number first refuses the issue, nothing written: the file is released).
+     */
+    fun peekLot(month: String): String = sequences.peek(LOT_TYPE, yearOf(month))
 
-    private fun lock() {
-        jdbc
-            .sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
-            .param("key", "association.loan:" + TenantContext.require())
-            .query()
-            .singleRow()
+    private fun yearOf(month: String): Int = month.substring(0, YEAR_DIGITS).toInt()
+
+    private companion object {
+        const val LOT_TYPE = "RH"
+        const val YEAR_DIGITS = 4
     }
 }
 

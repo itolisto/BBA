@@ -98,7 +98,7 @@
 **Sample Response** `200`
 
 ```json
-{ "id": "0193d0a0-6d00-7a10-8c01-000000000802", "number": "CB-000002", "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-000012", "seq": 1,
+{ "id": "0193d0a0-6d00-7a10-8c01-000000000802", "number": "CB-2026-000002", "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-2026-000012", "seq": 1,
   "kind": "CUOTA", "lotId": null, "exceptionId": null, "paidOn": "2026-12-20", "reference": "REC-2026-0457", "instalment": 4, "planned": 450000, "requested": 450000,
   "amount": 450000, "interest": 13750, "capital": 436250, "reason": null, "lines": [ { "instalment": 4, "interest": 13750, "capital": 436250 } ],
   "standing": { "balanceBefore": 1650000, "balanceAfter": 1213750, "interestDueBefore": 0, "interestDueAfter": 0, "arrearsBefore": 0, "arrearsAfter": 0 },

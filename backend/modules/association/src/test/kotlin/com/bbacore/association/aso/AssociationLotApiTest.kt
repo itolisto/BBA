@@ -172,7 +172,7 @@ internal class AssociationLotApiTest : AssociationLotApiBase() {
         val before = loans.map { org.loanRow(it) }
         val body = org.issueBody(month)
         val answer = org.issue(month, body = body).created()
-        val prefix = "RH-" + month.replace("-", "") + "-001"
+        val prefix = "RH-" + month.take(4) + "-000001"
         assertEquals(prefix, answer.read<String>("$.number"))
         assertEquals("EMITIDO", answer.read<String>("$.status"))
         assertEquals(3, answer.read<Int>("$.rowCount"))
@@ -362,10 +362,10 @@ internal class AssociationLotApiTest : AssociationLotApiBase() {
     /** Four lots written as the owner (their making is UC-ASO-061's): 2026-10 and 2026-11 sent, 2026-12 cancelled then issued again. */
     private fun Org.fourLots(): List<String> =
         listOf(
-            writeLot("2026-10", "ENVIADO", "RH-202610-001"),
-            writeLot("2026-11", "ENVIADO", "RH-202611-001"),
-            writeLot("2026-12", "ANULADO", "RH-202612-001"),
-            writeLot("2026-12", "EMITIDO", "RH-202612-002"),
+            writeLot("2026-10", "ENVIADO", "RH-2026-000001"),
+            writeLot("2026-11", "ENVIADO", "RH-2026-000002"),
+            writeLot("2026-12", "ANULADO", "RH-2026-000003"),
+            writeLot("2026-12", "EMITIDO", "RH-2026-000004"),
         )
 
     @Test

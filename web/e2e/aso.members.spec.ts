@@ -74,7 +74,7 @@ test.describe('UC-ASO-003..010 The member master', () => {
     await dialog.getByTestId('save-member').click();
 
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
-    await expect(page.locator('bba-page-header')).toContainText(/ASO-\d{6}/);
+    await expect(page.locator('bba-page-header')).toContainText(/ASO-\d{4}-\d{6}/);
     await expect(page.getByTestId('member-status')).toHaveText('Por confirmar');
     await expect(page.getByTestId('profile')).toContainText('Analista');
     await expect(page.getByTestId('no-instruction')).toBeVisible();

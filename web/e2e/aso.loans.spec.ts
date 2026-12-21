@@ -146,7 +146,7 @@ test.describe('UC-ASO-040 Save a quote from the simulator', () => {
 
     // The loan's page opens: a quote with its folio, the simulated terms and the plan the server computes from them.
     await expect(page).toHaveURL(/\/asociacion\/solicitudes\/[0-9a-f-]{36}$/);
-    await expect(page.getByRole('heading', { level: 1, name: /^SC-\d{6}$/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^SC-\d{4}-\d{6}$/ })).toBeVisible();
     await expect(page.getByTestId('loan-status')).toHaveText('Cotización');
     await expect(page.getByTestId('terms')).toContainText('Q 10,000.00');
     await expect(page.getByTestId('terms')).toContainText('14.50 %');

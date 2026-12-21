@@ -2,7 +2,7 @@
 
 **Goal:** Issue the promissory note of an approved loan with its places of issue and of payment, numbered, once.
 
-**Description:** Body: `issuePlace` and `paymentPlace` (1-100 characters each, both required). `If-Match` required. The loan must be `APROBADO` (`ASO_LOAN_STATUS_INVALID`) and hold no pagaré yet: issuing twice is `ASO_PROMISSORY_ALREADY_ISSUED` (409, `params.number` the issued pagaré's). The pagaré is numbered `PG-NNNNNN` (one more than the company's highest, no year, under the advisory lock `association.loan:<tenant>` taken after the loan's lock; Open conflict #55) and stores its places and the date of issue, today. It carries the approved terms by reference: the loan's terms are immutable, so the document UC-ASO-048 prints for it shows the approved terms and the same `termsHash`. The signed file, its hash and the release are stage 2's (UC-ASO-049..051). The status stays `APROBADO`. The approval also issues it when it is given the places (UC-ASO-045 A3).
+**Description:** Body: `issuePlace` and `paymentPlace` (1-100 characters each, both required). `If-Match` required. The loan must be `APROBADO` (`ASO_LOAN_STATUS_INVALID`) and hold no pagaré yet: issuing twice is `ASO_PROMISSORY_ALREADY_ISSUED` (409, `params.number` the issued pagaré's). The pagaré is numbered `PG-YYYY-NNNNNN` (from the counter of `PG-` of the year of the issue, today, BR-NUM-002; its row is the lock, taken after the loan's lock) and stores its places and the date of issue, today. It carries the approved terms by reference: the loan's terms are immutable, so the document UC-ASO-048 prints for it shows the approved terms and the same `termsHash`. The signed file, its hash and the release are stage 2's (UC-ASO-049..051). The status stays `APROBADO`. The approval also issues it when it is given the places (UC-ASO-045 A3).
 
 | Field | Value |
 |---|---|
@@ -11,7 +11,7 @@
 
 **Preconditions:** Permission `association_loan.create`; the loan is `APROBADO` with no pagaré; the version the client read.
 
-**Postconditions (Success):** The loan holds `PG-NNNNNN`, its places and `promissoryIssuedOn`, version one higher; `association_loan.promissory_issue` in the log and the audit (INFO; folio, contract number, pagaré number and date, never the places).
+**Postconditions (Success):** The loan holds `PG-YYYY-NNNNNN`, its places and `promissoryIssuedOn`, version one higher; `association_loan.promissory_issue` in the log and the audit (INFO; folio, contract number, pagaré number and date, never the places).
 
 **Rules:** BR-ASO-015, BR-ASO-018
 
@@ -26,7 +26,7 @@
 | 1 | Web | Web sends `POST /api/v1/association/loans/{id}/promissory-note` with the two places and `If-Match` |
 | 2 | System | System runs the checks of "Every authenticated request" and validates the body |
 | 3 | System | System locks the loan `FOR NO KEY UPDATE`, checks the version, that it is `APROBADO` and that it holds no pagaré |
-| 4 | System | System takes the advisory lock `association.loan:<tenant>` and numbers the pagaré (BR-ASO-018) |
+| 4 | System | System takes the next `PG-YYYY-NNNNNN` of its year's counter and numbers the pagaré (BR-ASO-018) |
 | 5 | System | System stores the number, the places and today's date, writes the log and the audit event |
 | 6 | System | System answers `200` with the loan and its new `ETag` |
 
@@ -82,7 +82,7 @@ none.
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-ASO-047-01 | The pagaré of an approved loan | A loan `APROBADO` with no pagaré | `POST` with two places | `200` | `promissory` holds `PG-NNNNNN` (one more than the highest, no year, a series apart from `SC-` and `CT-`), the places and today's date; the loan's terms and plan are unchanged; status `APROBADO`; `association_loan.promissory_issue` audited | api |
+| TC-ASO-047-01 | The pagaré of an approved loan | A loan `APROBADO` with no pagaré | `POST` with two places | `200` | `promissory` holds `PG-YYYY-NNNNNN` (the next of the year's counter, a series apart from `SC-` and `CT-`), the places and today's date; the loan's terms and plan are unchanged; status `APROBADO`; `association_loan.promissory_issue` audited | api |
 | TC-ASO-047-02 | A second issue is refused | A loan with its pagaré (issued by UC-ASO-047 or with the approval) | `POST` again with the current version | `409` | `ASO_PROMISSORY_ALREADY_ISSUED` with `params.number`; nothing changes | api |
 | TC-ASO-047-03 | Only an approved loan | Loans `COTIZACION`, `EN_APROBACION`, `RECHAZADO`, `DESCARTADO` | `POST` on each | `409` each | `ASO_LOAN_STATUS_INVALID` with `params.status` and `params.action` `PROMISSORY_ISSUE` | api |
 | TC-ASO-047-04 | The places, the version, the numbers under concurrency | A loan `APROBADO`; two approved loans | A place of 0 or 101 characters; one place only; a stale `If-Match`; none; two issues at once on two loans | `400`; `400`; `412`; `428`; `200` each | `VALIDATION_FAILED`; `VERSION_CONFLICT` with `params.current`; `VERSION_REQUIRED`; distinct consecutive `PG-` numbers | api |

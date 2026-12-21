@@ -38,8 +38,8 @@ internal class PaymentCommand(
  * payment's guard, the revision's guard, the loan's guard and the agreements at commit), so a refusal from it is a bug here and is never
  * caught. S5 posts nothing: no `Postings` call, `entry_id` stays empty.
  *
- * Lock order (`V20261219061000__aso_collections`): the payment: the loan `FOR NO KEY UPDATE`, the advisory lock `association.loan:<tenant>`
- * (`CB-`), the payment's insert, an extra payment's revision rows in number order, the loan's conditional update; an open lot is read in a
+ * Lock order (`V20261219061000__aso_collections`): the payment: the loan `FOR NO KEY UPDATE`, the counter of `CB-`
+ * (its own row, the payment date's year), the payment's insert, an extra payment's revision rows in number order, the loan's conditional update; an open lot is read in a
  * plain query after the loan's lock, never locked (a lot's apply takes the lot, then the loans). The void: the payment's loan id read
  * unlocked, the loan, the payment `FOR NO KEY UPDATE`, the payment's update, the loan's update.
  */
@@ -154,7 +154,7 @@ internal class AssociationPaymentService(
             }
 
         val id = UuidV7.generate(clock.instant())
-        val number = numbers.next(LoanSeries.PAYMENT)
+        val number = numbers.next(LoanSeries.PAYMENT, request.paidOn)
         val now = clock.instant().toSqlTimestamp()
         val by = session.userId
         jdbc

@@ -80,9 +80,9 @@ Nothing is written. Text is in codes; the web translates.
 { "association": "Asociación demo", "generatedOn": "2026-12-20",
   "tiles": { "requests": 3, "pendingApprovals": { "credits": 1, "releases": 1, "exceptions": 1, "lotCancellations": 0, "total": 3 }, "outstandingCapital": 5400000, "alerts": 2 },
   "alerts": [ { "id": "0193d0a0-6d00-7a10-8c01-000000000901", "at": "2026-12-19T15:00:00Z", "actorId": "0193d0a0-6d00-7a10-8c01-000000000011", "seat": null,
-                "event": "association_loan.reject", "subjectType": "ASSOCIATION_LOAN", "subjectId": "0193d0a0-5a00-7a10-8c01-000000000502", "flagged": true, "detail": { "folio": "SC-000002" } } ],
+                "event": "association_loan.reject", "subjectType": "ASSOCIATION_LOAN", "subjectId": "0193d0a0-5a00-7a10-8c01-000000000502", "flagged": true, "detail": { "folio": "SC-2026-000002" } } ],
   "alertsTruncated": false,
-  "loans": [ { "id": "0193d0a0-5a00-7a10-8c01-000000000501", "folio": "SC-000001", "loanNumber": "PR-000001", "memberNumber": "ASO-000001", "memberName": "Asociado demo 1",
+  "loans": [ { "id": "0193d0a0-5a00-7a10-8c01-000000000501", "folio": "SC-2026-000001", "loanNumber": "PR-2026-000001", "memberNumber": "ASO-2026-000001", "memberName": "Asociado demo 1",
                "product": "EXTRAFINANCIAMIENTO", "amount": 1200000, "status": "VIGENTE", "route": "GERENCIA", "approvedAt": "2026-11-01T15:00:00Z",
                "signatures": [ { "seat": "PRESIDENCIA", "signerId": "0193d0a0-5a00-7a10-8c01-000000000021", "signedAt": "2026-11-05T15:00:00Z" } ] } ],
   "log": [], "logTruncated": false }

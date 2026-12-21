@@ -15,7 +15,7 @@ describe('the statement date (UC-ASO-083)', () => {
 
 describe('the statement helpers', () => {
   it('names the copy and its path', () => {
-    expect(copyFallbackName('ASO-000001', '2026-12-20')).toBe('estado-de-cuenta-ASO-000001-2026-12-20.html');
+    expect(copyFallbackName('ASO-2026-000001', '2026-12-20')).toBe('estado-de-cuenta-ASO-2026-000001-2026-12-20.html');
     expect(copyPath('abc')).toBe('/api/v1/association/members/abc/statement/copy');
   });
 });

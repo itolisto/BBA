@@ -2,7 +2,7 @@
 
 **Goal:** Record the money a member deposits to, or withdraws from, its ordinary or extraordinary savings outside payroll.
 
-**Description:** Fields: `kind` (`DEPOSITO` or `RETIRO`), `channel` (`CAJA`, `BANCO` or `TRANSFERENCIA`), `date` (not in the future, not before the affiliation), `reference` (1-60 characters), `ordinary` and `extraordinary` (cents, magnitudes: 0 or more, at least one above 0; a withdrawal is stored negative). The member is `ACTIVO`. A withdrawal never takes the ordinary or the extraordinary running balance below zero at the end of any date: the member's `REGISTRADO` records are replayed in date order from the new record's date, the new one included, and within one date every record counts before the check (BR-ASO-008). The record is numbered `AH-NNNNNN`. Nothing is posted here (slice S6). `Idempotency-Key` required.
+**Description:** Fields: `kind` (`DEPOSITO` or `RETIRO`), `channel` (`CAJA`, `BANCO` or `TRANSFERENCIA`), `date` (not in the future, not before the affiliation), `reference` (1-60 characters), `ordinary` and `extraordinary` (cents, magnitudes: 0 or more, at least one above 0; a withdrawal is stored negative). The member is `ACTIVO`. A withdrawal never takes the ordinary or the extraordinary running balance below zero at the end of any date: the member's `REGISTRADO` records are replayed in date order from the new record's date, the new one included, and within one date every record counts before the check (BR-ASO-008). The record is numbered `AH-YYYY-NNNNNN`. Nothing is posted here (slice S6). `Idempotency-Key` required.
 
 | Field | Value |
 |---|---|

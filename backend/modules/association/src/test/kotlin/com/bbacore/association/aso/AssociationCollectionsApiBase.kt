@@ -179,7 +179,7 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
             val member = Member(id, "Asociado demo $members", "E-$members")
             exec(
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, hired_on, affiliated_on, " +
-                    "created_by) VALUES ('$id', '$tenant', 'ASO-${members.toString().padStart(6, '0')}', 'E-$members', " +
+                    "created_by) VALUES ('$id', '$tenant', 'ASO-$NUM_YEAR-${members.toString().padStart(6, '0')}', 'E-$members', " +
                     "'${member.name}', 'ACTIVO', '2019-01-10', '2020-02-15', '${UUID.randomUUID()}')",
             )
             return member
@@ -207,7 +207,7 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
             val release = UUID.randomUUID().toString()
             val file = UUID.randomUUID().toString()
             val num = "%06d".format(loans)
-            val contract = "CT-$num"
+            val contract = "CT-$NUM_YEAR-$num"
             val creator = UUID.randomUUID().toString()
             val analyst = UUID.randomUUID().toString()
             val approver = UUID.randomUUID().toString()
@@ -220,7 +220,8 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
                 listOf(
                     "INSERT INTO association_loan (id, tenant_id, folio, member_id, product, amount, rate_bps, band, policy, method, " +
                         "term_months, overrides, disbursement_date, purpose, created_by, updated_by) VALUES ('$loan', '$tenant', " +
-                        "'SC-$num', '${member.id}', 'EXTRAFINANCIAMIENTO', $amount, $RATE, 'HASTA_100K', 'TARIFARIO', '${method.name}', " +
+                        "'SC-$NUM_YEAR-$num', '${member.id}', 'EXTRAFINANCIAMIENTO', $amount, $RATE, 'HASTA_100K', " +
+                        "'TARIFARIO', '${method.name}', " +
                         "$term, '[]'::jsonb, '$planned', 'Compra', '$creator', '$creator')",
                     round(credit, "ASOC_CREDIT", loan),
                     step(credit, "SUBMIT", analyst),
@@ -250,7 +251,8 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
                     ),
                     up(
                         loan,
-                        "promissory_number = 'PG-$num', promissory_issue_place = 'Ciudad', promissory_payment_place = 'Ciudad', " +
+                        "promissory_number = 'PG-$NUM_YEAR-$num', promissory_issue_place = 'Ciudad', " +
+                            "promissory_payment_place = 'Ciudad', " +
                             "promissory_issued_on = '${planned.minusDays(5)}', promissory_issued_by = '$approver'",
                         4,
                         approver,
@@ -282,9 +284,10 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
                     step(release, "APPROVE", s2.id),
                     up(
                         loan,
-                        "status = 'AUTORIZADO', loan_number = 'PR-$num', order_number = 'SD-$num', payee_fingerprint = '${sha(
-                            "payee",
-                        )}', " +
+                        "status = 'AUTORIZADO', loan_number = 'PR-$NUM_YEAR-$num', order_number = 'SD-$NUM_YEAR-$num', " +
+                            "payee_fingerprint = '${sha(
+                                "payee",
+                            )}', " +
                             "released_at = '$secondAt'",
                         6,
                         s2.id,
@@ -299,7 +302,7 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
                     else -> statements.size
                 }
             exec(*statements.take(cut).toTypedArray())
-            return Triple(loan, "PR-$num", plan)
+            return Triple(loan, "PR-$NUM_YEAR-$num", plan)
         }
 
         /** A loan left at [stage] (see `authorised`), whose round of that stage is open; no disbursement. */
@@ -333,7 +336,7 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
         ): Pair<String, String> {
             val id = UUID.randomUUID().toString()
             val file = UUID.randomUUID().toString()
-            val number = "RH-${month.replace("-", "")}-001"
+            val number = "RH-${month.take(4)}-9000${month.takeLast(2)}"
             val rows =
                 (
                     if (held.isEmpty()) {

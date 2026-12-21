@@ -2,7 +2,7 @@
 
 **Goal:** Freeze the month's due instalments as one lot of discounts for HR and build the file HR receives.
 
-**Description:** `POST /api/v1/association/deduction-lots` with `Idempotency-Key` (required) and the body `{month, loans}`: `month` (`YYYY-MM`) and `loans`, 1 to 2 000 entries of what the preview showed, `{loanId, version, instalment, expected}`. The caller needs `association_lot.create` (held in the demo association by `ASO_OPERACIONES` and `ADMIN`; provisional). **Lock order** (`backend/CLAUDE.md`): the loans of the preview and of the recomputation in id order `FOR SHARE`, then the company's advisory lock `association.loan:<tenant>` (the number), then the checks and the insert. In that order the issue **checks**: no lot of the month is `EMITIDO` or `ENVIADO` (`ASO_LOT_OPEN_FOR_MONTH`, `params.lotId`, `params.number`, `params.status`; the database holds one live lot per month by a unique index); no exception due in the month is `PENDIENTE` (`ASO_LOT_PENDING_EXCEPTIONS`, `params.count`, `params.exceptionIds` up to 20); **and that the rows recomputed now are the rows the caller saw**: the same loans, each with the same version, instalment and expected amount (`ASO_LOT_LOANS_CHANGED`, `params.count`, `params.loanIds` up to 20: a loan changed, or one appeared or left). It then numbers the lot `RH-YYYYMM-NNN` (NNN from 001 within the month, a cancelled lot keeping its number), builds the XLSX (sheet `Descuentos`, rows 1 to 4 the title, the lot's number, the month and the total, **headers on row 5, columns A to J**: Lote, Código, Asociado, Préstamo, Producto, Cuota, Vencimiento, Solicitado, Descontado, Motivo; one row per loan from row 6, `Solicitado` the expected amount in quetzales with two decimals, `Descontado` and `Motivo` left empty for HR), stores it as the lot's own file (`FileStorage.put`, purpose `association-lot-file`, part `lote`, owned by the lot's id) and inserts the lot `EMITIDO` with its **frozen rows** (the preview's row fields, never changed after) and `expected_total`. The database re-proves it: every row's loan is `VIGENTE`, due in the month, at the instalment the live plan says, the member active, no other open lot holds it, the total is the sum (BR-ASO-024). Nothing posts: the lot's `entry_id` stays empty until S6. The audit event is `association_lot.issue` (INFO, the lot's number, the month, the row count and the total) with a log row. The answer is `201` with `LotResponse` (UC-ASO-075's), `Location` and `ETag`. A repeated request with the same key and body answers the first result; the same key with another body is `IDEMPOTENCY_KEY_REUSED`.
+**Description:** `POST /api/v1/association/deduction-lots` with `Idempotency-Key` (required) and the body `{month, loans}`: `month` (`YYYY-MM`) and `loans`, 1 to 2 000 entries of what the preview showed, `{loanId, version, instalment, expected}`. The caller needs `association_lot.create` (held in the demo association by `ASO_OPERACIONES` and `ADMIN`; provisional). **Lock order** (`backend/CLAUDE.md`): the loans of the preview and of the recomputation in id order `FOR SHARE`, then the counter of `RH-` of the month's year (the number, taken in step 3 and compared with the one step 1 previewed), then the checks and the insert. In that order the issue **checks**: no lot of the month is `EMITIDO` or `ENVIADO` (`ASO_LOT_OPEN_FOR_MONTH`, `params.lotId`, `params.number`, `params.status`; the database holds one live lot per month by a unique index); no exception due in the month is `PENDIENTE` (`ASO_LOT_PENDING_EXCEPTIONS`, `params.count`, `params.exceptionIds` up to 20); **and that the rows recomputed now are the rows the caller saw**: the same loans, each with the same version, instalment and expected amount (`ASO_LOT_LOANS_CHANGED`, `params.count`, `params.loanIds` up to 20: a loan changed, or one appeared or left). It then numbers the lot `RH-YYYY-NNNNNN` (the next of the counter of the month's year, BR-NUM-002; a cancelled lot keeping its number; step 1 previews the number with `peek` for the file and step 3 takes it with `next` in the issue's transaction and compares it with the previewed one: another lot of the year taking it in between answers `ASO_LOT_LOANS_CHANGED` with `params.count` 0, nothing written, the file released, and a retry issues; the month is the lot's own column, not read from the number), builds the XLSX (sheet `Descuentos`, rows 1 to 4 the title, the lot's number, the month and the total, **headers on row 5, columns A to J**: Lote, Código, Asociado, Préstamo, Producto, Cuota, Vencimiento, Solicitado, Descontado, Motivo; one row per loan from row 6, `Solicitado` the expected amount in quetzales with two decimals, `Descontado` and `Motivo` left empty for HR), stores it as the lot's own file (`FileStorage.put`, purpose `association-lot-file`, part `lote`, owned by the lot's id) and inserts the lot `EMITIDO` with its **frozen rows** (the preview's row fields, never changed after) and `expected_total`. The database re-proves it: every row's loan is `VIGENTE`, due in the month, at the instalment the live plan says, the member active, no other open lot holds it, the total is the sum (BR-ASO-024). Nothing posts: the lot's `entry_id` stays empty until S6. The audit event is `association_lot.issue` (INFO, the lot's number, the month, the row count and the total) with a log row. The answer is `201` with `LotResponse` (UC-ASO-075's), `Location` and `ETag`. A repeated request with the same key and body answers the first result; the same key with another body is `IDEMPOTENCY_KEY_REUSED`.
 
 | Field | Value |
 |---|---|
@@ -11,7 +11,7 @@
 
 **Preconditions:** Permission `association_lot.create`; the month has no open lot and no pending exception; at least one loan is due.
 
-**Postconditions (Success):** One `association_lot` `EMITIDO` with its frozen rows, its file stored (`ATTACHED`, part `lote`), its number `RH-YYYYMM-NNN`; `association_lot.issue` in the audit and the log. No loan changes.
+**Postconditions (Success):** One `association_lot` `EMITIDO` with its frozen rows, its file stored (`ATTACHED`, part `lote`), its number `RH-YYYY-NNNNNN`; `association_lot.issue` in the audit and the log. No loan changes.
 
 **Rules:** BR-ASO-024
 
@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on a month; the lot's rows are one jsonb value, the `row_count` and `expected_total` are written with it, not counters).
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-061-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The XLSX is stored by `FileStorage.put`, which runs in no transaction, so the issue is three steps (the rows and the number, the file, the insert under the loans' `FOR SHARE` and the advisory lock). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-061-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The XLSX is stored by `FileStorage.put`, which runs in no transaction, so the issue is three steps (the rows and the number, the file, the insert under the loans' `FOR SHARE` and the counter's row). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate). Numbering since 2026-12-21 (V338:Q17): `TIPO-YYYY-NNNNNN` from `NumberSequences` (migration `V20261219062400__aso_numbering`).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -27,7 +27,7 @@
 |---|---|---|
 | 1 | Web | Sends `POST /api/v1/association/deduction-lots` with `Idempotency-Key` and the preview's loans |
 | 2 | System | System runs the checks of "Every authenticated request" and validates the body |
-| 3 | System | Locks the loans in id order `FOR SHARE`, then takes the advisory lock of the company's `RH-` number |
+| 3 | System | Locks the loans in id order `FOR SHARE`, then takes the next `RH-` number of the month's year (`next`; step 1 only previewed it with `peek`) |
 | 4 | System | Checks that no lot of the month is open, that no exception of the month is pending, and that the recomputed rows are the ones sent |
 | 5 | System | Numbers the lot, builds the XLSX and stores it as the lot's file |
 | 6 | System | Inserts the lot `EMITIDO` with its frozen rows; the database's guard re-proves each row |
@@ -95,7 +95,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A lot `ANULADO` frees the month and its loans: the new lot takes the next number of the month (`RH-202612-002`) |
+| 1 | System | A lot `ANULADO` frees the month and its loans: the new lot takes the next number of the year (`RH-2026-000002`) |
 
 
 #### API Endpoint
@@ -111,12 +111,12 @@
 **Sample Response** `201`
 
 ```json
-{ "id": "0193d0a0-6b00-7a10-8c01-000000000601", "number": "RH-202612-001", "month": "2026-12", "status": "EMITIDO", "rowCount": 1,
+{ "id": "0193d0a0-6b00-7a10-8c01-000000000601", "number": "RH-2026-000001", "month": "2026-12", "status": "EMITIDO", "rowCount": 1,
   "expectedTotal": 450000, "sentReference": null, "sentAt": null, "cancelPending": false, "appliedAt": null,
-  "rows": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-000012", "memberCode": "E-0001", "memberName": "Asociado de prueba 001",
+  "rows": [ { "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-2026-000012", "memberCode": "E-0001", "memberName": "Asociado de prueba 001",
     "product": "ORDINARIO", "instalment": 4, "dueOn": "2026-12-30", "planned": 450000, "expected": 450000, "exceptionId": null,
     "opening": 1650000, "interest": 13750, "arrears": 0, "loanVersion": 7 } ],
-  "returns": [], "cancel": null, "payments": [], "history": [ { "action": "association_lot.issue", "at": "2026-12-20T15:00:00Z", "actorId": "0193d0a0-0000-7000-8000-0000000000a1", "flagged": false, "detail": { "number": "RH-202612-001", "rows": 1, "total": 450000 } } ],
+  "returns": [], "cancel": null, "payments": [], "history": [ { "action": "association_lot.issue", "at": "2026-12-20T15:00:00Z", "actorId": "0193d0a0-0000-7000-8000-0000000000a1", "flagged": false, "detail": { "number": "RH-2026-000001", "rows": 1, "total": 450000 } } ],
   "createdAt": "2026-12-20T15:00:00Z", "createdBy": "0193d0a0-0000-7000-8000-0000000000a1", "version": 1 }
 ```
 
@@ -126,9 +126,9 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-ASO-061-01 | The lot and its file | Three loans due in 2026-12, one with an authorised exception | `POST` with the preview's three loans | `201` | `RH-202612-001`, `EMITIDO`, `rowCount` 3, `expectedTotal` the sum of the expected amounts; the rows frozen as previewed; the file `ATTACHED` with part `lote` and purpose `association-lot-file`; the audit `association_lot.issue` and one log row; the loans unchanged (version, standing) | api |
+| TC-ASO-061-01 | The lot and its file | Three loans due in 2026-12, one with an authorised exception | `POST` with the preview's three loans | `201` | `RH-2026-000001`, `EMITIDO`, `rowCount` 3, `expectedTotal` the sum of the expected amounts; the rows frozen as previewed; the file `ATTACHED` with part `lote` and purpose `association-lot-file`; the audit `association_lot.issue` and one log row; the loans unchanged (version, standing) | api |
 | TC-ASO-061-02 | The XLSX | The lot of TC-ASO-061-01 | Read the stored file | Sheet `Descuentos` | Headers on row 5 columns A to J exactly (Lote, Código, Asociado, Préstamo, Producto, Cuota, Vencimiento, Solicitado, Descontado, Motivo); three data rows from row 6; `Solicitado` is the expected amount; `Descontado` and `Motivo` empty; no formula; the member's identity hash, bank details, e-mail and phone absent | api |
-| TC-ASO-061-03 | One live lot per month | An `EMITIDO` lot of the month; a lot `ANULADO` of another month; an `APLICADO` lot of the month | `POST` for the month | `409`; `201` | `ASO_LOT_OPEN_FOR_MONTH` with the lot's number and status; after the lot is cancelled (UC-ASO-068) the new lot is `RH-202612-002`; two concurrent issues leave one lot and one `409` | api |
+| TC-ASO-061-03 | One live lot per month | An `EMITIDO` lot of the month; a lot `ANULADO` of another month; an `APLICADO` lot of the month | `POST` for the month | `409`; `201` | `ASO_LOT_OPEN_FOR_MONTH` with the lot's number and status; after the lot is cancelled (UC-ASO-068) the new lot is `RH-2026-000002`; two concurrent issues leave one lot and one `409` | api |
 | TC-ASO-061-04 | Pending exceptions | A `PENDIENTE` exception on a loan due in the month | `POST` | `409` | `ASO_LOT_PENDING_EXCEPTIONS` with `params.count` 1 and the exception's id; after it is decided the issue succeeds and asks the authorised amount | api |
 | TC-ASO-061-05 | The loans changed since the preview | A preview; then a loan's exception is authorised; then a loan's version moves; a loan sent that is not due | `POST` each | `409` | `ASO_LOT_LOANS_CHANGED` with `params.loanIds` naming the loan; nothing written, no file left stored | api |
 | TC-ASO-061-06 | Body, key and idempotency | No body (`MALFORMED_REQUEST`); an empty `loans`; a loan twice; an unknown field; no key; the same key and body; the same key with another body | `POST` each | `400`; `400`; `400`; `400`; `400`; `201`; `422` | `MALFORMED_REQUEST` for no body; `VALIDATION_FAILED` with `TOO_SHORT`, `NOT_UNIQUE`, `UNKNOWN_FIELD`; the repeat answers the first lot and issues no second; `IDEMPOTENCY_KEY_REUSED` | api |

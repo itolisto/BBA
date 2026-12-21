@@ -2,7 +2,7 @@
 
 **Goal:** Register an associate.
 
-**Description:** Required: `employerCode` (1 to 20 characters, unique) and `name` (1 to 200). Optional: `legacyCode` (unique), `position`, `area`, `workEmail`, `phone`, `address`, `hiredOn`, `affiliatedOn`, `leftOn`, `status` (`POR_CONFIRMAR` by default). The member is numbered `ASO-NNNNNN`, one more than the company's highest (one numbering at a time per company; the number has no year: Open conflict #55 against BR-NUM-002, decided provisionally under V338:Q6). The bank details have their own use cases (UC-ASO-007, UC-ASO-008). `Idempotency-Key` required.
+**Description:** Required: `employerCode` (1 to 20 characters, unique) and `name` (1 to 200). Optional: `legacyCode` (unique), `position`, `area`, `workEmail`, `phone`, `address`, `hiredOn`, `affiliatedOn`, `leftOn`, `status` (`POR_CONFIRMAR` by default). The member is numbered `ASO-YYYY-NNNNNN`, from the company's counter of the year of the creation (BR-NUM-002, decided by the user 2026-12-21, V338:Q17; the counter's row is the lock, so two creations at once take two numbers). The bank details have their own use cases (UC-ASO-007, UC-ASO-008). `Idempotency-Key` required.
 
 | Field | Value |
 |---|---|
@@ -75,10 +75,10 @@ none.
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-ASO-005-01 | Numbered one more than the highest | Two members | `POST` a third | `201` | `ASO-000002` after the first; `Location`; `ETag` `"1"`; an audit event with the number | api |
+| TC-ASO-005-01 | Numbered one more than the highest | Two members | `POST` a third | `201` | `ASO-2026-000002` after the first; `Location`; `ETag` `"1"`; an audit event with the number | api |
 | TC-ASO-005-02 | Unique codes | A member with an employer code and a legacy code | `POST` with the same employer code; with the same legacy code | `409` | `ASO_EMPLOYER_CODE_DUPLICATE` with `params.field` | api |
 | TC-ASO-005-03 | The status and the dates agree | none | `ACTIVO` with no affiliation; with a hire date after it; with a future one; `INACTIVO` with no leaving date; a leaving date on `POR_CONFIRMAR` | `422` | `ASO_MEMBER_DATES_INVALID` with each `params.rule`; a valid `ACTIVO` is created | api |
 | TC-ASO-005-04 | The body is validated | none | No employer code; empty fields; a reader | `400`; `403` | `VALIDATION_FAILED` | api |
-| TC-ASO-005-05 | Registered on screen | The operator on the master | "Nuevo asociado" without the employer's code; then with it | Screen | The dialog asks for the code; the member opens on its page, numbered `ASO-NNNNNN`, `Por confirmar` (`aso.members.spec.ts`) | e2e |
+| TC-ASO-005-05 | Registered on screen | The operator on the master | "Nuevo asociado" without the employer's code; then with it | Screen | The dialog asks for the code; the member opens on its page, numbered `ASO-YYYY-NNNNNN`, `Por confirmar` (`aso.members.spec.ts`) | e2e |
 
 ---

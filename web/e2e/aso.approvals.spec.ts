@@ -134,9 +134,9 @@ test.describe('UC-ASO-045 UC-ASO-046 The credit decision', () => {
       await expect(rowOf(page, loan.folio)).toHaveCount(0);
       const approved = await loanById(page, loan.id);
       expect(approved.status).toBe('APROBADO');
-      expect(approved.contractNumber).toMatch(/^CT-\d+$/);
+      expect(approved.contractNumber).toMatch(/^CT-\d{4}-\d{6}$/);
       // The places were given, so the pagaré was issued with the approval.
-      expect(approved.promissory?.number).toMatch(/^PG-\d+$/);
+      expect(approved.promissory?.number).toMatch(/^PG-\d{4}-\d{6}$/);
     });
   });
 
@@ -218,8 +218,8 @@ test.describe('UC-ASO-050 UC-ASO-051 The release', () => {
       await expect(rowOf(treasury, loan.folio)).toHaveCount(0);
       const authorised = await loanById(treasury, loan.id);
       expect(authorised.status).toBe('AUTORIZADO');
-      expect(authorised.loanNumber).toMatch(/^PR-\d+$/);
-      expect(authorised.orderNumber).toMatch(/^SD-\d+$/);
+      expect(authorised.loanNumber).toMatch(/^PR-\d{4}-\d{6}$/);
+      expect(authorised.orderNumber).toMatch(/^SD-\d{4}-\d{6}$/);
       expect(authorised.signatures).toHaveLength(2);
     });
   });

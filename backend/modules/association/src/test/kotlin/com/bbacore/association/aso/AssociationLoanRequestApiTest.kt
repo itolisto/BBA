@@ -89,7 +89,10 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
                 }
             exec(
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, hired_on, affiliated_on, " +
-                    "left_on, created_by) VALUES ('$id', '$tenant', 'ASO-${members.toString().padStart(6, '0')}', 'E-$members', " +
+                    "left_on, created_by) VALUES ('$id', '$tenant', 'ASO-$NUM_YEAR-${members.toString().padStart(
+                        6,
+                        '0',
+                    )}', 'E-$members', " +
                     "'Asociado demo $members', '$status', $dates, '$analyst')",
             )
             if (extra.isNotEmpty()) exec("UPDATE association_member SET $extra WHERE id = '$id'")
@@ -184,7 +187,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         /** The loan approved with its computed plan stored (what UC-ASO-045 will do); the contract number is [contract]. */
         fun toApproved(
             id: String,
-            contract: String = "CT-000001",
+            contract: String = "CT-$NUM_YEAR-000001",
         ): String {
             val round = toReview(id)
             val plan = get(id).read<List<Map<String, Any>>>("$.plan.instalments")
@@ -221,7 +224,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
             val result = linkedMapOf<String, String>()
             result["COTIZACION"] = loan()
             result["EN_APROBACION"] = loan().also { toReview(it) }
-            result["APROBADO"] = loan().also { toApproved(it, "CT-000001") }
+            result["APROBADO"] = loan().also { toApproved(it, "CT-$NUM_YEAR-000001") }
             result["RECHAZADO"] = loan().also { toRejected(it) }
             result["DESCARTADO"] = loan().also { discard(it).ok() }
             return result
@@ -281,7 +284,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
             assertEquals("/api/v1/association/loans/$id", answer.andReturn().response.getHeader("Location"))
             assertEquals("COTIZACION", answer.read<String>("$.status"))
             assertEquals(1, answer.read<Int>("$.version"))
-            assertTrue(Regex("SC-\\d{6}").matches(answer.read<String>("$.folio")))
+            assertTrue(Regex("SC-\\d{4}-\\d{6}").matches(answer.read<String>("$.folio")))
             folios += answer.read<String>("$.folio")
             assertEquals("Compra de enseres", answer.read<String>("$.purpose"))
             assertNull(answer.read<Any?>("$.plan"))
@@ -289,7 +292,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
             val computed = org.get(id).ok()
             assertEquals("COMPUTED", computed.read<String>("$.plan.source"))
         }
-        assertEquals(listOf("SC-000001", "SC-000002", "SC-000003", "SC-000004"), folios)
+        assertEquals(listOf("SC-$NUM_YEAR-000001", "SC-$NUM_YEAR-000002", "SC-$NUM_YEAR-000003", "SC-$NUM_YEAR-000004"), folios)
         val rows =
             org.query(
                 "SELECT product, rate_bps, band, term_months, maturity_date::text AS maturity, day_base FROM association_loan ORDER BY folio",
@@ -309,18 +312,24 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-ASO-040-02 the folio has no year, is one more than the highest and is per company`() {
+    fun `TC-ASO-040-02 the folio is SC-YYYY-NNNNNN, one more than the year's counter, and is per company`() {
         val org = Org()
         val other = Org()
         val member = org.member()
         org.exec(
             "INSERT INTO association_loan (tenant_id, folio, member_id, product, amount, rate_bps, band, policy, method, term_months, " +
-                "disbursement_date, purpose, created_by, updated_by) VALUES ('${org.tenant}', 'SC-000007', '$member', " +
+                "disbursement_date, purpose, created_by, updated_by) VALUES ('${org.tenant}', 'SC-$NUM_YEAR-000007', '$member', " +
                 "'EXTRAFINANCIAMIENTO', " +
                 "300000, 1200, 'HASTA_100K', 'TARIFARIO', 'VENCIDA', 3, '2026-12-20', 'Compra', '${org.analyst}', '${org.analyst}')",
         )
-        assertEquals("SC-000008", org.quote(org.body(member)).created().read<String>("$.folio"))
-        assertEquals("SC-000001", other.quote(other.body(other.member())).created().read<String>("$.folio"))
+        // The counter of the year (BR-NUM-002), not the highest folio, gives the next one.
+        org.exec(
+            "DO ${'$'}${'$'} BEGIN FOR i IN 1..7 LOOP INSERT INTO number_sequence (tenant_id, type, year, last_value) " +
+                "VALUES ('${org.tenant}', 'SC', $NUM_YEAR, 1) ON CONFLICT (tenant_id, type, year) " +
+                "DO UPDATE SET last_value = number_sequence.last_value + 1; END LOOP; END ${'$'}${'$'}",
+        )
+        assertEquals("SC-$NUM_YEAR-000008", org.quote(org.body(member)).created().read<String>("$.folio"))
+        assertEquals("SC-$NUM_YEAR-000001", other.quote(other.body(other.member())).created().read<String>("$.folio"))
         // Two quotes at once take distinct, consecutive folios.
         val second = signedIn(org.tenant, CREATE)
         val folios =
@@ -331,11 +340,11 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
                     assertEquals(201, it.status)
                     JsonPath.read<String>(it.contentAsString, "$.folio")
                 }
-        assertEquals(listOf("SC-000009", "SC-000010"), folios.sorted())
+        assertEquals(listOf("SC-$NUM_YEAR-000009", "SC-$NUM_YEAR-000010"), folios.sorted())
         // A discarded loan's folio is not reused.
         val last = org.loan(member)
         org.discard(last).ok()
-        assertEquals("SC-000012", org.quote(org.body(member)).created().read<String>("$.folio"))
+        assertEquals("SC-$NUM_YEAR-000012", org.quote(org.body(member)).created().read<String>("$.folio"))
     }
 
     @Test
@@ -463,7 +472,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         assertEquals(first.body(), again.body())
         assertEquals(1, org.query("SELECT 1 FROM association_loan").size)
         org.quote(org.body(member, amount = 2_000_000), key = key).code(422, "IDEMPOTENCY_KEY_REUSED")
-        assertEquals("SC-000002", org.quote(body).created().read<String>("$.folio"))
+        assertEquals("SC-$NUM_YEAR-000002", org.quote(body).created().read<String>("$.folio"))
     }
 
     @Test
@@ -499,7 +508,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         val after = events.single().after!!
         assertEquals(UUID.fromString(org.operatorId), events.single().actorId)
         assertEquals(UUID.fromString(id), events.single().entityId)
-        listOf("SC-000001", "ASO-000001", "FINANCIAMIENTO", "2000000", "900", "2026-06-01").forEach {
+        listOf("SC-$NUM_YEAR-000001", "ASO-$NUM_YEAR-000001", "FINANCIAMIENTO", "2000000", "900", "2026-06-01").forEach {
             assertTrue(after.contains(it), "the event holds $it: $after")
         }
         assertFalse(after.contains("text-of"))
@@ -509,7 +518,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
                     "SELECT detail::text AS detail FROM association_log WHERE event = 'association_loan.quote'",
                 ).single()["detail"] as String
         assertFalse(log.contains("text-of"))
-        assertTrue(log.contains("SC-000001"))
+        assertTrue(log.contains("SC-$NUM_YEAR-000001"))
     }
 
     // UC-ASO-041
@@ -656,7 +665,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
             )
         org.patch(id, """{"purpose":"text-of-purpose","vehicleNote":"text-of-note"}""").ok()
         val after = auditEvents(org.tenant, "association_loan.update").single().after!!
-        assertTrue(after.contains("purpose") && after.contains("vehicleNote") && after.contains("SC-000001"))
+        assertTrue(after.contains("purpose") && after.contains("vehicleNote") && after.contains("SC-$NUM_YEAR-000001"))
         listOf("text-of", "first-").forEach { assertFalse(after.contains(it)) }
         val log =
             org
@@ -676,9 +685,18 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         val ids = listOf(org.loan(a), org.loan(b), org.loan(a), org.loan(b), org.loan(a))
         org.discard(ids[1]).ok()
         val answer = org.operator.get(base).ok()
-        assertEquals(listOf("SC-000005", "SC-000004", "SC-000003", "SC-000002", "SC-000001"), answer.read<List<String>>("$.items[*].folio"))
+        assertEquals(
+            listOf(
+                "SC-$NUM_YEAR-000005",
+                "SC-$NUM_YEAR-000004",
+                "SC-$NUM_YEAR-000003",
+                "SC-$NUM_YEAR-000002",
+                "SC-$NUM_YEAR-000001",
+            ),
+            answer.read<List<String>>("$.items[*].folio"),
+        )
         assertEquals(5, answer.read<Int>("$.page.total"))
-        assertEquals("ASO-000001", answer.read<String>("$.items[4].memberNumber"))
+        assertEquals("ASO-$NUM_YEAR-000001", answer.read<String>("$.items[4].memberNumber"))
         assertEquals("Asociado demo 1", answer.read<String>("$.items[4].memberName"))
         val row = answer.read<Map<String, Any?>>("$.items[0]")
         listOf("plan", "history", "purpose", "analysisText", "vehicleNote", "round").forEach { assertFalse(row.containsKey(it), it) }
@@ -716,10 +734,10 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
                 .get(base, *query)
                 .ok()
                 .read<List<String>>("$.items[*].folio")
-        assertEquals(listOf("SC-000003", "SC-000001"), folios("memberId" to a))
-        assertEquals(listOf("SC-000003", "SC-000002"), folios("status" to "COTIZACION", "status" to "APROBADO"))
-        assertEquals(listOf("SC-000002"), folios("product" to "BONO14"))
-        assertEquals(listOf("SC-000003"), folios("memberId" to a, "status" to "APROBADO", "product" to "EXTRAFINANCIAMIENTO"))
+        assertEquals(listOf("SC-$NUM_YEAR-000003", "SC-$NUM_YEAR-000001"), folios("memberId" to a))
+        assertEquals(listOf("SC-$NUM_YEAR-000003", "SC-$NUM_YEAR-000002"), folios("status" to "COTIZACION", "status" to "APROBADO"))
+        assertEquals(listOf("SC-$NUM_YEAR-000002"), folios("product" to "BONO14"))
+        assertEquals(listOf("SC-$NUM_YEAR-000003"), folios("memberId" to a, "status" to "APROBADO", "product" to "EXTRAFINANCIAMIENTO"))
         assertEquals(
             2,
             org.operator
@@ -739,7 +757,13 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         val answer = org.operator.get(base, "sort" to "status").ok()
         assertEquals(ids, answer.read<List<String>>("$.items[*].id"))
         assertEquals(
-            listOf("SC-000005", "SC-000004", "SC-000003", "SC-000002", "SC-000001"),
+            listOf(
+                "SC-$NUM_YEAR-000005",
+                "SC-$NUM_YEAR-000004",
+                "SC-$NUM_YEAR-000003",
+                "SC-$NUM_YEAR-000002",
+                "SC-$NUM_YEAR-000001",
+            ),
             org.operator
                 .get(base, "sort" to "-amount")
                 .ok()
@@ -770,10 +794,10 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         org.operator.get(base, "size" to "0").code(400, "PAGE_SIZE_INVALID")
         val first = org.operator.get(base, "page" to "1", "size" to "2", "sort" to "folio").ok()
         assertTrue(first.read<Boolean>("$.page.hasNext"))
-        assertEquals(listOf("SC-000001", "SC-000002"), first.read<List<String>>("$.items[*].folio"))
+        assertEquals(listOf("SC-$NUM_YEAR-000001", "SC-$NUM_YEAR-000002"), first.read<List<String>>("$.items[*].folio"))
         val third = org.operator.get(base, "page" to "3", "size" to "2", "sort" to "folio").ok()
         assertFalse(third.read<Boolean>("$.page.hasNext"))
-        assertEquals(listOf("SC-000005"), third.read<List<String>>("$.items[*].folio"))
+        assertEquals(listOf("SC-$NUM_YEAR-000005"), third.read<List<String>>("$.items[*].folio"))
     }
 
     @Test
@@ -813,7 +837,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         assertNull(answer.read<Any?>("$.round"))
         assertNull(answer.read<Any?>("$.analysisText"))
         assertEquals(listOf("association_loan.quote"), answer.read<List<String>>("$.history[*].action"))
-        assertEquals("ASO-000001", answer.read<String>("$.memberNumber"))
+        assertEquals("ASO-$NUM_YEAR-000001", answer.read<String>("$.memberNumber"))
         assertEquals(org.operatorId, answer.read<String>("$.createdBy"))
     }
 
@@ -822,13 +846,13 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         val org = Org()
         val id = org.loan(body = org.body(org.member(), "EXTRAFINANCIAMIENTO", 900_000, extra = org.term(5)))
         val before = org.get(id).ok().read<Any>("$.plan.instalments")
-        val round = org.toApproved(id, "CT-000009")
+        val round = org.toApproved(id, "CT-$NUM_YEAR-000009")
         val answer = org.get(id).ok()
         assertEquals("STORED", answer.read<String>("$.plan.source"))
         assertEquals(before, answer.read<Any>("$.plan.instalments"))
         assertEquals("APROBADO", answer.read<String>("$.status"))
         assertEquals("GERENCIA", answer.read<String>("$.approvalRoute"))
-        assertEquals("CT-000009", answer.read<String>("$.contractNumber"))
+        assertEquals("CT-$NUM_YEAR-000009", answer.read<String>("$.contractNumber"))
         assertEquals(org.approver, answer.read<String>("$.approvedBy"))
         assertNull(answer.read<Any?>("$.route"))
         assertEquals(round, answer.read<String>("$.round.id"))
@@ -900,18 +924,18 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         val org = Org()
         val first = org.loan()
         val second = org.loan()
-        org.toApproved(first, "CT-000001")
-        org.toApproved(second, "CT-000002")
+        org.toApproved(first, "CT-$NUM_YEAR-000001")
+        org.toApproved(second, "CT-$NUM_YEAR-000002")
         val planBefore = org.get(first).read<Any>("$.plan")
         val answer = org.issue(first).ok().andExpect(header().string("ETag", "\"4\""))
         assertEquals("APROBADO", answer.read<String>("$.status"))
-        assertEquals("PG-000001", answer.read<String>("$.promissory.number"))
+        assertEquals("PG-$NUM_YEAR-000001", answer.read<String>("$.promissory.number"))
         assertEquals("Ciudad de Guatemala", answer.read<String>("$.promissory.issuePlace"))
         assertEquals("Guatemala", answer.read<String>("$.promissory.paymentPlace"))
         assertEquals(today.toString(), answer.read<String>("$.promissory.issuedOn"))
-        assertEquals("SC-000001", answer.read<String>("$.folio"))
+        assertEquals("SC-$NUM_YEAR-000001", answer.read<String>("$.folio"))
         assertEquals(planBefore, org.get(first).read<Any>("$.plan"))
-        assertEquals("PG-000002", org.issue(second).ok().read<String>("$.promissory.number"))
+        assertEquals("PG-$NUM_YEAR-000002", org.issue(second).ok().read<String>("$.promissory.number"))
         assertEquals(1, auditEvents(org.tenant, "association_loan.promissory_issue").filter { it.entityId == UUID.fromString(first) }.size)
     }
 
@@ -927,7 +951,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
                 id,
                 issue = "Otro lugar",
             ).code(409, "ASO_PROMISSORY_ALREADY_ISSUED")
-            .andExpect(jsonPath("$.params.number").value("PG-000001"))
+            .andExpect(jsonPath("$.params.number").value("PG-$NUM_YEAR-000001"))
         assertEquals(version, org.version(id))
         assertEquals("Ciudad de Guatemala", org.get(id).read<String>("$.promissory.issuePlace"))
     }
@@ -961,8 +985,8 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         // Two issues at once on two loans take distinct, consecutive numbers.
         val a = org.loan()
         val b = org.loan()
-        org.toApproved(a, "CT-000002")
-        org.toApproved(b, "CT-000003")
+        org.toApproved(a, "CT-$NUM_YEAR-000002")
+        org.toApproved(b, "CT-$NUM_YEAR-000003")
         val second = signedIn(org.tenant, CREATE)
         val numbers =
             listOf(a to org.operator, b to second)
@@ -972,7 +996,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
                     assertEquals(200, it.status)
                     JsonPath.read<String>(it.contentAsString, "$.promissory.number")
                 }
-        assertEquals(listOf("PG-000001", "PG-000002"), numbers.sorted())
+        assertEquals(listOf("PG-$NUM_YEAR-000001", "PG-$NUM_YEAR-000002"), numbers.sorted())
     }
 
     @Test
@@ -990,11 +1014,13 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
     fun `TC-ASO-047-06 the audit event and the log carry no places`() {
         val org = Org()
         val id = org.loan()
-        org.toApproved(id, "CT-000005")
+        org.toApproved(id, "CT-$NUM_YEAR-000005")
         org.issue(id, issue = "text-of-issue", payment = "text-of-payment").ok()
         val event = auditEvents(org.tenant, "association_loan.promissory_issue").single()
         val after = event.after!!
-        listOf("SC-000001", "CT-000005", "PG-000001", today.toString()).forEach { assertTrue(after.contains(it), it) }
+        listOf("SC-$NUM_YEAR-000001", "CT-$NUM_YEAR-000005", "PG-$NUM_YEAR-000001", today.toString()).forEach {
+            assertTrue(after.contains(it), it)
+        }
         assertEquals(UUID.fromString(org.operatorId), event.actorId)
         val log =
             org
@@ -1030,16 +1056,16 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
     fun `TC-ASO-048-01 the request, the contract and the pagaré of an approved loan`() {
         val org = Org()
         val id = org.loan()
-        org.toApproved(id, "CT-000004")
+        org.toApproved(id, "CT-$NUM_YEAR-000004")
         org.issue(id).ok()
         val loan = org.get(id).ok()
         listOf("SOLICITUD", "CONTRATO", "PAGARE").forEach { kind ->
             val document = org.get("$id/documents/$kind").ok()
             assertEquals(kind, document.read<String>("$.kind"))
             assertEquals(id, document.read<String>("$.loanId"))
-            assertEquals("SC-000001", document.read<String>("$.folio"))
-            assertEquals("CT-000004", document.read<String>("$.contractNumber"))
-            assertEquals("ASO-000001", document.read<String>("$.member.number"))
+            assertEquals("SC-$NUM_YEAR-000001", document.read<String>("$.folio"))
+            assertEquals("CT-$NUM_YEAR-000004", document.read<String>("$.contractNumber"))
+            assertEquals("ASO-$NUM_YEAR-000001", document.read<String>("$.member.number"))
             assertEquals("Asociado demo 1", document.read<String>("$.member.name"))
             assertEquals(1_000_000, document.read<Int>("$.amount"))
             assertEquals(1450, document.read<Int>("$.rateBps"))
@@ -1057,7 +1083,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
             )
         }
         val pagare = org.get("$id/documents/PAGARE").ok()
-        assertEquals("PG-000001", pagare.read<String>("$.promissoryNumber"))
+        assertEquals("PG-$NUM_YEAR-000001", pagare.read<String>("$.promissoryNumber"))
         assertEquals("Ciudad de Guatemala", pagare.read<String>("$.issuePlace"))
         assertEquals("Guatemala", pagare.read<String>("$.paymentPlace"))
         assertEquals(today.toString(), pagare.read<String>("$.documentDate"))
@@ -1075,7 +1101,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         val a = org.loan(member, org.body(member, purpose = "Primer uso"))
         val b = org.loan(member, org.body(member, purpose = "Segundo uso, otro texto"))
         val c = org.loan(member, org.body(member, amount = 1_000_001))
-        listOf(a, b, c).forEachIndexed { index, id -> org.toApproved(id, "CT-00000${index + 1}") }
+        listOf(a, b, c).forEachIndexed { index, id -> org.toApproved(id, "CT-$NUM_YEAR-00000${index + 1}") }
         org.issue(a).ok()
         val hashes = listOf("SOLICITUD", "CONTRATO", "PAGARE").map { org.get("$a/documents/$it").ok().read<String>("$.termsHash") }
         assertEquals(1, hashes.distinct().size)
@@ -1100,8 +1126,8 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
                 ),
             )
         val single = org.loan(member, org.body(member, "BONO14", 400_000, "2026-06-10", extra = ""))
-        org.toApproved(withOverrides, "CT-000001")
-        org.toApproved(single, "CT-000002")
+        org.toApproved(withOverrides, "CT-$NUM_YEAR-000001")
+        org.toApproved(single, "CT-$NUM_YEAR-000002")
         listOf(withOverrides, single).forEach { id ->
             assertEquals(sha256(terms(member, org.get(id).read("$"))), org.get("$id/documents/CONTRATO").read<String>("$.termsHash"))
         }
@@ -1216,7 +1242,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
             org.loan(
                 body = org.body(org.member(), extra = org.term(12, "ANTICIPADA")).replace("FINANCIAMIENTO", "EXTRAFINANCIAMIENTO"),
             )
-        org.toApproved(approved, "CT-000003")
+        org.toApproved(approved, "CT-$NUM_YEAR-000003")
         listOf(quote to "COMPUTED", approved to "STORED").forEach { (id, source) ->
             val loan = org.get(id).ok()
             assertEquals(source, loan.read<String>("$.plan.source"))
@@ -1269,7 +1295,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         org.operator.get("$base/$id/plan", "format" to "xlsx").ok()
         val event = auditEvents(org.tenant, "association_loan.export").single()
         assertEquals(UUID.fromString(org.operatorId), event.actorId)
-        listOf("SC-000001", "COMPUTED", "24").forEach { assertTrue(event.after!!.contains(it), it) }
+        listOf("SC-$NUM_YEAR-000001", "COMPUTED", "24").forEach { assertTrue(event.after!!.contains(it), it) }
         assertEquals(1, org.query("SELECT 1 FROM association_log WHERE event = 'association_loan.export'").size)
         val log =
             org
@@ -1318,7 +1344,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
                 .read<List<String>>("$.items[*].id"),
         )
         assertEquals(1, auditEvents(org.tenant, "association_loan.discard").size)
-        assertTrue(auditEvents(org.tenant, "association_loan.discard").single().after!!.contains("SC-000001"))
+        assertTrue(auditEvents(org.tenant, "association_loan.discard").single().after!!.contains("SC-$NUM_YEAR-000001"))
     }
 
     @Test
@@ -1339,7 +1365,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         val id = org.loan(member)
         org.discard(id).ok()
         statusInvalid(org.patch(id, """{"purpose":"Otro uso"}"""), "DESCARTADO", "UPDATE")
-        assertEquals("SC-000002", org.quote(org.body(member)).created().read<String>("$.folio"))
+        assertEquals("SC-$NUM_YEAR-000002", org.quote(org.body(member)).created().read<String>("$.folio"))
     }
 
     @Test

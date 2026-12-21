@@ -23,7 +23,7 @@ internal class AssociationPaymentApiTest : AssociationCollectionsApiBase() {
         val loan = org.live()
         val first = loan.plan[0]
         val answer = org.pay(loan, org.operator, org.paymentBody(amount = first.payment)).created()
-        assertTrue(answer.read<String>("$.number").matches(Regex("CB-[0-9]{6}")))
+        assertTrue(answer.read<String>("$.number").matches(Regex("CB-[0-9]{4}-[0-9]{6}")))
         assertEquals("CUOTA", answer.read<String>("$.kind"))
         assertEquals(1, answer.read<Int>("$.seq"))
         assertEquals(1, answer.read<Int>("$.instalment"))

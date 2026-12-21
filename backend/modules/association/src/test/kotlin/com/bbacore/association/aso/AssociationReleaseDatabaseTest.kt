@@ -35,7 +35,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
             exec(
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, " +
                     "hired_on, affiliated_on, created_by) " +
-                    "VALUES ('$member', '$tenant', 'ASO-000001', 'E-1', 'Asociado demo 1', 'ACTIVO', '2019-01-10', '2020-02-15', '$creator')",
+                    "VALUES ('$member', '$tenant', 'ASO-$NUM_YEAR-000001', 'E-1', 'Asociado demo 1', 'ACTIVO', '2019-01-10', '2020-02-15', '$creator')",
             )
         }
 
@@ -134,7 +134,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
                 exec(
                     up(
                         loan,
-                        "promissory_number = 'PG-${contract.takeLast(
+                        "promissory_number = 'PG-$NUM_YEAR-${contract.takeLast(
                             6,
                         )}', promissory_issue_place = 'Ciudad', promissory_payment_place = 'Ciudad', " +
                             "promissory_issued_on = '2026-12-15', promissory_issued_by = '$issuer'",
@@ -214,7 +214,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         /** A committed loan EN_LIBERACION (version 5). Answers (loan, round). */
         fun inRelease(
             seed: Int,
-            contract: String = "CT-%06d".format(seed),
+            contract: String = "CT-$NUM_YEAR-%06d".format(seed),
             issuer: String = approver,
         ): Pair<String, String> {
             val loan = approved(contract, issuer = issuer)
@@ -238,10 +238,11 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         fun authorised(
             number: Int,
             at: String = "2026-12-18T14:00:00Z",
-        ) = "status = 'AUTORIZADO', loan_number = 'PR-%06d', order_number = 'SD-%06d', payee_fingerprint = '${"b".repeat(
-            64,
-        )}', released_at = '$at'"
-            .format(number, number)
+        ) = "status = 'AUTORIZADO', loan_number = 'PR-$NUM_YEAR-%06d', order_number = 'SD-$NUM_YEAR-%06d', " +
+            "payee_fingerprint = '${"b".repeat(
+                64,
+            )}', released_at = '$at'"
+                .format(number, number)
     }
 
     private fun Org.bad(
@@ -263,14 +264,14 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
     @Test
     fun `TC-ASO-049-09 the database files the signed pagaré once, whole, by the person who updates`() {
         val org = Org()
-        val loan = org.approved("CT-000001")
+        val loan = org.approved("CT-$NUM_YEAR-000001")
         val file = org.file(loan)
         val round = org.releaseRound(loan)
         val sha = org.hash(1)
         val ok = org.filing(file, round, sha)
 
         // The pagaré is issued first.
-        val unissued = org.approved("CT-000002", issued = false)
+        val unissued = org.approved("CT-$NUM_YEAR-000002", issued = false)
         org.bad(
             "EN_LIBERACION needs the pagaré issued",
             org.up(unissued, org.filing(org.file(unissued), org.releaseRound(unissued), org.hash(2)), 4, org.uploader),
@@ -301,7 +302,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         assertNull(org.refused(org.up(loan, org.filing(file, round, sha, signedOn = "2026-12-15"), 5, org.uploader)))
         assertNull(org.refused(org.up(loan, org.filing(file, round, sha, signedOn = "2026-12-18"), 5, org.uploader)))
         // The file is this loan's own attached pagaré, of a type the pagaré may be.
-        val other = org.approved("CT-000003")
+        val other = org.approved("CT-$NUM_YEAR-000003")
         val otherRound = org.releaseRound(other)
         for (bad in listOf(
             org.file(loan, purpose = "product-photo"),
@@ -332,30 +333,34 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
             val (l, f, r) = org.variant(contract, submitter, editors)
             org.bad(text, org.up(l, org.filing(f, r, sha), 5, org.uploader))
         }
-        shaped("CT-000011", "all noted on the release round", editors = listOf(org.creator, org.analyst))
-        shaped("CT-000012", "all noted on the release round", editors = listOf(org.analyst, org.approver))
-        shaped("CT-000013", "all noted on the release round", editors = listOf(org.creator, org.approver))
-        shaped("CT-000014", "edits of the credit's people only", editors = listOf(org.creator, org.analyst, org.approver, org.first))
-        shaped("CT-000015", "submission of whoever files the pagaré", submitter = org.first)
+        shaped("CT-$NUM_YEAR-000011", "all noted on the release round", editors = listOf(org.creator, org.analyst))
+        shaped("CT-$NUM_YEAR-000012", "all noted on the release round", editors = listOf(org.analyst, org.approver))
+        shaped("CT-$NUM_YEAR-000013", "all noted on the release round", editors = listOf(org.creator, org.approver))
+        shaped(
+            "CT-$NUM_YEAR-000014",
+            "edits of the credit's people only",
+            editors = listOf(org.creator, org.analyst, org.approver, org.first),
+        )
+        shaped("CT-$NUM_YEAR-000015", "submission of whoever files the pagaré", submitter = org.first)
         // Whoever issued the pagaré, when it is not the approver, is noted too (and is no more than an editor).
-        val (issued, issuedFile, issuedRound) = org.variant("CT-000016", issuer = org.second)
+        val (issued, issuedFile, issuedRound) = org.variant("CT-$NUM_YEAR-000016", issuer = org.second)
         org.bad(
             "pagaré's issuer are all noted on the release round",
             org.up(issued, org.filing(issuedFile, issuedRound, org.hash(16)), 5, org.uploader),
         )
         val (noted, notedFile, notedRound) =
             org.variant(
-                "CT-000017",
+                "CT-$NUM_YEAR-000017",
                 editors = listOf(org.creator, org.analyst, org.approver, org.second),
                 issuer = org.second,
             )
         assertNull(org.refused(org.up(noted, org.filing(notedFile, notedRound, org.hash(17)), 5, org.uploader)))
         // The move changes nothing but its columns.
         org.bad("touches a column it may not", org.up(loan, "$ok, purpose = 'Otro'", 5, org.uploader))
-        org.bad("touches a column it may not", org.up(loan, "$ok, loan_number = 'PR-000001'", 5, org.uploader))
-        org.bad("touches a column it may not", org.up(loan, "$ok, promissory_number = 'PG-999999'", 5, org.uploader))
+        org.bad("touches a column it may not", org.up(loan, "$ok, loan_number = 'PR-$NUM_YEAR-000001'", 5, org.uploader))
+        org.bad("touches a column it may not", org.up(loan, "$ok, promissory_number = 'PG-$NUM_YEAR-999999'", 5, org.uploader))
         // The uploader may be the loan's creator: the submitter needs no edit of their own.
-        val (byCreator, creatorFile, creatorRound) = org.variant("CT-000004", submitter = org.creator)
+        val (byCreator, creatorFile, creatorRound) = org.variant("CT-$NUM_YEAR-000004", submitter = org.creator)
         assertNull(org.refused(org.up(byCreator, org.filing(creatorFile, creatorRound, org.hash(4), by = org.creator), 5, org.creator)))
         // Filed, the loan takes no second filing and no other move to a later status.
         org.exec(org.up(loan, ok, 5, org.uploader))
@@ -375,7 +380,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         val reference = org.text("SELECT contract_signed_reference FROM association_loan WHERE id = '$first'")
         val request = org.text("SELECT request_reference FROM association_loan WHERE id = '$first'")
 
-        val loan = org.approved("CT-000002")
+        val loan = org.approved("CT-$NUM_YEAR-000002")
         val file = org.file(loan)
         val round = org.releaseRound(loan)
         // The same file hash on another live loan, and the same contract reference, are refused by their indexes.
@@ -410,7 +415,10 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         org.badByChecks("association_loan_filing_ck", "UPDATE association_loan SET release_round_id = '$round' WHERE id = '$loan'")
         org.badByChecks("association_loan_release_ck", "UPDATE association_loan SET status = 'EN_LIBERACION' WHERE id = '$loan'")
         org.badByChecks("association_loan_released_ck", "UPDATE association_loan SET status = 'AUTORIZADO' WHERE id = '$first'")
-        org.badByChecks("association_loan_released_ck", "UPDATE association_loan SET loan_number = 'PR-000001' WHERE id = '$first'")
+        org.badByChecks(
+            "association_loan_released_ck",
+            "UPDATE association_loan SET loan_number = 'PR-$NUM_YEAR-000001' WHERE id = '$first'",
+        )
         // One file serves one loan.
         org.badByChecks(
             "association_loan_promissory_file_uq",
@@ -431,7 +439,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
                 org.first,
             ),
         )
-        val again = org.approved("CT-000003")
+        val again = org.approved("CT-$NUM_YEAR-000003")
         val againFile = org.file(again)
         val againRound = org.releaseRound(again)
         org.bad(
@@ -445,7 +453,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
     fun `TC-ASO-050-09 the database keeps a signature per seat and per person, two per release, while the round is open`() {
         val org = Org()
         val (loan, round) = org.inRelease(1)
-        val approved = org.approved("CT-000090")
+        val approved = org.approved("CT-$NUM_YEAR-000090")
         val (otherLoan, otherRound) = org.inRelease(2)
 
         // Only for an EN_LIBERACION loan and its own open release round.
@@ -516,9 +524,12 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         org.bad("association_loan_released_ck", org.up(loan, "status = 'AUTORIZADO', released_at = '$at2'", 6, org.second, at = at2))
         org.bad(
             "association_loan_released_ck",
-            org.up(loan, "status = 'AUTORIZADO', loan_number = 'PR-000001', released_at = '$at2'", 6, org.second, at = at2),
+            org.up(loan, "status = 'AUTORIZADO', loan_number = 'PR-$NUM_YEAR-000001', released_at = '$at2'", 6, org.second, at = at2),
         )
-        org.bad("association_loan_loan_number_ck", org.up(loan, org.authorised(1).replace("PR-000001", "PR-1"), 6, org.second, at = at2))
+        org.bad(
+            "association_loan_loan_number_ck",
+            org.up(loan, org.authorised(1).replace("PR-$NUM_YEAR-000001", "PR-1"), 6, org.second, at = at2),
+        )
         org.bad("touches a column it may not", org.up(loan, org.authorised(1) + ", purpose = 'Otro'", 6, org.second, at = at2))
         org.bad(
             "touches a column it may not",
@@ -535,7 +546,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         assertNull(org.refused(org.up(loan, org.authorised(1), 6, org.second, at = at2)))
         org.exec(org.up(loan, org.authorised(1), 6, org.second, at = at2))
         assertEquals("AUTORIZADO", org.text("SELECT status FROM association_loan WHERE id = '$loan'"))
-        assertEquals("PR-000001", org.text("SELECT loan_number FROM association_loan WHERE id = '$loan'"))
+        assertEquals("PR-$NUM_YEAR-000001", org.text("SELECT loan_number FROM association_loan WHERE id = '$loan'"))
         // An authorised loan moves only to VIGENTE, and that only with its live disbursement (stage 3, AssociationDisbursementDatabaseTest).
         org.bad("VIGENTE follows a live REGISTRADO disbursement", org.up(loan, "status = 'VIGENTE'", 7, org.second))
         org.bad("a AUTORIZADO loan cannot go AUTORIZADO", org.up(loan, "purpose = 'Otro'", 7, org.second))
@@ -544,7 +555,10 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         org.exec(org.signature(second, secondRound, "PRESIDENCIA", org.first, at = at1), org.step(secondRound, "VALIDATE", org.first))
         org.exec(org.signature(second, secondRound, "TESORERIA", org.second, at = at2), org.step(secondRound, "APPROVE", org.second))
         org.bad("association_loan_number_uq", org.up(second, org.authorised(1), 6, org.second, at = at2))
-        org.bad("association_loan_order_uq", org.up(second, org.authorised(2).replace("SD-000002", "SD-000001"), 6, org.second, at = at2))
+        org.bad(
+            "association_loan_order_uq",
+            org.up(second, org.authorised(2).replace("SD-$NUM_YEAR-000002", "SD-$NUM_YEAR-000001"), 6, org.second, at = at2),
+        )
         assertNull(org.refused(org.up(second, org.authorised(2), 6, org.second, at = at2)))
 
         // Signatures that are not the round's deciders', or a signature missing, do not authorise.
@@ -619,7 +633,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
             "UPDATE association_loan SET release_round_id = NULL, promissory_file_id = NULL, promissory_sha256 = NULL, promissory_uploaded_by = NULL, promissory_uploaded_at = NULL, signed_on = NULL, contract_signed_reference = NULL WHERE id = '$loan'",
         )
         // A credit rejected still has none of the release's columns.
-        val quote = org.approved("CT-000002")
+        val quote = org.approved("CT-$NUM_YEAR-000002")
         org.badByChecks(
             "association_loan_release_ck",
             "UPDATE association_loan SET status = 'RECHAZADO', rejected_by = '${org.second}', rejected_at = now(), rejection_reason = 'x' WHERE id = '$quote'",

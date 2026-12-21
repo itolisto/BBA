@@ -165,7 +165,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
             salary: String = "1000000",
             flagged: Boolean = false,
             reason: String? = null,
-            number: String = "AH-900001",
+            number: String = "AH-$NUM_YEAR-900001",
             createdBy: String? = operatorId,
         ) = "INSERT INTO association_saving (tenant_id, saving_number, member_id, kind, channel, saving_date, month, " +
             "reference, ordinary, " +
@@ -213,7 +213,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
                 .payroll(id, "2025-03-31", ordinary = 50_000)
                 .created()
                 .andExpect(header().string("ETag", "\"1\""))
-        assertEquals("AH-000001", answer.read<String>("$.number"))
+        assertEquals("AH-2025-000001", answer.read<String>("$.number"))
         assertEquals("PLANILLA", answer.read<String>("$.kind"))
         assertEquals("2025-03", answer.read<String>("$.month"))
         assertFalse(answer.read<Boolean>("$.flagged"))
@@ -235,8 +235,8 @@ class AssociationSavingApiTest : AbstractApiTest() {
         org.payroll(id, "2025-03-15").code(409, "ASO_PAYROLL_SAVING_DUPLICATE").andExpect(jsonPath("$.params.month").value("2025-03"))
         org.void(first).andExpect(status().isOk)
         val second = org.payroll(id, "2025-03-20").created()
-        assertEquals("AH-000002", second.read<String>("$.number"))
-        assertEquals("AH-000003", org.payroll(id, "2025-04-30").created().read<String>("$.number"))
+        assertEquals("AH-2025-000002", second.read<String>("$.number"))
+        assertEquals("AH-2025-000003", org.payroll(id, "2025-04-30").created().read<String>("$.number"))
     }
 
     @Test
@@ -633,7 +633,10 @@ class AssociationSavingApiTest : AbstractApiTest() {
         org.void(voided).andExpect(status().isOk)
         org.movement(id, "RETIRO", "2025-04-20", ordinary = 30_000, channel = "BANCO").created()
         val ledger = org.ledger(id)
-        assertEquals(listOf("AH-000001", "AH-000002", "AH-000003", "AH-000004"), ledger.read<List<String>>("$.items[*].saving.number"))
+        assertEquals(
+            listOf("AH-2025-000001", "AH-2025-000002", "AH-2025-000003", "AH-2025-000004"),
+            ledger.read<List<String>>("$.items[*].saving.number"),
+        )
         assertEquals(listOf(50_000, 70_000, 70_000, 40_000), ledger.read<List<Int>>("$.items[*].balance.ordinary"))
         assertEquals(listOf("REGISTRADO", "REGISTRADO", "ANULADO", "REGISTRADO"), ledger.read<List<String>>("$.items[*].saving.status"))
         assertEquals(40_000, ledger.read<Int>("$.balances.ordinary"))
@@ -814,7 +817,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
         )
         assertEquals(2, lines.size)
         assertTrue(lines[1].endsWith("\"2026-03\",10000.00,500.00,1000.00,25.00,\"Seguro\",1525.00,300.00"), lines[1])
-        assertTrue(lines[1].contains("\"ASO-000001\""))
+        assertTrue(lines[1].contains("\"ASO-$NUM_YEAR-000001\""))
         assertEquals(1, auditEvents(org.tenant, "association_instruction.export").size)
     }
 
@@ -868,7 +871,7 @@ class AssociationSavingApiTest : AbstractApiTest() {
         assertEquals(org.userId(org.manager), voided.read<String>("$.voidedBy"))
         assertEquals("Depósito duplicado", voided.read<String>("$.voidReason"))
         assertEquals(2, voided.read<Int>("$.version"))
-        assertEquals("AH-000001", voided.read<String>("$.number"))
+        assertEquals("AH-${day(3).take(4)}-000001", voided.read<String>("$.number"))
         assertEquals(0, org.ledger(id).read<Int>("$.balances.ordinary"))
         assertEquals(1, auditEvents(org.tenant, "association_saving.void").size)
         assertEquals(1, org.query("SELECT 1 FROM association_log WHERE event = 'association_saving.void'").size)
@@ -1019,9 +1022,12 @@ class AssociationSavingApiTest : AbstractApiTest() {
         val list = org.reader.get("$base/savings", "month" to "2025-03").andExpect(status().isOk)
         assertEquals(5, list.read<Int>("$.page.total"))
         assertTrue(list.read<Boolean>("$.items[0].saving.flagged"))
-        assertEquals("AH-000003", list.read<String>("$.items[0].saving.number"))
+        assertEquals("AH-2025-000003", list.read<String>("$.items[0].saving.number"))
         // The rest by the latest date, then the highest number: the payroll records of 31 March, then the deposit of the 10th.
-        assertEquals(listOf("AH-000004", "AH-000002", "AH-000001", "AH-000005"), list.read<List<String>>("$.items[1:].saving.number"))
+        assertEquals(
+            listOf("AH-2025-000004", "AH-2025-000002", "AH-2025-000001", "AH-2025-000005"),
+            list.read<List<String>>("$.items[1:].saving.number"),
+        )
         assertTrue(list.read<String>("$.items[0].member.name").startsWith("Asociado demo"))
         assertNotNull(list.read<String>("$.items[0].member.number"))
         assertEquals(110_000, list.read<Int>("$.totals.ordinary"))

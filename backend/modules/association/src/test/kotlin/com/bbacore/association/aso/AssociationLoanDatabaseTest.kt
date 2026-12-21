@@ -33,10 +33,10 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
             exec(
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, " +
                     "hired_on, affiliated_on, created_by) " +
-                    "VALUES ('$member', '$tenant', 'ASO-000001', 'E-1', 'Asociado demo 1', 'ACTIVO', '2019-01-10', '2020-02-15', '$creator')",
+                    "VALUES ('$member', '$tenant', 'ASO-$NUM_YEAR-000001', 'E-1', 'Asociado demo 1', 'ACTIVO', '2019-01-10', '2020-02-15', '$creator')",
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, " +
                     "hired_on, affiliated_on, left_on, created_by) " +
-                    "VALUES ('$inactive', '$tenant', 'ASO-000002', 'E-2', 'Asociado demo 2', 'INACTIVO', '2019-01-10', '2020-02-15', '2024-01-01', '$creator')",
+                    "VALUES ('$inactive', '$tenant', 'ASO-$NUM_YEAR-000002', 'E-2', 'Asociado demo 2', 'INACTIVO', '2019-01-10', '2020-02-15', '2024-01-01', '$creator')",
             )
         }
 
@@ -134,11 +134,11 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         ) = "status = 'EN_APROBACION', request_reference = '$reference', analysis_result = '$result', analysis_text = 'Cumple', " +
             "analyst_id = '$analyst', member_fingerprint = ${text(fingerprint)}, credit_round_id = '$round'"
 
-        fun approvalSet(contract: String = "CT-000001") =
+        fun approvalSet(contract: String = "CT-$NUM_YEAR-000001") =
             "status = 'APROBADO', approved_by = '$approver', approved_at = now(), approval_route = 'GERENCIA', contract_number = '$contract'"
 
         val pagare get() =
-            "promissory_number = 'PG-000001', promissory_issue_place = 'Ciudad', promissory_payment_place = 'Ciudad', " +
+            "promissory_number = 'PG-$NUM_YEAR-000001', promissory_issue_place = 'Ciudad', promissory_payment_place = 'Ciudad', " +
                 "promissory_issued_on = '2026-12-20', promissory_issued_by = '$approver'"
 
         /** A committed loan under review: the round OPEN, the analyst's submission and the creator's edit. Answers (loan, round). */
@@ -180,7 +180,7 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         /** A committed APROBADO loan with its plan. Answers (loan, round). */
         fun approved(
             folio: String = folio(),
-            contract: String = "CT-000001",
+            contract: String = "CT-$NUM_YEAR-000001",
         ): Pair<String, String> {
             val (loan, round) = inReview(folio)
             exec(step(round, "APPROVE", approver))
@@ -244,8 +244,8 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         assertTrue(refused(org.insertLoan(purposeSql = "E'a\\x01b'")).contains("association_loan_purpose_ck"))
         // Whoever quoted it is always named (BR-APR-007 needs it).
         assertTrue(refused(org.insertLoan(createdBy = null)).contains("created_by"))
-        org.quote("SC-000900")
-        assertTrue(refused(org.insertLoan(folio = "SC-000900")).contains("association_loan_folio_uq"))
+        org.quote("SC-$NUM_YEAR-000900")
+        assertTrue(refused(org.insertLoan(folio = "SC-$NUM_YEAR-000900")).contains("association_loan_folio_uq"))
     }
 
     @Test
@@ -265,7 +265,7 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         assertTrue(born(", status", ", 'EN_APROBACION'").contains("written as a quote"))
         assertTrue(born(", status", ", 'DESCARTADO'").contains("written as a quote"))
         assertTrue(born(", version", ", 2").contains("written as a quote"))
-        assertTrue(born(", contract_number", ", 'CT-000001'").contains("no credit, contract or pagaré column"))
+        assertTrue(born(", contract_number", ", 'CT-$NUM_YEAR-000001'").contains("no credit, contract or pagaré column"))
         assertTrue(born(", balance", ", 5").contains("no credit, contract or pagaré column"))
         assertTrue(born(", payments_applied", ", 1").contains("no credit, contract or pagaré column"))
         assertTrue(born(", request_reference", ", 'SOL-1'").contains("no credit, contract or pagaré column"))
@@ -324,25 +324,27 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         check("member_fingerprint = 'ABC'", "association_loan_member_fingerprint_ck")
         // From APROBADO on the approver, the time, the route and the contract are all there, and before it none.
         val full = "$credit, credit_round_id = '$round', member_fingerprint = '$fingerprint'"
-        val approval = "approved_by = '${org.approver}', approved_at = now(), approval_route = 'GERENCIA', contract_number = 'CT-000001'"
+        val approval =
+            "approved_by = '${org.approver}', approved_at = now(), approval_route = 'GERENCIA', " +
+                "contract_number = 'CT-$NUM_YEAR-000001'"
         check(
             "status = 'APROBADO', $full, approved_by = '${org.approver}', approved_at = now(), approval_route = 'GERENCIA'",
             "association_loan_approved_ck",
         )
         check(
-            "status = 'APROBADO', $full, approved_by = '${org.approver}', approved_at = now(), contract_number = 'CT-000001'",
+            "status = 'APROBADO', $full, approved_by = '${org.approver}', approved_at = now(), contract_number = 'CT-$NUM_YEAR-000001'",
             "association_loan_approved_ck",
         )
         check(
-            "status = 'APROBADO', $full, approved_at = now(), approval_route = 'GERENCIA', contract_number = 'CT-000001'",
+            "status = 'APROBADO', $full, approved_at = now(), approval_route = 'GERENCIA', contract_number = 'CT-$NUM_YEAR-000001'",
             "association_loan_approved_ck",
         )
         check(
-            "status = 'APROBADO', $full, approved_by = '${org.approver}', approval_route = 'GERENCIA', contract_number = 'CT-000001'",
+            "status = 'APROBADO', $full, approved_by = '${org.approver}', approval_route = 'GERENCIA', contract_number = 'CT-$NUM_YEAR-000001'",
             "association_loan_approved_ck",
         )
         check("status = 'EN_APROBACION', $full, $approval", "association_loan_approved_ck")
-        check("contract_number = 'CT-000001'", "association_loan_approved_ck")
+        check("contract_number = 'CT-$NUM_YEAR-000001'", "association_loan_approved_ck")
         check("approval_route = 'JUNTA'", "association_loan_approved_ck")
         check("approval_route = 'OTRA', status = 'APROBADO'", "association_loan_approval_route_ck")
         // A rejection: an unfavourable analysis alone, or a favourable one with its round and the whole rejection; no rejected_* otherwise.
@@ -366,7 +368,7 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
             "association_loan_rejected_ck",
         )
         // The pagaré is whole or absent.
-        check("promissory_number = 'PG-000001'", "association_loan_promissory_whole_ck")
+        check("promissory_number = 'PG-$NUM_YEAR-000001'", "association_loan_promissory_whole_ck")
         check(
             "promissory_issue_place = 'Ciudad', promissory_payment_place = 'Ciudad', promissory_issued_on = '2026-12-20'",
             "association_loan_promissory_whole_ck",
@@ -376,7 +378,9 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
             "association_loan_promissory_ck",
         )
         // The places are 1 to 100 characters.
-        val whole = "promissory_number = 'PG-000001', promissory_issued_on = '2026-12-20', promissory_issued_by = '${org.approver}'"
+        val whole =
+            "promissory_number = 'PG-$NUM_YEAR-000001', promissory_issued_on = '2026-12-20', " +
+                "promissory_issued_by = '${org.approver}'"
         check("$whole, promissory_issue_place = '${"x".repeat(101)}', promissory_payment_place = 'C'", "association_loan_issue_place_ck")
         check("$whole, promissory_issue_place = 'C', promissory_payment_place = '${"x".repeat(101)}'", "association_loan_payment_place_ck")
         val longest = "x".repeat(100)
@@ -402,13 +406,13 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         assertNull(org.refused(org.update(quote, "amount = 400000, purpose = 'Otro', method = 'ANTICIPADA'", 2)))
         refused(org.update(quote, "purpose = 'Otro'", 3), "raises the version by one")
         refused(org.update(quote, "purpose = 'Otro'", 1), "raises the version by one")
-        refused(org.update(quote, "folio = 'SC-000777'", 2), "touches a column it may not")
+        refused(org.update(quote, "folio = 'SC-$NUM_YEAR-000777'", 2), "touches a column it may not")
         refused(org.update(quote, "member_id = '${org.inactive}'", 2), "touches a column it may not")
         refused(org.update(quote, "created_by = '${org.other}'", 2), "touches a column it may not")
         refused(org.update(quote, "created_at = now() - interval '1 day'", 2), "touches a column it may not")
         refused(org.update(quote, "disbursement_date = '2020-02-14'", 2), "before the member's affiliation")
         refused(org.update(quote, "request_reference = 'SOL-1'", 2), "touches a column it may not")
-        refused(org.update(quote, "contract_number = 'CT-000001'", 2), "touches a column it may not")
+        refused(org.update(quote, "contract_number = 'CT-$NUM_YEAR-000001'", 2), "touches a column it may not")
         // A quote is dropped with nothing else changed, and a dropped quote never changes.
         refused(org.update(quote, "status = 'DESCARTADO', purpose = 'Otro'", 2), "touches a column it may not")
         assertNull(org.refused(org.update(quote, "status = 'DESCARTADO'", 2)))
@@ -873,11 +877,14 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
             vararg sql: String,
         ) = assertTrue(org.refused(*sql)!!.contains(text), sql.last())
 
-        refused("whole", org.update(loan, "promissory_number = 'PG-000001'", 4, by = org.approver))
+        refused("whole", org.update(loan, "promissory_number = 'PG-$NUM_YEAR-000001'", 4, by = org.approver))
         refused("issued whole", org.update(loan, "promissory_issued_on = '2026-12-20'", 4, by = org.approver))
         refused("issued whole, by the person who updates", org.update(loan, org.pagare, 4, by = org.other))
         refused("touches a column it may not", org.update(loan, "${org.pagare}, purpose = 'Otro'", 4, by = org.approver))
-        refused("touches a column it may not", org.update(loan, "${org.pagare}, contract_number = 'CT-000002'", 4, by = org.approver))
+        refused(
+            "touches a column it may not",
+            org.update(loan, "${org.pagare}, contract_number = 'CT-$NUM_YEAR-000002'", 4, by = org.approver),
+        )
         refused("touches a column it may not", org.update(loan, "${org.pagare}, approval_route = 'JUNTA'", 4, by = org.approver))
         assertTrue(
             org
@@ -895,8 +902,11 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         )
         org.exec(org.update(loan, org.pagare, 4, by = org.approver))
         refused("issued once", org.update(loan, org.pagare, 5, by = org.approver))
-        refused("issued once", org.update(loan, "promissory_number = 'PG-000009'", 5, by = org.approver))
-        refused("association_loan_promissory_uq", org.update(org.approved(contract = "CT-000002").first, org.pagare, 4, by = org.approver))
+        refused("issued once", org.update(loan, "promissory_number = 'PG-$NUM_YEAR-000009'", 5, by = org.approver))
+        refused(
+            "association_loan_promissory_uq",
+            org.update(org.approved(contract = "CT-$NUM_YEAR-000002").first, org.pagare, 4, by = org.approver),
+        )
         val (third, thirdRound) = org.inReview()
         org.exec(org.step(thirdRound, "APPROVE", org.approver))
         org.exec(*org.plan(third))

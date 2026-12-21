@@ -96,7 +96,7 @@ internal class AssociationDeductionSummaryApiTest : AssociationLotApiBase() {
         val loan = org.live(daysAgo = 40)
         val month = monthOf(loan)
         val id = org.issued(month)
-        org.writeLot(month, "ANULADO", "RH-${month.replace("-", "")}-002")
+        org.writeLot(month, "ANULADO", "RH-${month.take(4)}-9000${month.takeLast(2)}")
         val lots = org.summary("?month=$month").ok().read<List<Map<String, Any>>>("$.lots")
         assertEquals(listOf(id), lots.map { it["id"] })
         val lot = lots.single()

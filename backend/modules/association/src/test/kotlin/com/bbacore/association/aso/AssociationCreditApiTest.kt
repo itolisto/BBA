@@ -113,7 +113,7 @@ class AssociationCreditApiTest : AbstractApiTest() {
             members++
             exec(
                 "INSERT INTO association_member (id, tenant_id, member_number, employer_code, name, status, hired_on, affiliated_on, " +
-                    "created_by) VALUES ('$id', '$tenant', 'ASO-${members.toString().padStart(6, '0')}', 'E-$members', " +
+                    "created_by) VALUES ('$id', '$tenant', 'ASO-$NUM_YEAR-${members.toString().padStart(6, '0')}', 'E-$members', " +
                     "'Asociado demo $members', 'ACTIVO', '2019-01-10', '2020-02-15', '${UUID.randomUUID()}')",
             )
             return id
@@ -398,11 +398,16 @@ class AssociationCreditApiTest : AbstractApiTest() {
         org.exec(
             "INSERT INTO association_loan (tenant_id, folio, member_id, product, amount, rate_bps, band, policy, method, " +
                 "disbursement_date, " +
-                "maturity_date, day_base, purpose, created_by, updated_by) VALUES ('${org.tenant}', 'SC-000900', '$member', 'BONO14', " +
+                "maturity_date, day_base, purpose, created_by, updated_by) VALUES ('${org.tenant}', 'SC-$NUM_YEAR-000900', " +
+                "'$member', 'BONO14', " +
                 "400000, 1450, 'HASTA_100K', 'TARIFARIO', 'UNICO', '$august', '${august.plusDays(100)}', 365, 'Compra', " +
                 "'${org.creator.id}', '${org.creator.id}')",
         )
-        val seasonal = org.query("SELECT id::text AS id FROM association_loan WHERE folio = 'SC-000900'").single()["id"] as String
+        val seasonal =
+            org
+                .query(
+                    "SELECT id::text AS id FROM association_loan WHERE folio = 'SC-$NUM_YEAR-000900'",
+                ).single()["id"] as String
         org
             .receive(seasonal)
             .code(422, "ASO_SEASON_INVALID")
@@ -603,7 +608,7 @@ class AssociationCreditApiTest : AbstractApiTest() {
         assertEquals("APROBADO", answer.read<String>("$.status"))
         assertEquals("GERENCIA", answer.read<String>("$.approvalRoute"))
         assertEquals(org.gerencia.id, answer.read<String>("$.approvedBy"))
-        assertTrue(Regex("CT-\\d{6}").matches(answer.read<String>("$.contractNumber")))
+        assertTrue(Regex("CT-\\d{4}-\\d{6}").matches(answer.read<String>("$.contractNumber")))
         assertEquals("STORED", answer.read<String>("$.plan.source"))
         assertEquals("APPROVED", org.roundStatus(id))
         assertEquals(listOf("SUBMIT", "EDIT", "APPROVE"), org.steps(id).map { it.first })
@@ -789,8 +794,8 @@ class AssociationCreditApiTest : AbstractApiTest() {
         val after = org.get(id).ok()
         assertEquals("STORED", after.read<String>("$.plan.source"))
         assertEquals(before, after.read<List<Map<String, Any?>>>("$.plan.instalments"))
-        // The contract's numbers run one more than the highest, apart from the folios; two approvals at once take distinct ones.
-        assertEquals("CT-000001", after.read<String>("$.contractNumber"))
+        // The contract's numbers run one after the other from the year's counter, apart from the folios'; two approvals at once take distinct ones.
+        assertEquals("CT-$NUM_YEAR-000001", after.read<String>("$.contractNumber"))
         val a = org.review()
         val b = org.review()
         val numbers =
@@ -801,7 +806,7 @@ class AssociationCreditApiTest : AbstractApiTest() {
                     assertEquals(200, it.status, it.contentAsString)
                     JsonPath.read<String>(it.contentAsString, "$.contractNumber")
                 }
-        assertEquals(listOf("CT-000002", "CT-000003"), numbers.sorted())
+        assertEquals(listOf("CT-$NUM_YEAR-000002", "CT-$NUM_YEAR-000003"), numbers.sorted())
         assertNotNull(org.refused("UPDATE association_loan_instalment SET payment = payment + 1 WHERE loan_id = '$id'"))
         // The plan shapes beyond the monthly arrears: an anticipated plan and a single payment are stored as the quote showed them.
         val date = today.plusDays(20)
@@ -834,7 +839,7 @@ class AssociationCreditApiTest : AbstractApiTest() {
         val places = ""","issuePlace":"Ciudad de Guatemala","paymentPlace":"Guatemala""""
         val both = org.review()
         val answer = org.approve(both, places = places).ok()
-        assertTrue(Regex("PG-\\d{6}").matches(answer.read<String>("$.promissory.number")))
+        assertTrue(Regex("PG-\\d{4}-\\d{6}").matches(answer.read<String>("$.promissory.number")))
         assertEquals("Ciudad de Guatemala", answer.read<String>("$.promissory.issuePlace"))
         assertEquals("Guatemala", answer.read<String>("$.promissory.paymentPlace"))
         assertEquals(today.toString(), answer.read<String>("$.promissory.issuedOn"))
@@ -888,10 +893,12 @@ class AssociationCreditApiTest : AbstractApiTest() {
             ).ok()
         val folio = org.folio(id)
         val approve = auditEvents(org.tenant, "association_loan.approve").single().after!!
-        listOf(folio, "CT-000001", "GERENCIA", "1000000").forEach { assertTrue(approve.contains(it), "the approval holds $it: $approve") }
+        listOf(folio, "CT-$NUM_YEAR-000001", "GERENCIA", "1000000").forEach {
+            assertTrue(approve.contains(it), "the approval holds $it: $approve")
+        }
         assertEquals(org.gerencia.id, auditEvents(org.tenant, "association_loan.approve").single().actorId.toString())
         val issue = auditEvents(org.tenant, "association_loan.promissory_issue").single().after!!
-        assertTrue(issue.contains("PG-000001"))
+        assertTrue(issue.contains("PG-$NUM_YEAR-000001"))
         val texts =
             listOf(approve, issue) + org.logs("association_loan.approve").map { it["detail"] as String } +
                 org.logs("association_loan.promissory_issue").map { it["detail"] as String }
@@ -914,10 +921,14 @@ class AssociationCreditApiTest : AbstractApiTest() {
         val by = org.gerencia.id
         val approved = "status = 'APROBADO', approved_by = '$by', approved_at = now(), approval_route = 'GERENCIA'"
         val touch = "version = version + 1, updated_by = '$by'"
-        assertNotNull(org.refused("UPDATE association_loan SET $approved, contract_number = 'CT-000099', $touch WHERE id = '$id'"))
+        assertNotNull(
+            org.refused("UPDATE association_loan SET $approved, contract_number = 'CT-$NUM_YEAR-000099', $touch WHERE id = '$id'"),
+        )
         assertNotNull(org.refused("UPDATE association_loan SET $approved, $touch WHERE id = '$id'"))
         assertNotNull(
-            org.refused("UPDATE association_loan SET status = 'APROBADO', contract_number = 'CT-000099', $touch WHERE id = '$id'"),
+            org.refused(
+                "UPDATE association_loan SET status = 'APROBADO', contract_number = 'CT-$NUM_YEAR-000099', $touch WHERE id = '$id'",
+            ),
         )
         org.approve(id, org.gerencia).ok()
         assertNotNull(

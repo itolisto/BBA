@@ -32,8 +32,8 @@ import java.util.UUID
  * request and its analysis, the credit's approval and rejection, and the list of the credits a caller may decide. Plain SQL.
  *
  * Lock order: the loan `FOR NO KEY UPDATE` first, then the member `FOR SHARE`, then the approval engine's round and step, then the
- * plan's instalments (the database's guard reads the loan and the round), then the company's loan advisory lock for the contract and
- * the pagaré (`LoanNumbers`), then the loan's own update. The engine bars the analyst and the creator (BR-APR-002): this class never
+ * plan's instalments (the database's guard reads the loan and the round), then the counters of the contract and
+ * the pagaré (`LoanNumbers`; each counter's own row), then the loan's own update. The engine bars the analyst and the creator (BR-APR-002): this class never
  * repeats it; it decides only the route's permission, which depends on the limit in force (BR-ASO-016, BR-ASO-017).
  */
 @Service
@@ -171,8 +171,8 @@ internal class AssociationCreditService(
                 .param("by", session.userId)
                 .update()
         }
-        val contract = numbers.next(LoanSeries.CONTRACT)
-        val promissory = places?.let { numbers.next(LoanSeries.PROMISSORY) }
+        val contract = numbers.next(LoanSeries.CONTRACT, clock.today())
+        val promissory = places?.let { numbers.next(LoanSeries.PROMISSORY, clock.today()) }
         val updated =
             jdbc
                 .sql(

@@ -81,7 +81,7 @@ describe('loanActions (status and permission to actions)', () => {
 
   it('issues the pagaré once, then files the signed one once', () => {
     expect(loanActions({ status: 'APROBADO' }, everything).has('ISSUE_PROMISSORY')).toBe(true);
-    const issued = loanActions({ status: 'APROBADO', promissory: { number: 'PG-000001' } }, everything);
+    const issued = loanActions({ status: 'APROBADO', promissory: { number: 'PG-2026-000001' } }, everything);
     expect(issued.has('ISSUE_PROMISSORY')).toBe(false);
     expect(issued.has('FILE_SIGNED')).toBe(true);
     expect(issued.has('PRINT_PAGARE')).toBe(true);
@@ -196,7 +196,7 @@ describe('small helpers', () => {
   });
 
   it('shows a detail’s scalar values and leaves nested ones out', () => {
-    expect(detailText({ folio: 'SC-000001', amount: 100, nested: { a: 1 }, none: null })).toBe('folio: SC-000001 · amount: 100');
+    expect(detailText({ folio: 'SC-2026-000001', amount: 100, nested: { a: 1 }, none: null })).toBe('folio: SC-2026-000001 · amount: 100');
     expect(detailText(null)).toBe('');
   });
 });

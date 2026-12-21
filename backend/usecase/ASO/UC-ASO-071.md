@@ -2,7 +2,7 @@
 
 **Goal:** Ask to collect less than the planned amount of a loan's next instalment, for another person to decide.
 
-**Description:** `POST /api/v1/association/loans/{id}/exceptions` with `Idempotency-Key` (required) and the body `{amount, reason, reference}`: `amount` (cents, 0 to less than the planned instalment: 0 is a suspension), `reason` (`EMERGENCIA_FAMILIAR`, `SUSPENSION_O_ACCIDENTE`, `FALLECIMIENTO_FAMILIAR` or `OTRA`) and `reference` (1 to 90 characters, a single line: the member's written request). The caller needs `association_exception.create` (held in the demo association by `ASO_OPERACIONES` and `ADMIN`; provisional). The exception is **for the loan's next due instalment** (`taken + 1`, its due date and planned amount from the live plan, frozen on the exception) and needs a loan that is `VIGENTE` (`ASO_LOAN_STATUS_INVALID`, `params.action` `EXCEPTION_REQUEST`, and `params.reason` `NO_INSTALMENT` for a loan with none left), **outside an open lot** (`ASO_LOAN_IN_OPEN_LOT`), **with no exception open on that instalment** (`ASO_EXCEPTION_OPEN`: `PENDIENTE` or `AUTORIZADA`; the database holds one open per instalment) and a **reference unique in the company**, compared without case, accents or repeated spaces (`ASO_EXCEPTION_REFERENCE_DUPLICATE`, `params.number` the other's). **Lock order:** the loan `FOR NO KEY UPDATE`, then the advisory lock (the number `EX-NNNNNN`), then the exception's insert. The exception starts `PENDIENTE`; it changes nothing in the loan. While it is open the loan takes payments from the lot only (UC-ASO-069), and no lot is issued for the month while it is `PENDIENTE` (UC-ASO-061). The audit event is `association_exception.request` (INFO: the exception's and the loan's numbers, the instalment, the amount, the reason code, never the reference's text) with a log row. The answer is `201` with `ExceptionResponse` (its `route` computed now from the loan's amount and the limit in force).
+**Description:** `POST /api/v1/association/loans/{id}/exceptions` with `Idempotency-Key` (required) and the body `{amount, reason, reference}`: `amount` (cents, 0 to less than the planned instalment: 0 is a suspension), `reason` (`EMERGENCIA_FAMILIAR`, `SUSPENSION_O_ACCIDENTE`, `FALLECIMIENTO_FAMILIAR` or `OTRA`) and `reference` (1 to 90 characters, a single line: the member's written request). The caller needs `association_exception.create` (held in the demo association by `ASO_OPERACIONES` and `ADMIN`; provisional). The exception is **for the loan's next due instalment** (`taken + 1`, its due date and planned amount from the live plan, frozen on the exception) and needs a loan that is `VIGENTE` (`ASO_LOAN_STATUS_INVALID`, `params.action` `EXCEPTION_REQUEST`, and `params.reason` `NO_INSTALMENT` for a loan with none left), **outside an open lot** (`ASO_LOAN_IN_OPEN_LOT`), **with no exception open on that instalment** (`ASO_EXCEPTION_OPEN`: `PENDIENTE` or `AUTORIZADA`; the database holds one open per instalment) and a **reference unique in the company**, compared without case, accents or repeated spaces (`ASO_EXCEPTION_REFERENCE_DUPLICATE`, `params.number` the other's). **Lock order:** the loan `FOR NO KEY UPDATE`, then the counter of `EX-` (the number `EX-YYYY-NNNNNN` of the year of the request's date; its row is the lock), then the exception's insert. The exception starts `PENDIENTE`; it changes nothing in the loan. While it is open the loan takes payments from the lot only (UC-ASO-069), and no lot is issued for the month while it is `PENDIENTE` (UC-ASO-061). The audit event is `association_exception.request` (INFO: the exception's and the loan's numbers, the instalment, the amount, the reason code, never the reference's text) with a log row. The answer is `201` with `ExceptionResponse` (its `route` computed now from the loan's amount and the limit in force).
 
 | Field | Value |
 |---|---|
@@ -11,7 +11,7 @@
 
 **Preconditions:** Permission `association_exception.create`; the loan is `VIGENTE`, in no open lot, with no open exception on its next instalment.
 
-**Postconditions (Success):** One `association_instalment_exception` `PENDIENTE` (`EX-NNNNNN`) for the next instalment, its due date and planned amount frozen; `association_exception.request` in the audit and the log.
+**Postconditions (Success):** One `association_instalment_exception` `PENDIENTE` (`EX-YYYY-NNNNNN`) for the next instalment, its due date and planned amount frozen; `association_exception.request` in the audit and the log.
 
 **Rules:** BR-ASO-028
 
@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-071-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
+**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-071-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate). Numbering since 2026-12-21 (V338:Q17): `TIPO-YYYY-NNNNNN` from `NumberSequences` (migration `V20261219062400__aso_numbering`).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -29,7 +29,7 @@
 | 2 | System | System runs the checks of "Every authenticated request" and validates the body |
 | 3 | System | Locks the loan `FOR NO KEY UPDATE`; checks it is `VIGENTE`, in no open lot, with no exception open on its next instalment |
 | 4 | System | Reads the instalment from the live plan and checks `amount` against it and the reference against the company's |
-| 5 | System | Takes the advisory lock, numbers the exception and inserts it `PENDIENTE`; the database re-proves the shape |
+| 5 | System | Takes the next `EX-YYYY-NNNNNN` of its year's counter, numbers the exception and inserts it `PENDIENTE`; the database re-proves the shape |
 | 6 | System | Writes the log row and the audit event and answers `201` with the exception |
 
 #### Error Flows
@@ -104,7 +104,7 @@
 **Sample Response** `201`
 
 ```json
-{ "id": "0193d0a0-6e00-7a10-8c01-000000000901", "number": "EX-000001", "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-000012",
+{ "id": "0193d0a0-6e00-7a10-8c01-000000000901", "number": "EX-2026-000001", "loanId": "0193d0a0-5a00-7a10-8c01-000000000501", "loanNumber": "PR-2026-000012",
   "memberName": "Asociado de prueba 001", "instalment": 5, "dueOn": "2027-01-30", "planned": 450000, "amount": 100000, "reason": "EMERGENCIA_FAMILIAR",
   "reference": "SOL-2026-0031", "status": "PENDIENTE", "route": "GERENCIA", "decidedBy": null, "decidedAt": null, "decidedWith": null, "decisionReference": null,
   "revokedBy": null, "revokedAt": null, "revokeReason": null, "createdAt": "2026-12-20T15:00:00Z", "createdBy": "0193d0a0-0000-7000-8000-0000000000a1", "version": 1 }
