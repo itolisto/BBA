@@ -279,25 +279,6 @@ test.describe("UC-PRL-088 The month's deductions on the run page (RUN-4)", () =>
     const employeeId = await createVerifiedEmployee(browser, `Administrador descuentos e2e ${Date.now()}`);
     let fileId: string | null = null;
     const operations = await personPage(browser, USERS.operations);
-// RUN-5 read-only half (UC-PRL-091, UC-PRL-092, UC-PRL-093, BR-PRL-062): the preparer's cards and the operator report on the draft run's
-// page, and the accountant reading the report of the submitted run. Same month as the entries above (a month no other spec opens as a
-// monthly period; the specs of one file run one after the other), the run discarded and the file retired at the end. The submission's
-// check of the report is the gate's, built later, so the checker of the report stays empty here.
-test.describe.serial('UC-PRL-091..093 The operator cards and report on the run page (RUN-5)', () => {
-  test('TC-PRL-091-16 TC-PRL-092-14 TC-PRL-093-08 cards go stale with the figures, the report takes the next revision, the accountant reads it', async ({
-    page,
-    browser
-  }) => {
-    test.setTimeout(180_000);
-    const errors = new ConsoleErrors().watch(page);
-    await signIn(page, USERS.hr);
-    const employeeId = await createVerifiedEmployee(browser, `Administrador fichas e2e ${Date.now()}`);
-    let fileId: string | null = null;
-    let runId: string | null = null;
-    const operations = await personPage(browser, USERS.operations);
-    const contador = await personPage(browser, USERS.contador);
-    const finance = await personPage(browser, USERS.finance);
-    const readerErrors = new ConsoleErrors().watch(contador);
     try {
       const code = freshEmployeeCode();
       fileId = (await openFile(page, employeeId, code)).id;
@@ -400,6 +381,34 @@ test.describe('UC-PRL-089 The ISR of the month on the run page (RUN-4)', () => {
     } finally {
       await retire(browser, page, fileId, employeeId);
       await operations.context().close();
+    }
+  });
+});
+
+// RUN-5 read-only half (UC-PRL-091, UC-PRL-092, UC-PRL-093, BR-PRL-062): the preparer's cards and the operator report on the draft run's
+// page, and the accountant reading the report of the submitted run. Same month as the entries above (a month no other spec opens as a
+// monthly period; the specs of one file run one after the other), the run discarded and the file retired at the end. The submission's
+// check of the report is the gate's, built later, so the checker of the report stays empty here.
+test.describe.serial('UC-PRL-091..093 The operator cards and report on the run page (RUN-5)', () => {
+  test('TC-PRL-091-16 TC-PRL-092-14 TC-PRL-093-08 cards go stale with the figures, the report takes the next revision, the accountant reads it', async ({
+    page,
+    browser
+  }) => {
+    test.setTimeout(180_000);
+    const errors = new ConsoleErrors().watch(page);
+    await signIn(page, USERS.hr);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador fichas e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    let runId: string | null = null;
+    const operations = await personPage(browser, USERS.operations);
+    const contador = await personPage(browser, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    const readerErrors = new ConsoleErrors().watch(contador);
+    try {
+      const code = freshEmployeeCode();
+      fileId = (await openFile(page, employeeId, code)).id;
+      const period = await openPeriod(page, ENTRIES_MONTH);
+      await validate(operations, period.id);
       runId = await prepareOnScreen(page, ENTRIES_MONTH, period.id);
 
       // "Fichas": the employee waits ("Pendiente"); the report is not offered while a card is missing.
