@@ -17,6 +17,7 @@ import com.bbacore.partners.api.EmployeeRef
 import com.bbacore.partners.api.Employees
 import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.payroll.prl.hr.PersonnelControl
+import com.bbacore.payroll.prl.operator.OperatorMakers
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.persistence.instantOrNull
@@ -52,6 +53,7 @@ internal class PayrollLotService(
     private val control: PersonnelControl,
     private val advanceLedger: PayrollAdvanceLedger,
     private val salaryAdvances: ObjectProvider<SalaryAdvances>,
+    private val operatorMakers: OperatorMakers,
 ) {
     /** One employee of a run with the net of its lines and the labour file's method. */
     internal class Net(
@@ -249,7 +251,8 @@ internal class PayrollLotService(
 
     /**
      * The run's makers (BR-PRL-053): its preparer, everyone who proposed a pay change that took effect in its period for an employee of
-     * it, and the movements' and declarations' recorders T-PRL-HR reports. Recorded once (a later recomputation only adds); the
+     * it, and the movements' and declarations' recorders T-PRL-HR reports, the savers of its cards and the generator of its latest operator report
+     * (RUN-5, `OperatorMakers`). Recorded once (a later recomputation only adds); the
      * submission notes them as editors of the round.
      */
     fun recordMakers(run: PayrollRunService.Run): Set<UUID> {
@@ -287,6 +290,8 @@ internal class PayrollLotService(
             .query { rs, _ -> rs.getObject("user_id", UUID::class.java) to rs.getString("source") }
             .list()
             .forEach { found.add(it) }
+        // RUN-5 (BR-PRL-053, BR-PRL-062): the saver of each card of the run and the generator of its latest operator report.
+        operatorMakers.of(run.id).forEach { found.add(it) }
         found.forEach { (user, source) ->
             jdbc
                 .sql(

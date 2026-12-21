@@ -637,6 +637,8 @@ internal class PayrollEventLog(
                 "payroll_hr_control",
                 "payroll_hr_declaration",
                 "payroll_run_annex",
+                "payroll_run_card",
+                "payroll_operator_report",
                 "payroll_settlement_draft",
                 "payroll_loan",
                 "payroll_staff_document",

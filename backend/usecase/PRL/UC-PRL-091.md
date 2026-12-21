@@ -27,7 +27,7 @@ Only what exists on main is hashed: the employee's computed lines and the monthl
 
 **Prototype:** V338 `PayrollGT` `markCard` L35324-35329 (the card holds `stamp`, `user`, `at`; the event "Ficha de nómina guardada"); `monthlyCards` L35311-35323 (a card is `saved` only when its stamp equals the current one); the save on screen L38153.
 
-**Implementation Status:** Not built (designed 2026-12-20, T-PRL-RUN RUN-5)
+**Implementation Status:** Built (2026-12-20, T-PRL-RUN RUN-5 read-only half, backend): `POST /api/v1/payroll/runs/{id}/cards/{employeeId}`, `payroll_run_card` (`V20261219062100`), package `prl.operator`; TC-PRL-091-01..10, 14 (the makers) and 15 are `OperatorCardApiTest`. The submission's gate (TC-PRL-091-11..13) waits for RUN-4; TC-PRL-091-16 and the card in UC-PRL-019's `employees[]` are not built.
 
 #### Main Success Scenario (Basic Flow)
 
