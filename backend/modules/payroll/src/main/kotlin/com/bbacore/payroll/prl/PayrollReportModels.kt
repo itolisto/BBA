@@ -60,7 +60,11 @@ internal data class PayrollFigures(
                 "so that the year's totals count the advance once (it is subtracted from `net`)",
     )
     val advanceApplied: Long,
-    @field:Schema(description = "The IGSS, the ISR, the loan, the fee, the judicial withholding and the salary advance recovered; the advance netted is `advanceApplied`")
+    @field:Schema(
+        description =
+            "The IGSS, the ISR, the loan, the fee, the judicial withholding and the salary advance recovered; the advance " +
+                "netted is `advanceApplied`",
+    )
     val deductions: Long,
     @field:Schema(description = "`gross - deductions + advance - advanceApplied`: the run line's own net, and across a year what is paid")
     val net: Long,

@@ -39,7 +39,8 @@ internal data class RunDeductionRequest(
     val feeReference: String? = null,
     @field:Schema(
         description =
-            "The employee's whole set of decisions on salary advances: absent leaves the run's decisions as they are, a list replaces this " +
+            "The employee's whole set of decisions on salary advances: absent leaves" +
+                " the run's decisions as they are, a list replaces this " +
                 "employee's (an empty one clears them). Each advance must be one UC-PRL-090 lists for the employee",
     )
     val advances: List<AdvanceDecisionRequest>? = null,

@@ -12,9 +12,9 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.tax.api.LegalParameter
 import com.bbacore.tax.api.LegalParameters
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 import java.math.BigInteger
 import java.time.LocalDate
@@ -341,7 +341,14 @@ internal class PayrollRunComputation(
             val judicialAmount = deduction?.judicial ?: 0
             val recovered = discounted[file.partnerId].orEmpty().sortedBy { it.number }
             if (judicialAmount + recovered.sumOf { it.amount } > maxOf(available, 0) - advance) negative += file.code
-            val judicial = if (judicialAmount > 0) listOf(ComputedLine(PayrollCalculator.RETENCION_JUDICIAL, null, judicialAmount)) else emptyList()
+            val judicial =
+                if (judicialAmount >
+                    0
+                ) {
+                    listOf(ComputedLine(PayrollCalculator.RETENCION_JUDICIAL, null, judicialAmount))
+                } else {
+                    emptyList()
+                }
             (lines + netted + judicial)
                 .sortedBy { Computation.ORDER.indexOf(it.concept) }
                 .forEach { line ->
@@ -1209,8 +1216,12 @@ internal class PayrollRunComputation(
                         "AND payroll_employee_id = ANY(:ids) AND status = 'ACTIVO' ORDER BY payroll_employee_id",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
-                .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to LoanDue(rs.getLong("due"), rs.getLong("balance")) }
-                .list()
+                .query {
+                    rs,
+                    _,
+                    ->
+                    rs.getObject("payroll_employee_id", UUID::class.java) to LoanDue(rs.getLong("due"), rs.getLong("balance"))
+                }.list()
                 .toMap()
         }
 

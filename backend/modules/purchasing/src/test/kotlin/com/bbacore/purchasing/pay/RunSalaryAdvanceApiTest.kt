@@ -125,8 +125,8 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
             amount: Long,
             discountDate: LocalDate,
         ): String =
-            """{"employeeId":"$employee","branchId":"${c.b1}","bankAccountId":"${c.bank}","method":"CHEQUE","reference":"${reference()}",""" +
-                """"advanceDate":"${c.today()}","discountDate":"$discountDate","amount":$amount}"""
+            """{"employeeId":"$employee","branchId":"${c.b1}","bankAccountId":"${c.bank}","method":"CHEQUE",""" +
+                """"reference":"${reference()}","advanceDate":"${c.today()}","discountDate":"$discountDate","amount":$amount}"""
 
         /** A salary advance paid by a cheque another person approved: its id. */
         fun paid(
@@ -141,7 +141,12 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
                     .read<String>("$.id")
             val version = treasurer.get("$EMPLOYEE_PAYMENTS/$payment").read<Number>("$.version").toLong()
             approver.post("$EMPLOYEE_PAYMENTS/$payment/approve", null, mapOf("If-Match" to "\"$version\"")).andExpect(status().isOk)
-            return c.query("SELECT advance_id FROM supplier_payment_line WHERE payment_id = ?::uuid", payment).single()["advance_id"].toString()
+            return c
+                .query(
+                    "SELECT advance_id FROM supplier_payment_line WHERE payment_id = ?::uuid",
+                    payment,
+                ).single()["advance_id"]
+                .toString()
         }
 
         fun row(
@@ -167,7 +172,12 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         ) {
             val path = "$PERIODS/$period/personnel-control"
 
-            fun view(): String = preparer.get(path, "frequency" to frequency).andExpect(status().isOk).andReturn().response.contentAsString
+            fun view(): String =
+                preparer
+                    .get(path, "frequency" to frequency)
+                    .andExpect(status().isOk)
+                    .andReturn()
+                    .response.contentAsString
             for (kind in listOf("ALTA", "BAJA", "SUSPENSION")) {
                 val seen = JsonPath.read<List<String>>(view(), "$.declarations[?(@.kind=='$kind')].seen").single()
                 val answer = JsonPath.read<List<Any>>(view(), "$.movements[?(@.kind=='$kind')]").isNotEmpty()
@@ -206,8 +216,8 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
             preparer
                 .put(
                     "$RUNS/$advance/advance-rules",
-                    """{"generalRateBp":5000,"rules":[],"advanceAccountId":"$account","bankAccountId":"${c.bank}","excessConfirmed":true,""" +
-                        """"zeroConfirmed":false,"monthConfirmed":true}""",
+                    """{"generalRateBp":5000,"rules":[],"advanceAccountId":"$account","bankAccountId":"${c.bank}",""" +
+                        """"excessConfirmed":true,"zeroConfirmed":false,"monthConfirmed":true}""",
                     "\"${preparer.get("$RUNS/$advance").read<Int>("$.version")}\"",
                 ).andExpect(status().isOk)
             act(advance, "load-confirmation").andExpect(status().isOk)
@@ -236,17 +246,25 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
             code: String,
         ): List<Map<String, Any?>> =
             c.query(
-                "SELECT l.concept, l.amount, l.salary_advance_id, l.salary_advance_number, l.salary_advance_account_id FROM payroll_run_line l " +
+                "SELECT l.concept, l.amount, l.salary_advance_id," +
+                    " l.salary_advance_number, l.salary_advance_account_id FROM payroll_run_line l " +
                     "JOIN payroll_employee f ON f.id = l.payroll_employee_id WHERE l.run_id = ?::uuid AND f.employee_code = ? ORDER BY l.line_no",
                 run,
                 code,
             )
 
         fun pay(run: String): ResultActions {
-            val lot = c.query("SELECT id FROM payroll_lot WHERE run_id = ?::uuid AND status = 'POR_PAGAR' ORDER BY sequence LIMIT 1", run).first()["id"]
+            val lot =
+                c
+                    .query(
+                        "SELECT id FROM payroll_lot WHERE run_id = ?::uuid AND status = 'POR_PAGAR' ORDER BY sequence LIMIT 1",
+                        run,
+                    ).first()["id"]
             return payer.post(
                 "$RUNS/$run/payment",
-                """{"bankAccountId":"${c.bank}","date":"${month.atEndOfMonth()}","lotId":"$lot","transferReference":"TRF-${lot.toString().takeLast(12)}","cheques":[]}""",
+                """{"bankAccountId":"${c.bank}","date":"${month.atEndOfMonth()}","lotId":"$lot","transferReference":"TRF-${lot.toString().takeLast(
+                    12,
+                )}","cheques":[]}""",
                 key(),
             )
         }
@@ -268,7 +286,11 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
             run: String,
             file: String,
         ): ResultActions =
-            payrollApprover.post("$RUNS/$run/held-cases", """{"employeeId":"$file","note":"Pendiente de verificar su documentación"}""", version(run))
+            payrollApprover.post(
+                "$RUNS/$run/held-cases",
+                """{"employeeId":"$file","note":"Pendiente de verificar su documentación"}""",
+                version(run),
+            )
 
         fun caseAct(
             id: String,
@@ -283,13 +305,13 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         fun voidPayment(
             run: String,
             lot: String,
-        ): ResultActions =
-            voider.post("$RUNS/$run/payment/void?lotId=$lot", """{"reason":"Error de pago"}""", version(run))
+        ): ResultActions = voider.post("$RUNS/$run/payment/void?lotId=$lot", """{"reason":"Error de pago"}""", version(run))
 
         fun balanceOf(account: UUID): Long =
             c
                 .query(
-                    "SELECT coalesce(sum(l.debit - l.credit), 0) AS n FROM journal_entry_line l JOIN journal_entry e ON e.id = l.entry_id " +
+                    "SELECT coalesce(sum(l.debit - l.credit), 0) AS n FROM" +
+                        " journal_entry_line l JOIN journal_entry e ON e.id = l.entry_id " +
                         // A voided entry and its reversal both count: together they come to nothing.
                         "WHERE l.account_id = ?::uuid AND e.status IN ('POSTED', 'VOIDED')",
                     account.toString(),
@@ -340,7 +362,8 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         assertNull(listed.read<String?>("$.items[0].advances[0].decision"))
         assertEquals(a.row("advance", first)["account_id"].toString(), listed.read<String>("$.items[0].advances[0].accountId"))
         // One employee: the first discounted, the second deferred with its reason; the answer lists them.
-        a.deduct(run, file1, advances(descontar(first), diferir(second)))
+        a
+            .deduct(run, file1, advances(descontar(first), diferir(second)))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.advances.length()").value(2))
             .andExpect(jsonPath("$.advances[0].decision").value("DESCONTAR"))
@@ -351,11 +374,14 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
             a.preparer.get("$RUNS/$run/salary-advances").read<String>("$.items[0].advances[0].decision"),
         )
         // Refused: an advance not due, one that is no advance of the employee; the whole call is rolled back.
-        a.deduct(run, file1, advances(descontar(first), descontar(future)))
+        a
+            .deduct(run, file1, advances(descontar(first), descontar(future)))
             .expectError(422, "PRL_SALARY_ADVANCE_REFUSED")
             .andExpect(jsonPath("$.params.reason").value("NOT_DUE"))
             .andExpect(jsonPath("$.params.advances[0]").value(future))
-        a.deduct(run, file1, advances(descontar(other))).expectError(422, "PRL_SALARY_ADVANCE_REFUSED")
+        a
+            .deduct(run, file1, advances(descontar(other)))
+            .expectError(422, "PRL_SALARY_ADVANCE_REFUSED")
             .andExpect(jsonPath("$.params.reason").value("NOT_OPEN"))
         a.deduct(run, file1, advances(descontar(UUID.randomUUID().toString()))).expectError(422, "PRL_SALARY_ADVANCE_REFUSED")
         assertEquals(listOf("VIGENTE", "VIGENTE"), a.decisions(run).map { it["status"] })
@@ -383,7 +409,10 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals(untouched, a.lines(run, "RS-2"), "the advance is never clipped: nothing is written")
         a.deduct(run, file2, advances(descontar(other), diferir(big))).andExpect(status().isOk)
         a.act(run, "recompute").andExpect(status().isOk)
-        assertEquals(listOf("ANTICIPO_EXTRAORDINARIO"), a.lines(run, "RS-2").map { it["concept"] }.filter { it == "ANTICIPO_EXTRAORDINARIO" })
+        assertEquals(
+            listOf("ANTICIPO_EXTRAORDINARIO"),
+            a.lines(run, "RS-2").map { it["concept"] }.filter { it == "ANTICIPO_EXTRAORDINARIO" },
+        )
         assertEquals(true, c.query("SELECT 1 FROM audit_event WHERE action = 'payroll_run.deductions'").isNotEmpty())
     }
 
@@ -395,7 +424,9 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         val first = a.paid(partner1, 250_000)
         val other = a.paid(partner2, 70_000)
         val run = a.settlement()
-        a.act(run, "submit").expectError(422, "PRL_SALARY_ADVANCE_UNDECIDED")
+        a
+            .act(run, "submit")
+            .expectError(422, "PRL_SALARY_ADVANCE_UNDECIDED")
             .andExpect(jsonPath("$.params.employees.length()").value(2))
         a.deduct(run, file1, advances(descontar(first))).andExpect(status().isOk)
         // The save left the run stale (the row's mark), then a recomputation brings the advance's line in.
@@ -414,7 +445,10 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         a.inTenant {
             salaryAdvances.decide(
                 UUID.fromString(run),
-                a.c.query("SELECT number FROM payroll_run WHERE id = ?::uuid", run).single()["number"].toString(),
+                a.c
+                    .query("SELECT number FROM payroll_run WHERE id = ?::uuid", run)
+                    .single()["number"]
+                    .toString(),
                 a.month.atEndOfMonth(),
                 listOf(SalaryAdvanceChoice(UUID.fromString(other), SalaryAdvanceDecision.DIFERIR, "Mes siguiente")),
                 a.grantor,
@@ -435,10 +469,12 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         val (partner, file) = a.employee("RS-1")
         val advance = a.paid(partner, 250_000)
         val account = c.account(ADVANCES_ACCOUNT)
+
         fun balanceOfAccount(): Long =
             c
                 .query(
-                    "SELECT coalesce(sum(l.debit - l.credit), 0) AS n FROM journal_entry_line l JOIN journal_entry e ON e.id = l.entry_id " +
+                    "SELECT coalesce(sum(l.debit - l.credit), 0) AS n FROM" +
+                        " journal_entry_line l JOIN journal_entry e ON e.id = l.entry_id " +
                         "WHERE l.account_id = ?::uuid AND e.status IN ('POSTED', 'VOIDED')",
                     account.toString(),
                 ).single()["n"]
@@ -467,8 +503,19 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals(listOf("LIQUIDADA"), a.decisions(run).map { it["status"] })
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
         // The net paid is the pay less the advance recovered.
-        val net = a.preparer.get("$RUNS/$run").read<Number>("$.net").toLong()
-        assertEquals(net, c.query("SELECT amount FROM payroll_lot WHERE run_id = ?::uuid", run).single()["amount"].toString().toLong())
+        val net =
+            a.preparer
+                .get("$RUNS/$run")
+                .read<Number>("$.net")
+                .toLong()
+        assertEquals(
+            net,
+            c
+                .query("SELECT amount FROM payroll_lot WHERE run_id = ?::uuid", run)
+                .single()["amount"]
+                .toString()
+                .toLong(),
+        )
     }
 
     @Test
@@ -494,7 +541,8 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         val posted =
             c
                 .query(
-                    "SELECT coalesce(sum(l.debit - l.credit), 0) AS n FROM journal_entry_line l JOIN journal_entry e ON e.id = l.entry_id " +
+                    "SELECT coalesce(sum(l.debit - l.credit), 0) AS n FROM" +
+                        " journal_entry_line l JOIN journal_entry e ON e.id = l.entry_id " +
                         "WHERE l.account_id = ?::uuid AND e.status IN ('POSTED', 'VOIDED')",
                     account.toString(),
                 ).single()["n"]
@@ -540,14 +588,18 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals(listOf("LIBERADA", "LIBERADA"), a.decisions(run).map { it["status"] })
         assertEquals("PAGADO", a.row("advance", first)["status"])
         val next = a.settlement2()
-        a.preparer.get("$RUNS/$next/salary-advances").andExpect(status().isOk).andExpect(jsonPath("$.items[0].advances[0].decision").doesNotExist())
+        a.preparer
+            .get(
+                "$RUNS/$next/salary-advances",
+            ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.items[0].advances[0].decision").doesNotExist())
     }
 
     /** The month's net of the one employee of [run] when both employees of the fixture earn the same: half of the run's. */
     private fun Desk.netOfOne(run: String): Long = preparer.get("$RUNS/$run").read<Number>("$.net").toLong() / 2
 
     @Test
-    fun `TC-PRL-088-14 a held employee's advance is settled by its own lot, the saver of a decision is barred, a tampered case line is refused`() {
+    fun `TC-PRL-088-14 a held employee's advance is settled by its own lot, a saver is barred, a tampered case line is refused`() {
         val a = Desk()
         val c = a.c
         val (partnerA, fileA) = a.employee("RS-1")
@@ -575,13 +627,26 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals("PAGADO", a.row("advance", advB)["status"])
         assertEquals(listOf("LIQUIDADA", "VIGENTE"), a.decisions(run).map { it["status"] })
         assertEquals(100_000L, a.balanceOf(account))
-        a.caseAct(case, "answer", a.reviewer, """{"outcome":"CONFIRMAR","note":"Confirmado con su documentación"}""").andExpect(status().isOk)
+        a
+            .caseAct(
+                case,
+                "answer",
+                a.reviewer,
+                """{"outcome":"CONFIRMAR","note":"Confirmado con su documentación"}""",
+            ).andExpect(status().isOk)
         listOf(a.decider to "DEDUCTION", a.judicialSaver to "DEDUCTION", a.isrSaver to "ISR").forEach { (saver, source) ->
-            a.caseAct(case, "release", saver).expectError(422, "PRL_MAKER_NOT_INDEPENDENT").andExpect(jsonPath("$.params.source").value(source))
+            a
+                .caseAct(
+                    case,
+                    "release",
+                    saver,
+                ).expectError(422, "PRL_MAKER_NOT_INDEPENDENT")
+                .andExpect(jsonPath("$.params.source").value(source))
         }
         // A case line whose account is not the advance's is refused by the database's proof of the lot (nothing else proves the accountant's lines).
         val own = c.account(ADVANCES_ACCOUNT)
         val other = c.account("112040102")
+
         fun setAccount(account: UUID) =
             c.owner(
                 "ALTER TABLE payroll_held_case_line DISABLE TRIGGER payroll_held_case_line_no_update_tg",
@@ -671,12 +736,24 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         val advance = a.paid(partner, 100_000)
         val account = c.account(ADVANCES_ACCOUNT)
         val run = a.settlement()
-        val net = a.preparer.get("$RUNS/$run").read<Number>("$.net").toLong()
+        val net =
+            a.preparer
+                .get("$RUNS/$run")
+                .read<Number>("$.net")
+                .toLong()
         // The judicial deduction takes what the advance leaves: the employee's net is 0.
-        a.deduct(run, file, """{"judicialAmount":${net - 100_000},"courtOrder":"Oficio 7","advances":[${descontar(advance)}]}""")
+        a
+            .deduct(run, file, """{"judicialAmount":${net - 100_000},"courtOrder":"Oficio 7","advances":[${descontar(advance)}]}""")
             .andExpect(status().isOk)
         a.act(run, "recompute").andExpect(status().isOk)
-        assertEquals(0, a.preparer.get("$RUNS/$run").read<Number>("$.net").toLong().toInt())
+        assertEquals(
+            0,
+            a.preparer
+                .get("$RUNS/$run")
+                .read<Number>("$.net")
+                .toLong()
+                .toInt(),
+        )
         a.reviewed(run)
         a.act(run, "approve", a.payrollApprover).ok()
         assertEquals("CERRADA", a.preparer.get("$RUNS/$run").read<String>("$.status"))
@@ -702,7 +779,8 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         val account = c.account(ADVANCES_ACCOUNT)
         val run = a.settlement()
         val net = a.netOfOne(run)
-        a.deduct(run, fileB, """{"judicialAmount":${net - 100_000},"courtOrder":"Oficio 8","advances":[${descontar(advB)}]}""")
+        a
+            .deduct(run, fileB, """{"judicialAmount":${net - 100_000},"courtOrder":"Oficio 8","advances":[${descontar(advB)}]}""")
             .andExpect(status().isOk)
         a.act(run, "recompute").andExpect(status().isOk)
         a.reviewed(run)
@@ -710,10 +788,24 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         a.act(run, "approve", a.payrollApprover).andExpect(status().isOk)
         a.pay(run).andExpect(status().isCreated)
         assertEquals("PAGADO", a.row("advance", advB)["status"])
-        a.caseAct(case, "answer", a.reviewer, """{"outcome":"CONFIRMAR","note":"Confirmado con su documentación"}""").andExpect(status().isOk)
+        a
+            .caseAct(
+                case,
+                "answer",
+                a.reviewer,
+                """{"outcome":"CONFIRMAR","note":"Confirmado con su documentación"}""",
+            ).andExpect(status().isOk)
         a.caseAct(case, "release", a.manager).ok()
         // The held employee's net is 0: the lot has no payment, its entry posts at the release and clears the receivable with the advance.
-        assertEquals(listOf("PAGADO", "PAGADO"), c.query("SELECT status FROM payroll_lot WHERE run_id = ?::uuid ORDER BY sequence", run).map { it["status"] })
+        assertEquals(
+            listOf(
+                "PAGADO",
+                "PAGADO",
+            ),
+            c.query("SELECT status FROM payroll_lot WHERE run_id = ?::uuid ORDER BY sequence", run).map {
+                it["status"]
+            },
+        )
         assertEquals("LIQUIDADO", a.row("advance", advB)["status"])
         assertEquals(listOf("LIQUIDADA"), a.decisions(run).map { it["status"] })
         assertEquals(0L, a.balanceOf(account))
@@ -751,8 +843,14 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
 
     private fun Desk.settlement2(): String =
         preparer
-            .post(RUNS, """{"periodId":"${c.query("SELECT id FROM payroll_period WHERE kind = 'MES'").first()["id"]}","kind":"ORDINARIA","frequency":"MENSUAL"}""", key())
-            .andExpect(status().isCreated)
+            .post(
+                RUNS,
+                """{"periodId":"${c
+                    .query(
+                        "SELECT id FROM payroll_period WHERE kind = 'MES'",
+                    ).first()["id"]}","kind":"ORDINARIA","frequency":"MENSUAL"}""",
+                key(),
+            ).andExpect(status().isCreated)
             .read("$.id")
 
     private companion object {

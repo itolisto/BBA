@@ -872,7 +872,8 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             .single()
             .toLong()
 
-    private fun Company.operator(file: String) = owner("UPDATE payroll_employee SET isr_method = 'OPERADOR', version = version + 1 WHERE id = '$file'")
+    private fun Company.operator(file: String) =
+        owner("UPDATE payroll_employee SET isr_method = 'OPERADOR', version = version + 1 WHERE id = '$file'")
 
     private fun Company.rows(table: String): Long = query("SELECT count(*) FROM $table") { it.getLong(1) }.single()
 
@@ -885,7 +886,8 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
         val before = c.net(run, "RD-1")
         later()
-        c.deduct(run, file, """{"judicialAmount":50000,"courtOrder":"Oficio 123-2026"}""")
+        c
+            .deduct(run, file, """{"judicialAmount":50000,"courtOrder":"Oficio 123-2026"}""")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.judicialAmount").value(50_000))
             .andExpect(jsonPath("$.courtOrder").value("Oficio 123-2026"))
@@ -941,7 +943,8 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         c.deduct(run, file, """{"loanAmount":0,"loanReference":"Autorización 7"}""").andExpect(status().isOk)
         c.recomputed(run)
         assertNull(c.lines(run, "RD-3")["PRESTAMO_ABONO"], "an instalment of 0 is no line")
-        c.deduct(run, file, """{"loanAmount":100001,"loanReference":"Autorización 8"}""")
+        c
+            .deduct(run, file, """{"loanAmount":100001,"loanReference":"Autorización 8"}""")
             .expectError(422, "PRL_LOAN_OVERRIDE_INVALID")
             .andExpect(jsonPath("$.params.balance").value(100_000))
         c.deduct(run, file, """{"loanAmount":100000,"loanReference":"Autorización 8"}""").andExpect(status().isOk)
@@ -969,7 +972,9 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             """{"feeMode":"TASA","feeAmount":100,"feeReference":"Autorización 1"}""",
             """{"feeMode":"MONTO","feeReference":"Autorización 1"}""",
             """{"advances":{}}""",
-        ).forEach { body -> c.deduct(run, file, body).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED")) }
+        ).forEach { body ->
+            c.deduct(run, file, body).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        }
         assertEquals(0L, c.rows("payroll_run_deduction"), "nothing is written")
     }
 
@@ -982,7 +987,11 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         c.recomputed(run)
         c.submit(run).andExpect(status().isOk) // computed after the save: current
         c.deduct(run, file, """{"judicialAmount":30000,"courtOrder":"Oficio 6"}""").expectError(409, "PRL_RUN_STATUS_INVALID")
-        assertEquals(20_000L, c.query("SELECT judicial_amount FROM payroll_run_deduction") { it.getLong(1) }.single(), "the row is unchanged")
+        assertEquals(
+            20_000L,
+            c.query("SELECT judicial_amount FROM payroll_run_deduction") { it.getLong(1) }.single(),
+            "the row is unchanged",
+        )
         c.act(run, "reject", c.reviewer, """{"reason":"Revisar"}""").andExpect(status().isOk)
         // A removal after the computation is a change too: the row stays as a tombstone, so the run is stale.
         c.deduct(run, file, "{}").andExpect(status().isOk)
@@ -1010,7 +1019,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-090-02 with no salary advance seam wired the run's employees are listed with no advance, TC-PRL-090-03 another company, no permission`() {
+    fun `TC-PRL-090-02 with no seam wired the run's employees have no advance, TC-PRL-090-03 another company, no permission`() {
         val c = Company()
         c.file("RD-9")
         val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
@@ -1038,7 +1047,8 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         assertTrue(rule > 12_000L)
         // TC-PRL-089-03: an `OPERADOR` file with no entry is not submitted.
         c.submit(run).expectError(422, "PRL_ISR_ENTRY_MISSING").andExpect(jsonPath("$.params.employees[0]").value("RD-9"))
-        c.isr(run, file, """{"mode":"OPERADOR","amount":12000,"reference":"Constancia 9"}""")
+        c
+            .isr(run, file, """{"mode":"OPERADOR","amount":12000,"reference":"Constancia 9"}""")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.mode").value("OPERADOR"))
             .andExpect(jsonPath("$.amount").value(12_000))
@@ -1083,7 +1093,9 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             """{"mode":"OPERADOR","amount":100,"reference":"ab"}""",
             """{"mode":"OPERADOR","amount":100000001,"reference":"Constancia 12"}""",
             """{"mode":"OPERADOR","amount":-1,"reference":"Constancia 12"}""",
-        ).forEach { body -> c.isr(run, file, body).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED")) }
+        ).forEach { body ->
+            c.isr(run, file, body).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        }
         assertEquals(0L, c.rows("payroll_run_isr_entry"), "nothing is written")
         val ok = """{"mode":"OPERADOR","amount":100,"reference":"Constancia 12"}"""
         c.hr.put("$runs/$run/isr/$file", ok, "\"999\"").andExpect(status().isPreconditionFailed)
@@ -1100,7 +1112,9 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         val file = c.file("RD-13")
         val absent = c.file("RD-14", frequency = "QUINCENAL") // a file with no line in the monthly run
         val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+
         fun state(sql: String): String? = (runCatching { c.owner(sql) }.exceptionOrNull() as java.sql.SQLException?)?.sqlState
+
         fun insert(
             table: String,
             employee: String,
@@ -1113,8 +1127,14 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         assertEquals(null, state(insert("payroll_run_deduction", file, ", judicial_amount", ", 0")))
         // A second row of the pair, a court order without an amount, a loan reference without a loan amount.
         assertEquals("23505", state(insert("payroll_run_deduction", file, ", judicial_amount", ", 0")))
-        assertEquals("23514", state("UPDATE payroll_run_deduction SET court_order = 'Oficio 99', version = version + 1, saved_at = now() + interval '1 day'"))
-        assertEquals("23514", state("UPDATE payroll_run_deduction SET loan_reference = 'Ref 99', version = version + 1, saved_at = now() + interval '1 day'"))
+        assertEquals(
+            "23514",
+            state("UPDATE payroll_run_deduction SET court_order = 'Oficio 99', version = version + 1, saved_at = now() + interval '1 day'"),
+        )
+        assertEquals(
+            "23514",
+            state("UPDATE payroll_run_deduction SET loan_reference = 'Ref 99', version = version + 1, saved_at = now() + interval '1 day'"),
+        )
         // A save moves saved_at forward.
         assertEquals("23514", state("UPDATE payroll_run_deduction SET judicial_amount = 0, version = version + 1, saved_at = saved_at"))
         assertEquals(null, state(insert("payroll_run_isr_entry", file, ", mode", ", 'AUTOMATICO'")))
@@ -1124,7 +1144,11 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             "23514",
             state("UPDATE payroll_run_isr_entry SET mode = 'OPERADOR', amount = 1, reference = 'Ref 1', version = version + 1"),
         )
-        assertEquals("23514", state("UPDATE payroll_run_isr_entry SET estimated = 6, saved_at = saved_at + interval '1 day', version = version + 1"))
+        assertEquals(
+            "23514",
+            state("UPDATE payroll_run_isr_entry SET estimated = 6, saved_at = saved_at + interval '1 day', version = version + 1"),
+        )
+
         // RUN-4 (BR-PRL-059): a salary advance's line names its advance, and no other concept does.
         fun lineWith(
             concept: String,
@@ -1133,9 +1157,11 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             val values = if (advance == null) "NULL, NULL, NULL" else "'$advance', 'ANT-0001', '${UUID.randomUUID()}'"
             return runCatching {
                 c.owner(
-                    "INSERT INTO payroll_run_line (tenant_id, run_id, line_no, payroll_employee_id, concept, quantity, amount, branch_id, " +
+                    "INSERT INTO payroll_run_line (tenant_id, run_id, line_no," +
+                        " payroll_employee_id, concept, quantity, amount, branch_id, " +
                         "cost_centre_id, business_line_id, project_id, salary_changed, salary_advance_id, salary_advance_number, " +
-                        "salary_advance_account_id) SELECT tenant_id, run_id, 9999, payroll_employee_id, '$concept', NULL, 100, branch_id, " +
+                        "salary_advance_account_id) SELECT tenant_id, run_id, 9999," +
+                        " payroll_employee_id, '$concept', NULL, 100, branch_id, " +
                         "cost_centre_id, business_line_id, project_id, false, $values FROM payroll_run_line WHERE run_id = '$run' LIMIT 1",
                 )
             }.exceptionOrNull()?.message
@@ -1144,7 +1170,12 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         assertEquals(true, lineWith("SALARIO", UUID.randomUUID().toString())?.contains("payroll_run_line_salary_advance_ck"))
         // Past its draft the run takes no write.
         c.submit(run).andExpect(status().isOk)
-        assertEquals("23514", state("UPDATE payroll_run_deduction SET judicial_amount = 5, court_order = 'Oficio 5', version = version + 1, saved_at = now() + interval '2 day'"))
+        assertEquals(
+            "23514",
+            state(
+                "UPDATE payroll_run_deduction SET judicial_amount = 5, court_order = 'Oficio 5', version = version + 1, saved_at = now() + interval '2 day'",
+            ),
+        )
         assertEquals("23514", state("UPDATE payroll_run_isr_entry SET estimated = 7, version = version + 1"))
     }
 
@@ -1176,7 +1207,13 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         c.owner("ALTER TABLE payroll_run_deduction DISABLE TRIGGER payroll_run_deduction_guard_tg")
         c.owner("UPDATE payroll_run_deduction SET saved_at = saved_at + interval '1 day', version = version + 1")
         c.owner("ALTER TABLE payroll_run_deduction ENABLE TRIGGER payroll_run_deduction_guard_tg")
-        c.act(run, "approve", c.approver).expectError(409, "PRL_DEDUCTION_CHANGED").andExpect(jsonPath("$.params.employees[0]").value("RD-16"))
+        c
+            .act(
+                run,
+                "approve",
+                c.approver,
+            ).expectError(409, "PRL_DEDUCTION_CHANGED")
+            .andExpect(jsonPath("$.params.employees[0]").value("RD-16"))
         assertEquals("VALIDADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 }

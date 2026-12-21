@@ -83,7 +83,8 @@ internal class RunDeductionService(
                 jdbc
                     .sql(
                         "INSERT INTO payroll_run_deduction (id, tenant_id, run_id, payroll_employee_id, judicial_amount, court_order, " +
-                            "loan_amount, loan_reference, fee_mode, fee_amount, fee_reference, saved_by, saved_at, created_at, created_by, " +
+                            "loan_amount, loan_reference, fee_mode, fee_amount," +
+                            " fee_reference, saved_by, saved_at, created_at, created_by, " +
                             "updated_at, updated_by) VALUES (:id, :tenant, :run, :file, :judicial, :order, :loan, :loanRef, :feeMode, " +
                             ":fee, :feeRef, :user, :now, :now, :user, :now, :user)",
                     ).param("id", UuidV7.generate(now))
@@ -119,7 +120,13 @@ internal class RunDeductionService(
                     before = auditOf(before, file.code),
                     after =
                         auditOf(row, file.code) +
-                            if (advancesChanged) mapOf("advances" to decisionsOf(run, file).map { "${it.number}:${it.decision}" }) else emptyMap(),
+                            if (advancesChanged) {
+                                mapOf(
+                                    "advances" to decisionsOf(run, file).map { "${it.number}:${it.decision}" },
+                                )
+                            } else {
+                                emptyMap()
+                            },
                 ),
             )
             recordMaker(run, "DEDUCTION", session.userId)
@@ -166,7 +173,8 @@ internal class RunDeductionService(
     ) {
         jdbc
             .sql(
-                "INSERT INTO payroll_run_maker (tenant_id, run_id, user_id, source, created_at) VALUES (:tenant, :run, :user, :source, :now) " +
+                "INSERT INTO payroll_run_maker (tenant_id, run_id, user_id, source," +
+                    " created_at) VALUES (:tenant, :run, :user, :source, :now) " +
                     "ON CONFLICT DO NOTHING",
             ).param("tenant", TenantContext.require())
             .param("run", run.id)
@@ -242,7 +250,11 @@ internal class RunDeductionService(
                 ).param("tenant", TenantContext.require())
                 .param("run", run.id)
                 .query { rs, _ ->
-                    Triple(rs.getObject("id", UUID::class.java), rs.getObject("employee_id", UUID::class.java), rs.getString("employee_code"))
+                    Triple(
+                        rs.getObject("id", UUID::class.java),
+                        rs.getObject("employee_id", UUID::class.java),
+                        rs.getString("employee_code"),
+                    )
                 }.list()
         val monthEnd = run.periodMonth.atEndOfMonth()
         val open =
@@ -366,15 +378,15 @@ internal class RunDeductionService(
     ): File =
         jdbc
             .sql(
-                "SELECT f.id, f.employee_id, f.employee_code FROM payroll_employee f WHERE f.tenant_id = :tenant AND f.id = :id AND EXISTS " +
+                "SELECT f.id, f.employee_id, f.employee_code FROM payroll_employee f" +
+                    " WHERE f.tenant_id = :tenant AND f.id = :id AND EXISTS " +
                     "(SELECT 1 FROM payroll_run_line l WHERE l.tenant_id = f.tenant_id AND l.run_id = :run AND l.payroll_employee_id = f.id)",
             ).param("tenant", TenantContext.require())
             .param("id", fileId)
             .param("run", run.id)
             .query { rs, _ ->
                 File(rs.getObject("id", UUID::class.java), rs.getObject("employee_id", UUID::class.java), rs.getString("employee_code"))
-            }
-            .optional()
+            }.optional()
             .orElseThrow { ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
 
     private fun activeLoanBalance(fileId: UUID): Long =

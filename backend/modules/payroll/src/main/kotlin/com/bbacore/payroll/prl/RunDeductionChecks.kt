@@ -174,7 +174,8 @@ internal class RunDeductionChecks(
         for ((fileId, estimated) in estimates.toSortedMap()) {
             jdbc
                 .sql(
-                    "UPDATE payroll_run_isr_entry SET estimated = :estimated, updated_at = :now, updated_by = :user, version = version + 1 " +
+                    "UPDATE payroll_run_isr_entry SET estimated = :estimated, updated_at" +
+                        " = :now, updated_by = :user, version = version + 1 " +
                         "WHERE tenant_id = :tenant AND run_id = :run AND payroll_employee_id = :file AND mode = 'OPERADOR' " +
                         "AND estimated IS DISTINCT FROM :estimated",
                 ).param("estimated", estimated)

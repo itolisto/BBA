@@ -175,14 +175,32 @@ internal class RunDeductionController(
                 if (name !in setOf(ADVANCE_ID, DECISION, REASON)) errors += FieldError("$at.$name", FieldErrorCode.UNKNOWN_FIELD)
             }
             val id = item.get(ADVANCE_ID)?.takeIf { it.isString }?.let { JsonBody.parseUuid(it.stringValue()) }
-            if (id == null) errors += FieldError("$at.$ADVANCE_ID", if (item.get(ADVANCE_ID) == null) FieldErrorCode.REQUIRED else FieldErrorCode.INVALID_FORMAT)
+            if (id ==
+                null
+            ) {
+                errors +=
+                    FieldError(
+                        "$at.$ADVANCE_ID",
+                        if (item.get(ADVANCE_ID) ==
+                            null
+                        ) {
+                            FieldErrorCode.REQUIRED
+                        } else {
+                            FieldErrorCode.INVALID_FORMAT
+                        },
+                    )
+            }
             val decision = enumOf<SalaryAdvanceDecision>(item, DECISION, errors, "$at.$DECISION")
             if (item.get(DECISION)?.isNull != false) errors += FieldError("$at.$DECISION", FieldErrorCode.REQUIRED)
             val reasonNode = item.get(REASON)?.takeUnless { it.isNull }
             val reason = reasonNode?.takeIf { it.isString }?.stringValue()?.trim()
             if (reasonNode != null && reason == null) errors += FieldError("$at.$REASON", FieldErrorCode.INVALID_FORMAT)
             if (decision == SalaryAdvanceDecision.DIFERIR && reason == null) errors += FieldError("$at.$REASON", FieldErrorCode.REQUIRED)
-            if (decision == SalaryAdvanceDecision.DESCONTAR && reasonNode != null) errors += FieldError("$at.$REASON", FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (decision == SalaryAdvanceDecision.DESCONTAR &&
+                reasonNode != null
+            ) {
+                errors += FieldError("$at.$REASON", FieldErrorCode.NOT_ALLOWED_VALUE)
+            }
             if (reason != null && (reason.length < MIN_TEXT || reason.length > MAX_ADVANCE_REASON)) {
                 errors += FieldError("$at.$REASON", if (reason.length < MIN_TEXT) FieldErrorCode.TOO_SHORT else FieldErrorCode.TOO_LONG)
             }

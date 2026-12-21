@@ -881,7 +881,8 @@ internal class PayrollRunService(
             .param("run", id)
             .update()
         if (computed.lines.isNotEmpty()) insertLines(id, computed.lines)
-        if (run.kind == RunKind.ORDINARIA) deductions.pruneDecisions(run, paidBefore, session) // BR-PRL-059: no decision for who is no longer paid
+        // BR-PRL-059: no decision for who is no longer paid.
+        if (run.kind == RunKind.ORDINARIA) deductions.pruneDecisions(run, paidBefore, session)
         deductions.writeEstimates(id, computed.isrEstimates, session) // BR-PRL-061: the rule's ISR beside the operator's
         update(
             run,

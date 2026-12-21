@@ -281,7 +281,13 @@ class PayrollCalculatorTest {
         assertEquals(12_000, typed.amount("ISR"))
         assertEquals(rule.ruleIsr, typed.ruleIsr, "the rule's figure is kept beside the typed one")
         // An ISR of 0 is no line.
-        assertEquals(0, PayrollCalculator.ordinary(june, facts(5_000_000).copy(isrOverride = 0), parameters).lines.count { it.concept == "ISR" })
+        assertEquals(
+            0,
+            PayrollCalculator.ordinary(june, facts(5_000_000).copy(isrOverride = 0), parameters).lines.count {
+                it.concept ==
+                    "ISR"
+            },
+        )
         // A run that does not close the month withholds none, typed or not.
         assertEquals(0, PayrollCalculator.ordinary(q1, facts(5_000_000).copy(isrOverride = 12_000), parameters).amount("ISR"))
     }

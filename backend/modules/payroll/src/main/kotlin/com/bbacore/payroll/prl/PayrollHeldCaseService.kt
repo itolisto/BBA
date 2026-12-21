@@ -640,7 +640,10 @@ internal class PayrollHeldCaseService(
                 // RUN-4 (BR-PRL-059): an employee the case takes off the payroll cannot be left with a salary advance the run discounts: the advance
                 // would stay claimed by a run that never recovers it. The run is voided (and prepared again) instead.
                 if (outcome == CaseOutcome.RETIRAR_ALTA && own.any { it.concept == PayrollCalculator.ANTICIPO_EXTRAORDINARIO }) {
-                    throw ApiException(PrlErrorCode.PRL_CASE_OUTCOME_INVALID, mapOf("outcome" to outcome.name, "reason" to "SALARY_ADVANCE"))
+                    throw ApiException(
+                        PrlErrorCode.PRL_CASE_OUTCOME_INVALID,
+                        mapOf("outcome" to outcome.name, "reason" to "SALARY_ADVANCE"),
+                    )
                 }
                 if (outcome == CaseOutcome.RETIRAR_ALTA) emptyList() else own
             }
@@ -766,8 +769,16 @@ internal class PayrollHeldCaseService(
     private fun signature(lines: List<RunLineRow>): List<String> =
         lines
             .map {
-                listOf(it.concept, it.quantity, it.amount, it.branchId, it.costCentreId, it.businessLineId, it.projectId, it.salaryAdvanceId)
-                    .joinToString("|")
+                listOf(
+                    it.concept,
+                    it.quantity,
+                    it.amount,
+                    it.branchId,
+                    it.costCentreId,
+                    it.businessLineId,
+                    it.projectId,
+                    it.salaryAdvanceId,
+                ).joinToString("|")
             }.sorted()
 
     // ---- shared -------------------------------------------------------------------------------------------------------------

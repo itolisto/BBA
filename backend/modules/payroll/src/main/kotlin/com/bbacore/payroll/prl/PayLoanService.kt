@@ -180,7 +180,8 @@ internal class PayLoanService(
         for ((fileId, amount) in lines) {
             val loan = byFile[fileId]
             // BR-PRL-060: the month's override of the instalment (0 up to the balance) is what the run's line says; else the standing one.
-            val expected = overrides[fileId]?.takeIf { loan != null && it <= loan.balance } ?: loan?.let { minOf(it.instalment, it.balance) }
+            val expected =
+                overrides[fileId]?.takeIf { loan != null && it <= loan.balance } ?: loan?.let { minOf(it.instalment, it.balance) }
             if (loan == null || expected != amount) {
                 differing += loan?.code ?: codeOf(fileId)
             }
