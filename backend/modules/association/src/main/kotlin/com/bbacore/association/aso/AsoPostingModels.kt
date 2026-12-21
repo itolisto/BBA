@@ -68,7 +68,7 @@ internal data class AssociationPostingResponse(
     @field:Schema(allowableValues = ["SAVING", "PAYMENT", "LOT"])
     val kind: String,
     val id: UUID,
-    @field:Schema(description = "`AH-NNNNNN`, `CB-NNNNNN` or `RH-YYYYMM-NNN`")
+    @field:Schema(description = "`AH-YYYY-NNNNNN`, `CB-YYYY-NNNNNN` or `RH-YYYY-NNNNNN`")
     val number: String,
     @field:Schema(description = "`AS-` and the number: the entry's reference")
     val reference: String,
@@ -81,7 +81,7 @@ internal data class AssociationPostingResponse(
     val memberId: UUID?,
     val memberNumber: String?,
     val memberName: String?,
-    @field:Schema(description = "`PR-NNNNNN`, with a payment")
+    @field:Schema(description = "`PR-YYYY-NNNNNN`, with a payment")
     val loanNumber: String?,
     @field:Schema(description = "`YYYY-MM`, with a lot")
     val month: String?,

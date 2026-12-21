@@ -61,7 +61,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
                 .values
                 .single() as Long
 
-        fun number() = "SC-" + (++sequence).toString().padStart(6, '0')
+        fun number() = "SC-$NUM_YEAR-" + (++sequence).toString().padStart(6, '0')
 
         fun hash(seed: Int) =
             seed
@@ -238,11 +238,8 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         fun authorised(
             number: Int,
             at: String = "2026-12-18T14:00:00Z",
-        ) = "status = 'AUTORIZADO', loan_number = 'PR-$NUM_YEAR-%06d', order_number = 'SD-$NUM_YEAR-%06d', " +
-            "payee_fingerprint = '${"b".repeat(
-                64,
-            )}', released_at = '$at'"
-                .format(number, number)
+        ) = "status = 'AUTORIZADO', loan_number = 'PR-$NUM_YEAR-%06d', order_number = 'SD-$NUM_YEAR-%06d', ".format(number, number) +
+            "payee_fingerprint = '${"b".repeat(64)}', released_at = '$at'"
     }
 
     private fun Org.bad(
@@ -392,7 +389,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         // The contract's signed reference is not the request's.
         org.bad(
             "association_loan_contract_signed_reference_ck",
-            org.up(loan, org.filing(file, round, org.hash(2), reference = "SOL-CT-000002"), 5, org.uploader),
+            org.up(loan, org.filing(file, round, org.hash(2), reference = "SOL-CT-$NUM_YEAR-000002"), 5, org.uploader),
         )
         org.bad(
             "association_loan_contract_signed_reference_ck",

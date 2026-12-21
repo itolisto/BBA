@@ -1257,7 +1257,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
                         it[1]
                 }
             assertEquals(loan.read<String>("$.folio"), text(summary.getValue("Folio")))
-            assertTrue(text(summary.getValue("Asociado")).startsWith("ASO-00000"))
+            assertTrue(text(summary.getValue("Asociado")).startsWith("ASO-$NUM_YEAR-00000"))
         }
     }
 

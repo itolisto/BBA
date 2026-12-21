@@ -1619,14 +1619,14 @@
             "type" : "string"
           },
           "loanNumber" : {
-            "description" : "`PR-NNNNNN`",
+            "description" : "`PR-YYYY-NNNNNN`",
             "type" : "string"
           },
           "memberName" : {
             "type" : "string"
           },
           "number" : {
-            "description" : "`EX-NNNNNN`",
+            "description" : "`EX-YYYY-NNNNNN`",
             "type" : "string"
           },
           "planned" : {
@@ -1798,7 +1798,7 @@
             "type" : [ "string", "null" ]
           },
           "number" : {
-            "description" : "`CB-NNNNNN`",
+            "description" : "`CB-YYYY-NNNNNN`",
             "type" : "string"
           },
           "paidOn" : {
@@ -1877,7 +1877,7 @@
             "type" : "string"
           },
           "contractNumber" : {
-            "description" : "`CT-NNNNNN`; from the approval",
+            "description" : "`CT-YYYY-NNNNNN`; from the approval",
             "type" : [ "string", "null" ]
           },
           "createdAt" : {
@@ -1927,7 +1927,7 @@
             "type" : [ "integer", "null" ]
           },
           "folio" : {
-            "description" : "`SC-NNNNNN`",
+            "description" : "`SC-YYYY-NNNNNN`",
             "type" : "string"
           },
           "history" : {
@@ -1942,7 +1942,7 @@
             "type" : "string"
           },
           "loanNumber" : {
-            "description" : "`PR-NNNNNN`; from the release's second signature",
+            "description" : "`PR-YYYY-NNNNNN`; from the release's second signature",
             "type" : [ "string", "null" ]
           },
           "maturityOn" : {
@@ -1972,7 +1972,7 @@
             } ]
           },
           "orderNumber" : {
-            "description" : "`SD-NNNNNN`, the disbursement order; from the release's second signature",
+            "description" : "`SD-YYYY-NNNNNN`, the disbursement order; from the release's second signature",
             "type" : [ "string", "null" ]
           },
           "payments" : {
@@ -2953,7 +2953,7 @@
             "type" : "string"
           },
           "loanNumber" : {
-            "description" : "`PR-NNNNNN`",
+            "description" : "`PR-YYYY-NNNNNN`",
             "type" : "string"
           },
           "lotId" : {
@@ -2961,7 +2961,7 @@
             "type" : [ "string", "null" ]
           },
           "number" : {
-            "description" : "`CB-NNNNNN`",
+            "description" : "`CB-YYYY-NNNNNN`",
             "type" : "string"
           },
           "paidOn" : {
@@ -3203,7 +3203,7 @@
             "type" : "array"
           },
           "loanNumber" : {
-            "description" : "`PR-NNNNNN`, with a payment",
+            "description" : "`PR-YYYY-NNNNNN`, with a payment",
             "type" : [ "string", "null" ]
           },
           "memberId" : {
@@ -3221,7 +3221,7 @@
             "type" : [ "string", "null" ]
           },
           "number" : {
-            "description" : "`AH-NNNNNN`, `CB-NNNNNN` or `RH-YYYYMM-NNN`",
+            "description" : "`AH-YYYY-NNNNNN`, `CB-YYYY-NNNNNN` or `RH-YYYY-NNNNNN`",
             "type" : "string"
           },
           "postedAt" : {
@@ -3338,7 +3338,7 @@
             "type" : "string"
           },
           "loanNumber" : {
-            "description" : "`PR-NNNNNN`",
+            "description" : "`PR-YYYY-NNNNNN`",
             "type" : "string"
           },
           "owed" : {
@@ -5736,7 +5736,7 @@
             "type" : [ "string", "null" ]
           },
           "folio" : {
-            "description" : "`SC-NNNNNN`",
+            "description" : "`SC-YYYY-NNNNNN`",
             "type" : "string"
           },
           "id" : {
@@ -5744,7 +5744,7 @@
             "type" : "string"
           },
           "loanNumber" : {
-            "description" : "`PR-NNNNNN`, once the release is authorised",
+            "description" : "`PR-YYYY-NNNNNN`, once the release is authorised",
             "type" : [ "string", "null" ]
           },
           "memberName" : {
@@ -14756,7 +14756,7 @@
             "type" : "string"
           },
           "folio" : {
-            "description" : "`SC-NNNNNN`",
+            "description" : "`SC-YYYY-NNNNNN`",
             "type" : "string"
           },
           "loanId" : {
@@ -14764,7 +14764,7 @@
             "type" : "string"
           },
           "loanNumber" : {
-            "description" : "`PR-NNNNNN`",
+            "description" : "`PR-YYYY-NNNNNN`",
             "type" : "string"
           },
           "memberActive" : {
@@ -14782,7 +14782,7 @@
             "type" : "string"
           },
           "orderNumber" : {
-            "description" : "`SD-NNNNNN`",
+            "description" : "`SD-YYYY-NNNNNN`",
             "type" : "string"
           },
           "payee" : {
@@ -14898,7 +14898,7 @@
             "type" : "string"
           },
           "loanNumber" : {
-            "description" : "`PR-NNNNNN`",
+            "description" : "`PR-YYYY-NNNNNN`",
             "type" : "string"
           },
           "loanStatus" : {
@@ -14924,11 +14924,11 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`DS-NNNNNN`",
+            "description" : "`DS-YYYY-NNNNNN`",
             "type" : "string"
           },
           "orderNumber" : {
-            "description" : "`SD-NNNNNN`",
+            "description" : "`SD-YYYY-NNNNNN`",
             "type" : "string"
           },
           "receivableAccountId" : {
@@ -24294,7 +24294,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`DS-NNNNNN`",
+            "description" : "`DS-YYYY-NNNNNN`",
             "type" : "string"
           },
           "paymentsApplied" : {
@@ -24603,7 +24603,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`PG-NNNNNN`",
+            "description" : "`PG-YYYY-NNNNNN`",
             "type" : "string"
           },
           "paymentPlace" : {
@@ -25891,7 +25891,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`ASO-NNNNNN`",
+            "description" : "`ASO-YYYY-NNNNNN`",
             "type" : "string"
           },
           "phone" : {
@@ -39482,7 +39482,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`AH-NNNNNN`",
+            "description" : "`AH-YYYY-NNNNNN`",
             "type" : "string"
           },
           "ordinary" : {
@@ -40511,7 +40511,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`DS-NNNNNN`",
+            "description" : "`DS-YYYY-NNNNNN`",
             "type" : "string"
           }
         },
@@ -40727,7 +40727,7 @@
             "type" : "string"
           },
           "loanNumber" : {
-            "description" : "`PR-NNNNNN`",
+            "description" : "`PR-YYYY-NNNNNN`",
             "type" : "string"
           },
           "maturityOn" : {
@@ -40815,7 +40815,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`ASO-NNNNNN`",
+            "description" : "`ASO-YYYY-NNNNNN`",
             "type" : "string"
           },
           "position" : {
@@ -40894,7 +40894,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`CB-NNNNNN`",
+            "description" : "`CB-YYYY-NNNNNN`",
             "type" : "string"
           },
           "paidOn" : {
@@ -41031,7 +41031,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`AH-NNNNNN`",
+            "description" : "`AH-YYYY-NNNNNN`",
             "type" : "string"
           },
           "ordinary" : {
@@ -42902,7 +42902,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`RH-YYYYMM-NNN`",
+            "description" : "`RH-YYYY-NNNNNN`",
             "type" : "string"
           },
           "rows" : {
@@ -47328,7 +47328,7 @@
                 }
               }
             },
-            "description" : "The lot, numbered `RH-YYYYMM-NNN`, `EMITIDO`; its `ETag` is the `If-Match` of its next move",
+            "description" : "The lot, numbered `RH-YYYY-NNNNNN`, `EMITIDO`; its `ETag` is the `If-Match` of its next move",
             "headers" : {
               "ETag" : {
                 "schema" : {
@@ -47904,7 +47904,7 @@
                 }
               }
             },
-            "description" : "The disbursement, numbered `DS-NNNNNN`; its `ETag` is the `If-Match` of its void",
+            "description" : "The disbursement, numbered `DS-YYYY-NNNNNN`; its `ETag` is the `If-Match` of its void",
             "headers" : {
               "ETag" : {
                 "schema" : {
@@ -48332,7 +48332,7 @@
                 }
               }
             },
-            "description" : "The quote, numbered `SC-NNNNNN`",
+            "description" : "The quote, numbered `SC-YYYY-NNNNNN`",
             "headers" : {
               "ETag" : {
                 "schema" : {
@@ -48576,7 +48576,7 @@
                 }
               }
             },
-            "description" : "The exception, numbered `EX-NNNNNN`, `PENDIENTE`; its `ETag` is the `If-Match` of its decision",
+            "description" : "The exception, numbered `EX-YYYY-NNNNNN`, `PENDIENTE`; its `ETag` is the `If-Match` of its decision",
             "headers" : {
               "ETag" : {
                 "schema" : {
@@ -48636,7 +48636,7 @@
                 }
               }
             },
-            "description" : "The payment, numbered `CB-NNNNNN`; `ETag` is the loan's new version, the payment's own is its `version`",
+            "description" : "The payment `CB-YYYY-NNNNNN`; `ETag` is the loan's new version, the payment's own is its `version`",
             "headers" : {
               "ETag" : {
                 "schema" : {

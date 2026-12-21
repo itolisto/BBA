@@ -20,7 +20,7 @@ internal data class SavingBalances(
 /** One record of the member's savings (UC-ASO-020, UC-ASO-021, UC-ASO-025). Amounts are signed: negative for a `RETIRO`. */
 internal data class SavingResponse(
     val id: UUID,
-    @field:Schema(description = "`AH-NNNNNN`")
+    @field:Schema(description = "`AH-YYYY-NNNNNN`")
     val number: String,
     val memberId: UUID,
     @field:Schema(allowableValues = ["PLANILLA", "DEPOSITO", "RETIRO"])

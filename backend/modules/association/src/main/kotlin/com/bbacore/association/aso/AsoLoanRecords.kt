@@ -49,7 +49,7 @@ internal data class LoanOverride(
 
 /** The pagaré of an approved loan (BR-ASO-018); null on the loan while it is not issued. */
 internal data class LoanPromissory(
-    @field:Schema(description = "`PG-NNNNNN`")
+    @field:Schema(description = "`PG-YYYY-NNNNNN`")
     val number: String,
     val issuePlace: String,
     val paymentPlace: String,
@@ -116,7 +116,7 @@ internal data class LoanHistoryRow(
 /** UC-ASO-043: a loan. The writes answer it without `plan`, `round` and `history`. */
 internal data class AssociationLoanResponse(
     val id: UUID,
-    @field:Schema(description = "`SC-NNNNNN`")
+    @field:Schema(description = "`SC-YYYY-NNNNNN`")
     val folio: String,
     @field:Schema(allowableValues = ["COTIZACION", "EN_APROBACION", "APROBADO", "EN_LIBERACION", "AUTORIZADO", "RECHAZADO", "DESCARTADO"])
     val status: String,
@@ -155,7 +155,7 @@ internal data class AssociationLoanResponse(
     val approvedAt: Instant?,
     @field:Schema(allowableValues = ["GERENCIA", "JUNTA"])
     val approvalRoute: String?,
-    @field:Schema(description = "`CT-NNNNNN`; from the approval")
+    @field:Schema(description = "`CT-YYYY-NNNNNN`; from the approval")
     val contractNumber: String?,
     val promissory: LoanPromissory?,
     val creditRoundId: UUID?,
@@ -180,9 +180,9 @@ internal data class AssociationLoanResponse(
     val rejectedAt: Instant?,
     @field:Schema(description = "The reason of the rejection; a loan `RECHAZADO` only")
     val rejectionReason: String?,
-    @field:Schema(description = "`PR-NNNNNN`; from the release's second signature")
+    @field:Schema(description = "`PR-YYYY-NNNNNN`; from the release's second signature")
     val loanNumber: String?,
-    @field:Schema(description = "`SD-NNNNNN`, the disbursement order; from the release's second signature")
+    @field:Schema(description = "`SD-YYYY-NNNNNN`, the disbursement order; from the release's second signature")
     val orderNumber: String?,
     @field:Schema(description = "The second signature's time; the loan's authorisation")
     val releasedAt: Instant?,
@@ -209,7 +209,7 @@ internal data class AssociationLoanResponse(
 /** UC-ASO-043: the loan's live disbursement and its standing. The member's account number is never in it. */
 internal data class LoanDisbursementResponse(
     val id: UUID,
-    @field:Schema(description = "`DS-NNNNNN`")
+    @field:Schema(description = "`DS-YYYY-NNNNNN`")
     val number: String,
     @field:Schema(allowableValues = ["CHEQUE", "ACH", "ELECTRONICO"])
     val method: String,

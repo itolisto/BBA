@@ -79,7 +79,7 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
                 .values
                 .single() as Long
 
-        fun number() = "SC-" + (++sequence).toString().padStart(6, '0')
+        fun number() = "SC-$NUM_YEAR-" + (++sequence).toString().padStart(6, '0')
 
         fun hash(seed: Int) =
             seed
@@ -207,7 +207,9 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
                 step(release, "APPROVE", second),
                 up(
                     loan,
-                    "status = 'AUTORIZADO', loan_number = 'PR-${"%06d".format(seed)}', order_number = 'SD-${"%06d".format(seed)}', " +
+                    "status = 'AUTORIZADO', loan_number = 'PR-$NUM_YEAR-${"%06d".format(
+                        seed,
+                    )}', order_number = 'SD-$NUM_YEAR-${"%06d".format(seed)}', " +
                         "payee_fingerprint = '${"b".repeat(64)}', released_at = '2026-12-18T14:00:00Z'",
                     6,
                     second,
@@ -285,7 +287,7 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
             "reference, disbursement_date, " +
             "amount, receivable_account_id, payee_fingerprint, entry_id, status, created_at, created_by," +
             "updated_at, updated_by) VALUES " +
-            "('$disbursement', '$tenant', 'DS-${"%06d".format(
+            "('$disbursement', '$tenant', 'DS-$NUM_YEAR-${"%06d".format(
                 number,
             )}', '$loan', '$bankAccount', '$method', '$reference', '$date', $amount, '$receivable', " +
             "'$payee', '${entryId(disbursement)}', 'REGISTRADO', '$at', '$by', '$at', '$by')"

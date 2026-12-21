@@ -46,7 +46,7 @@ internal class AssociationPaymentController(
         responses = [
             ApiResponse(
                 responseCode = "201",
-                description = "The payment, numbered `CB-NNNNNN`; `ETag` is the loan's new version, the payment's own is its `version`",
+                description = "The payment `CB-YYYY-NNNNNN`; `ETag` is the loan's new version, the payment's own is its `version`",
                 headers = [
                     Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
                     Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),

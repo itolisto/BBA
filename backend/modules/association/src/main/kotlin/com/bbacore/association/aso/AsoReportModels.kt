@@ -67,9 +67,9 @@ internal data class BoardSignature(
 
 internal data class BoardLoan(
     val id: UUID,
-    @field:Schema(description = "`SC-NNNNNN`")
+    @field:Schema(description = "`SC-YYYY-NNNNNN`")
     val folio: String,
-    @field:Schema(description = "`PR-NNNNNN`, once the release is authorised")
+    @field:Schema(description = "`PR-YYYY-NNNNNN`, once the release is authorised")
     val loanNumber: String?,
     val memberNumber: String,
     val memberName: String,
@@ -121,7 +121,7 @@ internal data class SummaryRow(
 
 internal data class SummaryLot(
     val id: UUID,
-    @field:Schema(description = "`RH-YYYYMM-NNN`")
+    @field:Schema(description = "`RH-YYYY-NNNNNN`")
     val number: String,
     @field:Schema(allowableValues = ["EMITIDO", "ENVIADO", "APLICADO"])
     val status: String,

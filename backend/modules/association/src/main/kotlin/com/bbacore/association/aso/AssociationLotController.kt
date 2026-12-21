@@ -85,7 +85,7 @@ internal class AssociationLotController(
         responses = [
             ApiResponse(
                 responseCode = "201",
-                description = "The lot, numbered `RH-YYYYMM-NNN`, `EMITIDO`; its `ETag` is the `If-Match` of its next move",
+                description = "The lot, numbered `RH-YYYY-NNNNNN`, `EMITIDO`; its `ETag` is the `If-Match` of its next move",
                 headers = [
                     Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
                     Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),

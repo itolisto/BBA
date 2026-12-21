@@ -91,7 +91,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
                 .values
                 .single() as Long
 
-        fun number() = "SC-" + (++sequence).toString().padStart(6, '0')
+        fun number() = "SC-$NUM_YEAR-" + (++sequence).toString().padStart(6, '0')
 
         fun hash(seed: Int) =
             seed
@@ -220,7 +220,9 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
                 step(release, "APPROVE", second),
                 up(
                     loan,
-                    "status = 'AUTORIZADO', loan_number = 'PR-${"%06d".format(seed)}', order_number = 'SD-${"%06d".format(seed)}', " +
+                    "status = 'AUTORIZADO', loan_number = 'PR-$NUM_YEAR-${"%06d".format(
+                        seed,
+                    )}', order_number = 'SD-$NUM_YEAR-${"%06d".format(seed)}', " +
                         "payee_fingerprint = '${"b".repeat(64)}', released_at = '2026-12-18T14:00:00Z'",
                     6,
                     second,
@@ -298,7 +300,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             "reference, disbursement_date, " +
             "amount, receivable_account_id, payee_fingerprint, entry_id, status, created_at, created_by," +
             "updated_at, updated_by) VALUES " +
-            "('$disbursement', '$tenant', 'DS-${"%06d".format(
+            "('$disbursement', '$tenant', 'DS-$NUM_YEAR-${"%06d".format(
                 number,
             )}', '$loan', '$bankAccount', '$method', '$reference', '$date', $amount, '$receivable', " +
             "'$payee', '${entryId(disbursement)}', 'REGISTRADO', '$at', '$by', '$at', '$by')"
@@ -432,7 +434,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             "instalment, taken_interest, taken_capital, planned, requested, amount, interest, capital, reason, lines, balance_before, " +
             "interest_due_before, arrears_before, taken_before, balance_after, interest_due_after, arrears_after, " +
             "taken_after, carry_after, " +
-            "status, created_at, created_by, updated_at, updated_by) VALUES ('${p.id}', '$tenant', 'CB-${"%06d".format(
+            "status, created_at, created_by, updated_at, updated_by) VALUES ('${p.id}', '$tenant', 'CB-$NUM_YEAR-${"%06d".format(
                 p.number,
             )}', '$loan', " +
             "${p.seq}, '${p.kind}', ${txt(p.lot)}, ${txt(p.exception)}, '${p.paidOn}', '${p.reference}', ${p.instalment ?: "NULL"}, " +
@@ -1109,7 +1111,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         reference: String = "CARTA-$number",
         by: String = recorder,
     ) = "INSERT INTO association_instalment_exception (id, tenant_id, number, loan_id, instalment, due_on, planned, amount, reason, " +
-        "reference, status, created_at, created_by, updated_at, updated_by) VALUES ('$id', '$tenant', 'EX-${"%06d".format(
+        "reference, status, created_at, created_by, updated_at, updated_by) VALUES ('$id', '$tenant', 'EX-$NUM_YEAR-${"%06d".format(
             number,
         )}', '$loan', " +
         "$instalment, '$due', $planned, $amount, 'EMERGENCIA_FAMILIAR', '$reference', 'PENDIENTE', '2027-01-05T12:00:00Z', '$by', " +

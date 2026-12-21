@@ -31,12 +31,12 @@ internal data class DisbursementVoidRequest(
 /** UC-ASO-053, UC-ASO-054: a disbursement. The account number is never in it. */
 internal data class DisbursementResponse(
     val id: UUID,
-    @field:Schema(description = "`DS-NNNNNN`")
+    @field:Schema(description = "`DS-YYYY-NNNNNN`")
     val number: String,
     val loanId: UUID,
-    @field:Schema(description = "`SD-NNNNNN`")
+    @field:Schema(description = "`SD-YYYY-NNNNNN`")
     val orderNumber: String,
-    @field:Schema(description = "`PR-NNNNNN`")
+    @field:Schema(description = "`PR-YYYY-NNNNNN`")
     val loanNumber: String,
     val memberId: UUID,
     val memberNumber: String,
@@ -80,11 +80,11 @@ internal data class OrderPayee(
 /** One row of UC-ASO-052: an order waiting. The order's fingerprint is never in it. */
 internal data class DisbursementOrder(
     val loanId: UUID,
-    @field:Schema(description = "`SD-NNNNNN`")
+    @field:Schema(description = "`SD-YYYY-NNNNNN`")
     val orderNumber: String,
-    @field:Schema(description = "`PR-NNNNNN`")
+    @field:Schema(description = "`PR-YYYY-NNNNNN`")
     val loanNumber: String,
-    @field:Schema(description = "`SC-NNNNNN`")
+    @field:Schema(description = "`SC-YYYY-NNNNNN`")
     val folio: String,
     val memberId: UUID,
     val memberNumber: String,

@@ -59,7 +59,7 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
 
         private fun number(value: Number?) = value?.toString() ?: "NULL"
 
-        fun folio() = "SC-" + (++sequence).toString().padStart(6, '0')
+        fun folio() = "SC-$NUM_YEAR-" + (++sequence).toString().padStart(6, '0')
 
         /** The insert of a quote: an EXTRAFINANCIAMIENTO of Q3,000.00 in three months unless a term says otherwise. */
         fun insertLoan(

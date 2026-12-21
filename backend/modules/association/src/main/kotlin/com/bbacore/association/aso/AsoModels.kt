@@ -83,7 +83,7 @@ internal data class InstructionListResponse(
 
 internal data class MemberResponse(
     val id: UUID,
-    @field:Schema(description = "`ASO-NNNNNN`")
+    @field:Schema(description = "`ASO-YYYY-NNNNNN`")
     val number: String,
     val employerCode: String,
     val legacyCode: String?,
