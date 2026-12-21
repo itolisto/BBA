@@ -1,5 +1,6 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.payroll.prl.operator.OperatorFixtures
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
@@ -259,7 +260,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
                 } else {
                     ""
                 }
-            return client.post("$runs/$run/$action$lot", body, version(run))
+            return client.post("$runs/$run/$action$lot", body ?: OperatorFixtures.forAction(action, client, run), version(run))
         }
 
         /**
@@ -283,10 +284,10 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             client.post("$runs/$run/load-confirmation", null, version(run)).andExpect(status().isOk)
         }
 
-        /** A submission by the preparer with nothing done for it: the cut as the test left it (the seal and the bank are the test's business). */
+        /** A submission by the preparer with nothing done for it: the cut as the test left it (the seal and the bank are the test's business); the operator's report is sent when the cut allows one. */
         fun rawSubmit(run: String): ResultActions {
             verifyBanks()
-            return hr.post("$runs/$run/submit", null, version(run))
+            return hr.post("$runs/$run/submit", OperatorFixtures.checkBody(hr, run), version(run))
         }
 
         /** UC-PRL-082: the preparer seals the load of [run] as it stands. */
