@@ -62,6 +62,9 @@ test.describe('UC-ASO-080 UC-ASO-081 UC-ASO-082 The ledger integration on screen
       await expect(dialog.getByTestId('account-ordinaryAccountId')).toBeVisible();
       await expect(dialog.getByTestId('account-counterpartAccountId')).toBeVisible();
 
+      // The dialog opens with no account list over the form (no picker has the focus).
+      await expect(accountant.getByRole('option')).toHaveCount(0);
+
       // Without the accounts the form does not go: each picker asks for its account.
       await dialog.getByTestId('save-post').getByRole('button').click();
       await expect(dialog.getByText('Este campo es obligatorio.').first()).toBeVisible();

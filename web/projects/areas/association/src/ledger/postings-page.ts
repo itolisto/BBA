@@ -467,7 +467,10 @@ export class PostingsPage {
     this.busy.set(null);
     const data: PostDialogData = { movement, accounts, accountsFailed: this.accountsFailed() };
     const result = await firstValueFrom(
-      this.dialog.open<PostDialog, PostDialogData, PostDialogResult>(PostDialog, { ...dialogSize('md'), data }).afterClosed()
+      this.dialog
+        // The dialog itself takes the focus: a focused account picker opens its list over the other picker and the Save button.
+        .open<PostDialog, PostDialogData, PostDialogResult>(PostDialog, { ...dialogSize('md'), autoFocus: 'dialog', data })
+        .afterClosed()
     );
     if (result === 'posted') this.toast.success('association.ledger.post.done', { number: movement.number });
     if (result) await this.reload();

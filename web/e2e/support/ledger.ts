@@ -110,4 +110,6 @@ export async function chooseAccount(page: Page, field: string, code: string): Pr
     .locator('mat-option')
     .filter({ has: page.locator('.code', { hasText: new RegExp(`^${code}$`) }) })
     .click();
+  // The choice closes the list: nothing covers the other picker or the Save button.
+  await expect(page.getByRole('option')).toHaveCount(0);
 }
