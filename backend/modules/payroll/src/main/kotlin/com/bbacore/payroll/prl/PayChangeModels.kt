@@ -45,7 +45,7 @@ internal data class PayChangeRequest(
     val amount: Long?,
     @field:Schema(description = "A loan's principal in cents (PRESTAMO only)")
     val principal: Long?,
-    @field:Schema(description = "The opt-in of the incentive in the IGSS base (COTIZACION_INCENTIVO only)")
+    @field:Schema(description = "The opt-in of the incentive bonus in the IGSS base (COTIZACION_INCENTIVO only)")
     val optIn: Boolean?,
     @field:Schema(description = "ISO date; the 1st or the 16th of a month", format = "date")
     val effectiveFrom: LocalDate,

@@ -187,7 +187,12 @@ internal data class IgssRow(
     val employeeCode: String,
     val name: String?,
     val igssNumber: String?,
-    @field:Schema(description = "Cents: the base of BR-PRL-027, the salary, relief, vacation, overtime and double pay less the absences")
+    @field:Schema(
+        description =
+            "Cents: the contribution base of BR-PRL-027, as the run took it: salary, relief, vacation, overtime and double pay " +
+                "less the absences, the commission, the extra bonus, the productivity incentive and, with the file's opt-in, " +
+                "the incentive bonus",
+    )
     val base: Long,
     @field:Schema(description = "The worker's share")
     val worker: Long,

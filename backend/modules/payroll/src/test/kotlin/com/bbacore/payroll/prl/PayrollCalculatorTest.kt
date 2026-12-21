@@ -265,6 +265,46 @@ class PayrollCalculatorTest {
     }
 
     @Test
+    fun `TC-PRL-017-49 the productivity incentive is always in the contribution base, the incentive bonus only with the opt-in`() {
+        val earner = facts(500_000).copy(commission = 150_000, extraBonus = 30_000, productivity = 20_000)
+        // The base is Q5,000.00 + Q1,500.00 + Q300.00 + Q200.00 = Q7,000.00 whoever the employee is (V3-C9, BR-PRL-044).
+        val plain = PayrollCalculator.ordinary(june, earner, parameters)
+        assertEquals(33_810, plain.amount("IGSS_LABORAL"))
+        assertEquals(74_690, plain.amount("IGSS_PATRONAL"))
+        assertEquals(7_000, plain.amount("INTECAP"))
+        assertEquals(7_000, plain.amount("IRTRA"))
+        assertEquals(25_000, plain.amount("BONIFICACION"), "the incentive bonus is paid and stays out of the base")
+        // The opt-in adds the incentive bonus alone: Q7,250.00, half up to the cent.
+        val opted = PayrollCalculator.ordinary(june, earner.copy(optIn = true), parameters)
+        assertEquals(35_018, opted.amount("IGSS_LABORAL"))
+        assertEquals(77_358, opted.amount("IGSS_PATRONAL"))
+        assertEquals(7_250, opted.amount("INTECAP"))
+        assertEquals(7_250, opted.amount("IRTRA"))
+        // Without the productivity incentive the base is Q6,800.00, as it was.
+        assertEquals(32_844, PayrollCalculator.ordinary(june, earner.copy(productivity = 0), parameters).amount("IGSS_LABORAL"))
+        // The provisions do not take it (BR-PRL-029): the wage is the same with and without it.
+        assertEquals(
+            PayrollCalculator.ordinary(june, earner.copy(productivity = 0), parameters).amount("PROVISION_VACATION"),
+            plain.amount("PROVISION_VACATION"),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-017-50 the productivity incentive is ISR income and its IGSS is deducted, the incentive bonus is no income`() {
+        // June closes with 7 months left; the single deduction is Q51,024.00, the first band 5 % up to Q300,000.00.
+        val none = PayrollCalculator.ordinary(june, facts(5_000_000), parameters)
+        // Income 7 x 50,000.00 = 350,000.00; IGSS 7 x 2,415.00 = 16,905.00; taxable 282,071.00; tax 14,103.55; a month 2,014.79.
+        assertEquals(201_479L, none.ruleIsr)
+        val productive = PayrollCalculator.ordinary(june, facts(5_000_000).copy(productivity = 200_000), parameters)
+        // Income 7 x 52,000.00 = 364,000.00; IGSS 7 x 2,511.60 = 17,581.20; taxable 295,394.80; tax 14,769.74; a month 2,109.96.
+        assertEquals(210_996L, productive.ruleIsr, "V338 L35242: the productivity incentive is in the income, and its IGSS is deducted")
+        // The Q250 joins the IGSS base with the opt-in and stays outside the income (R-42): only the deduction moves.
+        val opted = PayrollCalculator.ordinary(june, facts(5_000_000).copy(optIn = true), parameters)
+        // IGSS 7 x 2,427.08 = 16,989.56; taxable 281,986.44; tax 14,099.32; a month 2,014.19.
+        assertEquals(201_419L, opted.ruleIsr)
+    }
+
+    @Test
     fun `TC-PRL-088-02 the fee's rate is 3 percent of the month's salary, half up`() {
         assertEquals(15_000, PayrollCalculator.rateFee(500_000))
         assertEquals(10_000, PayrollCalculator.rateFee(333_335)) // 10 000.05
