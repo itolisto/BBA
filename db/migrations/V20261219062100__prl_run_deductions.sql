@@ -251,6 +251,9 @@ ALTER TABLE payroll_held_case_line
     AND (salary_advance_id IS NULL) = (salary_advance_account_id IS NULL)
     AND (salary_advance_number IS NULL OR char_length(salary_advance_number) BETWEEN 1 AND 40));
 GRANT INSERT (salary_advance_id, salary_advance_number, salary_advance_account_id) ON payroll_held_case_line TO bba_app;
+-- An advance is recovered once in a case, as in a run (the lot's proof counts one line for each decision, db-reviewer 2026-12-20).
+CREATE UNIQUE INDEX payroll_held_case_line_salary_advance_uq ON payroll_held_case_line (tenant_id, held_case_id, salary_advance_id)
+  WHERE salary_advance_id IS NOT NULL;
 
 -- ---- the functions that list the deductions ------------------------------------------------------------------------------------------
 
@@ -316,15 +319,25 @@ BEGIN
     RAISE EXCEPTION 'payroll_run %: its ANTICIPO_APLICADO lines are at most the advance it names and the balance carried, employee by employee (BR-PRL-021, BR-PRL-026, BR-PRL-056)',
       r.number USING ERRCODE = 'check_violation';
   END IF;
+  -- ... and a discarded or voided run holds no live decision: a missed release would claim the advance against every later month's run.
+  IF r.status IN ('DESCARTADA', 'ANULADA') AND EXISTS (
+       SELECT 1 FROM public.salary_advance_decision d
+        WHERE d.tenant_id = r.tenant_id AND d.payroll_run_id = r.id AND d.status <> 'LIBERADA') THEN
+    RAISE EXCEPTION 'payroll_run %: a discarded or voided run holds no live decision on a salary advance (BR-PRL-059)', r.number
+      USING ERRCODE = 'check_violation';
+  END IF;
   -- RUN-4 (BR-PRL-059): a salary advance's line of a live run is the whole advance, with its number and stored account, and the run holds a live
   -- DESCONTAR decision of it (T-TRE's table): the amount is the advance's, never typed. A discarded or voided run keeps its lines as they were.
   IF r.status NOT IN ('DESCARTADA', 'ANULADA') AND EXISTS (
        SELECT 1 FROM public.payroll_run_line l
         WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id AND l.concept = 'ANTICIPO_EXTRAORDINARIO'
           -- (the line of an employee whose Alta a held case withdrew stays in the run with no decision: the case paid nothing)
-          AND NOT EXISTS (SELECT 1 FROM public.payroll_held_case hc
-                           WHERE hc.tenant_id = r.tenant_id AND hc.run_id = r.id AND hc.payroll_employee_id = l.payroll_employee_id
-                             AND hc.removed_at IS NULL AND hc.stage = 'RESUELTA' AND hc.outcome = 'RETIRAR_ALTA')
+          AND NOT (EXISTS (SELECT 1 FROM public.payroll_held_case hc
+                            WHERE hc.tenant_id = r.tenant_id AND hc.run_id = r.id AND hc.payroll_employee_id = l.payroll_employee_id
+                              AND hc.removed_at IS NULL AND hc.stage = 'RESUELTA' AND hc.outcome = 'RETIRAR_ALTA')
+                   AND NOT EXISTS (SELECT 1 FROM public.salary_advance_decision dd
+                                    WHERE dd.tenant_id = r.tenant_id AND dd.payroll_run_id = r.id AND dd.advance_id = l.salary_advance_id
+                                      AND dd.decision = 'DESCONTAR' AND dd.status <> 'LIBERADA'))
           AND NOT EXISTS (SELECT 1 FROM public.advance a JOIN public.salary_advance_decision d ON d.tenant_id = a.tenant_id AND d.advance_id = a.id
                                                          JOIN public.payroll_employee pe ON pe.tenant_id = a.tenant_id AND pe.employee_id = a.employee_id
                            WHERE a.tenant_id = l.tenant_id AND a.id = l.salary_advance_id AND a.kind = 'SUELDO'
@@ -773,6 +786,19 @@ BEGIN
                                WHERE d.tenant_id = p_tenant AND d.payroll_run_id = t.run_id AND d.advance_id = q.salary_advance_id
                                  AND d.decision = 'DESCONTAR' AND d.status <> 'LIBERADA'))) THEN
     RAISE EXCEPTION 'payroll_lot %: a recovered salary advance is the advance itself and a decision of the run discounts it (BR-PRL-059)', t.number
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- ... and the other way: every live DESCONTAR decision of the run on the advances of a lot's employee has exactly one line in the lot, so no
+  -- payment settles an advance (the seam's settle works by employee) that the lot did not recover (a held case's lines omit one, or repeat one).
+  IF t.status <> 'ANULADO' AND EXISTS (
+       SELECT 1 FROM public.payroll_lot_line x
+         JOIN public.payroll_employee pe ON pe.tenant_id = x.tenant_id AND pe.id = x.payroll_employee_id
+         JOIN public.advance av ON av.tenant_id = pe.tenant_id AND av.employee_id = pe.employee_id
+         JOIN public.salary_advance_decision d ON d.tenant_id = av.tenant_id AND d.advance_id = av.id
+        WHERE x.tenant_id = p_tenant AND x.lot_id = p_lot AND d.payroll_run_id = t.run_id AND d.decision = 'DESCONTAR' AND d.status <> 'LIBERADA'
+          AND (SELECT count(*) FROM public.payroll_lot_lines(p_tenant, p_lot) q
+                WHERE q.concept = 'ANTICIPO_EXTRAORDINARIO' AND q.salary_advance_id = av.id) <> 1) THEN
+    RAISE EXCEPTION 'payroll_lot %: each live discount of a salary advance of its employees has exactly one line in the lot (BR-PRL-059)', t.number
       USING ERRCODE = 'check_violation';
   END IF;
   IF (t.status = 'PAGADO' AND t.amount > 0) <> EXISTS (SELECT 1 FROM public.payroll_payment y WHERE y.tenant_id = p_tenant AND y.lot_id = p_lot

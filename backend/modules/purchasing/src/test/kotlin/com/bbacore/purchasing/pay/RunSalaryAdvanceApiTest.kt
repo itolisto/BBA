@@ -13,6 +13,7 @@ import com.bbacore.testsupport.TestDimensions
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.ResultActions
@@ -725,6 +726,139 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         val open = a.inTenant { salaryAdvances.open(listOf(partnerB), UUID.randomUUID()) }
         assertEquals(listOf(null), open.map { it.claimedByRunNumber })
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-PRL-088-20 a held case answered SUELDO_ANTERIOR keeps the advance line and its decision, the complementary lot settles it`() {
+        val a = Desk()
+        val c = a.c
+        val (partnerA, fileA) = a.employee("RS-1")
+        val (partnerB, fileB) = a.employee("RS-2")
+        val advA = a.paid(partnerA, 100_000)
+        val advB = a.paid(partnerB, 100_000)
+        val account = c.account(ADVANCES_ACCOUNT)
+        val run = a.settlement()
+        // B's salary changed in the month: the case can fall back to the salary before it (written as the owner; the change's own flow is HR's).
+        c.owner(
+            "ALTER TABLE payroll_salary DISABLE TRIGGER payroll_salary_guard_tg",
+            "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, reason, created_by) " +
+                "SELECT '${UUID.randomUUID()}', '${c.tenant}', '$fileB', start_date + 10, 450000," +
+                " 'CAMBIO', 'Ajuste del mes', '${UUID.randomUUID()}' " +
+                "FROM payroll_period WHERE id = '${a.settlementPeriod}'",
+            "ALTER TABLE payroll_salary ENABLE TRIGGER payroll_salary_guard_tg",
+        )
+        a.confirmControl(a.settlementPeriod, "MENSUAL") // the personnel control is confirmed again after the change
+        a.deduct(run, fileA, advances(descontar(advA))).andExpect(status().isOk)
+        a.deduct(run, fileB, advances(descontar(advB))).andExpect(status().isOk)
+        a.act(run, "recompute").ok()
+        a.reviewed(run)
+        val case = a.mark(run, fileB).andExpect(status().isCreated).read<String>("$.id")
+        a.act(run, "approve", a.payrollApprover).andExpect(status().isOk)
+        a.pay(run).andExpect(status().isCreated)
+        assertEquals(listOf("LIQUIDADA", "VIGENTE"), a.decisions(run).map { it["status"] })
+        a
+            .caseAct(case, "answer", a.reviewer, """{"outcome":"SUELDO_ANTERIOR","note":"Rige el sueldo anterior al ajuste"}""")
+            .ok()
+        // The case's own lines carry the advance line, whole and on the stored account.
+        val lines =
+            c.query(
+                "SELECT salary_advance_id::text AS id, amount FROM payroll_held_case_line WHERE held_case_id = ?::uuid " +
+                    "AND concept = 'ANTICIPO_EXTRAORDINARIO'",
+                case,
+            )
+        assertEquals(listOf(advB to 100_000L), lines.map { it["id"].toString() to (it["amount"] as Number).toLong() })
+        // An advance is recovered once in a case: a second line of the same advance is refused by the unique index (the guard is lifted to reach it).
+        c.owner("ALTER TABLE payroll_held_case_line DISABLE TRIGGER payroll_held_case_line_guard_tg")
+        val duplicate =
+            c.ownerState(
+                "INSERT INTO payroll_held_case_line (tenant_id, held_case_id, line_no," +
+                    " payroll_employee_id, concept, quantity, amount, branch_id, " +
+                    "cost_centre_id, business_line_id, project_id, adjust_reason," +
+                    " salary_changed, salary_advance_id, salary_advance_number, " +
+                    "salary_advance_account_id) SELECT tenant_id, held_case_id, line_no + 5000," +
+                    " payroll_employee_id, concept, quantity, amount, " +
+                    "branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed, salary_advance_id, " +
+                    "salary_advance_number, salary_advance_account_id FROM payroll_held_case_line " +
+                    "WHERE held_case_id = '$case' AND concept = 'ANTICIPO_EXTRAORDINARIO'",
+            )
+        c.owner("ALTER TABLE payroll_held_case_line ENABLE TRIGGER payroll_held_case_line_guard_tg")
+        assertEquals("23505", duplicate)
+        a.caseAct(case, "release", a.manager).ok()
+        assertEquals(listOf("LIQUIDADA", "VIGENTE"), a.decisions(run).map { it["status"] })
+        a.pay(run).andExpect(status().isCreated)
+        assertEquals(listOf("LIQUIDADA", "LIQUIDADA"), a.decisions(run).map { it["status"] })
+        assertEquals("LIQUIDADO", a.row("advance", advB)["status"])
+        assertEquals(0L, a.balanceOf(account))
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-PRL-088-21 a held case answered RETIRAR_BAJA keeps the advance line and its decision, the complementary lot settles it`() {
+        val a = Desk()
+        val c = a.c
+        val (partnerA, fileA) = a.employee("RS-1")
+        val (partnerB, fileB) = a.employee("RS-2")
+        val advA = a.paid(partnerA, 100_000)
+        val advB = a.paid(partnerB, 100_000)
+        val account = c.account(ADVANCES_ACCOUNT)
+        val run = a.settlement()
+        // B's Baja is registered in the month (written as the owner: the termination's own flow is T-PRL-HR's).
+        c.owner(
+            "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
+                "effective_from, reference, recorded_by, created_by) SELECT" +
+                " '${UUID.randomUUID()}', '${c.tenant}', 'MOV-2026-000902', 'BAJA', " +
+                "'REGISTRADA', id, 'MENSUAL', '$fileB', end_date, 'Carta de renuncia', '${UUID.randomUUID()}', '${UUID.randomUUID()}' " +
+                "FROM payroll_period WHERE id = '${a.settlementPeriod}'",
+        )
+        a.confirmControl(a.settlementPeriod, "MENSUAL")
+        a.deduct(run, fileA, advances(descontar(advA))).andExpect(status().isOk)
+        a.deduct(run, fileB, advances(descontar(advB))).andExpect(status().isOk)
+        a.act(run, "recompute").ok()
+        a.reviewed(run)
+        val case = a.mark(run, fileB).andExpect(status().isCreated).read<String>("$.id")
+        a.act(run, "approve", a.payrollApprover).andExpect(status().isOk)
+        a.pay(run).andExpect(status().isCreated)
+        a
+            .caseAct(case, "answer", a.reviewer, """{"outcome":"RETIRAR_BAJA","note":"La baja se registró por error"}""")
+            .ok()
+        a.caseAct(case, "release", a.manager).ok()
+        assertEquals(listOf("LIQUIDADA", "VIGENTE"), a.decisions(run).map { it["status"] })
+        a.pay(run).andExpect(status().isCreated)
+        assertEquals(listOf("LIQUIDADA", "LIQUIDADA"), a.decisions(run).map { it["status"] })
+        assertEquals("LIQUIDADO", a.row("advance", advB)["status"])
+        assertEquals(0L, a.balanceOf(account))
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-PRL-088-22 a lot whose employee has a live discount with no line in the lot is refused by the database`() {
+        val a = Desk()
+        val c = a.c
+        val (partnerA, fileA) = a.employee("RS-1")
+        val advA = a.paid(partnerA, 100_000)
+        val other = a.paid(partnerA, 30_000, discountDate = c.today().plusDays(60)) // not due: the run takes no decision on it
+        val run = a.settlement()
+        a.deduct(run, fileA, advances(descontar(advA))).andExpect(status().isOk)
+        a.act(run, "recompute").ok()
+        a.reviewed(run)
+        a.act(run, "approve", a.payrollApprover).andExpect(status().isOk)
+        val lot = a.lotIds(run).single()
+        val proof = "SELECT public.payroll_lot_agrees('${c.tenant}', '$lot', false)"
+        assertNull(c.ownerState(proof), "the lot as approved agrees")
+        // A decision the run holds on the other advance of the same employee, with no line in the lot, written as the owner past the decision's
+        // guard in one transaction that the proof ends (it is never committed: the decision's own deferred check would refuse it too).
+        val message =
+            runCatching {
+                c.owner(
+                    "ALTER TABLE salary_advance_decision DISABLE TRIGGER salary_advance_decision_guard_tg",
+                    "INSERT INTO salary_advance_decision (id, tenant_id, advance_id, payroll_run_id, run_number, decision, status, " +
+                        "decided_by, " +
+                        "decided_at, created_by) SELECT '${UUID.randomUUID()}', tenant_id, '$other', id, number, 'DESCONTAR', 'VIGENTE', " +
+                        "created_by, now(), created_by FROM payroll_run WHERE id = '$run'",
+                    proof,
+                )
+            }.exceptionOrNull()?.message.orEmpty()
+        assertTrue("exactly one line in the lot" in message, message)
     }
 
     @Test
