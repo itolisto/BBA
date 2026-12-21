@@ -2,7 +2,7 @@
 -- payroll (package prl.hr). Implements: BR-PRL-081 (submitting an `ORDINARIA` run or an `ANTICIPO` freezes its annex; the review and the
 -- approval rebuild it and are refused when it differs), UC-PRL-126 (the stored annex of the latest submission), UC-PRL-021, UC-PRL-048 and
 -- UC-PRL-022 (the three calls). Source: docs/decisions/lists/v338/T-PRL-HR.md, HR-4 "Entities"; ASTRA338 L35570-35598. Stamp from HR-4's
--- slot (RUN-3 holds `061300` and T-TRE `061400`), past main's latest at the final rebase. This migration creates one table and restates
+-- slot (RUN-3 holds `061500` and T-TRE `061700`), past main's latest at the final rebase. This migration creates one table and restates
 -- nothing.
 --
 -- `payroll_run_annex`. Append-only, as `payroll_hr_declaration`: one row per submission of a run, never changed or deleted (the guard
@@ -57,10 +57,10 @@ BEGIN
     RAISE EXCEPTION 'payroll_run_annex: only an ordinary run or an advance has an annex (BR-PRL-081)' USING ERRCODE = 'check_violation';
   END IF;
   SELECT coalesce(max(a.submission), 0) INTO highest FROM public.payroll_run_annex a WHERE a.tenant_id = NEW.tenant_id AND a.run_id = NEW.run_id;
-  IF NEW.submission <> highest + 1 THEN
+  IF NEW.submission IS DISTINCT FROM highest + 1 THEN
     RAISE EXCEPTION 'payroll_run_annex: the submission is one more than the run''s highest (BR-PRL-081)' USING ERRCODE = 'check_violation';
   END IF;
-  IF NEW.folio <> r.number || '-R' || NEW.submission THEN
+  IF NEW.folio IS DISTINCT FROM r.number || '-R' || NEW.submission THEN
     RAISE EXCEPTION 'payroll_run_annex: the folio is the run''s number, -R and the submission (BR-PRL-081)' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
