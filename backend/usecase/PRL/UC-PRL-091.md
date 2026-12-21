@@ -27,8 +27,6 @@ Only what exists on main is hashed: the employee's computed lines and the monthl
 
 **Prototype:** V338 `PayrollGT` `markCard` L35324-35329 (the card holds `stamp`, `user`, `at`; the event "Ficha de nómina guardada"); `monthlyCards` L35311-35323 (a card is `saved` only when its stamp equals the current one); the save on screen L38153.
 
-**Clients:** web (the run's page) and api.
-
 **Implementation Status:** Not built (designed 2026-12-20, T-PRL-RUN RUN-5)
 
 #### Main Success Scenario (Basic Flow)
@@ -58,7 +56,7 @@ Only what exists on main is hashed: the employee's computed lines and the monthl
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `409`, `params.status`; nothing written. The database refuses the same write (E8 of the tests) |
+| 1 | System | `409`, `params.status`; nothing written. The database refuses the same write (TC-PRL-091-15) |
 
 **E4: No card exists for this** (at Step 2) `RESOURCE_NOT_FOUND` (BR-PRL-062)
 
@@ -84,7 +82,7 @@ Only what exists on main is hashed: the employee's computed lines and the monthl
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The unique row `(run, employee)` is updated in place: another preparer may replace it, and the new saver is the card's `saved_by`. The earlier saver is not kept on the row (only in the audit events): **only the latest saver of each employee's card is a maker of the run** (BR-PRL-053; build log) |
+| 1 | System | The unique row `(run, employee)` is updated in place: another preparer may replace it, and the new saver is the card's `saved_by`. The earlier saver is not kept on the row (only in the audit events): **only the latest saver of each employee's card is a maker of the run** (BR-PRL-053), as V338 overwrites the card and reads its authors from what is stored (L35326, L35306) |
 
 **A2: A recomputation does not delete cards** (at Step 3)
 
@@ -117,7 +115,7 @@ Response `201` (first save) or `200` (replacement), no `ETag` of its own:
 
 **Error codes:** `VALIDATION_FAILED` (400), `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_RUN_ENTRIES_CHANGED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
 
-The gate that reads the cards is the submission's (UC-PRL-021, rev.): `PRL_CARDS_UNSAVED` (409, `params.employees`, at most 100 codes). Its cases are TC-PRL-091-11..14 below.
+The gate that reads the cards is the submission's (UC-PRL-021, rev.): `PRL_CARDS_UNSAVED` (409, `params.employees`, at most 100 codes). Its cases are TC-PRL-091-11..14 below, tagged "(gate)": they wait for the submission's gate, built after RUN-4.
 
 #### Test Cases
 
@@ -133,10 +131,10 @@ The gate that reads the cards is the submission's (UC-PRL-021, rev.): `PRL_CARDS
 | TC-PRL-091-08 | The run is stale against an entry | A computed draft, a monthly entry saved afterwards | Save a card | `409` `PRL_RUN_ENTRIES_CHANGED` with `params.employees` | No row written; after the recomputation the same call answers `201` | api |
 | TC-PRL-091-09 | Tenant isolation and permission | Company B's run and employee; a session without `payroll.prepare` (holding `payroll.read`) | Save each | `404`; `403` | Nothing written | api |
 | TC-PRL-091-10 | A replayed `Idempotency-Key` | A first save with a key | The same request and key; then another body with the key | The same response; `422` `IDEMPOTENCY_KEY_REUSED` | One row, one audit event | api |
-| TC-PRL-091-11 | The submission refuses a run with unsaved cards | A `MES` draft of three employees, two cards saved, one never saved | Submit (UC-PRL-021, once its gate is built) | `409` `PRL_CARDS_UNSAVED`, `params.employees` the third's code | The run stays `BORRADOR`; nothing written | api |
-| TC-PRL-091-12 | The submission refuses a stale card | All three saved, then an employee's lines changed by a recomputation | Submit | `409` `PRL_CARDS_UNSAVED` naming that employee | The saved card of the other two is current | api |
-| TC-PRL-091-13 | An advance and a `Q1` run need no card | A draft `ANTICIPO` with its load confirmed and its report; a `Q1` `ORDINARIA` draft | Submit each | `200` | No `payroll_run_card` row exists for either | api |
-| TC-PRL-091-14 | A card saver becomes a maker | A `MES` draft whose cards were saved by user X (another holder of `payroll.prepare`) and the report generated and checked by the submitter Y | Submit; X, holding `payroll.review`, reviews; later X, holding `payroll.pay`, pays a lot | `200`; `422` `APR_SEGREGATION_OF_DUTIES` (`params.role` `EDITOR`); `422` `PRL_PAYER_NOT_INDEPENDENT` | A `payroll_run_maker` row of source `CARD` for X (BR-PRL-053); an administrator who saved a card is barred the same way | api |
+| TC-PRL-091-11 | The submission refuses a run with unsaved cards (gate) | A `MES` draft of three employees, two cards saved, one never saved | Submit (UC-PRL-021, once its gate is built) | `409` `PRL_CARDS_UNSAVED`, `params.employees` the third's code | The run stays `BORRADOR`; nothing written | api |
+| TC-PRL-091-12 | The submission refuses a stale card (gate) | All three saved, then an employee's lines changed by a recomputation | Submit | `409` `PRL_CARDS_UNSAVED` naming that employee | The saved card of the other two is current | api |
+| TC-PRL-091-13 | An advance and a `Q1` run need no card (gate: submits them) | A draft `ANTICIPO` with its load confirmed and its report; a `Q1` `ORDINARIA` draft | Submit each | `200` | No `payroll_run_card` row exists for either | api |
+| TC-PRL-091-14 | A card saver becomes a maker (gate) | A `MES` draft whose cards were saved by user X (another holder of `payroll.prepare`) and the report generated and checked by the submitter Y | Submit; X, holding `payroll.review`, reviews; later X, holding `payroll.pay`, pays a lot | `200`; `422` `APR_SEGREGATION_OF_DUTIES` (`params.role` `EDITOR`); `422` `PRL_PAYER_NOT_INDEPENDENT` | A `payroll_run_maker` row of source `CARD` for X (BR-PRL-053); an administrator who saved a card is barred the same way | api |
 | TC-PRL-091-15 | The database proves the card | The owner role | Insert a card for an employee with no line in the run; for a run past `BORRADOR`; for an `ANTICIPO` run; a card whose stamp is not 64 lowercase hex digits; update a card of a run past `BORRADOR`; delete a card | Refused | `check_violation` each (`payroll_run_card_guard` and the table's checks); the row is unchanged | api |
 | TC-PRL-091-16 | On screen | A draft `MES` run of two employees | Open "Fichas"; save the first card; recompute; look at the list; save it again | The first row shows "Guardada" with its saver and time; after the recomputation it shows "Desactualizada"; the second is "Pendiente"; saving makes it current | | e2e |
 

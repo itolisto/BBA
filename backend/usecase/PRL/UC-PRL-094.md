@@ -4,7 +4,7 @@
 
 **Description:** T-PRL-RUN RUN-5, read-only half (designed 2026-12-20; V338:Q6, C-L5; BR-PRL-063; V338 `managementReport` ASTRA338 L39183-39215, access `mayReadPaymentControl` L39133). A read for one run (`runId`). Per employee, in integer cents:
 
-- **`authorised`**: the net the run was authorised for, taken from the recipients' snapshot of the submission (`payroll_run_recipient.net`, BR-PRL-051), zero for a run not yet submitted (V338 L39193: the authorised rows are those of the submission);
+- **`authorised`**: the net the run was authorised for, taken from the recipients' snapshot of the submission (`payroll_run_recipient.net`, BR-PRL-051), zero for a run never submitted (V338 L39193: the authorised rows are those of the submission). **A held case released with a changed net** (BR-PRL-052) moves what is owed: the employee's `authorised` stays the submission's snapshot, their `batched` is the released case's `finalNet`, and the difference is explained by the case, which is listed with its `outcome` and `finalNet` (not `DIFFERENCE`: the comparison skips an employee with a released or open case, and compares `batched` with `posted` for them);
 - **`batched`**: the net of the employee's lines in the run's lots that are not void (`payroll_lot_line.net`, from `POR_PAGAR` and `PAGADO` lots, a released case's line included), or `null` when the run has no lot (V338 L39199 shows "—");
 - **`posted`**: the net the books hold as paid: the earnings less the deductions (the run's own sign, BR-PRL-026) of the employee's rows of `payroll_posted_line` (BR-PRL-031: the lines of the `PAGADO` lots, and of a legacy or zero-net run), 0 when nothing is posted, with the same net **per lot** in `lots`;
 - **`difference`**: `authorised - posted` (V338 L39200 `net - paid`).
@@ -13,7 +13,7 @@ The answer also lists the run's **lots** (`number`, `sequence`, `status`, `amoun
 
 | `state` | When |
 |---|---|
-| `PENDING_AUTHORISATION` | The run has not been approved (`BORRADOR`, `EN_REVISION`, `VALIDADA`) |
+| `PENDING_AUTHORISATION` | The run has not been approved (`BORRADOR`, `EN_REVISION`, `VALIDADA`): `authorised` is the submission's snapshot if one exists (an `EN_REVISION` or `VALIDADA` run has it; a draft has none and every `authorised` is 0), so the report may be read as the run goes through review |
 | `NO_DISBURSEMENT` | Approved, the authorised total is 0 |
 | `PENDING_LOT` | Approved with a total above 0 and no lot (a lot is made at the approval: a defect state, shown so it is seen) |
 | `PENDING_PAYMENT` | Lots exist and none is paid |
@@ -22,7 +22,7 @@ The answer also lists the run's **lots** (`number`, `sequence`, `status`, `amoun
 | `DIFFERENCE` | An employee's `batched` differs from their `authorised`, or, with a paid lot, an employee's `posted` differs from the net of their paid lot line (V338 L39199-39201 `mismatch`) |
 | `VOIDED` | The run is `ANULADA` (not in V338; the authorised column is kept, `posted` is 0) |
 
-`DIFFERENCE` wins over the others, as V338's status does. A held employee's `authorised` differs from `batched` until the case is released: the held case is listed so the difference is explained, and the run shows `PARTIAL_PAYMENT` or `PENDING_PAYMENT`, not `DIFFERENCE`, while a live case explains it (the comparison skips an employee with an open case; taken provisionally, build log).
+`DIFFERENCE` wins over the others, as V338's status does. A held employee's `authorised` differs from `batched` until the case is released, and from `posted` afterwards when the released net changed: the held case is listed so the difference is explained, and the comparison of `authorised` skips an employee with an open or a released held case (their `batched` is compared with their `posted` instead); a run with an open case shows `PARTIAL_PAYMENT` or `PENDING_PAYMENT`, not `DIFFERENCE` (taken provisionally, build log).
 
 **Access.** Read with the permission `payroll.payment_control`, which the seeded profiles `ADMIN`, `FIN_GER`, `CONTADOR` and `AUDITOR` hold (V338 L39133) and which is checked **by the code, never by the profile's name** (BR-APR-005). It is **not** implied by `payroll.read` and does not imply it: the report names every employee with their net, so a custom profile is given it deliberately. The report is the "Control de pagos de Gerencia" under "Reportes e impresión" (`payroll-reports`, T-PRL-RUN menu entries).
 
@@ -96,7 +96,7 @@ Response `200` (cents; `null` where V338 shows "—"):
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-094-01 | A paid run reconciles | An approved run of two employees, one lot paid | `GET` | `200` | `state` `PAID`; each employee's `authorised`, `batched` and `posted` equal; `difference` 0 on each; the totals agree with the run's net; the lot with its transfer reference and entry numbers; `posted` per lot read from `payroll_posted_line` | api |
-| TC-PRL-094-02 | Before the approval | A run `EN_REVISION` | `GET` | `200` | `state` `PENDING_AUTHORISATION`; `authorised` 0 on every row of the snapshot (or the rows empty, as the submission has not taken them); no lot | api |
+| TC-PRL-094-02 | Before the approval | A run `EN_REVISION` | `GET` | `200` | `state` `PENDING_AUTHORISATION`; each `authorised` is the net of the submission's snapshot, `batched` null, `posted` 0; no lot. A draft never submitted: the rows empty | api |
 | TC-PRL-094-03 | A lot not yet paid | The same run approved, its lot `POR_PAGAR` | `GET` | `200` | `PENDING_PAYMENT`; `batched` equal to `authorised`; `posted` 0; `difference` equal to `authorised` | api |
 | TC-PRL-094-04 | A held case explains a difference | Two employees, one held and the case open; the other's lot paid | `GET` | `200` | `PARTIAL_PAYMENT`, not `DIFFERENCE`; the held case listed with its stage; the held employee's `batched` null or 0 and `posted` 0 | api |
 | TC-PRL-094-05 | A released case and a second lot | The case released to a second lot (`-C01`) and paid | `GET` | `200` | `PAID`; the employee's `posted` is split across the two lots in `lots`; `authorised` equal to the sum | api |

@@ -145,6 +145,39 @@ V231's "Nómina y Operación de Guardias" (`btPayrollView` L12709, tabs `btTabs`
 | "Verifiqué el sueldo y el respaldo" check box (L38815) | the salary typed back (UC-PRL-053, UC-PRL-125) | deliberate (provisional) |
 | "Guardar decisiones (n)", all or nothing, re-reads each folio (L38873-38889) | UC-PRL-125: each item's `version`, one transaction | same |
 
+**V338 and RUN-5, read-only half** (designed 2026-12-20; the list's "RUN-5"; ASTRA338 L35273-35329, L35927-35929, L39133, L39183-39215):
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| The report's rows (`operatorReportData` `rows`, L35273-35274) | `employees` of UC-PRL-093: code, name, gross, deductions, net, card | same |
+| `excluded`: who the roster leaves out, with the reason (L35275) | `excluded` and `excludedSource` | same while a draft; deliberate after it: the frozen annex's `outOfPay` records (no copy of the report's figures is stored) |
+| `annex` inside the report (L35276, `staffAnnex`) | `annexFingerprint`, and the annex itself at UC-PRL-126 | deliberate: the fingerprint is in the stamp, the annex is read where it is stored |
+| `changes`: the pay changes of the cut (L35274) | none in the report: the annex's `payChanges` (UC-PRL-126) and the board (UC-PRL-124) | deliberate: one home |
+| `cards`: each employee's card with its user and time (L35275) | `employees[].card` and `PRL_CARDS_UNSAVED` | same |
+| `hr` (the declarations) and `roster` (L35276) | the control (UC-PRL-109) and the annex's `declarations` | deliberate: one home, and the roster's exclusions are in the stamp |
+| `bank`, `account`, `rate`, `rules`, `load` (the advance's cut, L35276-35277) | the advance's cut in UC-PRL-019 `advance` (UC-PRL-081); the load's seal is a precondition of generating an advance's report (UC-PRL-092, E7) | deliberate: one home |
+| The report's id `<cut>-OP<n>`, `reportRevision` (L35297-35298) | `number` `<run number>-OP<n>`, `revision`; a new row per revision | same |
+| "Reporte de nómina generado" event (L35300) | `audit_event` `payroll_operator_report.generate` | same |
+| Only the operator may generate, on a draft cut (L35285) | `payroll.prepare`, a `BORRADOR` run | same |
+| `verifyRoster` before generating (L35286) | `PRL_PERSONNEL_NOT_CONFIRMED` (UC-PRL-092, E5) | same |
+| The first fortnight must be paid before the month's report (L35288) | `PRL_ADVANCE_UNPAID` at the settlement's preparation (UC-PRL-017, E12) | deliberate: refused earlier, once |
+| Every card saved before generating the month's report (L35289-35291) | `PRL_CARDS_UNSAVED` (UC-PRL-092, E8) | same |
+| `proposals(s, true)` of the pay changes at the generation (L35292) | none: the annex freezes them at the submission (UC-PRL-021, UC-PRL-126) | deliberate |
+| `verifyExtraordinary`: the deductions still the ones computed (L35294, L35185) | the deductions' check of RUN-4 (`PRL_DEDUCTION_CHANGED`, UC-PRL-021) | deferred: RUN-4 |
+| The load confirmed by the same user (L35295) | `PRL_ADVANCE_LOAD_UNCONFIRMED` (UC-PRL-092, E7) | same |
+| The same author and the same data return the existing report (L35296) | `200` with the existing report (UC-PRL-092, A1) | same |
+| `currentOperatorReport`: a deep comparison of the data (L35280-35283) | the stamp (a SHA-256 of the canonical lines) and `current` | deliberate: a hash, a smaller stored row |
+| The check at the send: the named report, `checked`, the author is the sender, `authors` and `excluded` kept (L35303-35310) | `{operatorReportId, checked: true}`, `checked_by`, `checked_at`, the makers (UC-PRL-021, gate) | same; the gate is built after RUN-4 |
+| A card: its stamp, user and time; "Ficha de nómina guardada" (L35324-35329) | `payroll_run_card`, UC-PRL-091, `audit_event` `payroll_run_card.save` | same |
+| The card's stamp over the person's variables, row, error, deductions and advances (L35318-35319) | a SHA-256 of the employee's lines and monthly entry (UC-PRL-091) | deliberate: what is on main; RUN-4's deductions, ISR and advances join it |
+| Cards only for the month's closing cut; the advance has none (L35927-35929) | `ORDINARIA` of a `Q2` or `MES` period | same |
+| `mayReadPaymentControl`: ADMIN, FIN_GER, CONTADOR, AUDITOR (L39133) | `payroll.payment_control` held by those four profiles (BR-PRL-063) | deliberate: a permission code, never a profile's name |
+| The folio of the control, the authorised bank, the lot's reference, the entry of the payment (`managementReport` context, L39202-39203) | `lots` with the bank account, the transfer reference and the entry numbers; no "folio of the review" | deliberate: the lot's number and the payment's references are the control; the review's folio is the annex's (UC-PRL-126) |
+| The people: prepared, reviewed, authorised, registered the payment, with their time (L39206) | `people` | same |
+| The table "Autorizado y registrado por empleado" with its total row (L39207-39213) | `employees` and `totals` | same |
+| `compensationReview` (L39170, L39215) and `annexView` (L39139-39161) under the report | none here: UC-PRL-126 and UC-PRL-124 | deliberate: one home |
+| The status line (L39202) | `state` (eight values, `VOIDED` added) | same, with one addition |
+
 Kept out on purpose (the list's "V231 parity notes"): the three simulated attendance apps and "Validar integración" (d-06 a: a file), the hard-coded overtime per employee, the unexplained "other" deduction (BR-PRL-014), the demo KPIs and hero text.
 
 ---
@@ -192,7 +225,7 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-020 | Recompute a draft run | `POST /api/v1/payroll/runs/{id}/recompute` | `payroll.prepare` | BR-PRL-030 |
 | UC-PRL-021 | Submit a run for review and approval | `POST /api/v1/payroll/runs/{id}/submit` | `payroll.prepare` | BR-PRL-030, BR-PRL-081, BR-APR-001; revised by T-PRL-RUN RUN-1 (built 2026-12-19) and V338 HR-4 (designed 2026-12-20: the annex frozen); revised by T-PRL-RUN RUN-5 (designed 2026-12-20; the gate is built after RUN-4): BR-PRL-062, BR-PRL-053 |
 | UC-PRL-091 | Save an employee's card: the operator's check of one computed employee (RUN-5) | `POST /api/v1/payroll/runs/{id}/cards/{employeeId}` | `payroll.prepare` | BR-PRL-062, BR-PRL-053, BR-PRL-030 |
-| UC-PRL-092 | Generate the operator report of a draft run (RUN-5) | `POST /api/v1/payroll/runs/{id}/operator-reports` | `payroll.prepare` | BR-PRL-062, BR-PRL-041, BR-PRL-053, BR-PRL-030, BR-PRL-054, BR-PRL-057, BR-PRL-076 |
+| UC-PRL-092 | Generate the operator report of a draft run (RUN-5) | `POST /api/v1/payroll/runs/{id}/operator-reports` | `payroll.prepare` | BR-PRL-062, BR-PRL-053, BR-PRL-030, BR-PRL-054, BR-PRL-057, BR-PRL-076 |
 | UC-PRL-024 | Discard a draft run | `POST /api/v1/payroll/runs/{id}/discard` | `payroll.prepare` | BR-PRL-030 |
 
 ### Operations head Use Cases
@@ -291,6 +324,7 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-126 | A run's personnel annex as submitted, to read and print | `GET /api/v1/payroll/runs/{id}/personnel-annex` | `payroll.read` | BR-PRL-081, BR-PRL-053, BR-PRL-076 |
 | UC-PRL-127 | What a settlement has stored of the deductions and the ISR (RUN-4) | `GET /api/v1/payroll/runs/{id}/deductions` | `payroll.read` | BR-PRL-058, BR-PRL-060, BR-PRL-061, BR-PRL-059 |
 | UC-PRL-093 | See an operator report: what the reviewer reads, with the four-dimension readout (RUN-5) | `GET /api/v1/payroll/operator-reports/{id}` | `payroll.read` | BR-PRL-062, BR-PRL-041, BR-PRL-031, BR-PRL-075 |
+| UC-PRL-093 | See an operator report: what the reviewer reads, with the four-dimension readout (RUN-5) | `GET /api/v1/payroll/operator-reports/{id}` | `payroll.read` | BR-PRL-062, BR-PRL-031, BR-PRL-075 |
 | UC-PRL-037 | See an employee's finiquito draft and its computation, to print | `GET /api/v1/payroll/employees/{id}/settlement-draft` | `payroll.read` | BR-PRL-082 |
 | UC-PRL-038 | List the finiquito drafts | `GET /api/v1/payroll/settlement-drafts` | `payroll.read` | BR-PRL-082 |
 | UC-PRL-055 | Loans and their deductions (the loan report) | `GET /api/v1/payroll/loans` | `payroll.read` | BR-PRL-046 |
