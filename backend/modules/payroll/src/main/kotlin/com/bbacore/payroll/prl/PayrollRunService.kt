@@ -27,6 +27,7 @@ import com.bbacore.partners.api.Employees
 import com.bbacore.payroll.api.SalaryAdvances
 import com.bbacore.payroll.prl.hr.ControlRefusal
 import com.bbacore.payroll.prl.hr.MovementViews
+import com.bbacore.payroll.prl.hr.PersonnelAnnexes
 import com.bbacore.payroll.prl.hr.PersonnelControl
 import com.bbacore.payroll.prl.hr.PersonnelControlGate
 import com.bbacore.payroll.prl.hr.PersonnelMovements
@@ -84,6 +85,7 @@ internal class PayrollRunService(
     private val heldCases: PayrollHeldCaseStore,
     private val movements: PersonnelMovements,
     private val control: PersonnelControl,
+    private val annexes: PersonnelAnnexes,
     private val advances: ObjectProvider<SalaryAdvances>,
     private val advanceCut: PayrollAdvanceCut,
     private val advanceLedger: PayrollAdvanceLedger,
@@ -1005,6 +1007,7 @@ internal class PayrollRunService(
             mapOf("user" to session.userId, "round" to round.id),
             session,
         )
+        annexes.freeze(id) // BR-PRL-081: the annex of the submission, after the status update so `submitted_by` is set
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -1032,6 +1035,7 @@ internal class PayrollRunService(
         if (session.userId == run.validatedBy) throw ApiException(PrlErrorCode.PRL_APPROVER_IS_VALIDATOR) // E4
         requireStamp(run, period)
         requireRoster(run) // E6
+        annexes.requireUnchanged(id) // E7: BR-PRL-081
         // E3: the engine bars the one who sent it and the editors (the preparer).
         approvals.validate(checkNotNull(run.roundId), session.userId)
         update(
@@ -1067,6 +1071,7 @@ internal class PayrollRunService(
         if (session.userId == run.validatedBy) throw ApiException(PrlErrorCode.PRL_APPROVER_IS_VALIDATOR) // E4
         requireStamp(run, period)
         requireRoster(run) // E13: before the authorisation below, so this approval's own movements never change the roster it checks
+        annexes.requireUnchanged(id) // E14: BR-PRL-081, before anything below authorises a movement
         monthlyEntries.requireCurrent(run) // E13 (RUN-3)
         monthlyEntries.requireAllowed(run)
         // E12: the ceilings and the accounts again (BR-PRL-054)
