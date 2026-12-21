@@ -13,6 +13,7 @@ import {
   retire,
   verifyEveryBank
 } from './support/payroll';
+import { checkOnScreen } from './support/operator';
 import { confirmDialog } from './support/purchase-orders';
 import { USERS } from './support/session';
 import { personPage } from './support/suppliers';
@@ -162,6 +163,10 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
     await panel().getByTestId('cut-confirm-load').click();
     await expect(panel().getByTestId('cut-seal')).toHaveAttribute('data-state', 'MINE');
     await expect(hr.getByTestId('submit-hint')).toHaveCount(0);
+    // The seal is not enough: an advance is also sent with the operator's check of its report (UC-PRL-092; the full gate is on the run spec).
+    await expect(hr.getByTestId('operator-hint')).toHaveAttribute('data-block', 'NO_REPORT');
+    await expect(hr.getByTestId('submit-run').locator('button')).toBeDisabled();
+    await checkOnScreen(hr);
     await expect(hr.getByTestId('submit-run').locator('button')).toBeEnabled();
   });
 
@@ -171,6 +176,7 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
     await verifyEveryBank(browser);
     await hr.goto(`/nomina/planillas/${runId}`);
     await expect(hr.getByTestId('run-status')).toContainText('Borrador');
+    await checkOnScreen(hr);
     await hr.getByTestId('submit-run').click();
     await confirmDialog(hr, 'Enviar');
     await expect(hr.getByTestId('run-status')).toContainText('En revisión');
@@ -200,12 +206,17 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
     await expect(hr.getByTestId('run-status')).toContainText('Borrador');
     await panel().getByTestId('cut-confirm-load').click();
     await expect(panel().getByTestId('cut-seal')).toHaveAttribute('data-state', 'MINE');
-    await hr.getByTestId('submit-run').click();
-    const dialog = hr.getByRole('dialog');
-    await dialog.getByRole('button', { name: 'Enviar', exact: true }).click();
-    // V338 HR-2: the Control de personal gate replaced HR-1's `PRL_RUN_MOVEMENTS_CHANGED`: the Baja changed the fortnight's personnel.
-    await expect(dialog.getByRole('alert')).toContainText('no está confirmado o cambió');
-    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    // V338 HR-2: the Control de personal gate replaced HR-1's `PRL_RUN_MOVEMENTS_CHANGED`: the Baja changed the fortnight's personnel. The
+    // operator's report cannot be generated either (the same gate), so "Enviar" is closed on screen and the refusal is read over the API,
+    // which answers it before it looks at the report.
+    const current = await readRun(hr, runId);
+    const refused = await hr.request.post(`/api/v1/payroll/runs/${runId}/submit`, {
+      headers: await headers(hr, { 'If-Match': `"${current.version}"` }),
+      data: { operatorReportId: crypto.randomUUID(), checked: true }
+    });
+    expect(refused.status()).toBe(409);
+    expect(((await refused.json()) as { code: string }).code).toBe('PRL_PERSONNEL_NOT_CONFIRMED');
+    await hr.reload();
     await expect(hr.getByTestId('run-status')).toContainText('Borrador');
     // The control is confirmed again (over the API, as the "Control de personal" screen does), then the draft's own "Recalcular" brings the
     // figures up to date and takes the seal off; sealed again, the advance is sent.
@@ -215,6 +226,7 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
     await expect(panel().getByTestId('cut-seal')).toHaveAttribute('data-state', 'NONE');
     await panel().getByTestId('cut-confirm-load').click();
     await expect(panel().getByTestId('cut-seal')).toHaveAttribute('data-state', 'MINE');
+    await checkOnScreen(hr);
     await hr.getByTestId('submit-run').click();
     await confirmDialog(hr, 'Enviar');
     await expect(hr.getByTestId('run-status')).toContainText('En revisión');

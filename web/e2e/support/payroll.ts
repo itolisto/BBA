@@ -1,5 +1,6 @@
 import { type APIResponse, type Browser, type Page } from '@playwright/test';
 import { headers } from './api';
+import { operatorBody } from './operator';
 import { USERS } from './session';
 import { personPage } from './suppliers';
 
@@ -282,10 +283,16 @@ export async function validatedPeriod(
 
 /** One step of a run's flow over the API as [page]'s user: `submit`, `review`, `approve`, `reject` (a return), `void` (nothing is closed since RUN-1). */
 export async function runStep(page: Page, run: RunJson, step: string, data?: Record<string, unknown>): Promise<RunJson> {
-  // Another spec may have made an employee since the last verification: the submission refuses an unverified transfer recipient.
-  if (step === 'submit') await verifyEveryBank(page.context().browser()!);
+  // The submission names the report the sender checked (UC-PRL-021): an ordinary run and an advance get their cards and report first,
+  // as the person who sends them; the other kinds send no body.
+  let body = data;
+  if (step === 'submit') {
+    // Another spec may have made an employee since the last verification: the submission refuses an unverified transfer recipient.
+    await verifyEveryBank(page.context().browser()!);
+    body = (await operatorBody(page, run.id)) ?? data;
+  }
   const extra: Record<string, string> = { 'If-Match': `"${run.version}"` };
-  const answer = await page.request.post(`/api/v1/payroll/runs/${run.id}/${step}`, { headers: await headers(page, extra), data });
+  const answer = await page.request.post(`/api/v1/payroll/runs/${run.id}/${step}`, { headers: await headers(page, extra), data: body });
   if (answer.status() !== 200) throw new Error(`${step} answered ${answer.status()}: ${await answer.text()}`);
   return (await answer.json()) as RunJson;
 }
