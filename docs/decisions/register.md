@@ -17,7 +17,7 @@ Sources are under `docs/decisions/sources/` unless a path says otherwise. Built 
 | The standing decision of 2026-12-11 | its wording, scope and exclusions |
 | R-1..R-23, N-1..N-22, Q, F | the V231 review's conflicts, new features and gates |
 | V270:Q-A..Q-D, R-24..R-51, N-23..N-50 | the V270 review's gates, conflicts and new features |
-| UX-1..UX-65 | the UX audit of 2026-12-21 |
+| UX-1..UX-81 | the UX audit of 2026-12-21 and its build (2026-12-22) |
 | G | the V231 parity gaps |
 | Slice lists | each list's numbered decisions and conflicts (`<list>:Decision N`) |
 | V136 plan sections | "plan §5x" references |
@@ -695,6 +695,22 @@ The review is `docs/reviews/2026-12-21-ux-audit.md` (themes 1-12 and the finding
 | UX-63 | 2026-12-21 | Whose name an employee's payment shows in the tray (TREASURY-12) | — | **The employee's name**, not a code | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | UC-REP-025 | `ux-audit/prep` |
 | UX-64 | 2026-12-21 | How the version page shows changes (UX-11) | — | **Compared in the web** with the version it was copied from (two reads, no endpoint change) | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | UC-REP-011 | `ux-audit/prep` |
 | UX-65 | 2026-12-21 | How Series de numeración reads after UX-15's withdrawal (ORG-02) | — | **Grouped by module, searchable, each type with its Spanish name**; API unchanged but for the type `AEM` | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | UC-NUM-001 | `ux-audit/prep` |
+| UX-66 | 2026-12-22 | Whether the approval plans and the segregation bars merge into one card per subject (AUTH-05) | — | They stay on **two tabs**, each grouped by module with a filter | Provisional (builder, 2026-12-22) | approval plans page | `ux-audit/FOLLOWUPS` |
+| UX-67 | 2026-12-22 | Where Desactivar of a user lives (AUTH-07) | — | **In the Editar dialog**, not on the row; the row menu component is used on the price list only | Provisional (builder, 2026-12-22) | users page | `ux-audit/FOLLOWUPS` |
+| UX-68 | 2026-12-22 | Who sees the Código column of the profiles and matrix (GAP-TREASURY-04, UX-6) | — | **Whoever holds `profile.read` or `audit.read`** | Provisional (builder, 2026-12-22) | profiles page | `ux-audit/FOLLOWUPS` |
+| UX-69 | 2026-12-22 | How a segregation matrix header is cut (REP-10) | — | **Cut at 14 characters**, the full name in an info tip | Provisional (builder, 2026-12-22) | segregation matrix | `ux-audit/FOLLOWUPS` |
+| UX-70 | 2026-12-22 | Whether the variation columns show without a comparison (REP-05) | — | **Hidden** until a comparison is chosen | Provisional (builder, 2026-12-22) | comparative statements | `ux-audit/FOLLOWUPS` |
+| UX-71 | 2026-12-22 | When a sale note is marked `barred` (UX-57) | — | **Only while it is `PENDIENTE`** | Provisional (builder, 2026-12-22) | UC-SAL-034 | `ux-audit/FOLLOWUPS` |
+| UX-72 | 2026-12-22 | Which role bars the recorder of a supplier invoice (UX-57) | — | **`SUBMITTER`** | Provisional (builder, 2026-12-22) | UC-PAY-006 | `ux-audit/FOLLOWUPS` |
+| UX-73 | 2026-12-22 | `barred` on the supplier credit notes' list (UC-PAY-051) | — | **Always `null`**: the page was skipped | Provisional (builder, 2026-12-22) | UC-PAY-051 | `ux-audit/FOLLOWUPS` |
+| UX-74 | 2026-12-22 | What `voidable` of a depreciation run folds (UX-60) | — | **The author's bar (BR-APR-007) and a disposed asset**; `blockingMonth` is the earliest blocking month | Provisional (builder, 2026-12-22) | UC-AST-008 | `ux-audit/FOLLOWUPS` |
+| UX-75 | 2026-12-22 | Whether Existencias opens filtered (INVENTORY-02) | — | **"Con existencia" on by default**, `withStock` on the endpoint | Provisional (builder, 2026-12-22) | UC-INV-006 | `ux-audit/FOLLOWUPS` |
+| UX-76 | 2026-12-22 | A transfer that repeats a product in its lines (UX-59) | — | **400 `NOT_UNIQUE`**, no merging of the lines | Provisional (builder, 2026-12-22) | UC-INV-009, BR-INV-043 | `ux-audit/FOLLOWUPS` |
+| UX-77 | 2026-12-22 | What the inventory book shows when the ledger cannot be compared (UX-58) | — | **`balanced` `null` means it cannot confirm**; never "balanced" | Provisional (builder, 2026-12-22) | UC-INV-007 | `ux-audit/FOLLOWUPS` |
+| UX-78 | 2026-12-22 | The old transfer columns `product_id` and `quantity` after UX-59 | — | **Kept NULLable and frozen until B-058** (the user's approval to drop) | Provisional (builder, 2026-12-22) | `V20261221200000__inv_transfer_lines`, B-058 | `ux-audit/FOLLOWUPS` |
+| UX-79 | 2026-12-22 | Where a company switch lands (UX-4) | — | **Like sign-in**: Por atender when something waits, the splash otherwise | Provisional (builder, 2026-12-22) | shell | `ux-audit/FOLLOWUPS` |
+| UX-80 | 2026-12-22 | How a required reason behaves in the confirm dialog (UX-1) | — | **The primary stays enabled; the reason is asked and validated on submit**, with a minimum length | Provisional (builder, 2026-12-22) | `ConfirmDialogService` | `ux-audit/FOLLOWUPS` |
+| UX-81 | 2026-12-22 | Whether the origin-back e2e spec carries a TC id | — | **No**: it checks a UX rule, not a use case's test case (`ux.origin-back.spec.ts`) | Provisional (builder, 2026-12-22) | e2e | `ux-audit/FOLLOWUPS` |
 
 ## G: the V231 parity gaps
 
