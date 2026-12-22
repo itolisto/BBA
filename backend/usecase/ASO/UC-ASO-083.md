@@ -113,6 +113,6 @@
 | TC-ASO-083-07 | Bad parameters | None | `?date=2026-13-40`; a date after today; `?date=1999-12-31`; `?date=a&date=b`; `?format=pdf`; `?foo=1` | `400` | `QUERY_PARAM_INVALID` with `params.param` | api |
 | TC-ASO-083-08 | Permission, gate and tenant | A user without `association_member.read`; a company without settings; another company's member; an id that is no UUID | `GET` as each | `403`; `409`; `404`; `404` | `AUTH_FORBIDDEN` with `params.permission` `association_member.read`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` | api |
 | TC-ASO-083-20 | The statement on screen, in print and at phone width | A member with savings and a loan | Open "Estado de cuenta", change the date, print | Screen | The figures of the API; "Imprimir / PDF" is the browser's print; the 430 px layout shows the same data (`aso.statement.spec.ts`; web pending) | e2e |
-| TC-ASO-083-21 | The phone view on screen | A member with savings and a loan | Open "Consulta móvil del socio" at 430 px | Screen | The same data as the statement in one column, with no member sign-in (`aso.statement.spec.ts`; web pending) | e2e |
+| TC-ASO-083-21 | The phone view on screen | A member with savings and a loan | Open "Consulta móvil del asociado" at 430 px | Screen | The same data as the statement in one column, with no member sign-in (`aso.statement.spec.ts`; web pending) | e2e |
 
 ---
