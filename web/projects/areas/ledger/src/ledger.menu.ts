@@ -50,7 +50,7 @@ export const LEDGER_MENU: MenuGroup = {
       // a configuration screen, so it has its own entry under Configuración (the label is the page's own title).
       id: 'system-accounts',
       label: 'ledger.system.title',
-      icon: 'rule_settings',
+      icon: 'settings',
       route: '/contabilidad/cuentas-del-sistema',
       permission: 'account.read',
       group: 'settings',

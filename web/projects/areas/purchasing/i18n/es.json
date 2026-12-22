@@ -516,7 +516,7 @@
       "BLOQUEADO": "bloqueado"
     },
     "payables": {
-      "title": "Cuentas por pagar",
+      "title": "Saldos por pagar",
       "subtitle": "Saldos por proveedor y antigüedad al {{date}}",
       "asOf": "Fecha de corte",
       "loading": "Cargando las cuentas por pagar…",

@@ -1,7 +1,7 @@
 {
   "association": {
     "menu": {
-      "members": "Maestro de socios",
+      "members": "Maestro de asociados",
       "rates": "Tabla de tasas",
       "matrix": "Matriz de autorización",
       "savings": "Ahorro por planilla",
@@ -15,7 +15,7 @@
       "statement": "Estado de cuenta",
       "board": "Junta Directiva de la Asociación",
       "ledger": "Integración contable",
-      "mobile": "Consulta móvil del socio"
+      "mobile": "Consulta móvil del asociado"
     },
     "members": {
       "list": {
@@ -1583,7 +1583,7 @@
       }
     },
     "board": {
-      "title": "Junta Directiva",
+      "title": "Junta Directiva de la Asociación",
       "subtitle": "La posición de la asociación: solicitudes, alertas, préstamos con sus firmas y la bitácora.",
       "views": "Vistas de la Junta Directiva",
       "tabs": {

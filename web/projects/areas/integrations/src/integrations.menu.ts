@@ -28,8 +28,8 @@ export const INTEGRATIONS_MENU: MenuGroup = {
       route: '/integraciones/equivalencias',
       permission: 'dte_import.read',
       alsoRequires: ['product.read'],
-      // UX-27: the rail lists it in Compras, after the received DTEs it prefills.
-      group: 'purchases',
+      // UX-27 (provisional): the rail lists it in Integraciones, after the received DTEs it prefills.
+      group: 'integrations',
       keywords: 'web.menu.keywords.dteItemMap'
     }
   ]

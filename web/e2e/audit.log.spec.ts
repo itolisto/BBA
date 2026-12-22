@@ -82,6 +82,6 @@ test('TC-AUD-003-01 export on screen', async ({ page }) => {
   await page.context().clearCookies();
   await signIn(page, USERS.auditor);
   await page.goto('/bitacora');
-  await expect(page.getByRole('heading', { name: 'Bitácora' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bitácora de auditoría' })).toBeVisible();
   await expect(page.getByTestId('audit-export')).toHaveCount(0);
 });

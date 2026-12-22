@@ -123,17 +123,40 @@ describe('buildRail', () => {
       return undefined;
     };
     const orders = entry('purchase-orders');
-    expect(orders?.kind === 'link' ? orders.keywords : null).toEqual(['web.menu.keywords.purchaseOrders']);
+    // Renamed to its page's title (UX-3): the area's own label stays searchable beside the keywords.
+    expect(orders?.kind === 'link' ? orders.keywords : null).toEqual([
+      'purchasing.menu.purchaseOrders',
+      'web.menu.keywords.purchaseOrders'
+    ]);
     // `payroll` shows V338's "Grabación de nóminas" in the rail: the area's label ("Planillas") remains a search term.
     const run = entry('payroll');
     expect(run?.kind === 'link' ? run.keywords : null).toEqual(['payroll.menu.runs', 'web.menu.keywords.payroll']);
   });
 
+  it('puts the count of "Por atender" on its entry as a badge, and none when there is nothing waiting (UX-4)', () => {
+    const entry = (rail: ReturnType<typeof buildRail>) => rail.flatMap((g) => g.entries).find((e) => e.id === 'pending');
+    const withWork = entry(buildRail(MENU, () => true, true, { pending: 7 }));
+    expect(withWork?.kind === 'link' ? withWork.badge : null).toBe(7);
+    const none = entry(buildRail(MENU, () => true, true, { pending: 0 }));
+    expect(none?.kind === 'link' ? none.badge : null).toBeUndefined();
+    const unread = entry(buildRail(MENU, () => true, true));
+    expect(unread?.kind === 'link' ? unread.badge : null).toBeUndefined();
+  });
+
+  it("names an entry by its page's title where the area's label differed (UX-3), keeping the old label as a keyword", () => {
+    const rail = buildRail(MENU, () => true, true);
+    expect(label(rail, 'purchases', 'purchase-orders')).toBe('web.menu.label.purchaseOrders');
+    expect(label(rail, 'payables', 'payables')).toBe('web.menu.label.payables');
+    expect(label(rail, 'receivables', 'receivables')).toBe('web.menu.label.receivables');
+    expect(label(rail, 'reports', 'trial-balance')).toBe('web.menu.label.trialBalance');
+    expect(label(rail, 'reports', 'result-by-business-line')).toBe('web.menu.label.resultByBusinessLine');
+  });
+
   it('moves the entries of UX-16, UX-23 and UX-27 to their groups', () => {
     const rail = buildRail(MENU, () => true, true);
     const groupsOf = (id: string) => rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id);
-    expect(groupsOf('received-dtes')).toEqual(['purchases']);
-    expect(groupsOf('dte-item-map')).toEqual(['purchases']);
+    expect(groupsOf('received-dtes')).toEqual(['integrations']);
+    expect(groupsOf('dte-item-map')).toEqual(['integrations']);
     expect(groupsOf('segment-discounts')).toEqual(['pricing']);
     expect(groupsOf('cash-terminals')).toEqual(['settings']);
     expect(groupsOf('system-accounts')).toEqual(['settings']);
@@ -271,6 +294,7 @@ describe('the rail catalogue against the real menu', () => {
       'payroll-settlements',
       'payroll-batches',
       'legal-rules',
+      'payroll-held-cases',
       'employees',
       'attendance',
       'payroll-contributions'

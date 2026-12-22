@@ -1,7 +1,54 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 import { version } from '../package.json';
 import { USERS, fillSignIn, password, signIn } from './support/session';
 import { menuIds } from './support/menu';
+
+/** Pins the answer of "Por atender" (`page.route`): the lines (kind, count) the person has, to reach a landing the seeds do not fix. */
+async function pinPending(page: Page, lines: readonly { kind: string; count: number }[]): Promise<void> {
+  await page.route('**/api/v1/reports/pending', (route) =>
+    route.fulfill({ json: { lines: lines.map((line) => ({ ...line, waiting: null, since: null, batches: null })) } })
+  );
+}
+
+test.describe('UX-4 The landing after sign-in', () => {
+  test('TC-AUTH-001-20 lands on "Por atender" with the count when something waits, the informational lines left out', async ({ page }) => {
+    await pinPending(page, [
+      { kind: 'SALE_FEL_PENDING', count: 3 },
+      { kind: 'SUPPLIER_VALIDATION', count: 2 },
+      { kind: 'LOW_STOCK', count: 40 },
+      { kind: 'DTE_ALERTS', count: 9 }
+    ]);
+    await page.goto('/ingresar');
+    await fillSignIn(page, USERS.admin);
+    await expect(page).toHaveURL(/\/por-atender$/);
+    await expect(page.getByTestId('pending')).toBeVisible();
+    // The rail's group header carries the total of the actionable lines, and the entry too once its panel is open.
+    await expect(page.getByTestId('group-badge')).toHaveText('5');
+    await page.locator('[data-group-head][data-entries~="pending"]').click();
+    await expect(page.locator('[data-menu="pending"] [data-testid="menu-badge"]')).toHaveText('5');
+  });
+
+  test('TC-AUTH-001-21 lands on the splash when nothing waits, and no badge shows', async ({ page }) => {
+    await page.goto('/ingresar');
+    await fillSignIn(page, USERS.noProfile);
+    await expect(page.getByTestId('splash')).toBeVisible();
+    await expect(page.getByTestId('group-badge')).toHaveCount(0);
+  });
+
+  test('TC-AUTH-001-22 a ?volver= path wins over the count', async ({ page }) => {
+    await pinPending(page, [{ kind: 'SALE_FEL_PENDING', count: 3 }]);
+    await page.goto('/ingresar?volver=/mi-cuenta');
+    await fillSignIn(page, USERS.admin);
+    await expect(page).toHaveURL(/\/mi-cuenta$/);
+  });
+
+  test('TC-AUTH-001-23 a failed read of the count lands on the splash', async ({ page }) => {
+    await page.route('**/api/v1/reports/pending', (route) => route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR' } }));
+    await page.goto('/ingresar');
+    await fillSignIn(page, USERS.admin);
+    await expect(page.getByTestId('splash')).toBeVisible();
+  });
+});
 
 test.describe('UC-AUTH-001 Sign in', () => {
   test("TC-AUTH-001-33 the entry page's theme toggle works before signing in and carries into the app", async ({ page }) => {
@@ -32,6 +79,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
     await expect(page.getByLabel('Correo electrónico')).toHaveValue('');
     await expect(page.getByLabel('Contraseña')).toHaveValue('');
     await expect(page.getByTestId('app-version')).toHaveText(`Versión ${version}`);
+    // The landing depends on the work waiting for the person (UX-4), which the seeds and the other specs move: the count is pinned to
+    // nothing here (`page.route`) to reach the splash; the landing on "Por atender" has its own cases below.
+    await pinPending(page, []);
     await fillSignIn(page, USERS.admin);
     await expect(page.getByTestId('splash')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'BBA CORE' })).toBeVisible();
@@ -216,6 +266,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 23a (UC-APR-001): "Planes de autorización", under Configuración.
       'approval-plans',
       'audit-log',
+      // UX-38: "Casos retenidos", its own entry in Nóminas.
+      'payroll-held-cases',
       // 23c (UC-INT-016): "SAT / FEL / DTE", the FEL queue, for sale.read.
       'fel-queue'
     ];

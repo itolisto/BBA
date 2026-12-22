@@ -85,6 +85,17 @@ export const PAYROLL_MENU: MenuGroup = {
       anyOf: ['payroll.employee'],
       group: 'payroll'
     },
+    // UX-38: "Casos retenidos" keeps its own entry (the page's title), the route's gate; its count is a line of "Por atender".
+    {
+      id: 'payroll-held-cases',
+      label: 'payroll.cases.title',
+      icon: 'lock',
+      route: '/nomina/casos',
+      permission: 'payroll.read',
+      anyOf: ['payroll.review', 'payroll.approve'],
+      group: 'payroll',
+      keywords: 'web.menu.keywords.payrollHeldCases'
+    },
     // T-PRL P1: the runs waiting for the person (T-UI's id; the run's review needs it), and treasury's batches (group "Tesorería").
     {
       id: 'payroll-approvals',

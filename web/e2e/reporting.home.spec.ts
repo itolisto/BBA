@@ -124,9 +124,12 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
     const entries: EntryJson[] = [];
     try {
       entries.push(await postIncome(accountant, `e2e inicio ${Date.now()}`, [{ branchId: null, cents: 75_000 }]));
+      // The landing is "Por atender" when something waits for the person and the splash otherwise (UX-4); the work waiting depends on
+      // what the other specs left, so the answer is pinned to nothing (`page.route`) to reach the splash.
+      await page.route('**/api/v1/reports/pending', (route) => route.fulfill({ json: { lines: [] } }));
       await page.goto('/ingresar');
       await fillSignIn(page, USERS.admin);
-      // The landing after sign-in is the splash (ADR-0024); "Inicio ejecutivo" is opened from the menu (UC-REP-003 step 1).
+      // "Inicio ejecutivo" is opened from the menu (UC-REP-003 step 1).
       await expect(page.getByTestId('splash')).toBeVisible();
       await expect(page).toHaveURL(/\/$/);
       await openMenuEntry(page, 'executive-home');

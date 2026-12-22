@@ -17,7 +17,8 @@ export const ASSOCIATION_MENU: MenuGroup = {
       icon: 'diversity_3',
       route: '/asociacion/socios',
       permission: 'association_member.read',
-      group: 'associates'
+      group: 'associates',
+      keywords: 'web.menu.keywords.asocMembers'
     },
     {
       id: 'asoc-rates',
@@ -128,7 +129,8 @@ export const ASSOCIATION_MENU: MenuGroup = {
       icon: 'badge',
       route: '/asociacion/consulta-movil',
       permission: 'association_member.read',
-      group: 'associates'
+      group: 'associates',
+      keywords: 'web.menu.keywords.asocMobile'
     },
     {
       id: 'asoc-disbursements',
