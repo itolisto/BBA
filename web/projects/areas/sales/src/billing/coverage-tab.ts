@@ -25,16 +25,16 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
   formatDate,
-  formatQuantity,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
-import { coverageShort, coverageText, defaultCoverageRange } from '../billing-rules';
+import { coverageShort, coverageText, defaultCoverageRange, hoursText } from '../billing-rules';
 import type { ExtraDialogData } from './extra-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; coverage: CoverageResponse };
@@ -53,6 +53,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
     BannerComponent,
     ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     DateInputComponent,
     TableComponent,
     StatusTagComponent,
@@ -68,7 +69,6 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
         <bba-date-input class="date" name="desde" [label]="'sales.billing.from' | translate" [control]="fromControl" />
         <bba-date-input class="date" name="hasta" [label]="'sales.billing.to' | translate" [control]="toControl" />
       </bba-filters-bar>
-      <p class="text-secondary hint">{{ 'sales.billing.coverage.rangeHint' | translate }}</p>
       @switch (load().state) {
         @case ('loading') {
           <bba-spinner [label]="'sales.billing.coverage.loading' | translate" />
@@ -79,7 +79,8 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
         @default {
           @let coverage = $any(load()).coverage;
           <p class="range" data-testid="coverage-range">
-            {{ 'sales.billing.coverage.range' | translate: { from: date(coverage.from), to: date(coverage.to) } }}
+            {{ 'sales.billing.coverage.range' | translate: { from: date(coverage.from), to: date(coverage.to) }
+            }}<bba-info-tip text="sales.billing.coverage.rangeHint" [topic]="'sales.billing.coverage.rangeTopic' | translate" />
           </p>
           @if (coverage.pendingDays > 0) {
             <bba-banner tone="warning" data-testid="coverage-pending">
@@ -100,8 +101,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
                   <th scope="col">{{ 'sales.billing.coverage.post' | translate }}</th>
                   <th scope="col" class="num">{{ 'sales.billing.hours.contracted' | translate }}</th>
                   <th scope="col" class="num">{{ 'sales.billing.hours.verified' | translate }}</th>
-                  <th scope="col" class="num hide-xs">{{ 'sales.billing.hours.relief' | translate }}</th>
-                  <th scope="col" class="num">{{ 'sales.billing.coverage.coverage' | translate }}</th>
+                  <th scope="col" class="num hide-xs">
+                    {{ 'sales.billing.hours.relief' | translate
+                    }}<bba-info-tip text="sales.billing.coverage.tip.relief" [topic]="'sales.billing.hours.relief' | translate" />
+                  </th>
+                  <th scope="col" class="num">
+                    {{ 'sales.billing.coverage.coverage' | translate
+                    }}<bba-info-tip text="sales.billing.coverage.tip.coverage" [topic]="'sales.billing.coverage.coverage' | translate" />
+                  </th>
                   @if (canPrepare) {
                     <th scope="col">
                       <span class="sr-only">{{ 'sales.billing.actions' | translate }}</span>
@@ -177,7 +184,6 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
         flex: 1 1 100%;
       }
     }
-    .hint,
     .range {
       margin: var(--space-2) 0;
     }
@@ -250,7 +256,7 @@ export class CoverageTab implements OnInit {
   }
 
   protected hours(thousandths: number): string {
-    return formatQuantity(thousandths);
+    return hoursText(thousandths);
   }
 
   protected percent(basisPoints: number | null | undefined): string {

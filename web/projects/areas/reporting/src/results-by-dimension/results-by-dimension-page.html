@@ -41,6 +41,7 @@
         />
       </bba-card>
       <bba-table
+        [stickyFirstColumn]="true"
         data-testid="results-by-dimension"
         [label]="('reporting.resultsByDimension.title.' + kind() | translate) + ', ' + rangeText()"
       >

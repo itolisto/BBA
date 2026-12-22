@@ -11,6 +11,7 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.persistence.instant
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.request.Patched
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.dao.DuplicateKeyException
@@ -39,6 +40,8 @@ internal class CompanyService(
         val nit: String,
         val fiscalAddress: String,
         val dteEmail: String?,
+        val vatRegime: String?,
+        val isrRegime: String?,
         val version: Long,
         val updatedAt: java.time.Instant?,
         val updatedBy: UUID?,
@@ -50,6 +53,8 @@ internal class CompanyService(
                 NIT to nit,
                 FISCAL_ADDRESS to fiscalAddress,
                 DTE_EMAIL to dteEmail,
+                VAT_REGIME to vatRegime,
+                ISR_REGIME to isrRegime,
             )
     }
 
@@ -77,6 +82,13 @@ internal class CompanyService(
                     .map { FieldError(it.first, FieldErrorCode.REQUIRED) }
             if (missing.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = missing)
         }
+        // E7: a regime already set is changed, never cleared.
+        val cleared =
+            listOfNotNull(
+                clearedRegime(VAT_REGIME, patch.vatRegime, current?.vatRegime, VAT_REGIMES),
+                clearedRegime(ISR_REGIME, patch.isrRegime, current?.isrRegime, ISR_REGIMES),
+            )
+        if (cleared.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = cleared)
         val before = current?.fields() ?: emptyMap()
         val after =
             linkedMapOf(
@@ -85,6 +97,8 @@ internal class CompanyService(
                 NIT to (patch.nit ?: current?.nit),
                 FISCAL_ADDRESS to (patch.fiscalAddress ?: current?.fiscalAddress),
                 DTE_EMAIL to (if (patch.dteEmail != null) patch.dteEmail.value else current?.dteEmail),
+                VAT_REGIME to (if (patch.vatRegime != null) patch.vatRegime.value else current?.vatRegime),
+                ISR_REGIME to (if (patch.isrRegime != null) patch.isrRegime.value else current?.isrRegime),
             )
         val changed = after.keys.filter { after[it] != before[it] }
         if (current != null && changed.isEmpty()) return response(current, withBranches) // A1
@@ -98,8 +112,9 @@ internal class CompanyService(
                 jdbc
                     .sql(
                         "INSERT INTO company_profile (id, tenant_id, legal_name, trade_name, nit, fiscal_address, dte_email, " +
-                            "created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :legalName, :tradeName, :nit, " +
-                            ":fiscalAddress, :dteEmail, :now, :user, :now, :user) ON CONFLICT (tenant_id) DO NOTHING",
+                            "vat_regime, isr_regime, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
+                            ":legalName, :tradeName, :nit, :fiscalAddress, :dteEmail, :vatRegime, :isrRegime, :now, :user, :now, :user) " +
+                            "ON CONFLICT (tenant_id) DO NOTHING",
                     ).param("id", id)
                     .param("tenant", TenantContext.require())
                     .params(after)
@@ -112,8 +127,8 @@ internal class CompanyService(
                 jdbc
                     .sql(
                         "UPDATE company_profile SET legal_name = :legalName, trade_name = :tradeName, nit = :nit, " +
-                            "fiscal_address = :fiscalAddress, dte_email = :dteEmail, updated_at = :now, updated_by = :user, " +
-                            "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                            "fiscal_address = :fiscalAddress, dte_email = :dteEmail, vat_regime = :vatRegime, isr_regime = :isrRegime, " +
+                            "updated_at = :now, updated_by = :user, version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
                     ).params(after)
                     .param("now", now)
                     .param("user", session.userId)
@@ -135,6 +150,19 @@ internal class CompanyService(
         )
         return response(checkNotNull(profile(lock = null)), withBranches)
     }
+
+    /** E7: `null` sent for a regime that is already set. */
+    private fun clearedRegime(
+        field: String,
+        sent: Patched<String>?,
+        stored: String?,
+        allowed: List<String>,
+    ): FieldError? =
+        if (sent != null && sent.value == null && stored != null) {
+            FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to allowed))
+        } else {
+            null
+        }
 
     /** UC-ORG-003. */
     @Transactional
@@ -253,6 +281,8 @@ internal class CompanyService(
         nit = profile?.nit,
         fiscalAddress = profile?.fiscalAddress,
         dteEmail = profile?.dteEmail,
+        vatRegime = profile?.vatRegime,
+        isrRegime = profile?.isrRegime,
         version = profile?.version ?: 0,
         updatedAt = profile?.updatedAt,
         updatedBy = profile?.updatedBy,
@@ -265,7 +295,8 @@ internal class CompanyService(
     ): Profile? =
         jdbc
             .sql(
-                "SELECT id, legal_name, trade_name, nit, fiscal_address, dte_email, version, updated_at, updated_by " +
+                "SELECT id, legal_name, trade_name, nit, fiscal_address, dte_email, vat_regime, isr_regime, version, " +
+                    "updated_at, updated_by " +
                     "FROM company_profile WHERE tenant_id = :tenant" + (lock?.let { " $it" } ?: ""),
             ).param("tenant", TenantContext.require())
             .query { row, _ ->
@@ -276,6 +307,8 @@ internal class CompanyService(
                     nit = row.getString("nit"),
                     fiscalAddress = row.getString("fiscal_address"),
                     dteEmail = row.getString("dte_email"),
+                    vatRegime = row.getString("vat_regime"),
+                    isrRegime = row.getString("isr_regime"),
                     version = row.getLong("version"),
                     updatedAt = row.instantOrNull("updated_at"),
                     updatedBy = row.getObject("updated_by", UUID::class.java),
@@ -348,6 +381,12 @@ internal class CompanyService(
         const val NIT = "nit"
         const val FISCAL_ADDRESS = "fiscalAddress"
         const val DTE_EMAIL = "dteEmail"
+        const val VAT_REGIME = "vatRegime"
+        const val ISR_REGIME = "isrRegime"
+
+        /** BR-ORG-006: the supplier's regime names that apply to a company (BR-SUP-008) plus `EXENTO`; `ISR` has its own three. */
+        val VAT_REGIMES = listOf("GENERAL_12", "PEQUENO", "EXENTO")
+        val ISR_REGIMES = listOf("UTILIDADES", "OPCIONAL_SIMPLIFICADO", "EXENTO")
         const val NAME = "name"
         const val ADDRESS = "address"
         const val DEPARTMENT = "department"

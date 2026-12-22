@@ -184,7 +184,7 @@ test.describe('UC-PER-003 Close a period', () => {
     try {
       // Cancelling the question changes nothing.
       await december(page).getByRole('button', { name: 'Cerrar período' }).click();
-      await expect(dialog(page).getByRole('heading', { name: `¿Cerrar el período ${YEAR}-12?` })).toBeVisible();
+      await expect(dialog(page).getByRole('heading', { name: `¿Cerrar el período diciembre ${YEAR}?` })).toBeVisible();
       await dialog(page).getByRole('button', { name: 'Cancelar' }).click();
       await expect(december(page)).toContainText('Abierto');
 
@@ -199,20 +199,22 @@ test.describe('UC-PER-003 Close a period', () => {
     }
   });
 
-  test('TC-PER-003-17 the close dialog shows the checks', async ({ page, browser }) => {
+  test('TC-PER-003-17 a pending blocking check disables Cerrar and says why', async ({ page, browser }) => {
     const { year, month } = currentMonth();
     await withOpenSession(browser, async () => {
       await openPeriods(page, year);
       const row = page.locator(`tr[data-period="${month}"]`);
-      await row.getByRole('button', { name: 'Cerrar período' }).click();
+      // The page knows a blocking check fails (BR-PER-008): "Cerrar" is disabled, and a reason line sits beside it (UX-1, LED-08).
+      await expect(row.getByRole('button', { name: 'Cerrar período' })).toBeDisabled();
+      await expect(row.getByTestId('checks-failing')).toContainText('resuélvalas para poder cerrar el mes');
+      // The month's checks are one click away, the blocking one first and tagged.
+      await row.getByRole('button', { name: 'Ver las verificaciones del período' }).click();
       const line = dialog(page).locator('tr[data-check="POS_SESSIONS_OPEN"]');
       await expect(line).toContainText('Sesiones de caja abiertas');
       await expect(line).toContainText('Pendiente');
-      await expect(dialog(page).getByTestId('checks-blocking')).toBeVisible();
-      // The API decides: the close is refused with its message, the dialog stays open and the month open.
-      await dialog(page).getByRole('button', { name: 'Cerrar período' }).click();
-      await expect(dialog(page).getByRole('alert')).toContainText('No se puede cerrar el período');
-      await dialog(page).getByRole('button', { name: 'Cancelar' }).click();
+      await expect(line).toContainText('Impide el cierre');
+      await expect(dialog(page).locator('tbody tr').first()).toHaveAttribute('data-check', /.+/);
+      await dialog(page).getByRole('button', { name: 'Listo' }).click();
       await expect(row.getByTestId('period-state')).toContainText('Abierto');
     });
   });
@@ -230,7 +232,7 @@ test.describe('UC-PER-006 The close checks of a period', () => {
       // run, blocking, and the closed runs unpaid, a warning; the checks read `CERRADA` and `PAGADA`, an authorized run has no entry yet), and eleven in December: since slice 22 the year's closing entry
       // (`PER_YEAR_CLOSE_MISSING`, BR-PER-012, blocking from 31 December) is a check of December alone.
       await expect(rows).toHaveCount(month === 12 ? 11 : 10);
-      for (const state of await rows.locator('bba-status-tag').allTextContents()) {
+      for (const state of await rows.locator('td bba-status-tag').allTextContents()) {
         expect(['Correcto', 'Pendiente', 'Aviso']).toContain(state.trim());
       }
       // A failing line links to its list, for who reads it (the administrator reads the cash sessions).

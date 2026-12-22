@@ -16,6 +16,7 @@ import {
   ComboboxComponent,
   DateInputComponent,
   FieldComponent,
+  InfoTipComponent,
   KeyValueComponent,
   MoneyInputComponent,
   formatDate,
@@ -75,6 +76,7 @@ export interface SettlementDialogData {
     ComboboxComponent,
     DateInputComponent,
     MoneyInputComponent,
+    InfoTipComponent,
     KeyValueComponent,
     TranslatePipe
   ],
@@ -145,7 +147,10 @@ export interface SettlementDialogData {
             }
           </div>
           <dl class="fee" data-testid="settlement-fee">
-            <dt>{{ 'treasury.settlement.fee' | translate }}</dt>
+            <dt>
+              {{ 'treasury.settlement.fee' | translate }}
+              <bba-info-tip text="treasury.settlementDialog.feeTip" [topic]="'treasury.settlement.fee' | translate" />
+            </dt>
             <dd>{{ fee() === null ? '—' : 'Q ' + money(fee()) }}</dd>
             @if (withheld() > 0) {
               <dt>{{ 'treasury.settlement.vatWithheld' | translate }}</dt>

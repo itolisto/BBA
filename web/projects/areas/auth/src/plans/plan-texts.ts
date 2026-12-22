@@ -1,5 +1,4 @@
 import { formatAmount } from '@bba/ui';
-import { ACTIONS, RESOURCES } from '../permission-groups';
 
 /** A translation key and its values. */
 export interface Text {
@@ -41,6 +40,31 @@ export const SUBJECT_TYPES = [
   'ASOC_LOT_CANCEL'
 ] as const;
 
+/** The subject types whose title has a sentence under it (the rest are told by their title alone). */
+export const SUBJECT_NOTES = [
+  'SUPPLIER',
+  'CUSTOMER',
+  'PURCHASE_ORDER',
+  'PURCHASE_ORDER_REVISION',
+  'SAT_PAYMENT',
+  'SUPPLIER_INVOICE',
+  'SUPPLIER_REGULARISATION',
+  'EXPENSE_REPORT',
+  'PAYROLL_CHANGE',
+  'PAYROLL_FILE_CHANGE',
+  'PAYROLL_HELD_CASE',
+  'ASOC_CREDIT',
+  'ASOC_RELEASE',
+  'ASOC_LOT_CANCEL',
+  'FIXED_ASSET_MOVEMENT',
+  'CUSTOMER_NOTE',
+  'SALE_NOTE',
+  'IMPORT_CLOSE'
+] as const;
+
+/** The plans whose steps are signed by a seat of the association's board, so their steps list no permission. */
+export const SEAT_PLANS = ['ASOC_RELEASE'] as const;
+
 /** The bars of segregation the API names (`approval.api.SegregationBar`); one not listed shows its raw code. */
 export const BARS = [
   'SUBMITTER_NOT_VALIDATE',
@@ -53,8 +77,25 @@ export const BARS = [
   'VALIDATOR_NOT_REJECT_AT_APPROVAL'
 ] as const;
 
+/** A plan's short title (what it approves); a type not listed shows its raw code. */
 export const subjectText = (type: string): Text =>
-  (SUBJECT_TYPES as readonly string[]).includes(type) ? { key: `auth.plans.subject.${type}`, params: {} } : { key: type, params: {} };
+  (SUBJECT_TYPES as readonly string[]).includes(type) ? { key: `auth.plans.subject.${type}.title`, params: {} } : { key: type, params: {} };
+
+/** The sentence under a plan's title (when it applies, who decides it), or null when the title says it all. */
+export const subjectNote = (type: string): Text | null =>
+  (SUBJECT_NOTES as readonly string[]).includes(type) ? { key: `auth.plans.subject.${type}.note`, params: {} } : null;
+
+/** The module headings the plans group under, in the order the answer lists them (`approval.api.ApprovalPlan.module`); one not listed shows its raw code. */
+export const MODULES = ['assets', 'inventory', 'ledger', 'partners', 'purchasing', 'sales', 'reporting', 'payroll', 'association'] as const;
+
+export const moduleText = (module: string): Text =>
+  (MODULES as readonly string[]).includes(module) ? { key: `auth.plans.module.${module}`, params: {} } : { key: module, params: {} };
+
+/** Who decides a step that names no permission: the plans whose signers are chosen by seat, not by permission say so; any other says it generally. */
+export const unnamedStepText = (type: string): Text =>
+  (SEAT_PLANS as readonly string[]).includes(type)
+    ? { key: `auth.plans.unnamedStep.${type}`, params: {} }
+    : { key: 'auth.plans.unnamedStep.default', params: {} };
 
 export const barText = (bar: string): Text =>
   (BARS as readonly string[]).includes(bar) ? { key: `auth.plans.bar.${bar}`, params: {} } : { key: bar, params: {} };
@@ -70,18 +111,4 @@ export function tierText(bounds: readonly (number | null | undefined)[], index: 
   if (upTo === null) return { key: 'auth.plans.tier.above', params: { from: formatAmount(previous!) } };
   if (previous === null) return { key: 'auth.plans.tier.upTo', params: { to: formatAmount(upTo) } };
   return { key: 'auth.plans.tier.between', params: { from: formatAmount(previous + 1), to: formatAmount(upTo) } };
-}
-
-/**
- * A permission as the profiles' cards name it, action and resource ("Revisar · Proveedores"), when both are known; otherwise
- * `null`, and the screen shows the code itself.
- */
-export function permissionParts(code: string): { action: string; resource: string } | null {
-  const dot = code.indexOf('.');
-  if (dot < 0) return null;
-  const resource = code.slice(0, dot);
-  const action = code.slice(dot + 1);
-  return (RESOURCES as readonly string[]).includes(resource) && (ACTIONS as readonly string[]).includes(action)
-    ? { action: `auth.actions.${action}`, resource: `auth.resources.${resource}` }
-    : null;
 }

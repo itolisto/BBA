@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { InvoiceLineView, SupplierInvoiceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -23,6 +23,7 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom } from 'rxjs';
 import {
   CREDIT_NOTE_DTE_AUTHORIZATION_LENGTH,
@@ -58,6 +59,7 @@ interface Row {
 @Component({
   selector: 'bba-credit-note-form-page',
   imports: [
+    RouterLink,
     ReactiveFormsModule,
     PageHeaderComponent,
     ButtonComponent,
@@ -74,11 +76,11 @@ interface Row {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.creditNoteForm.title' | translate" [subtitle]="'purchasing.creditNoteForm.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.creditNoteForm.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [back]="backLink()"
+      [title]="'purchasing.creditNoteForm.title' | translate"
+      [subtitle]="'purchasing.creditNoteForm.subtitle' | translate"
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -89,7 +91,16 @@ interface Row {
           icon="undo"
           [title]="'purchasing.creditNoteForm.missingTitle' | translate"
           [body]="'purchasing.creditNoteForm.missingBody' | translate"
-        />
+        >
+          <a
+            class="link"
+            data-testid="missing-link"
+            [routerLink]="['/compras/facturas']"
+            [queryParams]="{ estado: 'CONTABILIZADA' }"
+            [state]="origin.from()"
+            >{{ 'purchasing.missing.toInvoices' | translate }}</a
+          >
+        </bba-empty-state>
       }
       @case ('error') {
         <bba-error-state [error]="$any(load()).error" (retry)="start()" />
@@ -267,7 +278,7 @@ interface Row {
     .trio {
       display: grid;
       gap: var(--space-3);
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       @include bp.down(sm) {
         grid-template-columns: 1fr;
       }
@@ -285,6 +296,19 @@ export class CreditNoteFormPage implements OnInit {
 
   private readonly api = inject(PayApi);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/notas-de-credito',
+    label: this.translate.instant('purchasing.creditNotes.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.factura();
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/compras/facturas/' + id, label: this.translate.instant('purchasing.origin.invoice') as string };
+  });
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly key = new IdempotencyKey();
@@ -373,9 +397,9 @@ export class CreditNoteFormPage implements OnInit {
     return formatDate(iso);
   }
 
+  /** Cancelar: back to where the form was opened from (UX-2), as the header's link does. */
   protected back(): void {
-    const id = this.factura();
-    void this.router.navigate(id ? ['/compras/facturas', id] : ['/compras/notas-de-credito']);
+    void this.router.navigateByUrl(this.backLink().url);
   }
 
   private lines(): DraftNoteLine[] {
@@ -413,7 +437,7 @@ export class CreditNoteFormPage implements OnInit {
         )
       );
       this.toast.success('purchasing.creditNoteForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/notas-de-credito', saved.id]);
+      void this.router.navigate(['/compras/notas-de-credito', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       const failure = toApiError(error);
       if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();

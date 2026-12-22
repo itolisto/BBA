@@ -67,12 +67,12 @@ const seriesOf = (month: MonthlyJson['months'][number]): [string, number][] =>
     ? [
         ['Ventas netas', month.netSales],
         ['Presupuesto ventas', month.budget.netSales],
-        ['Resultado', month.result],
-        ['Presupuesto resultado', month.budget.result]
+        ['Resultado antes de ISR', month.result],
+        ['Presupuesto resultado antes de ISR', month.budget.result]
       ]
     : [
         ['Ventas netas', month.netSales],
-        ['Resultado', month.result]
+        ['Resultado antes de ISR', month.result]
       ];
 const bandText = (month: MonthlyJson['months'][number]): string =>
   `${monthText(month)}: ${seriesOf(month)

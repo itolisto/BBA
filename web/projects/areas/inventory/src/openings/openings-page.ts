@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BranchRef, StockOpeningSummary } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   DateInputComponent,
@@ -138,7 +138,9 @@ const API_DEFAULT = '-cutDate,-number';
               @for (opening of $any(load()).items; track opening.id) {
                 <tr data-testid="opening-row" [attr.data-number]="opening.number" [attr.data-status]="opening.status">
                   <th scope="row" class="mono cell-nowrap">
-                    <a [routerLink]="['/inventario/carga-inicial', opening.id]">{{ opening.number }}</a>
+                    <a class="link" [routerLink]="['/inventario/carga-inicial', opening.id]" [state]="origin.from()">{{
+                      opening.number
+                    }}</a>
                   </th>
                   <td class="cell-nowrap">{{ date(opening.cutDate) }}</td>
                   <td>
@@ -192,6 +194,7 @@ export class OpeningsPage implements OnInit {
   private readonly api = inject(InvApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
 

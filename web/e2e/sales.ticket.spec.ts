@@ -75,7 +75,7 @@ test.describe('UC-SAL-002 A3 The sale ticket', () => {
       await reader.goto(`/ventas?q=${sale.number}`);
       await reader.getByTestId('sales').getByTestId('sale-link').click();
       await expect(reader.getByRole('heading', { name: sale.number, level: 1 })).toBeVisible();
-      await reader.getByTestId('sale-back').first().click();
+      await reader.getByTestId('page-back').first().click();
       await expect(reader).toHaveURL(new RegExp(`/ventas\\?q=${sale.number}`));
 
       // The entry opens with a way back to the sale, and the focus returns to the link that opened it.
@@ -91,7 +91,7 @@ test.describe('UC-SAL-002 A3 The sale ticket', () => {
 
       // Opened with no list behind it (a reload of the sale), "Volver" goes to the sales list.
       await reader.reload();
-      await reader.getByTestId('sale-back').first().click();
+      await reader.getByTestId('page-back').first().click();
       await expect(reader).toHaveURL(/\/ventas$/);
 
       // The ticket: after the print dialog closes the focus is back on "Imprimir ticket"; the button is the reprint.

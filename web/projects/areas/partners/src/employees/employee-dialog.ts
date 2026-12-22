@@ -5,7 +5,8 @@ import { MatIcon } from '@angular/material/icon';
 import type { EmployeeResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { BannerComponent, ButtonComponent, FieldComponent, type SelectOption, SelectComponent } from '@bba/ui';
+import { BannerComponent, ButtonComponent, FieldComponent, InfoTipComponent, type SelectOption, SelectComponent } from '@bba/ui';
+import { BANK_INSTITUTIONS } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -24,7 +25,6 @@ export interface EmployeeDialogData {
 }
 
 const NAME_LENGTH = 200;
-const BANK_NAME_LENGTH = 80;
 const ACCOUNT_LENGTH = 40;
 
 /**
@@ -44,13 +44,16 @@ const ACCOUNT_LENGTH = 40;
     BannerComponent,
     ButtonComponent,
     FieldComponent,
+    InfoTipComponent,
     SelectComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>
-      {{ (baseline() ? 'partners.employees.dialog.editTitle' : 'partners.employees.dialog.newTitle') | translate }}
+      {{
+        (baseline() ? 'partners.employees.dialog.editTitle' : 'partners.employees.dialog.newTitle') | translate: { name: baseline()?.name }
+      }}
     </h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
@@ -71,13 +74,16 @@ const ACCOUNT_LENGTH = 40;
             />
             <bba-field name="nit" [label]="'partners.employees.fields.nitOptional' | translate" [control]="form.controls.nit" />
           </div>
-          <h3 class="text-subtitle">{{ 'partners.employees.dialog.bank' | translate }}</h3>
-          <p class="text-secondary note">{{ 'partners.employees.dialog.bankNote' | translate }}</p>
-          <bba-field
-            name="bankName"
+          <h3 class="text-subtitle">
+            {{ 'partners.employees.dialog.bank' | translate
+            }}<bba-info-tip text="partners.employees.dialog.bankTip" [topic]="'partners.employees.dialog.bank' | translate" />
+          </h3>
+          <bba-select
+            data-testid="bank-name"
             [label]="'partners.employees.fields.bankName' | translate"
             [control]="form.controls.bankName"
-            [maxLength]="bankNameLength"
+            [options]="bankOptions"
+            [emptyLabel]="'partners.employees.dialog.noBank' | translate"
           />
           <div class="row">
             <bba-select
@@ -132,8 +138,7 @@ const ACCOUNT_LENGTH = 40;
         grid-template-columns: minmax(0, 1fr);
       }
     }
-    h3,
-    .note {
+    h3 {
       margin: 0;
     }
     .form-error {
@@ -149,8 +154,14 @@ export class EmployeeDialog {
   private readonly key = new IdempotencyKey();
 
   protected readonly nameLength = NAME_LENGTH;
-  protected readonly bankNameLength = BANK_NAME_LENGTH;
   protected readonly accountLength = ACCOUNT_LENGTH;
+  /** PARTNERS-08: the bank is picked from the list, as the suppliers' is; a name stored before the list stays offered while it is the employee's. */
+  protected readonly bankOptions: SelectOption[] = [
+    ...BANK_INSTITUTIONS.map((bank) => ({ value: bank.name, label: bank.name })),
+    ...(this.data.employee?.bankName && !BANK_INSTITUTIONS.some((bank) => bank.name === this.data.employee?.bankName)
+      ? [{ value: this.data.employee.bankName, label: this.data.employee.bankName }]
+      : [])
+  ];
   protected readonly accountTypes: SelectOption[] = ACCOUNT_TYPES.map((value) => ({
     value,
     label: this.translate.instant(`partners.employees.accountType.${value}`) as string
@@ -160,7 +171,7 @@ export class EmployeeDialog {
     name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(NAME_LENGTH)] }),
     cui: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^\s*[0-9][0-9\s-]*$/)] }),
     nit: new FormControl('', { nonNullable: true }),
-    bankName: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(BANK_NAME_LENGTH)] }),
+    bankName: new FormControl<string | null>(null),
     bankAccountType: new FormControl<string | null>(null),
     bankAccountNumber: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(ACCOUNT_LENGTH)] })
   });
@@ -239,7 +250,7 @@ export class EmployeeDialog {
         name: employee.name,
         cui: employee.cui,
         nit: employee.nit ?? '',
-        bankName: employee.bankName ?? '',
+        bankName: employee.bankName ?? null,
         bankAccountType: employee.bankAccountType ?? null,
         bankAccountNumber: employee.bankAccountNumber ?? ''
       },

@@ -15,6 +15,7 @@ import {
   type ComboOption,
   ComboboxComponent,
   FieldComponent,
+  InfoTipComponent,
   MoneyInputComponent,
   StatusTagComponent,
   formatMoney
@@ -91,6 +92,7 @@ function countRange(control: AbstractControl<number | null>): ValidationErrors |
     ButtonComponent,
     ComboboxComponent,
     FieldComponent,
+    InfoTipComponent,
     MoneyInputComponent,
     StatusTagComponent,
     TranslatePipe
@@ -136,10 +138,17 @@ function countRange(control: AbstractControl<number | null>): ValidationErrors |
               <bba-status-tag [tone]="shown.tone" [label]="shown.label" />
             </div>
           }
-          @if (review()) {
-            <bba-banner tone="warning" data-testid="close-above-limit">{{
-              'sales.cash.close.aboveLimit' | translate: { limit: money(limit()) }
-            }}</bba-banner>
+          @if (consequence(); as shown) {
+            <bba-banner
+              [tone]="shown.tone"
+              [attr.data-testid]="shown.key === 'aboveLimit' ? 'close-above-limit' : 'close-consequence'"
+              aria-live="polite"
+            >
+              {{ 'sales.cash.close.consequence.' + shown.key | translate: { limit: money(limit()) } }}
+              @if (shown.key === 'withinLimit') {
+                <bba-info-tip text="sales.cash.close.criticalTip" [topic]="'sales.cash.close.criticalTopic' | translate" />
+              }
+            </bba-banner>
           }
           @if (different()) {
             <bba-field
@@ -323,6 +332,17 @@ export class CloseSessionDialog implements OnInit {
       this.session().expectedCash
     );
     return needsReview(value, this.limit());
+  });
+  /** One line that follows the count (GAP-SALES-02): "Cuadra", within the limit (posts now) or above it (a second person reviews). */
+  protected readonly consequence = computed((): { tone: 'info' | 'warning'; key: 'balanced' | 'withinLimit' | 'aboveLimit' } | null => {
+    this.counted();
+    const value = differenceOf(
+      this.form.controls.countedCash.valid ? this.form.controls.countedCash.value : null,
+      this.session().expectedCash
+    );
+    if (value === null) return null;
+    if (value === 0) return { tone: 'info', key: 'balanced' };
+    return this.review() ? { tone: 'warning', key: 'aboveLimit' } : { tone: 'info', key: 'withinLimit' };
   });
   protected readonly different = computed(() => {
     this.counted();

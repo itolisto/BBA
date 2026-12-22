@@ -4,28 +4,29 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { DucaResponse, ImportAdvanceResponse, ImportFileResponse, ImportRubroResponse } from '@bba/api';
 import { PurApi } from '@bba/api/pur';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   CheckboxComponent,
   ConfirmDialogService,
-  ErrorStateComponent,
-  type KeyValueItem,
-  KeyValueComponent,
-  PageHeaderComponent,
-  SpinnerComponent,
-  StatusTagComponent,
-  type TabLink,
-  TableComponent,
-  TabsComponent,
-  ToastService,
   dialogSize,
+  ErrorStateComponent,
   formatDate,
   formatInstant,
   formatMoney,
-  formatQuantity
+  formatQuantity,
+  KeyValueComponent,
+  type KeyValueItem,
+  PageHeaderComponent,
+  ReasonComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  TableComponent,
+  type TabLink,
+  TabsComponent,
+  ToastService
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -74,7 +75,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     TabsComponent,
     SpinnerComponent,
     ErrorStateComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -83,24 +85,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'purchasing.imports.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.imports.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.imports.page.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.imports.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (file(); as f) {
           <bba-page-header
+            [back]="backTo"
             [title]="f.number"
             [subtitle]="'purchasing.imports.page.subtitle' | translate: { supplier: f.supplierName, date: date(f.fileDate) }"
           >
             <div meta>
               <bba-status-tag data-testid="import-status" [tone]="tone()" [label]="statusLabel(f.status)" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.imports.page.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -159,9 +155,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 />
               }
               @if (closing().barred) {
-                <p class="text-secondary text-caption" data-testid="close-barred">
-                  {{ 'purchasing.imports.page.closeBarred' | translate }}
-                </p>
+                <bba-reason data-testid="close-barred" [text]="'purchasing.imports.page.closeBarred'" />
               }
               @if (actions().recordDuca) {
                 <bba-button
@@ -225,15 +219,20 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       @if (d.status === 'CONTABILIZADA' && canPaySat) {
                         <div class="duca-actions">
                           @if (d.payment; as paid) {
-                            <a class="link" data-testid="duca-payment" [routerLink]="['/compras/pagos-sat', paid.id]">{{
-                              'purchasing.imports.page.ducaPayment' | translate: { payment: paid.number }
-                            }}</a>
+                            <a
+                              class="link"
+                              data-testid="duca-payment"
+                              [routerLink]="['/compras/pagos-sat', paid.id]"
+                              [state]="origin.from()"
+                              >{{ 'purchasing.imports.page.ducaPayment' | translate: { payment: paid.number } }}</a
+                            >
                           } @else {
                             <a
                               class="link"
                               data-testid="pay-duca"
                               [routerLink]="['/compras/pagos-sat/nuevo']"
                               [queryParams]="{ duca: d.id }"
+                              [state]="origin.from()"
                               >{{ 'purchasing.imports.page.payDuca' | translate }}</a
                             >
                           }
@@ -256,9 +255,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                                 {{ 'purchasing.imports.page.voidPaid' | translate: { payment: d.payment?.number } }}
                               </p>
                             } @else if (v.barred) {
-                              <p class="text-secondary text-caption" data-testid="void-barred">
-                                {{ 'purchasing.imports.page.voidBarred' | translate }}
-                              </p>
+                              <bba-reason data-testid="void-barred" [text]="'purchasing.imports.page.voidBarred'" />
                             }
                           </div>
                         }
@@ -349,9 +346,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           <tr [attr.data-number]="a.number">
                             <th scope="row" class="cell-nowrap">
                               @if (canAdvances) {
-                                <a class="mono link" data-testid="advance-link" [routerLink]="['/compras/anticipos', a.advanceId]">{{
-                                  a.number
-                                }}</a>
+                                <a
+                                  class="mono link"
+                                  data-testid="advance-link"
+                                  [routerLink]="['/compras/anticipos', a.advanceId]"
+                                  [state]="origin.from()"
+                                  >{{ a.number }}</a
+                                >
                               } @else {
                                 <span class="mono">{{ a.number }}</span>
                               }
@@ -485,9 +486,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <ng-container *ngTemplateOutlet="allocation; context: { $implicit: closedAllocation(f) }" />
                       @if (f.closeEntryId && canJournal) {
                         <p class="hint">
-                          <a class="link" data-testid="close-entry-link" [routerLink]="['/contabilidad/partidas', f.closeEntryId]">{{
-                            'purchasing.imports.control.entry' | translate
-                          }}</a>
+                          <a
+                            class="link"
+                            data-testid="close-entry-link"
+                            [routerLink]="['/contabilidad/partidas', f.closeEntryId]"
+                            [state]="origin.from()"
+                            >{{ 'purchasing.imports.control.entry' | translate }}</a
+                          >
                         </p>
                       }
                     </bba-card>
@@ -515,9 +520,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           <tr [attr.data-number]="d.number">
                             <th scope="row" class="cell-nowrap">
                               @if (canInvoices) {
-                                <a class="mono link" data-testid="document-link" [routerLink]="['/compras/facturas', d.invoiceId]">{{
-                                  d.number
-                                }}</a>
+                                <a
+                                  class="mono link"
+                                  data-testid="document-link"
+                                  [routerLink]="['/compras/facturas', d.invoiceId]"
+                                  [state]="origin.from()"
+                                  >{{ d.number }}</a
+                                >
                               } @else {
                                 <span class="mono">{{ d.number }}</span>
                               }
@@ -615,10 +624,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .block {
       display: block;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .totals th,
     .totals td {
       font-weight: var(--font-weight-semibold);
@@ -635,6 +640,12 @@ export class ImportPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/importaciones',
+    label: this.translate.instant('purchasing.imports.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
   private readonly dialog = inject(MatDialog);
@@ -760,17 +771,13 @@ export class ImportPage {
     return formatQuantity(thousandths);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/compras/importaciones']);
-  }
-
   protected edit(file: ImportFileResponse): void {
-    void this.router.navigate(['/compras/importaciones', file.id, 'editar']);
+    void this.origin.open(this.router.createUrlTree(['/compras/importaciones', file.id, 'editar']));
   }
 
   /** The import document of this file: the form with the file chosen (UC-PAY-003 as revised, slice 16c). */
   protected recordDocument(file: ImportFileResponse): void {
-    void this.router.navigate(['/compras/importaciones/documento'], { queryParams: { expediente: file.id } });
+    void this.origin.open(this.router.createUrlTree(['/compras/importaciones/documento'], { queryParams: { expediente: file.id } }));
   }
 
   /** UC-PUR-024: the DUCA's dialog; the page then reads the file (its rate, its rubros). */

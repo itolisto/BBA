@@ -105,7 +105,7 @@ test.describe('UC-DIM-001 for a reader', () => {
     await page.getByTestId('tab-cost-centers').click();
     await expect(page.getByTestId('values-cost-centers').locator('tr[data-code="02"]')).toContainText('Ventas');
     await expect(page.getByTestId('new-value')).toHaveCount(0);
-    for (const action of ['edit', 'deactivate', 'reactivate', 'delete']) {
+    for (const action of ['edit', 'row-menu', 'deactivate', 'reactivate', 'delete']) {
       await expect(page.getByTestId(action)).toHaveCount(0);
     }
     await page.getByTestId('tab-branches').click();
@@ -180,12 +180,15 @@ test.describe('UC-DIM-003 Change a value', () => {
       await expect(page.getByText(`Centro de costo ${code} guardado`)).toBeVisible();
       await expect(row()).toContainText('Editado e2e');
 
-      await row().getByTestId('deactivate').click();
+      // Inactivar and Eliminar are in the row's menu (GAP-ORG-02); Editar stays on the row.
+      await row().getByTestId('row-menu').click();
+      await page.getByTestId('deactivate').click();
       await dialog(page).getByRole('button', { name: 'Inactivar' }).click();
       await expect(row()).toHaveCount(0);
       await page.getByRole('switch', { name: 'Ver inactivos' }).click();
       await expect(row().getByTestId('value-state')).toHaveText('Inactivo');
-      await row().getByTestId('reactivate').click();
+      await row().getByTestId('row-menu').click();
+      await page.getByTestId('reactivate').click();
       await expect(row().getByTestId('value-state')).toHaveText('Activo');
     } finally {
       await removeValue(page, 'cost-centers', code);
@@ -254,7 +257,8 @@ test.describe('UC-DIM-004 Delete a value nothing uses', () => {
     try {
       await page.goto(`${BASE}/proyectos`);
       const row = page.getByTestId('values-projects').locator(`tr[data-code="${code}"]`);
-      await row.getByTestId('delete').click();
+      await row.getByTestId('row-menu').click();
+      await page.getByTestId('delete').click();
       await expect(dialog(page)).toContainText('no se puede deshacer');
       await dialog(page).getByRole('button', { name: 'Eliminar' }).click();
       await expect(page.getByText(`${code} · Proyecto e2e eliminado`)).toBeVisible();
@@ -263,7 +267,10 @@ test.describe('UC-DIM-004 Delete a value nothing uses', () => {
       await page.getByTestId('tab-cost-centers').click();
       const used = page.getByTestId('values-cost-centers').locator('tr[data-code="02"]');
       await expect(used.getByTestId('edit')).toBeVisible();
-      await expect(used.getByTestId('delete')).toHaveCount(0);
+      await used.getByTestId('row-menu').click();
+      await expect(page.getByTestId('deactivate')).toBeVisible();
+      await expect(page.getByTestId('delete')).toHaveCount(0);
+      await page.keyboard.press('Escape');
     } finally {
       await removeValue(page, 'projects', code);
     }

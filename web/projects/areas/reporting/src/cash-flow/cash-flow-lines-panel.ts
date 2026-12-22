@@ -3,7 +3,7 @@ import { MAT_DIALOG_DATA, MatDialogActions, MatDialogClose, MatDialogContent, Ma
 import { RouterLink } from '@angular/router';
 import type { CashFlowEntry, CashFlowLinesResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, SessionStore, errorKey, toApiError, OriginNav } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -122,9 +122,15 @@ const PAGE = 50;
                 <div class="entry-head">
                   <span class="text-secondary">{{ formatDate(entry.date) }}</span>
                   @if (canOpenEntries) {
-                    <a class="number mono" [routerLink]="['/contabilidad/partidas', entry.entryId]" mat-dialog-close>{{ entry.number }}</a>
+                    <a
+                      class="link mono"
+                      [state]="origin.from()"
+                      [routerLink]="['/contabilidad/partidas', entry.entryId]"
+                      mat-dialog-close
+                      >{{ entry.number }}</a
+                    >
                   } @else {
-                    <span class="number mono">{{ entry.number }}</span>
+                    <span class="link mono">{{ entry.number }}</span>
                   }
                   <span class="text-secondary mono type">{{ entry.type }}</span>
                   @if (entry.status === 'VOIDED') {
@@ -309,6 +315,7 @@ const PAGE = 50;
   `
 })
 export class CashFlowLinesPanel implements OnInit {
+  protected readonly origin = inject(OriginNav);
   protected readonly data = inject<CashFlowLinesData>(MAT_DIALOG_DATA);
   private readonly api = inject(FinApi);
   private readonly files = inject(FileDownload);

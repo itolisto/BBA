@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import type { AuditEventDetailResponse } from '@bba/api';
 import { AudApi } from '@bba/api/aud';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ErrorStateComponent,
@@ -15,7 +16,7 @@ import {
 import { type ChangeRow, EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { recordText, severityTone } from './describe';
+import { hasHistory, recordRoute, recordText, severityTone, summariseAgent } from './describe';
 
 /** What the dialog answers: nothing, or the record whose history the auditor asked to see. */
 export interface RecordFilter {
@@ -40,6 +41,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     SpinnerComponent,
     ErrorStateComponent,
     StatusTagComponent,
+    RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,6 +61,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-status-tag [tone]="tone(event.severity)" [label]="'audit.severity.' + event.severity | translate" />
           </div>
           <bba-key-value [items]="facts()" />
+          @if (recordLink(); as link) {
+            <p class="open-record">
+              <a class="link" data-testid="open-record" [routerLink]="link" [state]="origin.from()" (click)="ref.close()">{{
+                'audit.detail.openRecord' | translate
+              }}</a>
+            </p>
+          }
           <h3 class="section">{{ 'audit.detail.changes' | translate }}</h3>
           @if (rows().length === 0) {
             <p class="text-secondary">{{ 'audit.detail.noChanges' | translate }}</p>
@@ -90,7 +99,20 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </div>
           }
           <h3 class="section">{{ 'audit.detail.origin' | translate }}</h3>
-          <bba-key-value [items]="origin()" />
+          <bba-key-value [items]="sourceFacts()" />
+          @if (technical().length > 0) {
+            <bba-button
+              variant="text"
+              size="sm"
+              data-testid="toggle-technical"
+              [icon]="showTechnical() ? 'unfold_less' : 'unfold_more'"
+              [label]="(showTechnical() ? 'audit.detail.hideTechnical' : 'audit.detail.showTechnical') | translate"
+              (clicked)="showTechnical.set(!showTechnical())"
+            />
+            @if (showTechnical()) {
+              <bba-key-value [items]="technical()" />
+            }
+          }
         }
       }
     </mat-dialog-content>
@@ -111,6 +133,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .head {
       margin-bottom: var(--space-3);
     }
+    .open-record {
+      margin: var(--space-3) 0 0;
+    }
     .section {
       margin: var(--space-5) 0 var(--space-2);
       font-size: var(--font-size-body);
@@ -130,9 +155,13 @@ export class EventDialog implements OnInit {
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly facts = signal<KeyValueItem[]>([]);
-  protected readonly origin = signal<KeyValueItem[]>([]);
+  protected readonly sourceFacts = signal<KeyValueItem[]>([]);
   protected readonly rows = signal<ChangeRow[]>([]);
   protected readonly record = signal<RecordFilter | null>(null);
+  protected readonly recordLink = signal<string[] | null>(null);
+  protected readonly technical = signal<KeyValueItem[]>([]);
+  protected readonly showTechnical = signal(false);
+  protected readonly origin = inject(OriginNav);
   protected readonly tone = severityTone;
 
   ngOnInit(): void {
@@ -153,14 +182,23 @@ export class EventDialog implements OnInit {
         { label: this.translate.instant('audit.columns.event') as string, value: this.events.label(event.action).text },
         { label: this.translate.instant('audit.columns.record') as string, value: t(recordText(event.entityType, event.summary)) }
       ]);
-      this.origin.set([
-        { label: this.translate.instant('audit.detail.ip') as string, value: event.ip ?? null, mono: true },
-        { label: this.translate.instant('audit.detail.userAgent') as string, value: event.userAgent ?? null },
-        { label: this.translate.instant('audit.detail.trace') as string, value: event.traceId ?? null, mono: true }
+      // The origin as an auditor reads it: the browser and system and the network address; the full agent string and the trace are one
+      // click away (GAP-AUD-02), not seven lines of every event.
+      const summary = summariseAgent(event.userAgent);
+      this.sourceFacts.set([
+        { label: this.translate.instant('audit.detail.userAgent') as string, value: summary ?? event.userAgent ?? null },
+        { label: this.translate.instant('audit.detail.ip') as string, value: event.ip ?? null, mono: true }
+      ]);
+      this.technical.set([
+        ...(summary && event.userAgent
+          ? [{ label: this.translate.instant('audit.detail.fullAgent') as string, value: event.userAgent, mono: true }]
+          : []),
+        ...(event.traceId ? [{ label: this.translate.instant('audit.detail.trace') as string, value: event.traceId, mono: true }] : [])
       ]);
       // The audit log is the record of everything: a field the catalogue does not name shows as stored (`raw`), still with no id and no dump.
       this.rows.set(this.events.change(event.before, event.after, { unknownFields: 'raw' }));
-      this.record.set(event.entityId ? { entityType: event.entityType, entityId: event.entityId } : null);
+      this.record.set(hasHistory(event.entityType, event.entityId) ? { entityType: event.entityType, entityId: event.entityId! } : null);
+      this.recordLink.set(event.entityId ? recordRoute(event.entityType, event.entityId) : null);
       this.load.set({ state: 'ready', event });
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });

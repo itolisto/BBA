@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { CustomerBatchResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -18,7 +18,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { allPages } from '../common/all-pages';
-import { customerTrayTabs } from './approvals-page';
+import { type CustomerTrayCounts, customerTrayTabs, loadCustomerTrayCounts } from './approvals-page';
 import { BATCH_STATE_TONE, batchState } from './roster-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CustomerBatchResponse[] };
@@ -61,7 +61,7 @@ const SIZE = 200;
         <bba-button variant="text" icon="badge" [label]="'partners.customers.tray.toList' | translate" (clicked)="toList()" />
       </div>
     </bba-page-header>
-    <bba-tabs [label]="'partners.tray.tabs' | translate" [tabs]="tabs">
+    <bba-tabs [label]="'partners.tray.tabs' | translate" [tabs]="tabs()">
       @switch (load().state) {
         @case ('loading') {
           <bba-spinner [label]="'partners.batches.loading' | translate" />
@@ -95,9 +95,13 @@ const SIZE = 200;
                   <tr data-testid="batch-row" [attr.data-label]="batch.sourceLabel">
                     <td class="cell-nowrap">{{ instant(batch.createdAt) }}</td>
                     <th scope="row">
-                      <a class="name" data-testid="batch-link" [routerLink]="['/socios/clientes/lotes', batch.id]">{{
-                        batch.sourceLabel
-                      }}</a>
+                      <a
+                        class="link name"
+                        data-testid="batch-link"
+                        [routerLink]="['/socios/clientes/lotes', batch.id]"
+                        [state]="origin.from()"
+                        >{{ batch.sourceLabel }}</a
+                      >
                     </th>
                     <td class="text-secondary secondary">{{ batch.createdByName ?? '—' }}</td>
                     <td class="num">{{ count(batch.rowCount) }}</td>
@@ -124,7 +128,6 @@ const SIZE = 200;
       gap: var(--space-4);
     }
     .name {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .secondary {
@@ -137,15 +140,18 @@ const SIZE = 200;
 export class CustomerBatchesPage implements OnInit {
   private readonly api = inject(CliApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
 
   protected readonly canLoad = this.session.can('customer.create');
   protected readonly load = signal<Load>({ state: 'loading' });
-  protected readonly tabs = customerTrayTabs(this.translate);
+  private readonly counts = signal<CustomerTrayCounts>({});
+  protected readonly tabs = computed(() => customerTrayTabs(this.translate, this.counts()));
   protected readonly state = batchState;
 
   ngOnInit(): void {
+    void loadCustomerTrayCounts(this.api).then((counts) => this.counts.set(counts));
     void this.reload();
   }
 

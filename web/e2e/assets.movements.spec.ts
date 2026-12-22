@@ -60,7 +60,7 @@ test.describe("UC-AST-011 Request an asset's movement", () => {
       await expect(page.getByTestId('write-off')).toHaveCount(0);
       const [movement] = await movementsOf(page, asset.id);
       expect(movement.status).toBe('PENDIENTE');
-      await expect(page.locator(`[data-testid="movement-row"][data-code="${movement.code}"]`)).toContainText('Por autorizar');
+      await expect(page.locator(`[data-testid="movement-row"][data-code="${movement.code}"]`)).toContainText('Pendiente de autorización');
     } finally {
       await settleMovements(finance, own.assetId);
       await voidInvoice(finance, own.invoiceId);
@@ -93,7 +93,7 @@ test.describe('UC-AST-012 List movements: the tray and the history', () => {
       const ownRow = page.locator(`[data-testid="movement-row"][data-code="${movement.code}"]`);
       await expect(ownRow.getByTestId('approve').locator('button')).toBeDisabled();
       await expect(ownRow.getByTestId('reject').locator('button')).toBeDisabled();
-      await expect(ownRow.getByTestId('decide-barred')).toHaveText('Usted solicitó este movimiento: debe decidirlo otra persona.');
+      await expect(ownRow.getByTestId('decide-barred')).toContainText('Usted solicitó este movimiento: debe decidirlo otra persona.');
     } finally {
       await settleMovements(finance, own.assetId);
       await voidInvoice(finance, own.invoiceId);
@@ -183,7 +183,7 @@ test.describe('UC-AST-015 Void an approved write-off', () => {
       await expect(page.getByTestId('asset-status')).toHaveText('Baja');
       await expect(page.getByTestId('disposed-note')).toBeVisible();
       await expect(page.getByTestId('void-write-off').locator('button')).toBeDisabled();
-      await expect(page.getByTestId('void-write-off-barred')).toHaveText('Usted solicitó esta baja: debe anularla otra persona.');
+      await expect(page.getByTestId('void-write-off-barred')).toContainText('Usted solicitó esta baja: debe anularla otra persona.');
 
       // The administrator voids it.
       await admin.goto(`/activos-fijos/maestro/${asset.id}`);

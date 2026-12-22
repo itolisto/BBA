@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -10,7 +9,7 @@ import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, t
 import { BannerComponent, ButtonComponent, type ConfirmErrorLink, FieldComponent, TableComponent, formatDate, formatMoney } from '@bba/ui';
 import { reconciledVoidLink, reconciledVoidParams } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom, map } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { RETURN_REASON_LENGTH, balancesAfterReturn, isStopped } from '../receipt-rules';
 
 export interface ReturnDialogData {
@@ -145,6 +144,7 @@ export type ReturnDialogResult = { readonly saved: ReceiptResponse } | { readonl
             [multiline]="true"
             [rows]="2"
             [maxLength]="reasonLength"
+            [hint]="'sales.return.reasonHint' | translate"
             [autofocus]="true"
           />
         </div>
@@ -170,7 +170,6 @@ export type ReturnDialogResult = { readonly saved: ReceiptResponse } | { readonl
           data-testid="confirm-return"
           [label]="(mode === 'record' ? 'sales.return.confirm' : 'sales.returnVoid.confirm') | translate"
           [loading]="saving()"
-          [disabled]="!reasonText()"
         />
       </mat-dialog-actions>
     </form>
@@ -211,10 +210,6 @@ export type ReturnDialogResult = { readonly saved: ReceiptResponse } | { readonl
     .note {
       margin: 0;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .form-error {
       margin-top: var(--space-4);
     }
@@ -249,7 +244,6 @@ export class ReturnDialog {
   });
   /** The form the reason belongs to: without `[formGroup]` the browser would submit the page itself (components.md). */
   protected readonly form = new FormGroup({ reason: this.reason });
-  protected readonly reasonText = toSignal(this.reason.valueChanges.pipe(map((value) => value.trim())), { initialValue: '' });
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown>; link: ConfirmErrorLink | null } | null>(null);
 
@@ -267,8 +261,10 @@ export class ReturnDialog {
 
   protected async save(): Promise<void> {
     if (this.saving()) return;
-    this.reason.markAsTouched();
+    this.form.markAllAsTouched();
     const reason = this.reason.value.trim();
+    // SALES-08: validated on submit, the error under the field (a blank text counts as none).
+    if (!reason) this.reason.setErrors({ required: true });
     if (!reason || this.reason.invalid) return;
     const version = { 'If-Match': `"${this.receipt.version}"` };
     this.saving.set(true);

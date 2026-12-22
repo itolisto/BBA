@@ -1,22 +1,42 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl } from '@angular/forms';
+import { Router } from '@angular/router';
 import type { ApprovalPlan } from '@bba/api';
 import { AprApi } from '@bba/api/apr';
 import { type ApiError, toApiError } from '@bba/core';
-import { CardComponent, ErrorStateComponent, SpinnerComponent } from '@bba/ui';
+import {
+  BannerComponent,
+  CardComponent,
+  ErrorStateComponent,
+  InfoTipComponent,
+  type SelectOption,
+  SelectComponent,
+  SpinnerComponent,
+  formatCount
+} from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { barText, permissionParts, subjectText, tierText } from './plan-texts';
+import { permissionPhrase } from '../permission-labels';
+import { barText, moduleText, subjectNote, subjectText, tierText, unnamedStepText } from './plan-texts';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: ApprovalPlan[] };
 
+/** The plans of one module, under its heading. */
+interface ModuleGroup {
+  readonly module: string;
+  readonly plans: ApprovalPlan[];
+}
+
 /**
  * "Planes de autorización" and "Segregación de funciones" (UC-APR-001, A1): the plans the engine runs, read only, from one answer.
- * The route's `view` picks the tab: the plans' steps by amount, or each plan's bars of segregation and the rules every document
- * follows (BR-APR-007, BR-APR-002).
+ * The route's `view` picks the tab: the plans' steps by amount, or each plan's bars of segregation. Both list the same plans under
+ * the same module headings, with a module filter (`?modulo=`), and open with the rule every document follows (BR-APR-007, BR-APR-002).
+ * A permission reads "Verbo + recurso" ("Aprobar ajustes de inventario"); a step that names none says who decides it (AUTH-03).
  */
 @Component({
   selector: 'bba-approval-plans-page',
-  imports: [CardComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
+  imports: [BannerComponent, CardComponent, SpinnerComponent, ErrorStateComponent, InfoTipComponent, SelectComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @switch (load().state) {
@@ -27,66 +47,127 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
-        @if (view() === 'plans') {
-          <p class="text-secondary intro">{{ 'auth.plans.intro' | translate }}</p>
-          <div class="cards" data-testid="approval-plans">
-            @for (plan of $any(load()).items; track plan.subjectType) {
-              <bba-card [heading]="subject(plan.subjectType)" [attr.data-subject]="plan.subjectType">
-                <span meta class="text-secondary">
-                  {{ 'auth.plans.submit' | translate }}
-                  @for (code of plan.submitPermissions; track code; let last = $last) {
-                    {{ permission(code) }}{{ last ? '' : ', ' }}
-                  }
-                </span>
-                @for (tier of plan.tiers; track $index; let t = $index) {
-                  <section class="tier" [attr.data-tier]="t">
-                    <h3 class="tier-title">{{ tierLabel(plan, t) }}</h3>
-                    <ol class="steps">
-                      @for (step of tier.steps; track $index) {
-                        <li [attr.data-kind]="step.kind">
-                          <span class="kind">{{ 'auth.plans.step.' + step.kind | translate }}</span>
-                          @for (code of step.permissions; track code; let last = $last) {
-                            {{ permission(code) }}{{ last ? '' : ' + ' }}
-                          }
-                        </li>
+        <bba-banner tone="info" data-testid="segregation-general">
+          <strong>{{ 'auth.plans.everyDocument' | translate }}</strong>
+          <ul class="rules">
+            <li>{{ 'auth.plans.noVoidByAuthor' | translate }}</li>
+            <li>{{ 'auth.plans.adminBound' | translate }}</li>
+          </ul>
+        </bba-banner>
+        <div class="bar">
+          <p class="text-secondary intro">
+            {{ (view() === 'plans' ? 'auth.plans.intro' : 'auth.plans.segregationIntro') | translate }}
+            @if (view() === 'plans') {
+              <bba-info-tip text="auth.plans.hint.tierInfo" [topic]="'auth.plans.tiersTopic' | translate" />
+            }
+          </p>
+          <bba-select
+            class="module"
+            data-testid="module-filter"
+            [label]="'auth.plans.moduleFilter' | translate"
+            [control]="module"
+            [options]="moduleOptions()"
+            [emptyLabel]="'auth.plans.allModules' | translate"
+          />
+        </div>
+        <p class="text-secondary count" data-testid="plan-count">
+          {{ (moduleFilter() ? 'auth.plans.countFiltered' : 'auth.plans.count') | translate: { count: formatCount(shown()) } }}
+        </p>
+        <div class="groups" [attr.data-testid]="view() === 'plans' ? 'approval-plans' : 'segregation'">
+          @for (group of groups(); track group.module) {
+            <section class="module-group" [attr.data-module]="group.module">
+              <h2 class="module-title">{{ text(moduleKey(group.module)) }}</h2>
+              <div class="cards">
+                @for (plan of group.plans; track plan.subjectType) {
+                  <bba-card [heading]="subject(plan.subjectType)" [attr.data-subject]="plan.subjectType">
+                    @if (note(plan.subjectType); as sentence) {
+                      <p class="text-secondary note">{{ sentence }}</p>
+                    }
+                    @if (view() === 'plans') {
+                      <p class="text-secondary submit">
+                        {{ 'auth.plans.submit' | translate }}
+                        {{ permissions(plan.submitPermissions, ', ') }}
+                      </p>
+                      @for (tier of plan.tiers; track $index; let t = $index) {
+                        <section class="tier" [attr.data-tier]="t">
+                          <h3 class="tier-title">{{ tierLabel(plan, t) }}</h3>
+                          <ol class="steps">
+                            @for (step of tier.steps; track $index) {
+                              <li [attr.data-kind]="step.kind">
+                                <span class="kind">{{ 'auth.plans.step.' + step.kind | translate }}</span>
+                                @if (step.permissions.length > 0) {
+                                  {{ permissions(step.permissions, ' + ') }}
+                                } @else {
+                                  <span class="text-secondary" data-testid="unnamed-step">{{ text(unnamed(plan.subjectType)) }}</span>
+                                }
+                              </li>
+                            }
+                          </ol>
+                        </section>
                       }
-                    </ol>
-                  </section>
+                    } @else {
+                      <ul class="bars">
+                        @for (bar of plan.segregation; track bar) {
+                          <li [attr.data-bar]="bar">{{ text(barText(bar)) }}</li>
+                        }
+                      </ul>
+                    }
+                  </bba-card>
                 }
-              </bba-card>
-            }
-          </div>
-        } @else {
-          <p class="text-secondary intro">{{ 'auth.plans.segregationIntro' | translate }}</p>
-          <div class="cards" data-testid="segregation">
-            @for (plan of $any(load()).items; track plan.subjectType) {
-              <bba-card [heading]="subject(plan.subjectType)" [attr.data-subject]="plan.subjectType">
-                <ul class="bars">
-                  @for (bar of plan.segregation; track bar) {
-                    <li [attr.data-bar]="bar">{{ text(barText(bar)) }}</li>
-                  }
-                </ul>
-              </bba-card>
-            }
-            <bba-card [heading]="'auth.plans.everyDocument' | translate" data-testid="segregation-general">
-              <ul class="bars">
-                <li>{{ 'auth.plans.noVoidByAuthor' | translate }}</li>
-                <li>{{ 'auth.plans.adminBound' | translate }}</li>
-              </ul>
-            </bba-card>
-          </div>
-        }
+              </div>
+            </section>
+          }
+        </div>
       }
     }
   `,
   styles: `
+    @use 'breakpoints' as bp;
     :host {
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
     }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
     .intro {
+      flex: 1 1 24rem;
       margin: 0;
+    }
+    .module {
+      flex: 0 0 16rem;
+      @include bp.down(xs) {
+        flex: 1 1 100%;
+      }
+    }
+    .count,
+    .note,
+    .submit {
+      margin: 0;
+    }
+    .rules {
+      margin: var(--space-1) 0 0;
+      padding-inline-start: var(--space-5);
+    }
+    .groups {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
+    }
+    .module-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .module-title {
+      margin: 0;
+      font-size: var(--font-size-body);
+      font-weight: var(--font-weight-semibold);
     }
     .cards {
       display: grid;
@@ -118,22 +199,66 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 export class ApprovalPlansPage implements OnInit {
   /** From the route's data: the plans' tab or the segregation tab. */
   readonly view = input<'plans' | 'segregation'>('plans');
+  /** The module the list is cut to (`?modulo=purchasing`); none lists every module. */
+  readonly modulo = input<string | undefined>();
 
   private readonly api = inject(AprApi);
   private readonly translate = inject(TranslateService);
+  private readonly router = inject(Router);
+  private readonly destroy = inject(DestroyRef);
   protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly module = new FormControl<string | null>(null);
   protected readonly barText = barText;
+  protected readonly unnamed = unnamedStepText;
+  protected readonly formatCount = formatCount;
+  protected readonly moduleKey = moduleText;
+
+  /** Every module of the answer, in the answer's order (module, then subject type). */
+  private readonly modules = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? [...new Set(load.items.map((plan) => plan.module))] : [];
+  });
+  protected readonly moduleOptions = computed<SelectOption[]>(() =>
+    this.modules().map((module) => ({ value: module, label: this.text(moduleText(module)) }))
+  );
+  protected readonly moduleFilter = computed(() => {
+    const wanted = this.modulo();
+    return wanted && this.modules().includes(wanted) ? wanted : null;
+  });
+  protected readonly groups = computed<ModuleGroup[]>(() => {
+    const load = this.load();
+    if (load.state !== 'ready') return [];
+    const only = this.moduleFilter();
+    return this.modules()
+      .filter((module) => !only || module === only)
+      .map((module) => ({ module, plans: load.items.filter((plan) => plan.module === module) }));
+  });
+  protected readonly shown = computed(() => this.groups().reduce((sum, group) => sum + group.plans.length, 0));
 
   ngOnInit(): void {
+    this.module.setValue(this.moduloValue(), { emitEvent: false });
+    this.module.valueChanges
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe((value) => void this.router.navigate([], { queryParams: { modulo: value }, queryParamsHandling: 'merge' }));
     void this.reload();
   }
 
+  private moduloValue(): string | null {
+    return this.modulo() ?? null;
+  }
+
+  /** A translation key, or the text itself when it is not one of this area's keys (an unknown subject type or module keeps its code, never through translate). */
   protected text(value: { key: string; params: Record<string, unknown> }): string {
-    return this.instant(value.key, value.params);
+    return value.key.startsWith('auth.') ? this.instant(value.key, value.params) : value.key;
   }
 
   protected subject(type: string): string {
     return this.text(subjectText(type));
+  }
+
+  protected note(type: string): string | null {
+    const note = subjectNote(type);
+    return note ? this.text(note) : null;
   }
 
   protected tierLabel(plan: ApprovalPlan, index: number): string {
@@ -145,10 +270,13 @@ export class ApprovalPlansPage implements OnInit {
     );
   }
 
-  /** "Revisar · Proveedores", or the code itself when the profiles' cards have no name for it. */
-  protected permission(code: string): string {
-    const parts = permissionParts(code);
-    return parts ? `${this.instant(parts.action)} · ${this.instant(parts.resource)}` : code;
+  /** "Aprobar ajustes de inventario", or the code itself when the profiles' labels have no name for it. */
+  protected permissions(codes: readonly string[], separator: string): string {
+    const lookup = {
+      resource: (code: string) => this.instant(`auth.resources.${code}`),
+      action: (code: string) => this.instant(`auth.actions.${code}`)
+    };
+    return codes.map((code) => permissionPhrase(code, lookup) ?? code).join(separator);
   }
 
   private instant(key: string, params: Record<string, unknown> = {}): string {

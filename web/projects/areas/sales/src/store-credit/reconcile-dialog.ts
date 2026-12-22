@@ -6,7 +6,7 @@ import { MatIcon } from '@angular/material/icon';
 import type { StoreCreditBatchHold, StoreCreditReconcileResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
 import { type ApiError, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent, MoneyInputComponent, type RadioOption, RadioGroupComponent } from '@bba/ui';
+import { ButtonComponent, FieldComponent, MoneyInputComponent, type RadioOption, RadioGroupComponent, ReasonComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
@@ -47,6 +47,7 @@ export type ReconcileDialogResult = { readonly saved: StoreCreditReconcileRespon
     FieldComponent,
     MoneyInputComponent,
     RadioGroupComponent,
+    ReasonComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,12 +74,14 @@ export type ReconcileDialogResult = { readonly saved: StoreCreditReconcileRespon
                 data-testid="reconcile-groceries"
                 [label]="'sales.storeCredit.reconcile.groceriesOutside' | translate"
                 [control]="form.controls.groceriesOutside"
+                [required]="true"
                 name="groceriesOutside"
               />
               <bba-money-input
                 data-testid="reconcile-souvenirs"
                 [label]="'sales.storeCredit.reconcile.souvenirsOutside' | translate"
                 [control]="form.controls.souvenirsOutside"
+                [required]="true"
                 name="souvenirsOutside"
               />
             </div>
@@ -88,6 +91,7 @@ export type ReconcileDialogResult = { readonly saved: StoreCreditReconcileRespon
               inputMode="numeric"
               [label]="'sales.storeCredit.reconcile.instalments' | translate"
               [control]="form.controls.instalments"
+              [required]="true"
               [hint]="'sales.storeCredit.reconcile.instalmentsHint' | translate: { min: minInstalments, max: maxInstalments }"
               name="instalments"
             />
@@ -96,6 +100,7 @@ export type ReconcileDialogResult = { readonly saved: StoreCreditReconcileRespon
             data-testid="reconcile-reason"
             [label]="'sales.storeCredit.reconcile.reason' | translate"
             [control]="form.controls.reason"
+            [required]="true"
             [multiline]="true"
             [maxLength]="reasonMax"
             [hint]="'sales.storeCredit.reconcile.reasonHint' | translate: { min: reasonMin, max: reasonMax }"
@@ -110,6 +115,7 @@ export type ReconcileDialogResult = { readonly saved: StoreCreditReconcileRespon
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
+        <bba-reason [text]="block()" />
         <bba-button variant="text" [label]="'sales.storeCredit.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
@@ -191,6 +197,19 @@ export class ReconcileDialog {
       );
     }
     return parseCount(value.instalments) !== null && !this.form.controls.instalments.errors;
+  });
+  /** Why "Conciliar" is disabled: the first thing missing, said beside the button (UX-1). */
+  protected readonly block = computed(() => {
+    if (this.ready()) return null;
+    const value = this.form.getRawValue();
+    const kind = this.kind();
+    if (kind !== null && isOutsideKind(kind) && (value.groceriesOutside === null || value.souvenirsOutside === null)) {
+      return 'sales.storeCredit.reconcile.block.amounts';
+    }
+    if (kind !== null && !isOutsideKind(kind) && (parseCount(value.instalments) === null || this.form.controls.instalments.errors)) {
+      return 'sales.storeCredit.reconcile.block.instalments';
+    }
+    return 'sales.storeCredit.reconcile.block.reason';
   });
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);

@@ -6,7 +6,7 @@ import type { SaleNoteResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { DimApi } from '@bba/api/dim';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -16,6 +16,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   type SelectOption,
@@ -66,6 +67,7 @@ const SIZE = 50;
     ButtonComponent,
     BannerComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     ComboboxComponent,
     SelectComponent,
@@ -94,6 +96,16 @@ const SIZE = 50;
         }
       </div>
     </bba-page-header>
+
+    @if (canCustomerNotes) {
+      <p class="cross text-secondary" data-testid="other-notes">
+        {{ 'sales.saleNotes.otherPrompt' | translate }}
+        <a class="link" data-testid="other-notes-link" routerLink="/ventas/notas-de-cargo-y-abono" [state]="origin.from()">{{
+          'sales.saleNotes.otherLink' | translate
+        }}</a>
+        <bba-info-tip text="sales.saleNotes.tip.other" [topic]="'sales.saleNotes.otherLink' | translate" />
+      </p>
+    }
 
     @if (saleFilter()) {
       <bba-banner tone="info" data-testid="sale-filter-note">
@@ -181,6 +193,7 @@ const SIZE = 50;
             [label]="'sales.saleNotes.title' | translate"
             [sort]="sort()"
             [paged]="true"
+            [stickyFirstColumn]="true"
             [page]="page()"
             [hasNext]="$any(load()).hasNext"
             (sortChange)="sortBy($event)"
@@ -190,7 +203,10 @@ const SIZE = 50;
               <tr>
                 <th bba-sort-header="number" [label]="'sales.saleNote.number' | translate"></th>
                 <th class="hide-xs" bba-sort-header="noteDate" [label]="'sales.saleNote.date' | translate"></th>
-                <th scope="col" class="hide-sm">{{ 'sales.saleNote.type' | translate }}</th>
+                <th scope="col" class="hide-sm">
+                  {{ 'sales.saleNote.type' | translate
+                  }}<bba-info-tip text="sales.saleNotes.tip.type" [topic]="'sales.saleNote.type' | translate" />
+                </th>
                 <th scope="col">{{ 'sales.saleNote.sale' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'sales.saleNote.reasonKind' | translate }}</th>
                 <th class="num" bba-sort-header="total" [label]="'sales.saleNote.total' | translate"></th>
@@ -202,15 +218,19 @@ const SIZE = 50;
               @for (note of $any(load()).items; track note.id) {
                 <tr [attr.data-id]="note.id" [attr.data-number]="note.number" [attr.data-status]="note.status">
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="note-link" [routerLink]="['/ventas/notas-de-credito-y-debito', note.id]">{{
-                      note.number
-                    }}</a>
+                    <a
+                      class="mono link"
+                      data-testid="note-link"
+                      [routerLink]="['/ventas/notas-de-credito-y-debito', note.id]"
+                      [state]="origin.from()"
+                      >{{ note.number }}</a
+                    >
                     <span class="caption text-secondary date-inline">{{ date(note.noteDate) }}</span>
                   </th>
                   <td class="cell-nowrap hide-xs">{{ date(note.noteDate) }}</td>
                   <td class="hide-sm" data-testid="note-type">{{ label('saleNoteType.' + note.type, note.type) }}</td>
                   <td data-testid="note-sale">
-                    <a class="mono link" [routerLink]="['/ventas', note.saleId]">{{ note.saleNumber }}</a>
+                    <a class="mono link" [routerLink]="['/ventas', note.saleId]" [state]="origin.from()">{{ note.saleNumber }}</a>
                     <span class="caption text-secondary">{{ note.receiverName }}</span>
                   </td>
                   <td class="hide-sm">{{ label('noteReason.' + note.reasonKind, note.reasonKind) }}</td>
@@ -228,9 +248,13 @@ const SIZE = 50;
                   <td class="cell-nowrap hide-sm">
                     @if (note.entryId && note.entryNumber) {
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', note.entryId]">{{
-                          note.entryNumber
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', note.entryId]"
+                          [state]="origin.from()"
+                          >{{ note.entryNumber }}</a
+                        >
                       } @else {
                         <span class="mono">{{ note.entryNumber }}</span>
                       }
@@ -275,9 +299,12 @@ const SIZE = 50;
       display: block;
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
+    .cross {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+      margin: 0;
     }
     .hide-sm {
       @include bp.down(sm) {
@@ -318,6 +345,8 @@ export class SaleNotesPage implements OnInit {
   protected readonly canCustomers = this.session.can('customer.read');
   protected readonly canDimensions = canLookUpDimensions((code) => this.session.can(code));
   protected readonly canJournal = this.session.can('journal.read');
+  protected readonly canCustomerNotes = this.session.can('receipt.read');
+  protected readonly origin = inject(OriginNav);
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly customerChoices = signal<ComboOption[]>([]);
   protected readonly branchChoices = signal<SelectOption[]>([]);
@@ -455,11 +484,11 @@ export class SaleNotesPage implements OnInit {
   }
 
   protected createDebit(): void {
-    void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva-debito']);
+    void this.origin.open('/ventas/notas-de-credito-y-debito/nueva-debito');
   }
 
   protected create(): void {
-    void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva']);
+    void this.origin.open('/ventas/notas-de-credito-y-debito/nueva');
   }
 
   private navigate(params: Record<string, string | number | null>): void {

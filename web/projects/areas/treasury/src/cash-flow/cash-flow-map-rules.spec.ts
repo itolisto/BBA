@@ -7,6 +7,7 @@ import {
   isUnclassified,
   mapFilterOf,
   rubroChanges,
+  rubroCodeFrom,
   unclassifiedCount,
   visibleMapRows
 } from './cash-flow-map-rules';
@@ -89,6 +90,15 @@ describe('a rubro', () => {
     active: true,
     mappedAccounts: 1
   };
+
+  it('proposes its code from the name', () => {
+    expect(rubroCodeFrom('Cobros de clientes')).toBe('COBROS_DE_CLIENTES');
+    expect(rubroCodeFrom('  Pago a proveedores (nacional) ')).toBe('PAGO_A_PROVEEDORES_NACIONAL');
+    expect(rubroCodeFrom('Préstamo')).toBe('PRESTAMO');
+    expect(rubroCodeFrom('2024 anticipos')).toBe('ANTICIPOS');
+    expect(rubroCodeFrom('')).toBe('');
+    expect(isRubroCode(rubroCodeFrom('Intereses y comisiones bancarias de largo plazo del año'))).toBe(true);
+  });
 
   it('takes a code of capitals, digits and underscores that starts with a letter', () => {
     expect(isRubroCode('COBROS')).toBe(true);

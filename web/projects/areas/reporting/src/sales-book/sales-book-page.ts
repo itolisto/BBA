@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { SalesBookResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { SessionStore, errorKey, toApiError } from '@bba/core';
+import { SessionStore, errorKey, toApiError, OriginNav } from '@bba/core';
 import {
   EmptyStateComponent,
   ErrorStateComponent,
@@ -66,6 +66,7 @@ const ALL_SIZE = 200;
   styleUrl: './sales-book-page.scss'
 })
 export class SalesBookPage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   readonly anio = input<string | undefined>();
   readonly mes = input<string | undefined>();
   readonly pagina = input<string | undefined>();

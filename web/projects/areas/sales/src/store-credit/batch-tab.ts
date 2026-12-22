@@ -11,7 +11,7 @@ import type {
   StoreCreditBatchResponse
 } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, FileDownload, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -20,7 +20,9 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FileUploadComponent,
+  InfoTipComponent,
   KpiTileComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -92,7 +94,9 @@ const HISTORY_SIZE = 50;
     EmptyStateComponent,
     ErrorStateComponent,
     FileUploadComponent,
+    InfoTipComponent,
     KpiTileComponent,
+    ReasonComponent,
     SelectComponent,
     SpinnerComponent,
     StatusTagComponent,
@@ -114,6 +118,7 @@ export class BatchTab implements OnInit {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
   /** One key per emission: a retry after a timeout replays the same request, a success renews it. */
@@ -460,7 +465,10 @@ export class BatchTab implements OnInit {
     const batch = this.detail();
     if (!batch || this.apply() !== 'enabled') return;
     this.dialog
-      .open<ApplyDialog, { batch: StoreCreditBatchResponse }, ApplyDialogResult>(ApplyDialog, { ...dialogSize('md'), data: { batch } })
+      .open<ApplyDialog, { batch: StoreCreditBatchResponse }, ApplyDialogResult>(ApplyDialog, {
+        ...dialogSize('md', { look: 'navy' }),
+        data: { batch }
+      })
       .afterClosed()
       .subscribe((result) => {
         if (!result) return;
@@ -483,7 +491,7 @@ export class BatchTab implements OnInit {
     if (!this.canReconcile(hold)) return;
     this.dialog
       .open<ReconcileDialog, { hold: StoreCreditBatchHold }, ReconcileDialogResult>(ReconcileDialog, {
-        ...dialogSize('md'),
+        ...dialogSize('md', { look: 'navy' }),
         data: { hold }
       })
       .afterClosed()

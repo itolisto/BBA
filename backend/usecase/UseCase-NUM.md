@@ -63,7 +63,7 @@ Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearParti
 
 | UC | Status |
 |---|---|
-| UC-NUM-001 | Implemented (backend and web); revision UX-17 and ORG-02 (the type `AEM`; the page grouped by module, searchable, with the types' Spanish names, web): designed 2026-12-21, not built |
+| UC-NUM-001 | Implemented (backend and web); revision UX-17 (the type `AEM`): backend built 2026-12-21 (TC-NUM-001-09); revision ORG-02 (the page grouped by module, searchable, with the types' Spanish names, web only: the API sends no grouping key): designed, web adoption pending |
 | UC-NUM-002 | Retired 2026-12-21 (UX-15 withdrawn by the user, conflict #64 decided: the rule wins); never built |
 
 ## Error Codes Used

@@ -30,12 +30,15 @@
       "loading": "Cargando las órdenes de compra…",
       "emptyTitle": "Aún no hay órdenes de compra",
       "emptyBody": "Prepare la primera con «Nueva orden»: se guarda como borrador hasta que la envíe a revisión.",
-      "emptyBodyReader": "Las órdenes que prepare compras aparecerán aquí."
+      "emptyBodyReader": "Las órdenes que prepare compras aparecerán aquí.",
+      "trayLabel": "Mi bandeja",
+      "statusLabel": "Todas las órdenes por estado",
+      "trayTip": "Mi bandeja muestra las órdenes que esperan una acción suya: revisarlas, autorizarlas o aprobar una modificación. Los estados de abajo cuentan todas las órdenes, sean o no de usted."
     },
     "tray": {
       "revisar": "Por revisar",
       "autorizar": "Por autorizar",
-      "revisiones": "Revisiones por aprobar"
+      "revisiones": "Modificaciones por aprobar"
     },
     "chip": {
       "BORRADOR": "Borrador",
@@ -94,7 +97,8 @@
       "total": "Total",
       "level": "Nivel",
       "status": "Estado",
-      "businessLine": "Línea de negocio"
+      "businessLine": "Línea de negocio",
+      "levelTip": "El nivel de aprobación sale del total de la orden con IVA. Nivel 1: hasta Q 5,000.00, la aprueba una persona distinta de quien la envió. Nivel 2: hasta Q 25,000.00, la aprueba quien tiene la autorización de compras. Nivel 3: más de Q 25,000.00, una persona la revisa y otra la autoriza sin límite."
     },
     "line": {
       "no": "#",
@@ -104,10 +108,11 @@
       "unitPrice": "Precio por presentación (IVA incluido)",
       "amount": "Importe",
       "invoiced": "Facturado",
-      "held": "Retenido",
+      "held": "Retenido por facturas en espera",
       "packQuantity": "{{quantity}} {{presentation}} de {{factor}} · {{units}} {{unit}}",
       "account": "Cuenta",
-      "cell": "Celda presupuestaria"
+      "cell": "Celda presupuestaria",
+      "heldTip": "Cantidad de la línea que ya está en facturas de proveedor que esperan autorización por diferencias con la orden. Mientras esas facturas no se autoricen o se descarten, esa cantidad no se puede facturar de nuevo."
     },
     "level": {
       "label": "Nivel {{level}}:",
@@ -128,7 +133,6 @@
     },
     "page": {
       "loading": "Cargando la orden de compra…",
-      "back": "Volver a las órdenes",
       "submitRefused": "Se guardó el borrador, pero no se pudo enviar a revisión: {{reason}}",
       "rejected": "Rechazada. Motivo: {{reason}}",
       "cancelled": "Cancelada el {{date}} por {{name}}. Motivo: {{reason}}",
@@ -155,7 +159,9 @@
       "unknownUser": "Usuario desconocido",
       "subtitle": "Orden de compra a {{supplier}}, del {{date}}",
       "recordInvoice": "Registrar factura",
-      "invoices": "Facturas de la orden"
+      "invoices": "Facturas de la orden",
+      "pendingRevision": "Hay una modificación pendiente de esta orden (la {{number}}): mientras se decide, no se registra ni se autoriza ninguna factura de la orden.",
+      "toRevision": "Ver la modificación"
     },
     "confirm": {
       "submit": {
@@ -203,7 +209,6 @@
       "newTitle": "Nueva orden de compra",
       "editTitle": "Editar la orden {{number}}",
       "subtitle": "Los precios son los de la cotización, con IVA incluido",
-      "back": "Volver",
       "loading": "Cargando proveedores, sucursales y artículos…",
       "conflict": "Alguien cambió esta orden mientras usted la editaba. Se cargó la versión actual; sus cambios siguen en pantalla: revíselos y guarde de nuevo.",
       "header": "Encabezado de la orden",
@@ -310,7 +315,6 @@
     },
     "invoicePage": {
       "loading": "Cargando la factura…",
-      "back": "Volver a las facturas",
       "subtitle": "Factura {{dte}} de {{supplier}}",
       "void": "Anular factura",
       "voided": "Anulada el {{date}} por {{name}}. Motivo: {{reason}}",
@@ -325,11 +329,14 @@
       "voidedToast": "Se anuló la factura.",
       "confirm": {
         "title": "¿Anular la factura {{number}}?",
-        "message": "Se reversará su partida {{entry}} y se sacará del inventario lo que ingresó. La factura seguirá visible como anulada, con su número.",
-        "messageOrder": "Se reversará su partida {{entry}}, se sacará del inventario lo que ingresó y la orden {{order}} recuperará las cantidades facturadas. La factura seguirá visible como anulada, con su número.",
         "warning": "La anulación no se puede deshacer; si la factura era correcta, tendrá que registrarse de nuevo.",
         "reason": "Motivo de la anulación",
-        "confirm": "Anular factura"
+        "confirm": "Anular factura",
+        "built": "{{effects}}. La factura seguirá visible como anulada, con su número.",
+        "effectEntry": "Se reversará su partida {{entry}}",
+        "effectStock": "se sacará del inventario lo que ingresó",
+        "effectAdvance": "se devolverá al anticipo {{advance}} lo aplicado",
+        "effectOrder": "la orden {{order}} recuperará las cantidades facturadas"
       },
       "payments": "Pagos",
       "noPayments": "Sin pagos.",
@@ -363,7 +370,7 @@
       "heading": "Diferencias con la orden",
       "pending": "La factura no coincide con su orden de compra: no se contabiliza hasta que se autoricen sus diferencias.",
       "rejected": "Se rechazó la diferencia: la factura espera que compras revise la orden. Después, compárela con la orden.",
-      "underRevision": "La orden {{order}} tiene la revisión {{revision}} pendiente: nada de esta factura se autoriza ni se compara hasta que se decida.",
+      "underRevision": "La orden {{order}} tiene la modificación {{revision}} pendiente: nada de esta factura se autoriza ni se compara hasta que se decida.",
       "changed": "Las diferencias ya no son las que se enviaron a autorizar (la orden u otra factura cambió). Compare la factura con la orden de nuevo.",
       "none": "La factura ya coincide con su orden.",
       "noOrder": "Sin orden de compra",
@@ -379,7 +386,7 @@
       "discard": "Descartar",
       "disabled": {
         "RECORDER": "Usted registró esta factura: debe autorizarla o rechazarla otra persona.",
-        "REVISION": "Espere a que se apruebe, rechace o retire la revisión de la orden."
+        "REVISION": "Espere a que se apruebe, rechace o retire la modificación de la orden."
       },
       "rounds": "Autorizaciones",
       "round": "Ronda {{number}}",
@@ -391,7 +398,7 @@
         },
         "reject": {
           "title": "¿Rechazar la diferencia de la factura {{number}}?",
-          "message": "La factura no se contabiliza: espera que compras proponga una revisión de la orden {{order}}.",
+          "message": "La factura no se contabiliza: espera que compras proponga una modificación de la orden {{order}}.",
           "reason": "Motivo del rechazo"
         },
         "compare": {
@@ -439,15 +446,15 @@
       "RETIRADA": "Retirada"
     },
     "revision": {
-      "heading": "Revisiones",
-      "held": "La revisión {{number}} está pendiente: mientras tanto no se registra, autoriza ni compara ninguna factura de la orden.",
-      "propose": "Proponer revisión",
-      "none": "La orden no tiene revisiones.",
-      "title": "Revisión {{number}}",
+      "heading": "Modificaciones",
+      "held": "La modificación {{number}} está pendiente: mientras tanto no se registra, autoriza ni compara ninguna factura de la orden.",
+      "propose": "Proponer modificación",
+      "none": "La orden no tiene modificaciones.",
+      "title": "Modificación {{number}}",
       "summary": "Total Q {{total}}, nivel {{level}}; propuesta por {{name}} el {{when}}, por la factura",
       "reason": "Motivo: {{reason}}",
-      "timeline": "Aprobación de la revisión",
-      "lines": "Líneas de la revisión {{number}}",
+      "timeline": "Aprobación de la modificación",
+      "lines": "Líneas de la modificación {{number}}",
       "quantityBefore": "Unidades antes",
       "quantityAfter": "Unidades después",
       "priceBefore": "Precio antes",
@@ -455,57 +462,58 @@
       "newLine": "línea nueva",
       "withdraw": "Retirar",
       "barred": {
-        "SUBMITTER": "Usted propuso esta revisión.",
-        "VALIDATOR": "Usted revisó esta revisión.",
+        "SUBMITTER": "Usted propuso esta modificación.",
+        "VALIDATOR": "Usted revisó esta modificación.",
         "LEVEL": "Requiere autorización de Dirección."
       },
       "confirm": {
         "review": {
-          "title": "¿Revisar la revisión {{number}} de la orden {{order}}?",
+          "title": "¿Revisar la modificación {{number}} de la orden {{order}}?",
           "approves": "Total Q {{total}}, nivel {{level}}. Con su revisión, la orden queda corregida.",
-          "passes": "Total Q {{total}}, nivel {{level}}. Con su revisión, la revisión pasa a autorización.",
+          "passes": "Total Q {{total}}, nivel {{level}}. Con su revisión, la modificación pasa a autorización.",
           "confirm": "Revisar"
         },
         "approve": {
-          "title": "¿Autorizar la revisión {{number}} de la orden {{order}}?",
+          "title": "¿Autorizar la modificación {{number}} de la orden {{order}}?",
           "message": "Total Q {{total}}, nivel {{level}}. Con su autorización, la orden queda corregida.",
           "confirm": "Autorizar"
         },
         "reject": {
-          "title": "¿Rechazar la revisión {{number}} de la orden {{order}}?",
+          "title": "¿Rechazar la modificación {{number}} de la orden {{order}}?",
           "message": "La orden queda como estaba.",
           "reason": "Motivo del rechazo",
           "confirm": "Rechazar"
         },
         "withdraw": {
-          "title": "¿Retirar la revisión {{number}} de la orden {{order}}?",
-          "message": "La orden queda como estaba; puede proponer otra revisión después.",
+          "title": "¿Retirar la modificación {{number}} de la orden {{order}}?",
+          "message": "La orden queda como estaba; puede proponer otra modificación después.",
           "confirm": "Retirar"
         }
       },
       "done": {
-        "proposed": "Se propuso la revisión {{number}}; espera su aprobación.",
-        "review": "Se revisó la revisión {{number}}: {{status}}.",
-        "approve": "Se autorizó la revisión {{number}}; la orden quedó corregida.",
-        "reject": "Se rechazó la revisión {{number}}.",
-        "withdraw": "Se retiró la revisión {{number}}."
+        "proposed": "Se propuso la modificación {{number}}; espera su aprobación.",
+        "review": "Se revisó la modificación {{number}}: {{status}}.",
+        "approve": "Se autorizó la modificación {{number}}; la orden quedó corregida.",
+        "reject": "Se rechazó la modificación {{number}}.",
+        "withdraw": "Se retiró la modificación {{number}}."
       },
       "dialog": {
-        "title": "Proponer revisión de la orden {{number}}",
+        "title": "Proponer modificación de la orden {{number}}",
         "intro": "Cambie la cantidad o el precio de las líneas que corrige. Las demás quedan como están.",
         "invoice": "Factura con la diferencia rechazada",
-        "total": "Total revisado Q {{total}} · nivel {{level}} · líneas cambiadas: {{changed}}",
+        "total": "Total modificado Q {{total}} · nivel {{level}} · líneas cambiadas: {{changed}}",
         "reason": "Motivo",
         "before": "Ahora: {{quantity}} a Q {{price}}",
         "inPresentation": "En {{presentation}} de {{factor}}",
         "cancel": "Cancelar",
-        "confirm": "Proponer revisión"
+        "confirm": "Proponer modificación",
+        "blockedChange": "Cambie la cantidad o el precio de al menos una línea.",
+        "blockedReason": "Escriba el motivo de la modificación."
       }
     },
     "invoiceForm": {
       "title": "Registrar factura de proveedor",
-      "subtitle": "Los precios son los del DTE del proveedor, con IVA incluido",
-      "back": "Volver"
+      "subtitle": "Los precios son los del DTE del proveedor, con IVA incluido"
     },
     "supplierStatus": {
       "PENDIENTE_VALIDACION": "pendiente de revisión",
@@ -521,7 +529,7 @@
       "asOf": "Fecha de corte",
       "loading": "Cargando las cuentas por pagar…",
       "total": "Total por pagar",
-      "invoiceCount": "Facturas: {{count}}",
+      "invoiceCount": "Facturas: {{count}} · vencido Q {{overdue}} ({{share}} %)",
       "bucket": {
         "current": "Corriente",
         "due1To30": "1–30 días",
@@ -543,7 +551,15 @@
       "printCut": "Al {{date}}",
       "pay": "Pagar",
       "payOf": "Pagar a {{supplier}}",
-      "actions": "Acciones"
+      "actions": "Acciones",
+      "bucketShort": {
+        "current": "Corriente",
+        "due1To30": "1–30",
+        "due31To60": "31–60",
+        "due61To90": "61–90",
+        "due91To120": "91–120",
+        "dueOver120": "+120"
+      }
     },
     "method": {
       "CHEQUE": "Cheque",
@@ -594,7 +610,7 @@
       "supplier": "Proveedor",
       "bankAccount": "Cuenta bancaria",
       "ledgerAccount": "Cuenta contable",
-      "method": "Método",
+      "method": "Forma de pago",
       "reference": "Referencia",
       "chequeNumber": "Número de cheque",
       "total": "Total",
@@ -648,7 +664,7 @@
       "subject": "Pago {{number}} a {{supplier}} por Q {{total}}, desde {{bank}}.",
       "reference": "Referencia del banco",
       "lot": "Lote",
-      "lotHint": "Opcional: el lote en que el banco procesó el pago. Déjelo vacío para quitarlo.",
+      "lotHint": "El lote en que el banco procesó el pago. Déjelo vacío para quitarlo.",
       "frozen": "La referencia se puede cambiar hasta que la partida del pago se concilie con el banco.",
       "used": "Esa referencia ya está en uso en esta cuenta bancaria.",
       "cancel": "Cancelar",
@@ -657,7 +673,6 @@
     },
     "paymentPage": {
       "loading": "Cargando el pago…",
-      "back": "Volver a los pagos",
       "subtitle": "Pago a {{supplier}} del {{date}}",
       "completeReference": "Completar referencia bancaria",
       "changeReference": "Cambiar referencia",
@@ -741,13 +756,12 @@
     "paymentForm": {
       "title": "Registrar pago a proveedor",
       "subtitle": "Un gerente financiero lo aprueba; se contabiliza solo entonces",
-      "back": "Volver",
       "loading": "Cargando proveedores y cuentas bancarias…",
       "header": "Datos del pago",
       "supplierInfo": "NIT {{nit}} · {{bank}} {{account}} · pago por {{method}}",
       "noBank": "sin banco",
       "methodsBarred": "Transferencia, ACH y pago electrónico requieren los datos bancarios del proveedor verificados; puede pagarle con cheque.",
-      "reference": "Referencia / número de cheque",
+      "reference": "Referencia",
       "date": "Fecha del pago",
       "chooseSupplier": "Elija el proveedor para ver sus facturas pendientes.",
       "loadingInvoices": "Cargando las facturas pendientes del proveedor…",
@@ -762,7 +776,7 @@
       "noBankAccount": "No hay cuentas bancarias activas a las que tenga acceso: registre una en Tesorería › Cuentas bancarias para poder preparar pagos.",
       "referenceInvalid": "Use solo letras, números, guiones, barras y espacios.",
       "chequeHint": "Solo dígitos, como está impreso en el cheque.",
-      "referenceLater": "Opcional: si el banco aún no la da, complétela en el pago cuando esté contabilizado.",
+      "referenceLater": "Si el banco aún no la da, complétela en el pago cuando esté contabilizado.",
       "chequeInvalid": "El número de cheque lleva solo dígitos (hasta {{max}}).",
       "amountFor": "Monto a pagar de {{invoice}}",
       "noAmount": "Escriba el monto a pagar de al menos una factura.",
@@ -931,7 +945,8 @@
       "statusColumn": "Estado",
       "satPayment": "Pago SAT",
       "registerCertificate": "Registrar constancia",
-      "changeCertificate": "Cambiar constancia"
+      "changeCertificate": "Cambiar constancia",
+      "adjustedTip": "El monto retenido es distinto del que el sistema sugería por la base de la factura, por ejemplo por una constancia de exención. El motivo está en la página del pago o de la factura que la retuvo."
     },
     "certificate": {
       "title": "Registrar constancia",
@@ -973,11 +988,11 @@
       "entry": "Partida",
       "concept": "Concepto",
       "withholdingsCount": "Retenciones ISR: {{count}}",
-      "kindColumn": "Qué se paga"
+      "kindColumn": "Qué se paga",
+      "nonePending": "No hay pagos a SAT pendientes de aprobación."
     },
     "satPage": {
       "loading": "Cargando el pago a SAT…",
-      "back": "Volver a los pagos a SAT",
       "subtitle": "Retenciones de {{month}} · pago del {{date}}",
       "approve": "Aprobar",
       "reject": "Rechazar",
@@ -988,7 +1003,6 @@
       "voidBarred": "Usted preparó este pago: debe anularlo otra persona.",
       "noReference": "Falta la referencia de BancaSAT: complétela cuando el banco la entregue.",
       "data": "Datos del pago",
-      "referenceSet": "Referencia completada",
       "referenceBy": "{{name}}, el {{when}}",
       "approval": "Aprobación",
       "timeline": "Aprobación del pago a SAT",
@@ -1041,16 +1055,16 @@
       },
       "subtitleTax": "{{type}} de {{month}} · pago del {{date}}",
       "taxLine": "Impuesto que paga",
-      "ducaFile": "Expediente de importación"
+      "ducaFile": "Expediente de importación",
+      "referenceTip": "BancaSAT da su número cuando el pago se hace en el banco, después de la aprobación. Puede completarse entonces; hasta que la partida se concilie con el banco también se puede cambiar."
     },
     "satForm": {
       "title": "Nuevo pago a SAT",
       "subtitle": "Un gerente financiero lo aprueba; se contabiliza solo entonces",
-      "back": "Volver",
       "loading": "Cargando los meses pendientes y las cuentas bancarias…",
       "header": "Datos del pago",
       "month": "Mes de las retenciones",
-      "reference": "Referencia de BancaSAT (opcional)",
+      "reference": "Referencia de BancaSAT",
       "referenceHint": "Puede completarse después de la aprobación.",
       "referenceInvalid": "Use solo letras, números, guiones, barras y espacios.",
       "referenceUsed": "Esta referencia ya la tiene otro pago a SAT.",
@@ -1095,19 +1109,20 @@
         "title": "¿Enviar el pago a SAT a aprobación?",
         "message": "{{type}} de {{month}}: Q {{total}}, desde {{bank}} por BancaSAT.",
         "warning": "Un gerente financiero debe aprobarlo; se contabiliza solo cuando lo apruebe."
-      }
+      },
+      "monthNotOver": "El mes aún no termina: las retenciones que se registren después irán en otro pago.",
+      "blockedMonth": "Elija el mes de las retenciones que va a pagar."
     },
     "invoiceAndPay": {
       "title": "Registrar factura y pagar",
       "subtitle": "Un documento del proveedor y su pago en una sola pantalla",
-      "back": "Volver a pagos",
       "loading": "Cargando proveedores y cuentas…",
       "payment": "Pago",
       "supplier": "Proveedor",
       "bank": "Cuenta bancaria",
       "method": "Forma de pago",
-      "reference": "Referencia bancaria",
-      "referenceLater": "Opcional: el banco la da después de pagado",
+      "reference": "Referencia",
+      "referenceLater": "El banco la da después de pagado; puede completarla luego.",
       "date": "Fecha de pago",
       "document": "Documento",
       "dtes": "DTE recibidos de la SAT listos para registrar",
@@ -1167,7 +1182,8 @@
       "order": "Orden de compra",
       "purpose": "Propósito",
       "account": "Cuenta contable",
-      "status": "Estado"
+      "status": "Estado",
+      "paidSettled": "Pagado · sin saldo"
     },
     "refund": {
       "number": "Número",
@@ -1192,7 +1208,7 @@
       "status": "Estado",
       "search": "Buscar número o propósito",
       "anyKind": "Todos los tipos",
-      "withBalance": "Con saldo",
+      "withBalance": "Solo con saldo",
       "loading": "Cargando anticipos…",
       "emptyTitle": "Sin anticipos",
       "emptyBody": "Registre un anticipo con «Nuevo anticipo»; tesorería lo paga con un pago a proveedor.",
@@ -1212,7 +1228,7 @@
         "PROVEEDOR": "Dinero entregado al proveedor antes de su factura; una factura lo aplica después.",
         "IMPORTACION": "Anticipo para una importación; no se vincula a una orden."
       },
-      "orderHint": "Opcional: una orden aprobada o facturada en parte del proveedor.",
+      "orderHint": "Una orden aprobada o facturada en parte del proveedor.",
       "amountInvalid": "El monto debe ser mayor que cero.",
       "dateInvalid": "La fecha debe estar entre el 01/01/2026 y hoy.",
       "cancel": "Cancelar",
@@ -1221,7 +1237,6 @@
     },
     "advancePage": {
       "loading": "Cargando el anticipo…",
-      "back": "Volver a anticipos",
       "subtitle": "{{supplier}} · {{date}}",
       "pending": "Pendiente de pago: tesorería lo paga completo con una línea «Anticipo» de un pago a proveedor.",
       "cancelled": "Cancelado el {{date}} por {{name}}: {{reason}}",
@@ -1262,7 +1277,6 @@
     },
     "refundPage": {
       "loading": "Cargando el reintegro…",
-      "back": "Volver a reintegros",
       "subtitle": "{{supplier}} · {{date}}",
       "printTitle": "Comprobante de reintegro",
       "printCut": "Anticipo {{advance}} · {{date}}",
@@ -1295,8 +1309,8 @@
       "search": "Buscar por número, referencia de embarque o proveedor",
       "supplier": "Proveedor del exterior",
       "branch": "Sucursal",
-      "from": "Fecha del expediente desde",
-      "to": "Fecha del expediente hasta",
+      "from": "Desde",
+      "to": "Hasta",
       "loading": "Cargando expedientes…",
       "emptyTitle": "Aún no hay expedientes de importación",
       "emptyBody": "Abra un expediente por cada embarque: nombre al proveedor del exterior, la sucursal y los productos que trae.",
@@ -1330,7 +1344,6 @@
       "form": {
         "title": "Nuevo expediente de importación",
         "subtitle": "Un expediente por embarque: el proveedor del exterior, la sucursal que recibe y los productos con su valor en dólares",
-        "back": "Volver",
         "loading": "Cargando opciones…",
         "conflict": "Otra persona cambió el expediente mientras usted lo editaba. Revise los datos y guarde de nuevo.",
         "notOpen": "El expediente ya no está abierto: no se puede cambiar.",
@@ -1440,11 +1453,11 @@
         "reviewed": "Revisado",
         "reviewedFor": "Revisado sin documento: {{rubro}}",
         "byDocument": "Con documento",
-        "total": "Total"
+        "total": "Total",
+        "tip": "La clase de costo de la línea: mercadería, flete internacional, seguro, derechos arancelarios (DAI), agente aduanero, transporte local, impuestos no recuperables u otros costos. Un costo no lleva producto; la mercadería sí."
       },
       "page": {
         "loading": "Cargando el expediente…",
-        "back": "Volver",
         "subtitle": "{{supplier}} · expediente del {{date}}",
         "cancelled": "Expediente cancelado el {{date}}. Motivo: {{reason}}",
         "closing": "El cierre está solicitado: el expediente no cambia hasta que otra persona lo apruebe o lo rechace.",
@@ -1528,7 +1541,6 @@
       "document": {
         "title": "Documento de importación",
         "subtitle": "Factura de un proveedor del exterior, en dólares, con su soporte; se contabiliza en quetzales al tipo de cambio de su fecha",
-        "back": "Volver",
         "loading": "Cargando opciones…",
         "header": "Datos del documento",
         "supplierHint": "Solo proveedores del exterior activos",
@@ -1562,7 +1574,10 @@
           "warning": "Queda por pagar al proveedor del exterior; las existencias no se mueven hasta el cierre del expediente.",
           "confirm": "Contabilizar"
         },
-        "done": "Documento {{number}} contabilizado en la partida {{entry}}."
+        "done": "Documento {{number}} contabilizado en la partida {{entry}}.",
+        "series": "Serie de la factura",
+        "number": "Número de la factura",
+        "invoiceHint": "Como aparece en la factura del exterior"
       }
     },
     "regularisationStatus": {
@@ -1604,7 +1619,8 @@
       "loading": "Cargando las regularizaciones…",
       "emptyTitle": "Todavía no hay regularizaciones",
       "emptyBody": "Una regularización ajusta lo que un proveedor debe a la empresa (cargo) o lo que la empresa le debe (abono). Registre la primera con «Nueva regularización».",
-      "emptyBodyReader": "Cuando se registre una regularización aparecerá aquí."
+      "emptyBodyReader": "Cuando se registre una regularización aparecerá aquí.",
+      "nonePending": "No hay regularizaciones pendientes de aprobación."
     },
     "regularisationDialog": {
       "title": "Nueva regularización",
@@ -1622,7 +1638,6 @@
     },
     "regularisationPage": {
       "loading": "Cargando la regularización…",
-      "back": "Volver a las regularizaciones",
       "subtitle": "{{kind}} · {{supplier}}",
       "approve": "Aprobar",
       "reject": "Rechazar",
@@ -1709,7 +1724,7 @@
       "document": "Documento",
       "documentRef": "Número del comprobante",
       "documentDate": "Fecha del comprobante",
-      "issuer": "Emisor (opcional)",
+      "issuer": "Emisor",
       "account": "Cuenta de gasto",
       "branch": "Sucursal",
       "costCenter": "Centro de costo",
@@ -1733,11 +1748,12 @@
       "loading": "Cargando las liquidaciones…",
       "emptyTitle": "No hay liquidaciones de gastos",
       "emptyBody": "Una liquidación se presenta desde la página de un anticipo a empleado ya pagado.",
-      "pettyCash": "Caja chica"
+      "pettyCash": "Caja chica",
+      "nonePending": "No hay liquidaciones pendientes de aprobación.",
+      "toAdvances": "Ir a anticipos a empleados pagados"
     },
     "expenseReportPage": {
       "loading": "Cargando la liquidación…",
-      "back": "Volver a las liquidaciones",
       "subtitle": "Liquidación de {{employee}} del anticipo {{advance}}",
       "balanceOpen": "Los comprobantes dejan Q {{amount}} del anticipo sin liquidar: se aprueba cuando facturas que lo apliquen o un reintegro lo dejen en cero.",
       "balanceAbove": "Los comprobantes superan el saldo del anticipo en Q {{amount}}: no se puede aprobar.",
@@ -1796,7 +1812,6 @@
     "expenseReportForm": {
       "title": "Nueva liquidación",
       "subtitle": "Comprobantes con que se liquida un anticipo a empleado.",
-      "back": "Volver",
       "loading": "Cargando el anticipo…",
       "missingTitle": "Falta el anticipo",
       "missingBody": "Abra el anticipo del empleado, ya pagado, y use «Liquidar».",
@@ -1819,9 +1834,11 @@
       "date": "Fecha",
       "amount": "Monto",
       "purpose": "Propósito",
-      "number": "Anticipo",
+      "number": "Número",
       "balance": "Saldo",
-      "statusColumn": "Estado"
+      "statusColumn": "Estado",
+      "toPay": "Por pagar",
+      "balanceTip": "El saldo es lo entregado al empleado que falta liquidar. Mientras el anticipo no se paga no hay nada entregado: se muestra «Por pagar»."
     },
     "employeeAdvanceDialog": {
       "title": "Nuevo anticipo a empleado",
@@ -1851,9 +1868,8 @@
     },
     "employeeAdvancePage": {
       "loading": "Cargando el anticipo…",
-      "back": "Volver a anticipos a empleados",
       "subtitle": "Anticipo a {{employee}}",
-      "pay": "Registrar pago",
+      "pay": "Preparar pago",
       "settle": "Liquidar",
       "data": "Datos del anticipo",
       "reports": "Liquidaciones del anticipo"
@@ -1862,10 +1878,10 @@
       "employee": "Empleado",
       "advances": "Anticipos que paga",
       "bank": "Cuenta bancaria",
-      "method": "Método",
+      "method": "Forma de pago",
       "date": "Fecha de pago",
       "reference": "Referencia",
-      "notes": "Notas (opcional)",
+      "notes": "Notas",
       "entry": "Partida",
       "bankAmount": "Monto al banco",
       "number": "Pago",
@@ -1875,9 +1891,8 @@
       "decidedBy": "Decidido por"
     },
     "employeePaymentForm": {
-      "title": "Pagar anticipo a empleado",
+      "title": "Preparar pago de anticipo a empleado",
       "subtitle": "Prepara el pago para que otra persona lo apruebe.",
-      "back": "Volver",
       "loading": "Cargando el anticipo…",
       "missingTitle": "Falta el anticipo",
       "missingBody": "Abra el anticipo del empleado y use «Registrar pago».",
@@ -1894,7 +1909,6 @@
     "employeePaymentPage": {
       "loading": "Cargando el pago…",
       "title": "Pago a empleado",
-      "back": "Volver a pagos a empleados",
       "subtitle": "Pago a {{employee}}",
       "approve": "Aprobar",
       "reject": "Rechazar",
@@ -1957,9 +1971,9 @@
       "dte": "DTE",
       "dteSeries": "Serie del DTE",
       "dteNumber": "Número del DTE",
-      "authorization": "Autorización del DTE (opcional)",
+      "authorization": "Número de autorización",
       "stockDate": "Fecha de salida de inventario",
-      "reason": "Motivo (opcional)",
+      "reason": "Motivo",
       "base": "Base",
       "vat": "IVA",
       "applied": "Aplicado a la factura",
@@ -1983,7 +1997,6 @@
     },
     "creditNotePage": {
       "loading": "Cargando la nota de crédito…",
-      "back": "Volver a las notas de crédito",
       "subtitle": "Nota de crédito de {{supplier}} sobre la factura {{invoice}}",
       "void": "Anular",
       "voidBarred": "Usted registró esta nota: debe anularla otra persona.",
@@ -2009,7 +2022,6 @@
     "creditNoteForm": {
       "title": "Registrar nota de crédito",
       "subtitle": "Un proveedor acredita bienes devueltos o un importe rebajado sobre una factura contabilizada.",
-      "back": "Volver",
       "loading": "Cargando la factura…",
       "missingTitle": "Falta la factura",
       "missingBody": "Abra una factura contabilizada y use «Registrar nota de crédito».",
@@ -2069,7 +2081,6 @@
     "voucherForm": {
       "title": "Nuevo comprobante de caja chica",
       "subtitle": "Lo que gastó de la caja, con su recibo o factura. No contabiliza: espera su reposición.",
-      "back": "Comprobantes",
       "loading": "Cargando sus fondos…",
       "noFundTitle": "No custodia ningún fondo activo",
       "noFundBody": "Solo el custodio de un fondo registra sus comprobantes. Pida a tesorería que lo nombre custodio.",
@@ -2085,7 +2096,6 @@
     },
     "voucherPage": {
       "loading": "Cargando el comprobante…",
-      "back": "Comprobantes",
       "title": "Comprobante {{n}} · {{fund}}",
       "discard": "Descartar",
       "discardedNote": "{{by}} lo descartó el {{when}}: {{reason}}",
@@ -2103,12 +2113,12 @@
       },
       "done": {
         "discarded": "Comprobante descartado."
-      }
+      },
+      "budgetNote": "Es solo un aviso: el comprobante se repone igual; el presupuesto de esta cuenta quedaría excedido."
     },
     "fundReportForm": {
       "title": "Reponer caja chica",
       "subtitle": "Los comprobantes abiertos del fondo se liquidan con un informe que aprueba otra persona.",
-      "back": "Fondo",
       "loading": "Cargando el fondo y sus comprobantes…",
       "missingTitle": "Falta el fondo",
       "missingBody": "Abra esta pantalla desde la página de un fondo de caja chica.",
@@ -2125,12 +2135,13 @@
       "below": "El fondo solo tiene Q {{available}} en libros y los comprobantes suman Q {{total}}.",
       "cancel": "Cancelar",
       "save": "Enviar a aprobación",
-      "done": "Informe {{number}} enviado a aprobación."
+      "done": "Informe {{number}} enviado a aprobación.",
+      "blockedPick": "Elija al menos un comprobante para presentar la liquidación.",
+      "blockedBelow": "El total supera el saldo del fondo: quite comprobantes hasta que alcance."
     },
     "fundRestoreForm": {
       "title": "Restituir caja chica",
       "subtitle": "Un pago al custodio por lo que falta para el monto autorizado, que aprueba otra persona.",
-      "back": "Fondo",
       "loading": "Cargando el fondo…",
       "missingTitle": "Falta el fondo",
       "missingBody": "Abra esta pantalla desde la página de un fondo de caja chica.",
@@ -2155,7 +2166,8 @@
       "emptyTitle": "No hay pagos a empleados",
       "emptyBody": "Un pago se prepara desde la página de un anticipo o de un fondo de caja chica.",
       "concept": "Concepto",
-      "salaryAdvance": "Anticipo de sueldo"
+      "salaryAdvance": "Anticipo de sueldo",
+      "nonePending": "No hay pagos a empleados pendientes de aprobación."
     },
     "cell": {
       "unassigned": "Sin asignar"
@@ -2168,7 +2180,6 @@
     "salaryAdvanceForm": {
       "title": "Anticipo extraordinario de sueldo",
       "subtitle": "Se registra el anticipo y se prepara su pago; otra persona lo aprueba.",
-      "back": "Volver a pagos a empleados",
       "backToBatches": "Volver a lotes de pago",
       "loading": "Cargando los datos del anticipo…",
       "payment": "Pago",
@@ -2205,6 +2216,24 @@
     "salaryAdvanceReference": {
       "subject": "Pago {{number}} a {{employee}} por Q {{total}}.",
       "frozen": "La referencia se puede cambiar hasta que la partida del pago se concilie con el banco o la nómina cuente el anticipo."
+    },
+    "origin": {
+      "employeeAdvance": "Anticipo a empleado",
+      "invoice": "Factura de proveedor",
+      "fund": "Fondo de caja chica",
+      "order": "Orden de compra",
+      "importFile": "Expediente de importación",
+      "payrollBatches": "Lotes de nómina"
+    },
+    "links": {
+      "supplier": "Ver el proveedor",
+      "employee": "Ver el empleado"
+    },
+    "showAll": "Ver todos",
+    "missing": {
+      "toAdvances": "Ir a anticipos a empleados",
+      "toInvoices": "Ir a las facturas contabilizadas",
+      "toFunds": "Ir a los fondos de caja chica"
     }
   }
 }

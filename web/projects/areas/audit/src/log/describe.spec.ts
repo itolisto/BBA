@@ -1,5 +1,5 @@
 import catalogue from '../../i18n/es.json';
-import { ENTITY_TYPES, recordText, severityTone } from './describe';
+import { ENTITY_TYPES, hasHistory, recordRoute, recordText, severityTone, summariseAgent } from './describe';
 
 describe('the words of an audit event', () => {
   it('names the record from the summary, or by its kind alone', () => {
@@ -118,5 +118,28 @@ describe('the words of an audit event', () => {
 
   it('gives each severity its tone', () => {
     expect([severityTone('INFO'), severityTone('WARNING'), severityTone('CRITICAL')]).toEqual(['neutral', 'warning', 'danger']);
+  });
+});
+
+describe('what the event dialog and the rows say about origin and record', () => {
+  it('summarises a user agent as browser and system', () => {
+    expect(
+      summariseAgent(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36'
+      )
+    ).toBe('Chrome 159 · macOS');
+    expect(
+      summariseAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0')
+    ).toBe('Edge 150 · Windows');
+    expect(summariseAgent(null)).toBeNull();
+    expect(summariseAgent('curl/8.0')).toBeNull();
+  });
+
+  it('opens the records it has a page for and offers history only where there is some', () => {
+    expect(recordRoute('journal_entry', 'abc')).toEqual(['/contabilidad/partidas', 'abc']);
+    expect(recordRoute('account', 'abc')).toBeNull();
+    expect(hasHistory('auth_session', 'abc')).toBe(false);
+    expect(hasHistory('journal_entry', null)).toBe(false);
+    expect(hasHistory('journal_entry', 'abc')).toBe(true);
   });
 });

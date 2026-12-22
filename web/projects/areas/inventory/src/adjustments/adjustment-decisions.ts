@@ -44,8 +44,7 @@ export class AdjustmentDecisions {
     const result = await firstValueFrom(
       this.dialog
         .open<AdjustmentApproveDialog, ApproveDialogData, ApproveResult>(AdjustmentApproveDialog, {
-          // Opened from a navy-workspace screen (ADR-0024, 1i): the navy look.
-          ...dialogSize('lg', { look: 'navy' }),
+          ...dialogSize('lg'),
           data: { adjustment },
           autoFocus: 'first-tabbable'
         })

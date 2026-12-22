@@ -194,7 +194,6 @@ export type CorrectionDialogResult = { readonly saved: CashSessionResponse } | {
           data-testid="confirm-correction"
           [label]="'sales.cash.correct.confirm' | translate"
           [loading]="saving()"
-          [disabled]="!ready()"
         />
       </mat-dialog-actions>
     </form>
@@ -289,12 +288,6 @@ export class CorrectionDialog implements OnInit {
   protected readonly kind = computed(() => {
     this.values();
     return this.form.controls.kind.value as CorrectionKind | null;
-  });
-  /** E3, step 2: the confirm button waits for a kind, an amount and a reason. */
-  protected readonly ready = computed(() => {
-    this.values();
-    const value = this.form.getRawValue();
-    return !!value.kind && value.amount !== null && value.reason.trim() !== '';
   });
   /** "Acreditado en su cuenta" once this correction posts, while the amount fits. */
   protected readonly after = computed(() => {

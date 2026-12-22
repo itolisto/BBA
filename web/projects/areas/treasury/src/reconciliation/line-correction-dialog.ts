@@ -12,6 +12,7 @@ import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, t
 import {
   BannerComponent,
   ButtonComponent,
+  ReasonComponent,
   type ComboOption,
   ComboboxComponent,
   DateInputComponent,
@@ -81,6 +82,7 @@ type Dimension = 'costCenterId' | 'businessLineId' | 'projectId';
     ReactiveFormsModule,
     BannerComponent,
     ButtonComponent,
+    ReasonComponent,
     ComboboxComponent,
     DateInputComponent,
     FieldComponent,
@@ -197,6 +199,7 @@ type Dimension = 'costCenterId' | 'businessLineId' | 'projectId';
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
+        <bba-reason data-testid="save-block" [text]="block()" />
         <bba-button variant="text" [label]="'treasury.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
@@ -326,6 +329,13 @@ export class LineCorrectionDialog implements OnInit {
   protected readonly window = computed(() => {
     const deposit = this.deposit();
     return deposit ? documentWindow({ min: this.data.min, max: this.data.max }, deposit.depositDate) : null;
+  });
+  /** Why "save" waits (states.md, "Disabled with a reason"): the first thing missing. */
+  protected readonly block = computed<string | null>(() => {
+    this.values();
+    if (!this.proposal() || !('kind' in this.proposal()!)) return 'treasury.dialog.block.pick';
+    if (this.form.controls.reason.value.trim() === '') return 'treasury.dialog.block.reason';
+    return null;
   });
   protected readonly ready = computed(() => {
     this.values();

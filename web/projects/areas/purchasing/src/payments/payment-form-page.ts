@@ -15,7 +15,7 @@ import { CoaApi } from '@bba/api/coa';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -38,6 +38,7 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom, startWith } from 'rxjs';
 import { fieldPath } from '../order-rules';
 import { PaymentNotes } from './payment-notes';
@@ -199,6 +200,12 @@ export class PaymentFormPage implements OnInit {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/pagos',
+    label: this.translate.instant('purchasing.payments.title') as string
+  });
   private readonly destroy = inject(DestroyRef);
 
   protected readonly today = todayInGuatemala();
@@ -629,10 +636,6 @@ export class PaymentFormPage implements OnInit {
     return formatDate(iso);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/compras/pagos']);
-  }
-
   /** "Enviar a aprobación": checks the form, asks (the payment goes to a finance manager), then prepares it. */
   protected async save(): Promise<void> {
     if (this.saving()) return;
@@ -744,7 +747,7 @@ export class PaymentFormPage implements OnInit {
       this.key.renew();
       this.sentBody = null;
       this.toast.success('purchasing.paymentForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/pagos', saved.id]);
+      void this.router.navigate(['/compras/pagos', saved.id], carryOrigin(this.backTo));
     } catch (error) {
       await this.refused(toApiError(error));
     } finally {

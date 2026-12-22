@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import type { CashSessionResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
 import { type ApiError, toApiError } from '@bba/core';
 import {
@@ -11,6 +12,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -18,6 +20,7 @@ import {
   dialogSize,
   formatMoney
 } from '@bba/ui';
+import { loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { idFilterOf } from '../sale-rules';
@@ -36,8 +39,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 @Component({
   selector: 'bba-cash-desk-page',
   imports: [
-    RouterLink,
     PageHeaderComponent,
+    ReasonComponent,
     ButtonComponent,
     SelectComponent,
     SpinnerComponent,
@@ -50,13 +53,21 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   template: `
     <bba-page-header [title]="'sales.cash.desk.title' | translate" [subtitle]="'sales.cash.desk.subtitle' | translate">
       <div actions class="header-actions">
-        <a class="link" data-testid="my-sessions" routerLink="/ventas/caja/sesiones">{{ 'sales.cash.desk.mySessions' | translate }}</a>
-        @if (load().state === 'ready') {
+        <bba-reason [text]="otherBranchBlock()" />
+        <bba-button
+          variant="outlined"
+          icon="history"
+          data-testid="my-sessions"
+          [label]="'sales.cash.desk.mySessions' | translate"
+          (clicked)="mySessions()"
+        />
+        @if (load().state === 'ready' && sessions().length > 0) {
           <bba-button
-            [variant]="sessions().length === 0 ? 'filled' : 'outlined'"
+            variant="outlined"
             icon="point_of_sale"
             data-testid="open-session"
-            [label]="(sessions().length === 0 ? 'sales.cash.open.action' : 'sales.cash.open.another') | translate"
+            [label]="'sales.cash.open.another' | translate"
+            [disabled]="otherBranchBlock() !== null"
             (clicked)="open()"
           />
         }
@@ -77,7 +88,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             data-testid="no-open-session"
             [title]="'sales.cash.desk.emptyTitle' | translate"
             [body]="'sales.cash.desk.emptyBody' | translate"
-          />
+          >
+            <bba-button
+              variant="filled"
+              icon="point_of_sale"
+              data-testid="open-session"
+              [label]="'sales.cash.open.action' | translate"
+              (clicked)="open()"
+            />
+          </bba-empty-state>
         } @else {
           @if (sessions().length > 1) {
             <bba-select
@@ -105,11 +124,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-3);
-    }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
+      gap: var(--space-2);
     }
     .branch {
       max-width: 24rem;
@@ -120,6 +135,7 @@ export class CashDeskPage implements OnInit {
   readonly sucursal = input<string | undefined>();
 
   private readonly api = inject(PosApi);
+  private readonly dim = inject(DimApi);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
@@ -137,6 +153,10 @@ export class CashDeskPage implements OnInit {
       label: `${session.branch.code} ${session.branch.name} · ${session.number}`
     }))
   );
+  /** The number of active branches where the user holds no open session (`null` until known). */
+  private readonly branchesLeft = signal<number | null>(null);
+  /** GAP-SALES-04: "Abrir caja en otra sucursal" says why it cannot be offered, instead of opening a dialog with no branch. */
+  protected readonly otherBranchBlock = computed(() => (this.branchesLeft() === 0 ? 'sales.cash.open.noOtherBranch' : null));
   private readonly chosen = signal<string | null>(null);
   protected readonly current = computed(() => {
     const sessions = this.sessions();
@@ -157,14 +177,30 @@ export class CashDeskPage implements OnInit {
     try {
       this.load.set({ state: 'ready', sessions: await myOpenSessions(this.api) });
       this.branch.setValue(this.current()?.branch.id ?? null, { emitEvent: false });
+      void this.countBranchesLeft();
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  private async countBranchesLeft(): Promise<void> {
+    try {
+      const held = new Set(this.sessions().map((session) => session.branch.id));
+      const branches = (await loadDimensionOptions(this.dim)).branches;
+      this.branchesLeft.set(branches.filter((branch) => !held.has(branch.value)).length);
+    } catch {
+      // Unknown: the button stays offered and the dialog says what is missing.
+      this.branchesLeft.set(null);
     }
   }
 
   /** A session closed here (or in another tab) is no longer the cashier's open one: its page shows how it closed. */
   protected followed(session: CashSessionResponse): void {
     if (session.status !== 'ABIERTA') void this.router.navigate(['/ventas/caja', session.id]);
+  }
+
+  protected mySessions(): void {
+    void this.router.navigate(['/ventas/caja/sesiones']);
   }
 
   protected async open(): Promise<void> {

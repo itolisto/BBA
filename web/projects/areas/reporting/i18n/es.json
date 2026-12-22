@@ -2,12 +2,12 @@
   "reporting": {
     "accountInactive": "Inactiva",
     "menu": {
-      "trialBalance": "Balance de comprobación",
+      "trialBalance": "Balanza de comprobación",
       "journalBook": "Libro diario",
-      "generalLedger": "Mayor general",
+      "generalLedger": "Libro mayor",
       "incomeStatement": "Estado de resultados",
       "balanceSheet": "Balance general",
-      "equityChanges": "Cambios en el patrimonio",
+      "equityChanges": "Estado de cambios en el patrimonio",
       "purchaseBook": "Libro de compras",
       "salesBook": "Libro de ventas",
       "resultByRegion": "Resultado por región",
@@ -19,17 +19,17 @@
       "controlPanel": "Panel de control",
       "management": "Gerencia",
       "businessLineProfitability": "Rentabilidad por línea de negocio",
-      "cashFlowStatement": "Flujo de efectivo",
+      "cashFlowStatement": "Estado de flujo de efectivo",
       "purchaseHistory": "Historial de compras",
       "replenishment": "Reabastecimiento",
       "purchasesBySupplier": "Compras por proveedor",
       "vatWithheld": "Retenciones de IVA recibidas",
       "budgetControl": "Control presupuestario",
-      "budgetApprovals": "Aprobación",
-      "budgetMaintenance": "Mantenimiento",
+      "budgetApprovals": "Aprobación de presupuesto",
+      "budgetMaintenance": "Presupuesto vigente",
       "budgetRevisions": "Ampliaciones o disminuciones",
       "budgetReservations": "Reservas y compromisos",
-      "budgetSimulation": "Simulación"
+      "budgetSimulation": "Simulación de presupuesto"
     },
     "month": {
       "1": "Enero",
@@ -65,6 +65,7 @@
       "print": "Imprimir",
       "preliminary": "Preliminar",
       "preliminaryNote": "PRELIMINAR: pendiente de revisión del contador",
+      "preliminaryTip": "Pendiente de revisión del contador: las cifras pueden cambiar hasta que las confirme.",
       "year": "Año",
       "fromMonth": "Desde el mes",
       "toMonth": "Hasta el mes",
@@ -103,6 +104,9 @@
       }
     },
     "trialBalance": {
+      "tips": {
+        "closingEntry": "Movimientos del asiento de cierre del ejercicio. Está vacío hasta que ese asiento se contabiliza."
+      },
       "title": "Balanza de comprobación",
       "subtitle": "Saldo inicial, movimientos y saldo final de cada cuenta",
       "openingDebit": "Inicial deudor",
@@ -149,11 +153,13 @@
       "noChartBody": "Para elegir una cuenta necesita el permiso de lectura del plan de cuentas. Pídalo a un administrador.",
       "scope": {
         "label": "Alcance",
+        "hint": "Una cuenta muestra todos sus movimientos; un rango o todas, un bloque por cuenta.",
         "account": "Una cuenta",
         "all": "Todas las cuentas",
         "activity": "Con saldo o movimiento",
         "range": "Rango de cuentas"
       },
+      "needAccount": "Elija una cuenta para descargar o imprimir.",
       "idle": "Sin movimiento · saldo anterior = saldo final",
       "codeFrom": "Desde el código",
       "codeTo": "Hasta el código",
@@ -247,6 +253,10 @@
     },
     "purchaseBook": {
       "title": "Libro de compras",
+      "subtitle": "Facturas de proveedor del mes como las pide SAT: base, IVA y crédito fiscal",
+      "tips": {
+        "noCredit": "IVA de la factura que no da derecho a crédito fiscal, por ejemplo el de un gasto no deducible o de una factura sin los requisitos de SAT."
+      },
       "period": "REGISTRO DE COMPRAS · OPERACIÓN DEL MES · {{from}} AL {{to}}",
       "month": "Mes",
       "date": "Fecha",
@@ -310,10 +320,10 @@
       "cost": "Costos",
       "expenses": "Gastos",
       "financial": "Financieros",
-      "result": "Resultado",
+      "result": "Resultado antes de ISR",
       "unassigned": "Sin asignar",
       "inactive": "Inactivo",
-      "grandTotal": "GRAN TOTAL",
+      "grandTotal": "Total",
       "noIncome": "No hay ingresos en el rango: la participación no se calcula.",
       "chartName": "{{title}}, {{range}}",
       "chartEmpty": "Sin resultados en el rango."
@@ -327,7 +337,11 @@
       "netSales": "Ventas netas",
       "costOfSales": "Costo de ventas",
       "operatingExpenses": "Gastos de operación",
-      "result": "Resultado",
+      "result": "Resultado antes de ISR",
+      "tips": {
+        "results": "Resultado operativo: utilidad bruta menos gastos de operación. Resultado antes de ISR: el resultado operativo más otros ingresos y productos financieros, menos gastos financieros. Margen bruto: utilidad bruta entre ventas netas. Margen neto: resultado antes de ISR entre ventas netas.",
+        "level": "Sano, Atención o Riesgo según el umbral de cada cifra. Margen bruto: 20 % y 12 %. Margen neto: 10 % y 5 %. Liquidez corriente: 1,20 y 0,90. Prueba ácida: 0,85 y 0,65. Sano alcanza el primer umbral; Atención, el segundo; Riesgo queda por debajo."
+      },
       "grossMargin": "Margen bruto",
       "netMargin": "Margen neto",
       "currentAssets": "Activo corriente",
@@ -338,7 +352,7 @@
       "operatingResult": "Resultado operativo",
       "operatingMargin": "Margen operativo",
       "grossProfit": "Utilidad bruta",
-      "resultBeforeTax": "Resultado antes de impuestos"
+      "resultBeforeTax": "Resultado antes de ISR"
     },
     "home": {
       "title": "Inicio ejecutivo",
@@ -364,7 +378,7 @@
       "seePayables": "Ver antigüedad de cuentas por pagar",
       "seeAlso": "Ver también",
       "controlCentre": "Centro de control",
-      "byLine": "Resultado por línea de negocio",
+      "byLine": "Rentabilidad por línea de negocio",
       "boards": {
         "control-panel": "Panel de control",
         "board": "Junta directiva",
@@ -381,7 +395,7 @@
       "cutMonth": "{{month}} (al {{day}})",
       "cutNote": "*{{month}}: hasta el {{day}}",
       "budgetNetSales": "Presupuesto ventas",
-      "budgetResult": "Presupuesto resultado"
+      "budgetResult": "Presupuesto resultado antes de ISR"
     },
     "pending": {
       "heading": "Por atender",
@@ -453,10 +467,10 @@
       "regions": "Ventas netas por región, {{range}}",
       "region": "Región",
       "share": "% participación",
-      "result": "Resultado",
+      "result": "Resultado antes de ISR",
       "unassigned": "Sin asignar",
       "inactive": "Inactiva",
-      "grandTotal": "GRAN TOTAL",
+      "grandTotal": "Total",
       "budget": {
         "heading": "Presupuesto de ventas netas",
         "version": "Versión {{number}} en vigor",
@@ -472,11 +486,12 @@
         "month": "Presupuesto del mes",
         "variationMonth": "Variación del mes"
       },
-      "byLine": "Desempeño por línea de negocio"
+      "byLine": "Rentabilidad por línea de negocio"
     },
     "controls": {
       "title": "Centro de control",
       "subtitle": "Al {{date}}",
+      "lead": "Lo que falta para cerrar cada mes y los documentos que esperan una decisión, al {{date}}.",
       "loading": "Cargando el centro de control…",
       "periods": "Períodos {{year}}",
       "month": "Mes",
@@ -484,8 +499,8 @@
       "closedOn": "Cerrado el {{date}}",
       "close": "Cierre",
       "holds": {
-        "one": "1 documento impide el cierre",
-        "other": "{{count}} documentos impiden el cierre"
+        "one": "1 documento por resolver para cerrar",
+        "other": "{{count}} documentos por resolver para cerrar"
       },
       "periodStatus": {
         "OPEN": "Abierto",
@@ -635,7 +650,13 @@
       "previousAuthorized": "Autorizado {{year}}",
       "previousActual": "Real {{year}}",
       "cells": "{{count}} celdas",
-      "result": "Resultado",
+      "basis": "Cifras de costo y gasto: lo que el presupuesto autoriza consumir.",
+      "statesLabel": "Celdas por estado",
+      "totalCostExpense": "Total costo y gasto",
+      "tips": {
+        "basis": "Solo cuentan las celdas de costo y gasto (el lado del débito), porque son las que consumen presupuesto. Las celdas de ingreso no entran en estas cifras. Los estados de abajo cuentan celdas; la tabla califica grupos, por eso pueden diferir."
+      },
+      "result": "Resultado antes de ISR",
       "empty": "Sin celdas para estos filtros y meses.",
       "noAlerts": "Ninguna celda del lado del débito está en alerta en estos meses.",
       "accountFilter": "Cuenta: {{account}}",
@@ -656,7 +677,11 @@
     },
     "budgets": {
       "title": "Presupuestos",
-      "subtitle": "El presupuesto anual por cuenta, en versiones que aprueba otra persona",
+      "subtitle": "El presupuesto anual por cuenta, en versiones que aprueba otra persona. Una versión nueva reemplaza todo el presupuesto; para ajustar solo algunas cuentas use Ampliaciones o disminuciones.",
+      "tips": {
+        "glossary": "Versión: el presupuesto completo del año, que aprueba otra persona. Segmento: un ajuste de algunas cuentas al presupuesto vigente, que se aprueba y se une a una nueva versión. Celda: una cuenta con su centro de costo y su línea de negocio. Vigente: la versión aprobada que rige hoy. Original: la primera versión aprobada del año.",
+        "how": "Cambie todo el presupuesto con una versión nueva; ajuste solo algunas celdas con un segmento en Ampliaciones o disminuciones."
+      },
       "year": "Año",
       "status": "Estado",
       "allStatuses": "Todos los estados",
@@ -684,9 +709,16 @@
         "reason": "Motivo de la modificación",
         "confirm": "Modificar presupuesto"
       },
-      "statement": "Estado de resultados"
+      "statement": "Resultados vs. presupuesto"
     },
     "budgetPage": {
+      "needSave": "Guarde los cambios para poder enviar la versión a aprobación.",
+      "needLines": "Agregue al menos una cuenta para poder enviar la versión a aprobación.",
+      "onlyChanges": "Solo cambios",
+      "comparedWith": "Comparado con la versión {{number}}, de la que se copió esta.",
+      "difference": "Diferencia vs. versión {{number}}",
+      "was": "antes {{amount}}",
+      "lockLegend": "Mes cerrado: su presupuesto ya no cambia.",
       "loading": "Cargando la versión del presupuesto…",
       "back": "Presupuestos",
       "title": "Presupuesto {{year}} · versión {{number}}",
@@ -757,6 +789,7 @@
           "title": "¿Rechazar el presupuesto {{year}}, versión {{number}}?",
           "message": "Vuelve a borrador a quien la preparó, con el motivo, para que la corrija y la envíe de nuevo.",
           "reason": "Motivo del rechazo",
+          "hint": "Obligatorio: lo verá quien preparó la versión.",
           "confirm": "Rechazar"
         },
         "discard": {
@@ -775,7 +808,7 @@
       "costCenter": "Centro de costo",
       "businessLine": "Línea de negocio",
       "unassigned": "Sin asignar",
-      "statement": "Estado de resultados",
+      "statement": "Resultados vs. presupuesto",
       "goal": {
         "heading": "Meta anual de utilidad",
         "label": "Meta de resultado antes de ISR",
@@ -793,7 +826,7 @@
       "line": "Línea de negocio",
       "operatingExpenses": "Gastos operativos",
       "margin": "Margen",
-      "unassigned": "Sin línea asignada",
+      "unassigned": "Sin asignar",
       "total": "Total"
     },
     "panel": {
@@ -805,7 +838,7 @@
       },
       "receivables": "Cuentas por cobrar a clientes",
       "inventory": "Inventario valorizado",
-      "byLine": "Actividad por línea de negocio",
+      "byLine": "Rentabilidad por línea de negocio",
       "months": "Evolución de la operación",
       "period": "Período",
       "grossProfit": "Utilidad bruta",
@@ -819,6 +852,9 @@
       "stockAlertsCaption": "Productos en o bajo su mínimo, todas las sucursales",
       "seeLowStock": "Ver existencias bajas",
       "criticalEvents": "Eventos críticos en el período",
+      "tips": {
+        "critical": "Un evento crítico es el que mueve dinero o cierra la contabilidad: cierres y reaperturas de período, anulaciones de venta y diferencias o depósitos no acreditados en caja. La bitácora los conserva siempre."
+      },
       "seeCritical": "Ver en la bitácora"
     },
     "management": {
@@ -861,7 +897,7 @@
     "matrix": {
       "title": "Rentabilidad por línea de negocio",
       "loading": "Cargando la rentabilidad por línea de negocio…",
-      "unassigned": "Sin línea asignada",
+      "unassigned": "Sin asignar",
       "total": "Total",
       "lineFilter": "Línea de negocio",
       "allLines": "Todas las líneas",
@@ -1030,11 +1066,15 @@
       "PRODUCT_COSTS": "Costos de productos",
       "SERVICE_COSTS": "Costos de servicios y arrendamientos",
       "OTHER_COSTS": "Otros costos comerciales",
-      "OPERATING_612": "Gastos de operación (612)",
+      "OPERATING_612": "Gastos de operación",
       "OTHER_EXPENSES": "Otros gastos clasificados en 6"
     },
     "vatWithheld": {
       "title": "Retenciones de IVA recibidas",
+      "subtitle": "Constancias de retención de IVA que le entregaron clientes y procesadores de tarjeta",
+      "tips": {
+        "certificate": "Número de la constancia que entregó quien retuvo el IVA. Sin constancia, el IVA retenido todavía no se puede acreditar."
+      },
       "period": "IVA RETENIDO A LA EMPRESA · {{from}} AL {{to}}",
       "month": "Mes",
       "receipts": "Cobros",
@@ -1075,8 +1115,11 @@
       "setAt": "Fecha"
     },
     "segments": {
+      "needScope": "Escriba el alcance (qué parte del presupuesto cambia) para crear el segmento.",
+      "nothingWaitsTitle": "Nada espera aprobación en {{year}}",
+      "nothingWaitsBody": "Cuando alguien envíe una versión o un segmento, aparecerá aquí.",
       "title": {
-        "approval": "Aprobación",
+        "approval": "Aprobación de presupuesto",
         "revisions": "Ampliaciones o disminuciones"
       },
       "subtitle": {
@@ -1155,6 +1198,7 @@
           "title": "¿Rechazar el segmento {{number}} del presupuesto {{year}}?",
           "message": "Vuelve a borrador a quienes lo prepararon, con el motivo, para que lo corrijan y lo envíen de nuevo.",
           "reason": "Motivo del rechazo",
+          "hint": "Obligatorio: lo verán quienes prepararon el segmento.",
           "confirm": "Rechazar"
         },
         "discard": {
@@ -1172,8 +1216,8 @@
       }
     },
     "maintenance": {
-      "title": "Mantenimiento",
-      "subtitle": "El presupuesto vigente celda por celda y la versión de la que viene",
+      "title": "Presupuesto vigente",
+      "subtitle": "El presupuesto vigente, solo para consultarlo, celda por celda. Para cambiarlo use una versión nueva o Ampliaciones o disminuciones",
       "revisions": "Ampliaciones o disminuciones",
       "loading": "Cargando el presupuesto vigente…",
       "allLines": "Todas las líneas",
@@ -1207,7 +1251,7 @@
       "emptyBody": "Una reserva aparta un monto de una celda del presupuesto para un documento que viene.",
       "month": "Mes",
       "allMonths": "Todos los meses",
-      "cell": "Celda",
+      "cell": "Cuenta y dimensiones",
       "document": "Documento",
       "amount": "Monto",
       "counted": "Comprometido",
@@ -1268,7 +1312,10 @@
     "budgetStatement": {
       "title": "Estado de resultados del presupuesto",
       "subtitle": "El presupuesto del año como estado de resultados, junto a lo real y al original, y su meta anual de utilidad",
-      "back": "Plan operativo",
+      "favourable": "A favor",
+      "unfavourable": "En contra",
+      "FAVOURABLE": "A favor",
+      "UNFAVOURABLE": "En contra",
       "version": "Versión",
       "inForce": "Versión vigente",
       "versionItem": "Versión {{number}} · {{status}}",
@@ -1294,7 +1341,7 @@
       }
     },
     "simulation": {
-      "title": "Simulación",
+      "title": "Simulación de presupuesto",
       "subtitle": "Parta de lo real del año anterior, pruebe un ajuste y vea los doce meses de cada cuenta antes de guardar",
       "unassigned": "Sin asignar",
       "cell": "Cuenta, centro de costo y línea de negocio",

@@ -2,24 +2,25 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { SupplierCreditNoteResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
   ErrorStateComponent,
-  type KeyValueItem,
-  KeyValueComponent,
-  PageHeaderComponent,
-  SpinnerComponent,
-  StatusTagComponent,
-  TableComponent,
-  ToastService,
   formatDate,
   formatInstant,
   formatMoney,
-  quantityText
+  KeyValueComponent,
+  type KeyValueItem,
+  PageHeaderComponent,
+  quantityText,
+  ReasonComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  TableComponent,
+  ToastService
 } from '@bba/ui';
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -48,7 +49,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -57,16 +59,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'purchasing.creditNotePage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.creditNotes.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.creditNotePage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.creditNotes.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (note(); as n) {
           <bba-page-header
+            [back]="backTo"
             [title]="n.number"
             [subtitle]="'purchasing.creditNotePage.subtitle' | translate: { supplier: n.supplier.legalName, invoice: n.invoice.number }"
           >
@@ -74,7 +73,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <bba-status-tag data-testid="credit-note-status" [tone]="tone()" [label]="statusLabel(n.status)" />
             </div>
             <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.creditNotePage.back' | translate" (clicked)="back()" />
               @if (voidAction().show) {
                 <bba-button
                   variant="outlined"
@@ -93,7 +91,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-banner tone="warning" data-testid="refusal-advice">{{ advised.key | translate: advised.params }}</bba-banner>
           }
           @if (barred()) {
-            <p class="text-secondary barred" data-testid="barred">{{ 'purchasing.creditNotePage.voidBarred' | translate }}</p>
+            <bba-reason data-testid="barred" [text]="'purchasing.creditNotePage.voidBarred'" />
           }
           @if (n.status === 'ANULADA') {
             <bba-banner tone="info" data-testid="voided-note">{{
@@ -112,9 +110,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt class="text-caption">{{ 'purchasing.creditNote.entry' | translate }}</dt>
                   <dd>
                     @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', n.entry.id]">{{
-                        n.entry.number
-                      }}</a>
+                      <a
+                        class="mono link"
+                        data-testid="entry-link"
+                        [routerLink]="['/contabilidad/partidas', n.entry.id]"
+                        [state]="origin.from()"
+                        >{{ n.entry.number }}</a
+                      >
                     } @else {
                       <span class="mono" data-testid="entry-number">{{ n.entry.number }}</span>
                     }
@@ -125,9 +127,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'purchasing.creditNotePage.reversal' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                          reversal.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="reversal-link"
+                          [routerLink]="['/contabilidad/partidas', reversal.id]"
+                          [state]="origin.from()"
+                          >{{ reversal.number }}</a
+                        >
                       } @else {
                         <span class="mono">{{ reversal.number }}</span>
                       }
@@ -224,10 +230,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-variant-numeric: tabular-nums;
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class CreditNotePage {
@@ -237,6 +239,12 @@ export class CreditNotePage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/notas-de-credito',
+    label: this.translate.instant('purchasing.creditNotes.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
 
@@ -300,10 +308,6 @@ export class CreditNotePage {
 
   protected quantity(thousandths: number): string {
     return quantityText(thousandths);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/compras/notas-de-credito']);
   }
 
   protected async reload(): Promise<void> {

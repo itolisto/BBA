@@ -6,31 +6,32 @@ import { Router, RouterLink } from '@angular/router';
 import type { IsrWithholdingList, IsrWithholdingResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
   CardComponent,
-  type ComboOption,
   ComboboxComponent,
+  type ComboOption,
+  dialogSize,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  formatDate,
+  formatMoney,
+  InfoTipComponent,
   KpiTileComponent,
   PageHeaderComponent,
   SearchComponent,
-  type SelectOption,
   SelectComponent,
+  type SelectOption,
   SortHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
   ToastService,
-  type ToggleOption,
-  dialogSize,
-  formatDate,
-  formatMoney,
-  todayInGuatemala
+  todayInGuatemala,
+  type ToggleOption
 } from '@bba/ui';
 import { loadSuppliers, supplierOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -85,7 +86,8 @@ const SIZE = 50;
     ErrorStateComponent,
     EmptyStateComponent,
     StatusTagComponent,
-    TranslatePipe
+    TranslatePipe,
+    InfoTipComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -236,9 +238,13 @@ const SIZE = 50;
                   <td class="cell-nowrap">{{ date(row.withholdingDate) }}</td>
                   <td class="cell-nowrap hide-xs">
                     @if (row.paymentId) {
-                      <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', row.paymentId]">{{
-                        row.paymentNumber
-                      }}</a>
+                      <a
+                        class="mono link"
+                        data-testid="payment-link"
+                        [routerLink]="['/compras/pagos', row.paymentId]"
+                        [state]="origin.from()"
+                        >{{ row.paymentNumber }}</a
+                      >
                     } @else {
                       <span class="caption text-secondary" data-testid="at-application">{{
                         'purchasing.isr.atApplication' | translate
@@ -247,14 +253,17 @@ const SIZE = 50;
                   </td>
                   <th scope="row" class="supplier-cell">
                     <span class="block">{{ row.supplier.legalName }}</span>
-                    <span class="caption text-secondary mono">{{ row.invoice.number }}</span>
                   </th>
                   <td class="mono hide-xs">{{ row.supplier.nit ?? '—' }}</td>
                   <td class="mono cell-nowrap hide-xs">
                     @if (canInvoices) {
-                      <a class="link" data-testid="invoice-link" [routerLink]="['/compras/facturas', row.invoice.id]">{{
-                        row.invoice.number
-                      }}</a>
+                      <a
+                        class="link"
+                        data-testid="invoice-link"
+                        [routerLink]="['/compras/facturas', row.invoice.id]"
+                        [state]="origin.from()"
+                        >{{ row.invoice.number }}</a
+                      >
                     } @else {
                       {{ row.invoice.number }}
                     }
@@ -264,6 +273,7 @@ const SIZE = 50;
                     <span class="cell-nowrap">{{ money(row.amount) }}</span>
                     @if (row.adjusted) {
                       <bba-status-tag data-testid="withholding-adjusted" tone="warning" [label]="'purchasing.isr.adjusted' | translate" />
+                      <bba-info-tip text="purchasing.isr.adjustedTip" [topic]="'purchasing.isr.adjusted' | translate" />
                     }
                   </td>
                   <td class="cell-nowrap hide-xs" data-testid="withholding-due">
@@ -296,7 +306,9 @@ const SIZE = 50;
                   </td>
                   <td class="cell-nowrap hide-xs">
                     @if (row.satPayment; as sat) {
-                      <a class="mono link" data-testid="sat-link" [routerLink]="['/compras/pagos-sat', sat.id]">{{ sat.number }}</a>
+                      <a class="mono link" data-testid="sat-link" [routerLink]="['/compras/pagos-sat', sat.id]" [state]="origin.from()">{{
+                        sat.number
+                      }}</a>
                     } @else {
                       <span class="text-secondary">—</span>
                     }
@@ -364,10 +376,6 @@ const SIZE = 50;
       display: block;
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .supplier-cell {
       font-weight: var(--font-weight-regular);
     }
@@ -386,6 +394,7 @@ export class IsrWithholdingsPage implements OnInit {
   private readonly suppliers = inject(SupApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
   private readonly dialog = inject(MatDialog);
@@ -514,12 +523,12 @@ export class IsrWithholdingsPage implements OnInit {
   }
 
   protected goToSatPayments(): void {
-    void this.router.navigate(['/compras/pagos-sat']);
+    void this.origin.open(this.router.createUrlTree(['/compras/pagos-sat']));
   }
 
   /** UC-PAY-020: "Pagar a SAT" opens the preparation on the month. */
   protected payMonth(month: string): void {
-    void this.router.navigate(['/compras/pagos-sat/nuevo'], { queryParams: { mes: monthOf(month) } });
+    void this.origin.open(this.router.createUrlTree(['/compras/pagos-sat/nuevo'], { queryParams: { mes: monthOf(month) } }));
   }
 
   /** UC-PAY-017: the dialog answers the saved row, or `'reload'` when the row changed elsewhere. */

@@ -9,6 +9,7 @@ import {
   ButtonComponent,
   DateInputComponent,
   EmptyStateComponent,
+  InfoTipComponent,
   ErrorStateComponent,
   FiltersBarComponent,
   PrintHeaderComponent,
@@ -48,6 +49,7 @@ const BOOK_PATH = '/api/v1/fixed-assets/book';
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -161,6 +163,7 @@ const BOOK_PATH = '/api/v1/fixed-assets/book';
                     <tr class="difference" data-testid="class-difference" [attr.data-agrees]="agrees(group)">
                       <th scope="row" colspan="4">
                         {{ 'assets.book.difference' | translate }}
+                        <bba-info-tip text="assets.book.differenceTip" [topic]="'assets.book.difference' | translate" />
                         <bba-status-tag
                           [tone]="agrees(group) ? 'success' : 'warning'"
                           [label]="(agrees(group) ? 'assets.book.agrees' : 'assets.book.differs') | translate"

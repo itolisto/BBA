@@ -8,7 +8,22 @@
     },
     "series": {
       "title": "Series de numeración",
-      "subtitle": "El último número que tomó cada tipo de documento en el año",
+      "subtitle": "Cada tipo de documento y partida, el último número que tomó en el año y cuántos se emitieron. Solo se consulta: cada documento toma su número al guardarse.",
+      "search": "Buscar por código, nombre o número",
+      "tips": {
+        "type": "El código es el prefijo que lleva el número del documento: DI-2026-000418 es una partida de diario (DI), la 418 del 2026.",
+        "count": "Cuántos números de este tipo se han entregado en el año. El contador solo avanza: un número entregado no se vuelve a usar."
+      },
+      "groups": {
+        "entries": "Partidas contables",
+        "purchasing": "Compras, proveedores y anticipos",
+        "sales": "Ventas, clientes y cajas",
+        "inventory": "Inventario y precios",
+        "assets": "Activos fijos",
+        "payroll": "Nómina y personal",
+        "association": "Asociación",
+        "other": "Otros"
+      },
       "previousYear": "Año anterior",
       "nextYear": "Año siguiente",
       "loading": "Cargando series…",
@@ -19,7 +34,8 @@
         "AF": "Activo fijo",
         "AJ": "Partida de ajuste",
         "AJI": "Ajuste de inventario",
-        "ANT": "Anticipo",
+        "AEM": "Anticipo a empleado",
+        "ANT": "Anticipo a proveedor o de importación",
         "AP": "Partida de apertura",
         "CAJ": "Caja",
         "CLI": "Cliente",
@@ -95,6 +111,13 @@
       "inactive": "Inactivo",
       "notSet": "Por definir",
       "overLimit": "1 000+",
+      "more": "Más",
+      "moreActions": "Más acciones de {{code}} · {{name}}",
+      "tips": {
+        "usage": "Líneas de partida que usan este valor. Con movimientos solo se puede inactivar; eliminar se ofrece cuando nada lo usa.",
+        "branches": "Sucursales de la región, activas o no. Una región con sucursales no se puede eliminar.",
+        "legacyCode": "El código que la empresa usaba en su sistema anterior; sirve para buscar la línea por ese código."
+      },
       "edit": "Editar",
       "deactivate": "Inactivar",
       "reactivate": "Reactivar",
@@ -168,6 +191,7 @@
         "codeShape": "El código lleva {{length}} dígitos.",
         "codeOutsideRegion": "El código de la sucursal debe empezar con {{region}}, el de su región.",
         "inRegion": "Región {{code}} · {{name}}",
+        "ownerHint": "Área o puesto a cargo; texto libre.",
         "noDepartment": "Sin departamento",
         "noEstablishment": "Sin establecimiento",
         "establishmentHint": "El establecimiento con que la sucursal emite sus documentos FEL. Solo los activos.",
@@ -175,7 +199,13 @@
       },
       "deactivateConfirm": {
         "title": "¿Inactivar {{code}} · {{name}}?",
-        "message": "Las líneas que ya lo llevan lo conservan; ninguna línea nueva podrá usarlo hasta que se reactive.",
+        "messages": {
+          "region": "La región queda inactiva. Sus sucursales no cambian: siguen con su estado actual. Puede reactivarla después.",
+          "branch": "Las líneas de partida que ya la llevan la conservan; ninguna línea nueva podrá usarla hasta que se reactive.",
+          "costCenter": "Las líneas de partida que ya lo llevan lo conservan; ninguna línea nueva podrá usarlo hasta que se reactive.",
+          "businessLine": "Las líneas de partida que ya la llevan la conservan; ninguna línea nueva podrá usarla hasta que se reactive.",
+          "project": "Las líneas de partida que ya lo llevan lo conservan; ninguna línea nueva podrá usarlo hasta que se reactive."
+        },
         "confirm": "Inactivar"
       },
       "deleteConfirm": {
@@ -188,10 +218,14 @@
       "reactivated": "{{code}} · {{name}} reactivado",
       "deleted": "{{code}} · {{name}} eliminado",
       "structure": {
-        "ofTotal": "activos de {{total}}",
+        "readOnly": "Resumen de solo lectura. Para agregar o cambiar algo, use las otras pestañas.",
+        "allActive": "todos activos",
+        "oneInactive": "1 inactivo",
+        "manyInactive": "{{count}} inactivos",
         "departments": "Departamentos",
         "departmentsNote": "con alguna sucursal",
-        "branchCount": "{{count}} sucursal(es)",
+        "oneBranch": "1 sucursal",
+        "branchCount": "{{count}} sucursales",
         "noBranches": "Esta región todavía no tiene sucursales."
       },
       "departments": {
@@ -231,13 +265,13 @@
         "unsaved": "Todavía no se han guardado los datos de la empresa. Escriba la razón social, el NIT y la dirección fiscal.",
         "legalName": "Razón social",
         "tradeName": "Nombre comercial",
-        "optional": "Opcional",
         "nit": "NIT",
         "nitHint": "Con o sin guion; se guarda sin ceros a la izquierda y con K mayúscula.",
         "nitInvalid": "No es un NIT válido: solo dígitos y un dígito verificador (0-9 o K).",
         "fiscalAddress": "Dirección fiscal",
         "dteEmail": "Correo para DTE",
-        "dteEmailHint": "Opcional. El correo al que llegan los documentos electrónicos.",
+        "dteEmailHint": "El correo al que llegan los documentos electrónicos.",
+        "dteTip": "DTE es el documento tributario electrónico: la factura que SAT certifica al emitirla. A este correo llegan las copias de los que la empresa emite y recibe.",
         "saved": "Datos de la empresa guardados",
         "unchanged": "No hay cambios que guardar",
         "conflict": "Otra persona cambió los datos de la empresa mientras usted los editaba. Sus valores siguen en el formulario: revíselos y guarde de nuevo."
@@ -245,6 +279,8 @@
       "establishments": {
         "heading": "Establecimientos FEL",
         "note": "El código de cada establecimiento es el que SAT le asignó. Cada sucursal emite con uno de ellos.",
+        "tip": "Un establecimiento FEL es cada local registrado en SAT donde se emiten facturas electrónicas. Aquí está su código, y debajo las sucursales que emiten con él.",
+        "branchesNote": "Las sucursales se asignan al establecimiento en Dimensiones, Regiones y sucursales.",
         "new": "Nuevo establecimiento",
         "edit": "Editar establecimiento",
         "editAction": "Editar",
@@ -280,14 +316,15 @@
     },
     "backups": {
       "title": "Exportar datos de la empresa",
-      "subtitle": "Una copia de los datos de la empresa para guardarla o llevarla a otro sistema",
-      "loading": "Cargando respaldos…",
-      "started": "El respaldo está en preparación.",
+      "subtitle": "Descargue una copia de todos los datos de la empresa para guardarla o llevarla a otro sistema. No restaura datos: esta página solo exporta.",
+      "loading": "Cargando exportaciones…",
+      "started": "La exportación está en preparación.",
       "export": {
         "heading": "Exportar datos",
-        "note": "Genera un archivo ZIP con un CSV por cada tabla de la empresa y un archivo manifest.json con los conteos. No incluye contraseñas, sesiones ni correos pendientes. El archivo se conserva siete días.",
+        "note": "Genera un archivo ZIP con una hoja de datos por cada tabla de la empresa y un resumen de los conteos. No incluye contraseñas, sesiones ni correos pendientes. El archivo se conserva siete días.",
+        "tip": "Cada hoja es un archivo CSV: texto separado por comas que abren Excel y otros programas. El resumen es un archivo manifest.json con el número de filas de cada tabla, para comprobar que la copia está completa.",
         "start": "Exportar datos",
-        "running": "Hay un respaldo en preparación."
+        "running": "Hay una exportación en preparación."
       },
       "confirm": {
         "title": "¿Exportar los datos de la empresa?",
@@ -296,8 +333,8 @@
         "confirm": "Exportar"
       },
       "list": {
-        "heading": "Respaldos",
-        "emptyTitle": "Aún no hay respaldos",
+        "heading": "Exportaciones",
+        "emptyTitle": "Aún no hay exportaciones",
         "emptyBody": "Use \"Exportar datos\" para generar el primero.",
         "requested": "Solicitado",
         "state": "Estado",

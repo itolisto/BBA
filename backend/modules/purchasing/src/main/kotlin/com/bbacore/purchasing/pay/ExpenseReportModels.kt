@@ -25,7 +25,7 @@ internal data class ExpenseReportEmployeeRef(
 @Schema(description = "The employee advance a report settles (BR-PAY-045)")
 internal data class ExpenseReportAdvanceRef(
     val id: UUID,
-    @field:Schema(description = "`ANT-YYYY-NNNNNN`") val number: String,
+    @field:Schema(description = "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)") val number: String,
     val status: AdvanceStatus,
     @field:Schema(description = "Cents: the advance's amount") val amount: Long,
     @field:Schema(description = "Cents: what the advance holds now, receipts of a posted report taken off (`advance_balance`)")

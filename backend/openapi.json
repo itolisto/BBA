@@ -1292,7 +1292,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`ANT-YYYY-NNNNNN` (BR-NUM-002)",
+            "description" : "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)",
             "type" : "string"
           },
           "payments" : {
@@ -11309,6 +11309,11 @@
             "maxLength" : 300,
             "type" : [ "string", "null" ]
           },
+          "isrRegime" : {
+            "description" : "Once set, changed to another value of the list, never cleared (BR-ORG-006)",
+            "enum" : [ "UTILIDADES", "OPCIONAL_SIMPLIFICADO", "EXENTO" ],
+            "type" : [ "string", "null" ]
+          },
           "legalName" : {
             "description" : "Required on the first save",
             "maxLength" : 200,
@@ -11321,6 +11326,11 @@
           "tradeName" : {
             "description" : "null clears it",
             "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "vatRegime" : {
+            "description" : "Once set, changed to another value of the list, never cleared (BR-ORG-006)",
+            "enum" : [ "GENERAL_12", "PEQUENO", "EXENTO" ],
             "type" : [ "string", "null" ]
           }
         },
@@ -11340,6 +11350,11 @@
           "fiscalAddress" : {
             "type" : [ "string", "null" ]
           },
+          "isrRegime" : {
+            "description" : "The company's ISR regime (BR-ORG-006); null until set",
+            "enum" : [ "UTILIDADES", "OPCIONAL_SIMPLIFICADO", "EXENTO" ],
+            "type" : [ "string", "null" ]
+          },
           "legalName" : {
             "type" : [ "string", "null" ]
           },
@@ -11356,6 +11371,11 @@
           },
           "updatedBy" : {
             "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "vatRegime" : {
+            "description" : "The company's IVA affiliation (BR-ORG-006); null until set",
+            "enum" : [ "GENERAL_12", "PEQUENO", "EXENTO" ],
             "type" : [ "string", "null" ]
           },
           "version" : {
@@ -17574,7 +17594,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`ANT-YYYY-NNNNNN`",
+            "description" : "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)",
             "type" : "string"
           },
           "status" : {
@@ -21006,7 +21026,7 @@
             "type" : "integer"
           },
           "number" : {
-            "description" : "`ANT-YYYY-NNNNNN`",
+            "description" : "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)",
             "type" : "string"
           }
         },
@@ -29010,7 +29030,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`ANT-YYYY-NNNNNN`",
+            "description" : "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)",
             "type" : "string"
           },
           "purpose" : {
@@ -35827,7 +35847,7 @@
             "type" : "string"
           },
           "number" : {
-            "description" : "`ANT-YYYY-NNNNNN`",
+            "description" : "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)",
             "type" : "string"
           }
         },
@@ -46924,7 +46944,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Part of the RAN number, the advance's ANT number or the bank reference, any case",
+          "description" : "Part of the RAN number, the advance's ANT or AEM number or the bank reference, any case",
           "in" : "query",
           "name" : "q",
           "schema" : {
@@ -47164,7 +47184,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Part of the ANT number or of the purpose, any case",
+          "description" : "Part of the ANT or AEM number or of the purpose, any case",
           "in" : "query",
           "name" : "q",
           "schema" : {
@@ -58284,7 +58304,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Part of the ANT number, the purpose or the employee's code or name, any case",
+          "description" : "Part of the ANT or AEM number, the purpose or the employee's code or name, any case",
           "in" : "query",
           "name" : "q",
           "schema" : {

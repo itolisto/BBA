@@ -76,7 +76,7 @@
       <section class="section" data-testid="panel-months" aria-labelledby="months-heading">
         <h2 id="months-heading" class="text-section">{{ 'reporting.panel.months' | translate }}</h2>
         <div class="beside">
-          <bba-table data-testid="months" [label]="'reporting.panel.months' | translate">
+          <bba-table [stickyFirstColumn]="true" data-testid="months" [label]="'reporting.panel.months' | translate">
             <thead>
               <tr>
                 <th scope="col">{{ 'reporting.panel.period' | translate }}</th>
@@ -151,9 +151,14 @@
                 [caption]="'reporting.panel.stockAlertsCaption' | translate"
               >
                 @if (canStock()) {
-                  <a class="link no-print" data-testid="see-low-stock" routerLink="/inventario/existencias" [queryParams]="{ bajo: '1' }">{{
-                    'reporting.panel.seeLowStock' | translate
-                  }}</a>
+                  <a
+                    class="link no-print"
+                    data-testid="see-low-stock"
+                    [state]="origin.from()"
+                    routerLink="/inventario/existencias"
+                    [queryParams]="{ bajo: '1' }"
+                    >{{ 'reporting.panel.seeLowStock' | translate }}</a
+                  >
                 }
               </bba-kpi-tile>
             </li>
@@ -166,10 +171,16 @@
                 [value]="'' + panel.control.criticalEvents"
                 [caption]="range()"
               >
+                <bba-info-tip text="reporting.panel.tips.critical" [topic]="'reporting.panel.criticalEvents' | translate" />
                 @if (canAudit()) {
-                  <a class="link no-print" data-testid="see-critical" routerLink="/bitacora" [queryParams]="auditQuery(panel)">{{
-                    'reporting.panel.seeCritical' | translate
-                  }}</a>
+                  <a
+                    class="link no-print"
+                    data-testid="see-critical"
+                    [state]="origin.from()"
+                    routerLink="/bitacora"
+                    [queryParams]="auditQuery(panel)"
+                    >{{ 'reporting.panel.seeCritical' | translate }}</a
+                  >
                 }
               </bba-kpi-tile>
             </li>

@@ -57,9 +57,9 @@
         "PENDIENTE_VALIDACION": "Por revisar",
         "PENDIENTE_APROBACION": "Por aprobar",
         "STOPPED": "Inactivos o bloqueados",
-        "payables": "Saldo CxP"
+        "payables": "Saldo por pagar"
       },
-      "payables": "Saldo CxP",
+      "payables": "Saldo por pagar",
       "origin": "Origen",
       "allOrigins": "Todos los orígenes",
       "origins": {
@@ -77,10 +77,11 @@
       "emptyBody": "Las solicitudes nuevas y los cambios sensibles de proveedores aparecen aquí.",
       "round": "Ronda",
       "toList": "Proveedores",
-      "updatedAt": "Última actualización"
+      "updatedAt": "Última actualización",
+      "roundTip": "Cada vez que una solicitud se rechaza y se vuelve a enviar, empieza una ronda nueva.",
+      "tabCount": "{{label}} ({{count}})"
     },
     "page": {
-      "back": "Proveedores",
       "loading": "Cargando el proveedor…",
       "general": "General",
       "fiscal": "Fiscal",
@@ -107,9 +108,9 @@
       },
       "missingTitle": "Falta para validar o aprobar",
       "missing": {
-        "FISCAL_VERIFIED": "Perfil fiscal (RTU) verificado",
+        "FISCAL_VERIFIED": "Perfil fiscal verificado (RTU)",
         "LEGAL_DOCS": "Documentación legal revisada",
-        "DUE_DILIGENCE": "Due diligence completada",
+        "DUE_DILIGENCE": "Debida diligencia completada",
         "CONFLICT_OF_INTEREST": "Conflicto de interés revisado",
         "BANK_VERIFIED": "Datos bancarios verificados",
         "DEBIT_ACCOUNT": "Cuenta principal del DEBE"
@@ -158,7 +159,8 @@
         "data": "Datos",
         "documents": "Documentos",
         "dtes": "DTE SAT recibidos"
-      }
+      },
+      "blockedMissing": "Complete lo que falta (abajo) antes de validar o aprobar."
     },
     "dialog": {
       "newTitle": "Nuevo proveedor",
@@ -189,7 +191,9 @@
       "regimeHint": "Elija el régimen; no tiene valor por defecto.",
       "regimesRequired": "Elija los regímenes de ISR e IVA antes de guardar.",
       "countryLocal": "Un proveedor del exterior no puede tener el país GT; regístrelo como proveedor local.",
-      "foreignTaxIdTaken": "Ya existe otro proveedor de ese país con esa identificación."
+      "foreignTaxIdTaken": "Ya existe otro proveedor de ese país con esa identificación.",
+      "fiscalTip": "Los regímenes de ISR e IVA del proveedor deciden la retención de ISR y el tratamiento del IVA de sus facturas. Elíjalos según su RTU; «Por verificar» no se puede aprobar.",
+      "marksTip": "Cada marca la deja una persona después de comprobarla. Sin ellas la solicitud no puede validarse ni aprobarse."
     },
     "deactivate": {
       "title": "Inactivar o bloquear a {{name}}",
@@ -222,9 +226,9 @@
       "phone": "Teléfono",
       "address": "Dirección",
       "legalDocsReviewed": "Documentación legal revisada",
-      "dueDiligenceDone": "Due diligence completada",
+      "dueDiligenceDone": "Debida diligencia completada",
       "conflictOfInterestReviewed": "Conflicto de interés revisado",
-      "fiscalVerified": "Perfil fiscal (RTU) verificado",
+      "fiscalVerified": "Perfil fiscal verificado (RTU)",
       "bankVerified": "Datos bancarios verificados",
       "isrRegime": "Régimen de ISR",
       "vatRegime": "Régimen de IVA",
@@ -242,13 +246,14 @@
       "currency": "Moneda",
       "paymentMethod": "Método de pago",
       "bankName": "Banco",
-      "bankCode": "Banco de la lista",
       "bankAccountType": "Tipo de cuenta",
       "bankAccountNumber": "Número de cuenta",
       "beneficiary": "Beneficiario",
       "origin": "Origen",
       "country": "País (código ISO)",
-      "foreignTaxId": "Identificación tributaria extranjera"
+      "foreignTaxId": "Identificación tributaria extranjera",
+      "bankRegisteredAs": "{{list}} (registrado como «{{typed}}»)",
+      "bankCode": "Banco de la lista"
     },
     "codes": {
       "isrRegime": {
@@ -304,8 +309,8 @@
         "AHORRO": "Ahorro"
       },
       "origin": {
-        "LOCAL": "PL · Proveedor local",
-        "EXTERIOR": "PE · Proveedor del exterior"
+        "LOCAL": "Proveedor local",
+        "EXTERIOR": "Proveedor del exterior"
       }
     },
     "payables": {
@@ -411,7 +416,8 @@
         "defaultBranch": "Sucursal predeterminada",
         "costCenter": "Centro de costo",
         "businessLine": "Línea de negocio",
-        "project": "Contrato o proyecto"
+        "project": "Contrato o proyecto",
+        "credit": "Crédito"
       },
       "list": {
         "title": "Clientes",
@@ -438,8 +444,9 @@
         },
         "balance": "Saldo",
         "actions": "Acciones",
-        "segmentTiles": "Clientes por segmento",
-        "allSegments": "Todos los segmentos"
+        "allSegments": "Todos los segmentos",
+        "segmentOption": "{{label}} ({{count}})",
+        "creditTip": "«Contado» o el límite de crédito con sus días. «Disponible» es el límite menos el saldo por cobrar del cliente."
       },
       "tray": {
         "title": "Aprobación de clientes",
@@ -448,19 +455,10 @@
         "toList": "Clientes"
       },
       "page": {
-        "back": "Clientes",
         "loading": "Cargando el cliente…",
         "notApplicable": "No aplica: el cliente está exento de IVA",
         "createdWithCompany": "Creado con la empresa: el Consumidor Final no pasa por aprobación.",
         "finalConsumerNote": "Es el Consumidor Final de la empresa: sus datos fiscales, de crédito y contables son fijos y nunca se inactiva ni se bloquea. Solo cambian el nombre comercial y los datos de contacto."
-      },
-      "timeline": {
-        "SUBMIT": "Solicitud enviada a revisión",
-        "EDIT": "Modificación durante la revisión",
-        "VALIDATE": "Revisión",
-        "APPROVE": "Aprobación final",
-        "REJECT": "Rechazo",
-        "by": "{{name}} · {{when}}"
       },
       "barred": {
         "SUBMITTER": "Usted envió esta solicitud: otra persona debe revisarla.",
@@ -468,17 +466,20 @@
         "VALIDATOR": "Usted validó esta solicitud: otra persona debe aprobarla."
       },
       "missing": {
-        "FISCAL_VERIFIED": "Perfil fiscal (RTU) verificado",
+        "FISCAL_VERIFIED": "Perfil fiscal verificado (RTU)",
         "EXEMPTION_EXPIRED": "Constancia de exención vigente"
       },
       "confirm": {
-        "validate": "La solicitud pasa a aprobación final, que debe dar otra persona. Crédito: {{credit}}. IVA: {{vat}}. Cuentas: por cobrar {{receivables}}; ventas {{sales}}; IVA débito {{vatDebit}}.",
+        "validate": "La solicitud pasa a aprobación final, que debe dar otra persona. Esto es lo que se valida:",
         "approve": "El cliente queda activo y puede usarse en ventas.",
         "exempt": "Exento, constancia {{document}} vigente hasta el {{until}}",
         "reactivate": {
           "INACTIVO": "El cliente vuelve a estar activo de inmediato.",
           "BLOQUEADO": "Un cliente bloqueado pasa primero por revisión y aprobación."
-        }
+        },
+        "receivables": "Cuenta por cobrar",
+        "sales": "Ventas",
+        "vatDebit": "IVA débito"
       },
       "done": {
         "validated": "Se validó el cliente.",
@@ -529,7 +530,7 @@
       "available": "Disponible Q {{amount}}",
       "sales": {
         "title": "Ventas y cuentas por cobrar",
-        "balance": "Saldo CxC",
+        "balance": "Saldo por cobrar",
         "available": "Disponible",
         "loading": "Cargando sus ventas…",
         "error": "No se pudieron cargar sus ventas. Recargue la página para intentarlo de nuevo.",
@@ -593,7 +594,8 @@
       "idKind": {
         "NIT": "NIT",
         "CUI": "CUI (DPI)"
-      }
+      },
+      "blockedMissing": "Complete lo que falta (abajo) antes de validar o aprobar."
     },
     "documents": {
       "title": "Expediente documental",
@@ -693,7 +695,6 @@
       "validate": "Validar lote",
       "approve": "Aprobar lote",
       "reject": "Rechazar lote",
-      "back": "Lotes",
       "leftOut": "{{count}} socios quedaron fuera de esta acción:",
       "leftOutReason": {
         "STATUS": "no esperaba en este paso",
@@ -766,13 +767,15 @@
         "phone": "Teléfono",
         "segment": "Segmento",
         "customerType": "Tipo"
-      }
+      },
+      "blockedLabel": "Escriba el nombre del padrón para cargarlo.",
+      "blockedFile": "Elija el archivo CSV del padrón para cargarlo.",
+      "blockedIssues": "Corrija las filas con problemas del archivo antes de cargarlo."
     },
     "cleanup": {
       "open": "Depuración",
       "title": "Depuración de clientes",
       "subtitle": "Clientes activos pendientes de clasificar: dé de baja los que ya no se usan.",
-      "back": "Volver a clientes",
       "loading": "Cargando la propuesta…",
       "empty": "No hay clientes activos pendientes de clasificar.",
       "heading": "Propuesta: {{count}} clientes",
@@ -780,7 +783,7 @@
       "pick": "Elegir a {{name}}",
       "credit": "Crédito",
       "cash": "Contado",
-      "balance": "Saldo CxC",
+      "balance": "Saldo por cobrar",
       "state": "Situación",
       "free": "Puede darse de baja",
       "reason": {
@@ -797,7 +800,9 @@
         "warning": "Se dan de baja todos o ninguno. Para volver a usar uno, hay que reactivarlo y aprobarlo de nuevo.",
         "confirm": "Dar de baja"
       },
-      "done": "Se dio de baja a {{count}} clientes."
+      "done": "Se dio de baja a {{count}} clientes.",
+      "blockedPick": "Marque al menos un cliente para depurar.",
+      "blockedReason": "Escriba el motivo (entre 5 y 200 caracteres) para confirmar."
     },
     "contracts": {
       "title": "Contratos de facturación administrativa",
@@ -960,10 +965,9 @@
       },
       "dialog": {
         "newTitle": "Nuevo empleado",
-        "editTitle": "Editar empleado",
+        "editTitle": "Editar {{name}}",
         "cuiHint": "Los 13 dígitos del DPI.",
         "bank": "Datos bancarios",
-        "bankNote": "Banco, tipo y número de cuenta van juntos, o ninguno. Otra persona los verifica antes de pagarle.",
         "noAccountType": "Sin cuenta",
         "clearsVerification": "Al cambiar los datos bancarios se quita su verificación: otra persona deberá verificarlos de nuevo.",
         "cuiTaken": "Ya existe otro empleado con ese CUI.",
@@ -971,11 +975,12 @@
         "cancel": "Cancelar",
         "save": "Guardar",
         "created": "Empleado registrado.",
-        "saved": "Cambios guardados."
+        "saved": "Cambios guardados.",
+        "noBank": "Sin banco",
+        "bankTip": "Banco, tipo y número de cuenta van juntos, o ninguno. Al cambiarlos, otra persona debe verificarlos de nuevo antes de pagarle al empleado."
       },
       "page": {
         "loading": "Cargando empleado…",
-        "back": "Empleados",
         "edit": "Editar",
         "verify": "Verificar datos bancarios",
         "deactivate": "Desactivar",
@@ -1018,6 +1023,14 @@
           "ACTIVO": "Empleado reactivado."
         }
       }
+    },
+    "timeline": {
+      "SUBMIT": "Solicitud enviada a revisión",
+      "EDIT": "Modificación durante la revisión",
+      "VALIDATE": "Revisión",
+      "APPROVE": "Aprobación final",
+      "REJECT": "Rechazo",
+      "by": "{{name}} · {{when}}"
     }
   }
 }

@@ -16,8 +16,10 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   MoneyInputComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
+  formatMoney,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -55,6 +57,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
     DateInputComponent,
     KeyValueComponent,
     MoneyInputComponent,
+    ReasonComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -94,6 +97,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
               [label]="'assets.movement.dialog.price' | translate"
               [control]="form.controls.price"
               [hint]="'assets.movement.dialog.priceHint' | translate"
+              infoTip="assets.movement.dialog.priceTip"
               name="price"
             />
           } @else {
@@ -140,12 +144,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
+        <bba-reason data-testid="movement-blocked" [text]="sameLocation() ? 'assets.movement.dialog.sameLocation' : null" />
         <bba-button variant="text" [label]="'assets.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
           variant="filled"
           [tone]="kind === 'BAJA' ? 'warn' : 'default'"
           [icon]="icon"
+          [disabled]="sameLocation()"
           data-testid="movement-save"
           [label]="'assets.movement.dialog.save.' + kind | translate"
           [loading]="saving()"
@@ -191,6 +197,8 @@ export class MovementDialog implements OnInit {
 
   /** Where the asset is now: the movement's `from` (UC-AST-011 step 1, "Ubicación actual"). */
   protected readonly facts: KeyValueItem[] = [
+    // What a sale's minimum price and a write-off's loss are set against (ASSETS-02).
+    ...(this.data.kind === 'TRASLADO' ? [] : [{ label: this.t('common.bookValue'), value: formatMoney(this.asset.bookValue) }]),
     { label: this.t('common.branch'), value: this.asset.branch ? `${this.asset.branch.code} ${this.asset.branch.name}` : null },
     {
       label: this.t('common.costCenter'),
@@ -222,6 +230,17 @@ export class MovementDialog implements OnInit {
     evidenceReference: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(LIMITS.reference), oneLine] }),
     reason: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(LIMITS.reason), notBlank] })
   });
+  private readonly toBranch = toSignal(this.form.controls.toBranchId.valueChanges, { initialValue: null });
+  private readonly toCenter = toSignal(this.form.controls.toCostCenterId.valueChanges, { initialValue: null });
+  /** A transfer to where the asset already is moves nothing: said beside the button, which stays off (UX-1). */
+  protected readonly sameLocation = computed(
+    () =>
+      this.transfer &&
+      !!this.toBranch() &&
+      !!this.toCenter() &&
+      this.toBranch() === this.asset.branch?.id &&
+      this.toCenter() === this.asset.costCenter?.id
+  );
   private readonly cause = toSignal(this.form.controls.cause.valueChanges, { initialValue: null });
   protected readonly evidenceRequired = computed(() => needsEvidence(this.cause()));
 

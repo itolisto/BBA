@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { PettyCashVoucherResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -150,9 +150,13 @@ const SIZE = 50;
                 <tr [attr.data-id]="voucher.id" [attr.data-ref]="voucher.documentRef">
                   <td class="cell-nowrap">{{ date(voucher.voucherDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="link" data-testid="voucher-link" [routerLink]="['/compras/comprobantes-caja-chica', voucher.id]">{{
-                      voucher.voucherNo
-                    }}</a>
+                    <a
+                      class="link"
+                      data-testid="voucher-link"
+                      [routerLink]="['/compras/comprobantes-caja-chica', voucher.id]"
+                      [state]="origin.from()"
+                      >{{ voucher.voucherNo }}</a
+                    >
                   </th>
                   <td class="hide-xs">{{ voucher.fund.name }}</td>
                   <td>{{ voucher.documentRef }}</td>
@@ -182,10 +186,6 @@ const SIZE = 50;
         flex: 1 1 100%;
       }
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class PettyCashVouchersPage {
@@ -198,6 +198,7 @@ export class PettyCashVouchersPage {
   private readonly api = inject(PayApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly session = inject(SessionStore);
 
   protected readonly canOperate = this.session.can('petty_cash.operate');
@@ -258,7 +259,9 @@ export class PettyCashVouchersPage {
   }
 
   protected create(): void {
-    void this.router.navigate(['/compras/comprobantes-caja-chica/nuevo'], { queryParams: { fondo: this.fundFilter() } });
+    void this.origin.open(
+      this.router.createUrlTree(['/compras/comprobantes-caja-chica/nuevo'], { queryParams: { fondo: this.fundFilter() } })
+    );
   }
 
   protected pickStatuses(statuses: readonly string[]): void {

@@ -66,7 +66,7 @@ function codeValidator(control: AbstractControl<string>): ValidationErrors | nul
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ title() | translate: { code: baseline()?.path } }}</h2>
+    <h2 mat-dialog-title>{{ title() | translate: { code: baseline()?.path, parent: parent()?.name } }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <div class="form-stack">
@@ -322,7 +322,8 @@ export class ClassDialog implements OnInit {
       return this.translate.instant('inventory.catalogue.dialog.inherits', { code: inherited.code, name: inherited.name }) as string;
     }
     return this.translate.instant(
-      key === 'businessLine' ? 'inventory.catalogue.dialog.inheritsNone' : 'inventory.catalogue.dialog.inheritsRole'
+      key === 'businessLine' ? 'inventory.catalogue.dialog.inheritsNone' : 'inventory.catalogue.dialog.inheritsRole',
+      { role: this.translate.instant(`inventory.catalogue.dialog.role.${key}`) }
     ) as string;
   }
 

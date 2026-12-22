@@ -319,7 +319,7 @@ test.describe('UC-FIN Books and financial statements', () => {
     // BR-FIN-017's named rows inside gross sales, cost of sales and operating expenses (the V41 chart has accounts under 41101, 51101 and 612).
     await expect(table.locator('tr[data-group="GOODS_SALES"]')).toContainText('Ventas de bienes y productos');
     await expect(table.locator('tr[data-group="SERVICE_INCOME"]')).toContainText('Ingresos por servicios y arrendamientos');
-    await expect(table.locator('tr[data-group="OPERATING_612"]')).toContainText('Gastos de operación (612)');
+    await expect(table.locator('tr[data-group="OPERATING_612"]')).toContainText('Gastos de operación');
     await expect(page.getByTestId('filtered')).toHaveCount(0);
 
     // A branch narrows the figures to the lines that carry it: the answer says so, and the choice is in the URL.
