@@ -3,19 +3,17 @@ import type { PendingResponse } from '@bba/api';
 import { firstValueFrom } from 'rxjs';
 
 /**
- * The lines of "Por atender" that are information, not something to decide or do: the received DTEs' alerts and the products low on
- * stock (UC-REP-004). They stay on the page and out of the badge's total, which counts what waits for the person's action.
+ * The work waiting for the person: the API's own `total` (UC-REP-004), the sum of the lines that are work to decide or do. It leaves
+ * out DTE_ALERTS, LOW_STOCK and SALE_FEL_REJECTED, which are warnings (UX-4, UX-53): the server decides, so the badge and the page's
+ * heading never disagree.
  */
-const INFORMATIONAL: ReadonlySet<string> = new Set(['DTE_ALERTS', 'LOW_STOCK']);
-
-/** The work waiting for the person: the sum of the actionable lines of "Por atender" that have something to do (UC-REP-004 step 5 shows only those). */
-export function totalPending(response: Pick<PendingResponse, 'lines'>): number {
-  return response.lines.reduce((sum, line) => (line.count > 0 && !INFORMATIONAL.has(line.kind) ? sum + line.count : sum), 0);
+export function totalPending(response: Pick<PendingResponse, 'total'>): number {
+  return response.total;
 }
 
 /**
- * The count of the badge on "Por atender" and of the landing after sign-in (UX-4): the one `GET /api/v1/reports/pending` the page
- * "Por atender" itself reads (UC-REP-004), summed. The generated client is loaded when asked, not at start: the shell's initial
+ * The count of the badge on "Por atender" and of the landing after sign-in (UX-4): the `total` of the one `GET /api/v1/reports/pending` the
+ * page "Por atender" itself reads (UC-REP-004). The generated client is loaded when asked, not at start: the shell's initial
  * bundle holds `AuthApi` only (web/CLAUDE.md, "The initial bundle"). A failed read is "no count", never an error on screen.
  */
 @Injectable({ providedIn: 'root' })

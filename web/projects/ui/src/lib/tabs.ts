@@ -22,10 +22,18 @@ export interface TabLink {
  */
 @Component({
   selector: 'bba-tabs',
+  host: { '[class.wrap]': 'wrap()' },
   imports: [MatTabNav, MatTabLink, MatTabNavPanel, RouterLink, RouterLinkActive],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <nav mat-tab-nav-bar [tabPanel]="panel" [attr.aria-label]="label()" mat-stretch-tabs="false" mat-align-tabs="start">
+    <nav
+      mat-tab-nav-bar
+      [tabPanel]="panel"
+      [attr.aria-label]="label()"
+      [disablePagination]="wrap()"
+      mat-stretch-tabs="false"
+      mat-align-tabs="start"
+    >
       @for (tab of tabs(); track tab.id) {
         <a
           mat-tab-link
@@ -57,4 +65,9 @@ export class TabsComponent {
   /** What the tabs choose between, read by screen readers. */
   readonly label = input.required<string>();
   readonly tabs = input.required<readonly TabLink[]>();
+  /**
+   * Wrap the tabs onto a second line instead of scrolling them behind arrows (`_base.scss`, `.wrap`): for a screen with so many views
+   * that the last ones hide at 1280 px (INVENTORY-10). Off by default; a strip of four or five tabs scrolls only on a phone.
+   */
+  readonly wrap = input(false);
 }

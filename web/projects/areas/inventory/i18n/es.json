@@ -527,7 +527,8 @@
         "actions": "Acciones",
         "tiered": "Con precios por volumen",
         "setPrice": "Fijar precio",
-        "tiers": "Precios por volumen"
+        "tiers": "Precios por volumen",
+        "actionsFor": "Acciones de {{name}}"
       },
       "source": {
         "BRANCH": "Precio de la sucursal",

@@ -464,7 +464,7 @@ test.describe('UC-PUR-008 Reject a purchase order', () => {
       const reviewer = team.reviewer!;
       await reviewer.goto(`/compras/ordenes/${order.id}`);
       await reviewer.getByTestId('reject').click();
-      await expect(reviewer.getByRole('dialog').getByRole('button', { name: 'Rechazar', exact: true })).toBeDisabled();
+      await expect(reviewer.getByRole('dialog').getByRole('button', { name: 'Rechazar', exact: true })).toBeEnabled();
       await confirmDialog(reviewer, 'Rechazar', reason);
       await expect(reviewer.getByText('Se rechazó la orden.')).toBeVisible();
       await expect(status(reviewer)).toHaveText('Rechazada');

@@ -22,6 +22,8 @@ import {
   StatusTagComponent,
   type TabLink,
   TableComponent,
+  RowMenuComponent,
+  type RowMenuItem,
   TabsComponent,
   ToastService,
   dialogSize,
@@ -74,6 +76,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
   imports: [
     RouterLink,
     PageHeaderComponent,
+    RowMenuComponent,
     TabsComponent,
     ButtonComponent,
     FiltersBarComponent,
@@ -116,7 +119,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
       </div>
     </bba-page-header>
 
-    <bba-tabs [label]="'inventory.pricing.title' | translate" [tabs]="tabs()">
+    <bba-tabs [label]="'inventory.pricing.title' | translate" [tabs]="tabs()" [wrap]="true">
       @if (view() === 'semaforo') {
         <bba-margin-lights />
       } @else if (view() === 'modificar') {
@@ -303,21 +306,10 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                             <td>
                               @if (mayPrice(item)) {
                                 <div class="row-actions">
-                                  <bba-button
-                                    variant="outlined"
-                                    size="sm"
-                                    icon="edit"
-                                    data-testid="set-branch-price"
-                                    [label]="'inventory.pricing.list.setPrice' | translate"
-                                    (clicked)="setPrice(item)"
-                                  />
-                                  <bba-button
-                                    variant="text"
-                                    size="sm"
-                                    icon="list_alt"
-                                    data-testid="set-price-tiers"
-                                    [label]="'inventory.pricing.list.tiers' | translate"
-                                    (clicked)="setTiers(item)"
+                                  <bba-row-menu
+                                    [items]="rowActions()"
+                                    [ariaLabel]="'inventory.pricing.list.actionsFor' | translate: { name: item.product.name }"
+                                    (selected)="onRowAction(item, $event)"
                                   />
                                 </div>
                               }
@@ -367,9 +359,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
     }
     .row-actions {
       display: flex;
-      flex-wrap: wrap;
       justify-content: flex-end;
-      gap: var(--space-2);
     }
     .note {
       margin: 0;
@@ -623,6 +613,17 @@ export class PricingPage implements OnInit {
   }
 
   /** UC-INV-024: the row's branch price; the list is read again after a change (the margins and the source follow). */
+  /** The two actions of a price-list row, in one menu so the rows stay one line tall (INVENTORY-11). */
+  protected readonly rowActions = computed<RowMenuItem[]>(() => [
+    { id: 'price', label: this.translate.instant('inventory.pricing.list.setPrice') as string, icon: 'edit', testId: 'set-branch-price' },
+    { id: 'tiers', label: this.translate.instant('inventory.pricing.list.tiers') as string, icon: 'list_alt', testId: 'set-price-tiers' }
+  ]);
+
+  protected onRowAction(item: SalePriceItem, action: string): void {
+    if (action === 'price') void this.setPrice(item);
+    else void this.setTiers(item);
+  }
+
   protected async setPrice(item: SalePriceItem): Promise<void> {
     // The branch of the answer the row came from: while another branch's list loads, the rows on screen are still this one's.
     const load = this.load();

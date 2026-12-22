@@ -106,7 +106,9 @@ test.describe('UC-INV-023 to UC-INV-028 Price setting', () => {
       await page.goto(`/inventario/precios?sucursal=${branch}&q=${code}`);
       const row = page.getByTestId('price-list').locator(`tr[data-code="${code}"]`);
       await expect(row.getByTestId('price-source')).toContainText('Escala por volumen');
-      await row.getByTestId('set-branch-price').click();
+      // The row's actions are one menu (INVENTORY-11): the item opens in an overlay, outside the row.
+      await row.getByTestId('row-menu').click();
+      await page.getByTestId('set-branch-price').click();
 
       const dialog = page.locator('mat-dialog-container');
       await dialog.getByLabel('Nuevo precio (con IVA)').fill('11.50');
@@ -127,7 +129,8 @@ test.describe('UC-INV-023 to UC-INV-028 Price setting', () => {
     const code = freshCode();
     await createProduct(page, { code, name: `Por volumen ${code}`, priceTiers: [{ fromQuantity: 0, unitPrice: 1000 }] });
     await page.goto(`/inventario/precios?q=${code}`);
-    await page.getByTestId('price-list').locator(`tr[data-code="${code}"]`).getByTestId('set-price-tiers').click();
+    await page.getByTestId('price-list').locator(`tr[data-code="${code}"]`).getByTestId('row-menu').click();
+    await page.getByTestId('set-price-tiers').click();
 
     const dialog = page.locator('mat-dialog-container');
     await expect(dialog.locator('[data-tier="0"]')).toBeVisible();

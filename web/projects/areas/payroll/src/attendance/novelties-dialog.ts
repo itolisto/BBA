@@ -51,6 +51,8 @@ type ItemGroup = FormGroup<{ quantity: FormControl<string>; reason: FormControl<
               [label]="'payroll.attendance.noveltiesDialog.employee' | translate"
               [control]="form.controls.fileId"
               [options]="files()"
+              [required]="true"
+              [openOnFocus]="false"
               [serverFilter]="true"
               (searchChange)="search($event)"
             />

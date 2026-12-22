@@ -43,25 +43,25 @@ const kinds = (kind: EventValueKind, names: string): Record<string, EventFieldDe
 export const EVENT_FIELDS: Readonly<Record<string, EventFieldDef>> = {
   ...kinds(
     'money',
-    'amount total base vat net bankAmount cardAmount cashAmount creditedAmount difference creditLimit discount minimumReserve ' +
+    'accumulated bookValue cost unitPrice averageCost amount total base vat net bankAmount cardAmount cashAmount creditedAmount difference creditLimit discount minimumReserve ' +
       'balanceBefore advanceApplied advanceIsr interest interestDue planned requested fee limit balance arrears capital vatWithheld fileVat'
   ),
-  ...kinds('percent', 'generalRateBp rateBps rateBp previousBps'),
+  ...kinds('percent', 'generalRateBp rateBps rateBp previousBps marginBp'),
   ...kinds('month', 'month'),
   ...kinds(
     'date',
     'dateFrom dateTo orderDate requiredDate saleDate voucherDate invoiceDate periodStart periodEnd workDate refundDate noteDate ' +
-      'asOf certificateDate advanceDate expectedDate dueDate confirmationDate effectiveOn disbursedOn issuedOn signedOn paidOn lastOn maturityOn date today'
+      'effectiveFrom effectiveTo validFrom validTo effectiveDate authorizedUntil asOf certificateDate advanceDate expectedDate dueDate confirmationDate effectiveOn disbursedOn issuedOn signedOn paidOn lastOn maturityOn date today'
   ),
   ...kinds(
     'boolean',
     'active budgetable bankVerified conflictOfInterestReviewed dueDiligenceDone fiscalVerified independentOfAdvance isrPaidDirectly ' +
-      'clean legalDocsReviewed requireBusinessLine requireCostCenter requireProject restartsApproval vatDiffers vatWithholdingAgent flagged'
+      'belowCost clean legalDocsReviewed requireBusinessLine requireCostCenter requireProject restartsApproval vatDiffers vatWithholdingAgent flagged'
   ),
   ...kinds(
     'enum',
     'status fromStatus kind method mode source state direction condition taxType isrRegime vatRegime route band policy reasonKind ' +
-      'refundForm paymentMethod bankAccountType frequency role type felStatus satStatus severity product result seat decision channel'
+      'segment costSource refundForm paymentMethod bankAccountType frequency role type felStatus satStatus severity product result seat decision channel'
   ),
   ...kinds('person', 'custodianUserId owner analystId approvedBy requestedBy setBy postedBy by createdBy actorId decidedBy reviewedBy'),
   ...kinds(

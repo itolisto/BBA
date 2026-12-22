@@ -167,6 +167,39 @@ describe('ConfirmDialogService (destructive-actions.md)', () => {
     expect(document.querySelector('mat-dialog-content mat-error')?.textContent).toContain('Formato');
   });
 
+  it('keeps the confirm enabled with a required reason, and says it is missing on submit without running the action (UX-1)', async () => {
+    let ran = 0;
+    TestBed.inject(TranslateService).setTranslation('es', { ui: { validation: { required: 'Falta', minlength: 'Muy corto' } } });
+    TestBed.inject(TranslateService).use('es');
+    open({ ...options, reason: { label: 'x.reason', maxLength: 500 }, action: () => Promise.resolve(++ran) });
+    await settle();
+    expect(button('x.confirm').disabled).toBe(false);
+    expect(document.querySelector('mat-dialog-content mat-hint')?.textContent).toContain('ui.confirm.reasonHint');
+    expect(document.querySelector('mat-dialog-content .required-mark')).not.toBeNull();
+
+    button('x.confirm').click();
+    await settle();
+    expect(ran).toBe(0);
+    expect(document.querySelector('mat-dialog-content mat-error')?.textContent).toContain('Falta');
+
+    const area = document.querySelector<HTMLTextAreaElement>('mat-dialog-content textarea')!;
+    area.value = 'ab';
+    area.dispatchEvent(new Event('input'));
+    await settle();
+    button('x.confirm').click();
+    await settle();
+    expect(ran).toBe(0);
+    expect(document.querySelector('mat-dialog-content mat-error')?.textContent).toContain('Muy corto');
+
+    area.value = 'Un motivo';
+    area.dispatchEvent(new Event('input'));
+    await settle();
+    button('x.confirm').click();
+    await settle();
+    expect(ran).toBe(1);
+    expect(answer).toBe(true);
+  });
+
   it('opens a short title at 440 px and a long one at 640 px (UX-7)', async () => {
     const width = () => document.querySelector<HTMLElement>('.cdk-overlay-pane')?.style.width;
     open();

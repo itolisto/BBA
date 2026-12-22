@@ -307,7 +307,7 @@ test.describe('UC-REP-004 The waiting invoice and the revision on "Por atender"'
       expect(revisions?.count ?? 0).toBeGreaterThanOrEqual(1);
       await logistics.goto('/por-atender');
       const revisionLine = card.locator('li[data-kind="PURCHASE_ORDER_REVISION"]');
-      await expect(revisionLine.getByTestId('pending-link')).toHaveText('Revisiones de órdenes por aprobar');
+      await expect(revisionLine.getByTestId('pending-link')).toHaveText('Modificaciones de órdenes por aprobar');
       await expect(revisionLine.getByTestId('pending-count')).toHaveText(String(revisions!.count));
       await revisionLine.getByTestId('pending-link').click();
       await expect(logistics).toHaveURL(/\/compras\/ordenes\?bandeja=revisiones/);

@@ -5,7 +5,7 @@ How components combine into screens. Components: `components.md`; values: `token
 ## Page anatomy
 
 ```html
-<bba-page-header title="…" subtitle="…" [showBack]="…" [breadcrumbs]="…">
+<bba-page-header title="…" subtitle="…" [back]="back">   <!-- [back] only on a record or sub-page: OriginNav.back(...) -->
   <bba-status-tag meta … />          <!-- key facts under the title -->
   <bba-button actions variant="filled" … />   <!-- the one primary action -->
 </bba-page-header>
@@ -22,7 +22,7 @@ The side menu (ADR-0028) is the rail's group headers plus one panel beside the r
 
 ## Breadcrumbs and back navigation
 
-Back is origin-aware (UX-2, 2026-12-21; replaces the hierarchy-only rule): a record or sub-page offers **"Volver a <the page the user came from>"** (its title, with its filters), and the record's parent list on a direct link, a bookmark or an emailed link; top-level pages (a sidenav entry) have no back. The page that opens a record puts `OriginNav.from()` in the router's navigation state (`[state]="origin.from()"` on a link, or `origin.open(url)`), the record page reads `OriginNav.back({ url, label })` once when it is built and hands it to `<bba-page-header [back]="back">`, which draws the link; the origin travels in the history state, never in the address, and the router goes there with `navigateByUrl`, never `history.back()` (`projects/core/src/lib/navigation/origin-nav.ts`). The old trail of crumbs from the nav root (and the `showBack` input) are not built and not required: where a page wants to say where it sits, its lead says it.
+Back is origin-aware (UX-2, 2026-12-21; replaces the hierarchy-only rule; a top-level list or report that others link into, such as Pagos, Pagos SAT, Comprobantes de caja chica and Libro mayor, passes `OriginNav.arrived()`: the origin when a page sent the person there, null from the menu): a record or sub-page offers **"Volver a <the page the user came from>"** (its title, with its filters), and the record's parent list on a direct link, a bookmark or an emailed link; top-level pages (a sidenav entry) have no back. The page that opens a record puts `OriginNav.from()` in the router's navigation state (`[state]="origin.from()"` on a link, or `origin.open(url)`), the record page reads `OriginNav.back({ url, label })` once when it is built and hands it to `<bba-page-header [back]="back">`, which draws the link; the origin travels in the history state, never in the address, and the router goes there with `navigateByUrl`, never `history.back()` (`projects/core/src/lib/navigation/origin-nav.ts`). The old trail of crumbs from the nav root (and the `showBack` input) are not built and not required: where a page wants to say where it sits, its lead says it.
 
 ## Forms and validation
 
@@ -68,7 +68,7 @@ After sign-in the person lands on "Por atender" when something waits for them, o
 
 ## Record pages
 
-- `bba-page-header` with `showBack` and breadcrumbs, the status tag as `meta`, Edit as `outlined` in the actions.
+- `bba-page-header` with `[back]` (origin-aware, "Volver a …"), the status tag as `meta`, Edit as `outlined` in the actions. A page that prints passes `[back]` and `[meta]` to `bba-print-header`, which hands them to the same header.
 - Facts in `bba-card variant="record"` with a `bba-key-value` grid; an empty value reads "—".
 - Related collections in further cards, or in `bba-tabs` when there are more than three; each tab owns its loading, empty and error state.
 - Destructive actions last in the header (`outlined warn`) or in a "Zona de riesgo" card (`destructive-actions.md`).

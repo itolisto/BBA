@@ -416,11 +416,11 @@
           "submit": "Orden de compra enviada a revisión",
           "update": "Borrador de orden de compra modificado",
           "revision": {
-            "propose": "Revisión de orden de compra propuesta",
-            "review": "Revisión de orden de compra revisada",
-            "approve": "Revisión de orden de compra autorizada; la orden quedó corregida",
-            "reject": "Revisión de orden de compra rechazada",
-            "withdraw": "Revisión de orden de compra retirada"
+            "propose": "Modificación de orden de compra propuesta",
+            "review": "Modificación de orden de compra revisada",
+            "approve": "Modificación de orden de compra autorizada; la orden quedó corregida",
+            "reject": "Modificación de orden de compra rechazada",
+            "withdraw": "Modificación de orden de compra retirada"
           }
         },
         "supplier_credit_note": {
@@ -1067,7 +1067,7 @@
         "generalRateBp": "Tasa general (puntos base)",
         "rules": "Reglas del corte",
         "employees": "Expedientes",
-        "revision": "Revisión",
+        "revision": "Modificación",
         "folio": "Folio",
         "member": "Asociado",
         "product": "Producto",
@@ -1097,7 +1097,33 @@
         "loans": "Préstamos",
         "act": "Acta",
         "clean": "Sin errores",
-        "asOf": "Al"
+        "asOf": "Al",
+        "accumulated": "Depreciación acumulada",
+        "assetCode": "Activo",
+        "assetStatus": "Estado del activo",
+        "bookValue": "Valor en libros",
+        "cost": "Costo",
+        "saleNumber": "Venta",
+        "saleLineNo": "Línea de la venta",
+        "unitPrice": "Precio unitario",
+        "authorizedUntil": "Autorizado hasta",
+        "effectiveDate": "Fecha efectiva",
+        "effectiveFrom": "Vigente desde",
+        "effectiveTo": "Vigente hasta",
+        "requestedBy": "Solicitado por",
+        "node": "Nivel del semáforo",
+        "rule": "Regla del semáforo",
+        "current": "Regla vigente",
+        "segment": "Segmento",
+        "rateBp": "Tasa",
+        "belowCost": "Bajo el costo",
+        "belowCostCount": "Líneas bajo el costo",
+        "belowCostAt": "Sucursales bajo el costo",
+        "costBasis": "Costo tomado",
+        "costSource": "Costo base",
+        "marginBp": "Margen",
+        "priceTiers": "Precios por volumen",
+        "averageCost": "Costo promedio"
       },
       "enum": {
         "vatRegime": {
@@ -1163,6 +1189,19 @@
           "MAYOR_101K": "Mayor de Q 101,000",
           "VEHICULO": "Vehículo",
           "RENDIMIENTO_AHORRO": "Rendimiento del ahorro"
+        },
+        "segment": {
+          "SOCIO": "Socio",
+          "EMPLEADO": "Empleado",
+          "INSTITUCIONAL": "Institucional"
+        },
+        "costSource": {
+          "AVERAGE": "Costo promedio",
+          "LAST_PURCHASE": "Última compra"
+        },
+        "method": {
+          "TYPED": "Precio escrito",
+          "MARGIN": "Margen sobre el costo"
         }
       },
       "contextField": {

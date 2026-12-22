@@ -288,8 +288,10 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'pricing',
     label: 'web.menu.group.pricing',
     icon: 'sell',
-    // Every entry is built: "Rentabilidad ABC" (N-3) under `price-margins` and "Integración de precios" (the break-even sheet) under
-    // `price-integration` since T-PRICE stage 3, 12d's margins a tab of its screen; "Lista de venta" is V231's name (gap G-54).
+    // Every entry is built and is named like the tab it opens (INVENTORY-10, UX-3): "Modificar precios", "Cédula de fijación" (the
+    // break-even sheet, `price-integration`, once "Integración de precios"), "Historial de precios" (`price-history`, once "Bitácora de
+    // precios"), "Lista de venta" (V231's name, gap G-54) and "Rentabilidad ABC" (N-3, `price-margins`); 12d's margins are a tab of
+    // that screen. The area's old labels stay search keywords (`link` below).
     // UX-27: "Descuentos por segmento" (T-PRICE stage 5) closes the group, from Cuentas por cobrar.
     entries: [
       'price-batch',

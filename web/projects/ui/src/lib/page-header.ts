@@ -6,7 +6,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 
 /**
  * The page title (patterns.md, "Page anatomy"; V136's `.cabecera`): one h1 on a white card, an optional subtitle, key facts in
- * `[meta]` and at most one filled action in `[actions]`. Top-level pages have no back arrow and no breadcrumbs. Inside a frame that
+ * `[meta]` and at most one filled action in `[actions]`. A top-level page has no back arrow, no breadcrumbs and no fallback parent; one that other pages link into (a list, a report) passes `OriginNav.arrived()` to `[back]`, which is null unless a page sent the person there. Inside a frame that
  * shows the title (`PageFrame`, the boards' frame of ADR-0024) the header gives the frame its title and draws no h1 and no band:
  * only its subtitle, meta and actions, in a row. `[back]` (UX-2; a `PageOrigin`, what `OriginNav.back` of `@bba/core` answers: where the
  * person came from, else the record's parent list) adds one link row above the title, "Volver a <that page>": a router link, never
@@ -123,6 +123,13 @@ import { TranslatePipe } from '@ngx-translate/core';
       --mat-button-outlined-state-layer-color: inherit;
       --mat-button-text-label-text-color: inherit;
       --mat-button-text-state-layer-color: inherit;
+    }
+    // The back link of a framed header sits on the page, not on the band: the navy rule's white text is undone (it was 1.1:1 on the pale page).
+    @media screen {
+      :host(.framed) .back,
+      :host(.framed) .back:visited {
+        color: var(--accent-text);
+      }
     }
     // A framed header with nothing left to show ("Inicio ejecutivo": a title only) takes no room.
     :host(.framed):not(:has(.heading > *, .actions > :not(:empty))) {

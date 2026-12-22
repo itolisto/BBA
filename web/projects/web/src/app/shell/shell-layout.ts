@@ -126,7 +126,8 @@ export class ShellLayout {
           })
           .afterClosed()
       );
-      if (switched) location.assign('/');
+      // The new company starts as a sign-in does (UX-4): "Por atender" when something waits for the person there, else the splash.
+      if (switched) location.assign((await this.pendingCount.refresh()) ? '/por-atender' : '/');
     } finally {
       this.dialogOpen = false;
     }

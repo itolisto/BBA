@@ -31,7 +31,7 @@ const lotRow = (page: Page, number: string) => page.getByTestId('lots').locator(
 
 async function openMonth(page: Page, month: string): Promise<void> {
   await page.goto(`/asociacion/descuentos?mes=${month}`);
-  await expect(page.getByRole('heading', { name: 'Descuentos para RR. HH.', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cuotas por planilla (asociación)', level: 1 })).toBeVisible();
   await expect(page.getByTestId('month-name')).toBeVisible();
 }
 

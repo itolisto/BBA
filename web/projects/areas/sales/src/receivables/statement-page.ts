@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { MatIcon } from '@angular/material/icon';
 import type { CustomerStatementResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
@@ -58,7 +57,6 @@ type Load =
   selector: 'bba-customer-statement-page',
   imports: [
     RouterLink,
-    MatIcon,
     PrintHeaderComponent,
     BannerComponent,
     ButtonComponent,
@@ -76,10 +74,8 @@ type Load =
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'navy-workspace' },
   template: `
-    <a class="back link no-print" data-testid="page-back" [routerLink]="backTree">
-      <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: back.label } }}
-    </a>
     <bba-print-header
+      [back]="back"
       [title]="'sales.statement.title' | translate"
       [subtitle]="'sales.statement.subtitle' | translate"
       [cut]="cut()"
@@ -330,12 +326,6 @@ type Load =
     h2 {
       margin: 0;
     }
-    .back {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-1);
-      align-self: flex-start;
-    }
     /* The opening and the closing are computed, not documents: set apart as the books' rows are. */
     .computed th,
     .computed td,
@@ -374,7 +364,6 @@ export class CustomerStatementPage implements OnInit {
     url: '/ventas/cuentas-por-cobrar',
     label: this.translate.instant('sales.receivables.title') as string
   });
-  protected readonly backTree = this.router.parseUrl(this.back.url);
 
   protected readonly today = todayInGuatemala();
   protected readonly firstDate = FIRST_STATEMENT_DATE;

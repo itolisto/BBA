@@ -56,6 +56,23 @@ describe('activeEntry', () => {
     expect(activeEntry('/reportes/libro-diario', groups, 'sales')).toEqual({ group: 'finance', id: 'journal-book' });
   });
 
+  it('marks the group of a page no entry holds, by the first path segment, with no entry lit (SHELL-09)', () => {
+    const assets: RailGroup[] = [group('assets', [link('register', '/activos-fijos/maestro'), link('book', '/activos-fijos/libro')])];
+    expect(activeEntry('/activos-fijos/carga-inicial', [...groups, ...assets])).toEqual({ group: 'assets', id: null });
+    expect(activeEntry('/otra-cosa/x', [...groups, ...assets])).toBeNull();
+  });
+
+  it('keeps the group a record page was opened from when it belongs to another group (SHELL-09)', () => {
+    const assets: RailGroup[] = [group('assets', [link('depreciation', '/activos-fijos/depreciacion')])];
+    const both = [...groups, ...assets, group('audit', [link('entries', '/contabilidad/partidas')])];
+    const from = { group: 'assets' as RailGroupId, id: 'depreciation' };
+    expect(activeEntry('/contabilidad/partidas/7', both, null, from)).toEqual(from);
+    // The list itself is an entry's own page: the mark moves.
+    expect(activeEntry('/contabilidad/partidas', both, null, from)).toEqual({ group: 'audit', id: 'entries' });
+    // A direct link has no page before it.
+    expect(activeEntry('/contabilidad/partidas/7', both)).toEqual({ group: 'audit', id: 'entries' });
+  });
+
   it('never lights a heading: it has no route (ADR-0028)', () => {
     const budgets: RailGroup[] = [
       group('reports', [{ kind: 'heading', id: 'preparation', label: 'Preparación' }, link('budgets', '/reportes/presupuestos')])

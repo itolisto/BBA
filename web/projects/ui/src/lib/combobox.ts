@@ -15,12 +15,13 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatAutocomplete, MatAutocompleteTrigger, type MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { MatOption } from '@angular/material/core';
-import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatInput } from '@angular/material/input';
 import { TranslatePipe } from '@ngx-translate/core';
 import { startWith, switchMap } from 'rxjs';
 import { type FieldErrorText, hasRequiredValidator } from './field';
+import { InfoTipComponent } from './info-tip';
 
 let nextId = 0;
 
@@ -73,6 +74,8 @@ export function enterChoiceOf(options: readonly ComboOption[], typed: string): E
     MatInput,
     MatHint,
     MatError,
+    MatSuffix,
+    InfoTipComponent,
     MatAutocomplete,
     MatAutocompleteTrigger,
     MatOption,
@@ -98,6 +101,7 @@ export function enterChoiceOf(options: readonly ComboOption[], typed: string): E
         [formControl]="text"
         [errorStateMatcher]="matcher"
         [matAutocomplete]="panel"
+        (focus)="focused()"
         (input)="typed()"
         (keydown.enter)="onEnterKey($event)"
         (blur)="left()"
@@ -114,6 +118,9 @@ export function enterChoiceOf(options: readonly ComboOption[], typed: string): E
           <mat-option disabled>{{ 'ui.combobox.noResults' | translate }}</mat-option>
         }
       </mat-autocomplete>
+      @if (infoTip(); as tip) {
+        <bba-info-tip matSuffix [text]="tip" [topic]="label()" />
+      }
       @if (hint()) {
         <mat-hint>{{ hint() }}</mat-hint>
       }
@@ -145,6 +152,15 @@ export class ComboboxComponent implements DoCheck {
   readonly options = input<readonly ComboOption[]>([]);
   readonly hint = input<string | null>(null);
   readonly name = input<string | null>(null);
+  /** An ⓘ at the field's end explaining it: a translation key (components.md, "Help"). */
+  readonly infoTip = input<string | null>(null);
+  /**
+   * The list opens when the box takes the focus (the default, as Material's autocomplete does). A box that is focused as its dialog
+   * opens, and whose list would hide the fields below, sets it false: the list then opens once the person types, clicks or presses
+   * an arrow (PAY-12). The trigger stays enabled (a disabled one drops its `combobox` role), the list Material opened on the focus
+   * is closed again.
+   */
+  readonly openOnFocus = input(true);
   /** The parent filters: the list is shown as given and `searchChange` reports what was typed. */
   readonly serverFilter = input(false);
   readonly searchChange = output<string>();
@@ -239,6 +255,14 @@ export class ComboboxComponent implements DoCheck {
       this.control().setValue(null);
     }
     this.control().markAsDirty();
+  }
+
+  /** With [openOnFocus] off, the list Material opens as the box takes the focus is closed again (after its own handler ran). */
+  protected focused(): void {
+    if (this.openOnFocus()) return;
+    setTimeout(() => {
+      if (this.text.value === '') this.trigger()?.closePanel();
+    });
   }
 
   protected left(): void {

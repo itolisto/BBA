@@ -10,7 +10,7 @@
       "loans": "Solicitudes y cobros",
       "approvals": "Autorizaciones de crédito",
       "disbursements": "Desembolso de préstamos",
-      "lots": "Descuentos para RR. HH.",
+      "lots": "Cuotas por planilla (asociación)",
       "exceptions": "Excepciones",
       "statement": "Estado de cuenta",
       "board": "Junta Directiva de la Asociación",
@@ -171,7 +171,6 @@
       "dialog": {
         "title": "Instrucción de descuento",
         "month": "Desde el mes",
-        "monthHint": "AAAA-MM",
         "state": "Estado",
         "ordinaryHint": "Mínimo 3 %.",
         "extraHint": "Hasta 27 % del salario."
@@ -278,9 +277,6 @@
       "download": "Descargar archivo para RR. HH.",
       "new": "Registrar ahorro del mes",
       "month": "Mes",
-      "monthHint": "AAAA-MM",
-      "previousMonth": "Mes anterior",
-      "nextMonth": "Mes siguiente",
       "allKinds": "Todos los tipos",
       "futureMonth": "Un mes que no ha empezado todavía no tiene registros.",
       "loading": "Cargando los ahorros del mes…",
@@ -1088,7 +1084,7 @@
       }
     },
     "lots": {
-      "title": "Descuentos para RR. HH.",
+      "title": "Cuotas por planilla (asociación)",
       "subtitle": "Las cuotas del mes que Recursos Humanos descuenta por planilla: se emiten, se envían, se aplica su retorno.",
       "months": {
         "1": "enero",

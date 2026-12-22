@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import type { BankReconciliationReport, ReconciliationGroup } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
@@ -54,7 +53,6 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
   selector: 'bba-reconciliation-report-page',
   imports: [
     RouterLink,
-    MatIcon,
     PrintHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
@@ -68,10 +66,8 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <a class="link back no-print" data-testid="page-back" [routerLink]="backTree">
-      <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: back.label } }}
-    </a>
     <bba-print-header
+      [back]="back"
       [title]="'treasury.report.title' | translate"
       [subtitle]="subtitle()"
       [cut]="subtitle() ?? ''"
@@ -276,18 +272,6 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
       align-items: center;
       gap: var(--space-2) var(--space-3);
     }
-    .back {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-1);
-      align-self: flex-start;
-      font-size: var(--font-size-small);
-    }
-    .back mat-icon {
-      font-size: var(--icon-md);
-      width: var(--icon-md);
-      height: var(--icon-md);
-    }
     .lead {
       margin: 0;
     }
@@ -359,7 +343,6 @@ export class ReconciliationReportPage implements OnInit {
     url: '/tesoreria/conciliacion',
     label: this.translate.instant('treasury.statements.title') as string
   });
-  protected readonly backTree = this.router.parseUrl(this.back.url);
 
   private readonly today = todayInGuatemala();
   private readonly periods = importablePeriods(this.today);

@@ -97,15 +97,11 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(dialog).toHaveCount(0);
   });
 
-  test('UC-AUTH-004 Escape, ArrowLeft, the back button and a click outside close the panel, and focus returns to its header', async ({
+  test('UC-AUTH-004 Escape and ArrowLeft close the panel, and focus returns to its header; the back button is for narrow screens (SHELL-09)', async ({
     page
   }) => {
     await signIn(page, USERS.admin);
-    for (const close of [
-      () => page.keyboard.press('Escape'),
-      () => page.keyboard.press('ArrowLeft'),
-      () => page.locator('[data-panel-back]').click()
-    ]) {
+    for (const close of [() => page.keyboard.press('Escape'), () => page.keyboard.press('ArrowLeft')]) {
       await head(page, 'finance').click();
       await expect(panel(page, 'finance')).toBeVisible();
       await close();
@@ -113,6 +109,10 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'false');
       await expect(head(page, 'finance')).toBeFocused();
     }
+    // At the desktop width the "‹ Menú principal" link is not drawn (Escape and a click outside close the panel).
+    await head(page, 'finance').click();
+    await expect(page.locator('[data-panel-back]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     // A pointer outside the rail and the panel closes it; the page is not clicked through to anything but its own body.
     await head(page, 'finance').click();
     await expect(panel(page, 'finance')).toBeVisible();

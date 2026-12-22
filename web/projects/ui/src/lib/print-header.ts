@@ -1,13 +1,14 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
-import { SessionStore } from '@bba/core';
+import { type PageOrigin, SessionStore } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonComponent } from './button';
 import { PageHeaderComponent } from './page-header';
 
 /**
  * The head of a screen that prints (patterns.md, "Print"): the page header with "Imprimir" (and the screen's own actions before it,
- * projected as `[actions]`, such as "Descargar CSV"), and the heading only paper shows (company, document, cut). Printing is the
+ * projected as `[actions]`, such as "Descargar CSV"; `[meta]` is the page header's, the tags under the subtitle; `[back]` its link back),
+ * and the heading only paper shows (company, document, cut). Printing is the
  * browser's, from the print layout (`.no-print`, `.print-only`); `prepare` loads what is not on screen yet. Promoted on 2026-11-25
  * from the purchasing area's copy, when the receivables aging became the third screen of an area that prints (components.md).
  */
@@ -16,7 +17,8 @@ import { PageHeaderComponent } from './page-header';
   imports: [PageHeaderComponent, ButtonComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header class="no-print" [title]="title()" [subtitle]="subtitle()">
+    <bba-page-header class="no-print" [title]="title()" [subtitle]="subtitle()" [back]="back()">
+      <ng-container ngProjectAs="[meta]"><ng-content select="[meta]" /></ng-container>
       <div actions class="actions">
         <ng-content select="[actions]" />
         <bba-button
@@ -71,6 +73,8 @@ import { PageHeaderComponent } from './page-header';
 export class PrintHeaderComponent {
   readonly title = input.required<string>();
   readonly subtitle = input<string | null>(null);
+  /** The link back (UX-2) a record or sub-page draws in the header: `OriginNav.back(...)`; none on a top-level page. Never on paper. */
+  readonly back = input<PageOrigin | null>(null);
   /** The cut date or the filters in words, for the printed heading. */
   readonly cut = input('');
   readonly printable = input(true);

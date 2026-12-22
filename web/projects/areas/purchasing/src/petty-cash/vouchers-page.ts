@@ -64,7 +64,11 @@ const SIZE = 50;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.vouchers.title' | translate" [subtitle]="'purchasing.vouchers.subtitle' | translate">
+    <bba-page-header
+      [title]="'purchasing.vouchers.title' | translate"
+      [subtitle]="'purchasing.vouchers.subtitle' | translate"
+      [back]="arrivedFrom"
+    >
       <div actions>
         @if (canOperate) {
           <bba-button
@@ -199,6 +203,8 @@ export class PettyCashVouchersPage {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   protected readonly origin = inject(OriginNav);
+  /** "Volver a <the page that sent the person here>" (UX-2); none when the page was reached from the menu or a bookmark. Read once. */
+  protected readonly arrivedFrom = this.origin.arrived();
   private readonly session = inject(SessionStore);
 
   protected readonly canOperate = this.session.can('petty_cash.operate');

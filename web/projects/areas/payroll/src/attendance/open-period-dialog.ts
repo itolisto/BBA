@@ -5,14 +5,14 @@ import { MatIcon } from '@angular/material/icon';
 import type { PayrollPeriodResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent, todayInGuatemala } from '@bba/ui';
+import { ButtonComponent, MonthInputComponent, type SelectOption, SelectComponent, todayInGuatemala } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { PERIOD_KINDS } from './attendance-rules';
 
 /**
  * "Abrir período" (UC-PRL-047): a pay period by its kind (first or second fortnight, or the month) and its month, the dates set by the
- * API (BR-PRL-021). Opening one that exists answers it: the dialog closes with it either way. The month is typed `AAAA-MM`, the
+ * API (BR-PRL-021). Opening one that exists answers it: the dialog closes with it either way. The month is chosen (`bba-month-input`), the
  * current one by default.
  */
 @Component({
@@ -24,7 +24,7 @@ import { PERIOD_KINDS } from './attendance-rules';
     MatIcon,
     ReactiveFormsModule,
     ButtonComponent,
-    FieldComponent,
+    MonthInputComponent,
     SelectComponent,
     TranslatePipe
   ],
@@ -41,13 +41,11 @@ import { PERIOD_KINDS } from './attendance-rules';
             [control]="form.controls.kind"
             [options]="kinds"
           />
-          <bba-field
+          <bba-month-input
             data-testid="period-month"
-            name="month"
             [label]="'payroll.attendance.open.month' | translate"
-            [hint]="'payroll.attendance.open.monthHint' | translate"
+            [required]="true"
             [control]="form.controls.month"
-            [maxLength]="7"
           />
         </div>
         @if (failure(); as failure) {

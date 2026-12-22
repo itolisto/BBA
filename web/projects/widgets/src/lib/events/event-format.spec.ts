@@ -41,6 +41,38 @@ describe('the catalogue (dynamic keys escape i18n:check)', () => {
   });
 });
 
+describe('the price, light-rule, segment-rate and asset-movement histories (UX final pass)', () => {
+  it('shows a start date as a date and the segment and its rate in words', () => {
+    expect(formatEventValue(t, 'effectiveFrom', '2026-12-16')).toBe('16/12/2026');
+    expect(formatEventValue(t, 'segment', 'EMPLEADO')).toBe('Empleado');
+    expect(formatEventValue(t, 'rateBp', 850)).toBe('8.50 %');
+    expect(formatEventValue(t, 'costSource', 'LAST_PURCHASE')).toBe('Última compra');
+  });
+
+  it('names the fields of a price change and of an asset sale, with their amounts in money', () => {
+    const rows = describeEvent(t, {
+      action: 'fixed_asset_movement.apply',
+      payload: {
+        assetCode: 'AF-2026-000002',
+        cost: 150000,
+        accumulated: 50000,
+        bookValue: 100000,
+        saleNumber: 'VTA-2026-000001',
+        unitPrice: 120000
+      }
+    }).rows;
+    expect(rows.map((row) => row.label)).toEqual([
+      'Activo',
+      'Costo',
+      'Depreciación acumulada',
+      'Valor en libros',
+      'Venta',
+      'Precio unitario'
+    ]);
+    expect(rows.find((row) => row.field === 'bookValue')?.value).toBe('Q 1,000.00');
+  });
+});
+
 describe('the label of an event (UX-6)', () => {
   it('names a known action in Spanish', () => {
     expect(eventLabel(t, 'period.close')).toEqual({ text: 'Período cerrado', known: true });

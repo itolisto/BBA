@@ -15,7 +15,8 @@ function pathOf(url: string): string {
 /** The entry that is active and the group it is shown in (an id listed in two groups is active in one only). */
 export interface ActiveEntry {
   readonly group: RailGroupId;
-  readonly id: string;
+  /** The entry's id; null when the page has no entry of its own and only its group is marked. */
+  readonly id: string | null;
 }
 
 /** What the side panel shows: one group's entries, or the search's matches under one block per group. */
@@ -119,9 +120,11 @@ type Panel =
         (keydown)="panelKey($event)"
       >
         <div class="panel-head">
-          <button type="button" class="back" data-panel-back (click)="back()">
-            <span aria-hidden="true">‹</span> {{ 'ui.sidenav.back' | translate }}
-          </button>
+          @if (narrow()) {
+            <button type="button" class="back" data-panel-back (click)="back()">
+              <span aria-hidden="true">‹</span> {{ 'ui.sidenav.back' | translate }}
+            </button>
+          }
           <h2 class="panel-title" [id]="'panel-title-' + open.id">{{ open.label | translate }}</h2>
         </div>
         <div class="panel-body">
@@ -652,8 +655,15 @@ export class SidenavComponent {
   /** The group the last entry was chosen from, for an id listed in two groups (the books in Finanzas and Reportería). */
   private readonly from = signal<RailGroupId | null>(null);
 
+  /** What was lit for the page before this one: a record page opened from another group's page keeps it (SHELL-09). */
+  private previous: ActiveEntry | null = null;
+
   /** The one active entry; an id in two groups is active in the group it was chosen from, else in the first. */
-  protected readonly active = computed(() => activeEntry(this.path(), this.groups(), this.from()));
+  protected readonly active = computed(() => {
+    const now = activeEntry(this.path(), this.groups(), this.from(), this.previous);
+    this.previous = now;
+    return now;
+  });
   /** The group whose header carries the current-page mark. */
   protected readonly current = this.active;
 
@@ -894,14 +904,27 @@ function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
+/** The first segment of a path: `/activos-fijos/carga-inicial` is `activos-fijos`. */
+const firstSegment = (path: string): string => path.split('/')[1] ?? '';
+
 /**
  * The one active entry of the menu for a URL: the longest route the path is, or is under (`/ventas/cobros/…` is "Cobros", not also
  * "Facturas de venta", whose route `/ventas` it starts with too). Among entries of that one route (a screen two entries open with
  * different queries), the first whose query the URL holds wins, else the first of them. The fragment never counts. An entry listed
  * in two groups (the books) is active in `prefer` when that group has it, else in the first group that does. "Próximamente"
  * entries have no route and never count.
+ *
+ * SHELL-09: a page below an entry's route (a record: `/contabilidad/partidas/<id>`) opened from a page of another group keeps what
+ * was lit there (`previous`, the entry that was active a page ago), so opening a depreciation's entry does not move the mark to
+ * Finanzas; a page no entry holds (the assets' opening load) is marked on the group whose entries share its first path segment, with
+ * no entry lit (`id` null), the `previous` group first.
  */
-export function activeEntry(url: string, groups: readonly RailGroup[], prefer: RailGroupId | null = null): ActiveEntry | null {
+export function activeEntry(
+  url: string,
+  groups: readonly RailGroup[],
+  prefer: RailGroupId | null = null,
+  previous: ActiveEntry | null = null
+): ActiveEntry | null {
   const [path, rest = ''] = url.split('#')[0].split('?');
   const query = new URLSearchParams(rest);
   let best: { group: RailGroupId; entry: RailLink; matches: boolean } | null = null;
@@ -917,5 +940,17 @@ export function activeEntry(url: string, groups: readonly RailGroup[], prefer: R
       if (longer || sameButMatches || sameEntryInPreferred) best = { group: group.id, entry, matches };
     }
   }
-  return best ? { group: best.group, id: best.entry.id } : null;
+  const stays = previous !== null && groups.some((group) => group.id === previous.group);
+  if (best) {
+    // A record page below the entry's route, reached from another group's page: the user's place does not move.
+    if (stays && path !== best.entry.route && previous.group !== best.group) return previous;
+    return { group: best.group, id: best.entry.id };
+  }
+  const segment = firstSegment(path);
+  if (!segment) return null;
+  const sharing = groups.filter((group) =>
+    flatEntries(group).some((entry) => entry.kind === 'link' && firstSegment(entry.route) === segment)
+  );
+  const home = sharing.find((group) => group.id === previous?.group) ?? sharing[0];
+  return home ? { group: home.id, id: null } : null;
 }

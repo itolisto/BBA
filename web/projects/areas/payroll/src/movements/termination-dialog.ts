@@ -62,6 +62,8 @@ export interface TerminationDialogData {
               [hint]="'payroll.movements.termination.employeeHint' | translate"
               [control]="form.controls.employeeId"
               [options]="employees()"
+              [required]="true"
+              [openOnFocus]="false"
               [serverFilter]="true"
               (searchChange)="search($event)"
             />

@@ -175,8 +175,9 @@ test.describe('UC-ASO-045 UC-ASO-046 The credit decision', () => {
       await rowOf(page, loan.folio).getByTestId('decide-link').click();
       await page.getByTestId('reject-credit').click();
       const dialog = page.getByRole('dialog');
-      // The reason is required: the button waits for it.
-      await expect(dialog.getByRole('button', { name: 'Rechazar' })).toBeDisabled();
+      // The reason is required and says so; the button stays enabled and asks for it on submit (UX-1).
+      await expect(dialog.getByRole('button', { name: 'Rechazar' })).toBeEnabled();
+      await expect(dialog).toContainText('Obligatorio: queda en la bitácora');
       await dialog.getByLabel('Motivo del rechazo').fill('Capacidad de pago insuficiente');
       await dialog.getByRole('button', { name: 'Rechazar' }).click();
       await expect(dialog).toHaveCount(0);
