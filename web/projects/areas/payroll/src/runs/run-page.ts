@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { PayrollLotResponse, PayrollRunResponse, RunEmployeeResponse, RunLotResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -31,6 +31,7 @@ import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom, tap } from 'rxjs';
 import { HeldCaseActions } from '../cases/case-actions';
+import { keepingFocus } from '../focus-return';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { AdvanceCutPanel } from './advance-cut';
@@ -42,7 +43,7 @@ import { OperatorCardsPanel } from './operator-cards';
 import { OperatorReportPanel } from './operator-report';
 import { hasReport, submitBlock, submitBody } from './operator-rules';
 import { PersonnelAnnex } from './personnel-annex';
-import { PayRunDialog } from './pay-dialog';
+import { type PayRunData, PayRunDialog } from './pay-dialog';
 import {
   LOT_STATUS_TONE,
   type LotStatus,
@@ -242,6 +243,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   variant="filled"
                   icon="payments"
                   data-testid="pay-run"
+                  [disabled]="paying.running()"
                   [label]="'payroll.runs.actions.pay' | translate"
                   (clicked)="pay(r)"
                 />
@@ -328,13 +330,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </div>
 
             @if (r.advance) {
-              <bba-advance-cut-panel [run]="r" (changed)="reload()" (dirtyChange)="cutDirty.set($event)" />
+              <bba-advance-cut-panel [run]="r" [reloadRun]="reloadRun" (dirtyChange)="cutDirty.set($event)" />
             }
 
             <div class="group" id="run-news">
-              <bba-monthly-entries-panel [run]="r" (changed)="reload()" />
+              <bba-monthly-entries-panel [run]="r" [reloadRun]="reloadRun" />
               <bba-run-deductions-panel [run]="r" (changed)="reload()" />
-              <bba-operator-cards-panel [run]="r" (changed)="reload()" />
+              <bba-operator-cards-panel [run]="r" [reloadRun]="reloadRun" />
             </div>
 
             @if (liveLots(r).length > 0) {
@@ -377,6 +379,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                                 icon="payments"
                                 data-testid="pay-lot"
                                 [label]="'payroll.runs.actions.payLot' | translate"
+                                [disabled]="paying.running()"
                                 (clicked)="payLot(r, lot)"
                               />
                             }
@@ -424,7 +427,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             @if (r.heldCases.length > 0) {
               <section class="section" data-testid="run-cases-section">
                 <h2 class="heading">{{ 'payroll.runs.cases' | translate }}</h2>
-                <bba-held-cases-panel [runId]="r.id" [refreshOn]="r.version" [compact]="true" (changed)="reload()" />
+                <bba-held-cases-panel [runId]="r.id" [refreshOn]="r.version" [compact]="true" [reloadHolder]="reloadRun" />
               </section>
             }
 
@@ -656,7 +659,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             [run]="r"
             [dimensions]="dimensions()"
             [class.no-print]="!reportPrint()"
-            (changed)="reload()"
+            [reloadRun]="reloadRun"
             (printRequested)="printReport()"
           />
           @if (annexShown(r)) {
@@ -781,6 +784,10 @@ export class PayrollRunPage {
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly downloading = signal(false);
+  /** One payment at a time: from the press, over the lot's read and the dialog, until the run is read again (GEN-10). */
+  protected readonly paying = new ActionLock();
+  /** The read a confirmation waits for, and the panels run after their own writes. */
+  protected readonly reloadRun = (): Promise<void> => this.reload();
   /** "Imprimir reporte" is on: only the operator report prints (the rest of the page and the annex are `no-print` meanwhile). */
   protected readonly reportPrint = signal(false);
   /** "He revisado el reporte del operador" (UC-PRL-092): ticked against one report; a new report or a recomputation clears it. */
@@ -942,10 +949,10 @@ export class PayrollRunPage {
     return { 'If-Match': `"${run.version}"` };
   }
 
+  /** A step was made and the run read again. */
   private done(message: string): void {
     this.annexRefusal.set(null);
     this.toast.success(this.translate.instant(message));
-    void this.reload();
   }
 
   /** Whether the run's page carries the annex (a run past its draft, for who reads payroll): then only the annex prints. */
@@ -972,6 +979,7 @@ export class PayrollRunPage {
         message: 'payroll.runs.recompute.message',
         confirmLabel: 'payroll.runs.recompute.confirm',
         icon: 'refresh',
+        refresh: this.reloadRun,
         action: () => this.api.recomputePayrollRun({ path: { id: run.id }, header: this.headers(run) })
       })
       .subscribe((done) => {
@@ -1000,6 +1008,7 @@ export class PayrollRunPage {
         params: { number: run.number },
         confirmLabel: 'payroll.runs.recall.confirm',
         icon: 'edit',
+        refresh: this.reloadRun,
         action: () => this.api.recallPayrollAdvance({ path: { id: run.id }, header: this.headers(run) })
       })
       .subscribe((done) => {
@@ -1037,6 +1046,7 @@ export class PayrollRunPage {
         icon: 'send',
         // PRL_CHANGES_PENDING (UC-PRL-021 E5) names the files whose pay change or staff document is still pending (a list of codes).
         errorParams: (error) => ({ ...error.params, employees: employeesText(error.params['employees']) }),
+        refresh: this.reloadRun,
         // The ordinary run and the advance name the report the operator checked (UC-PRL-021 E15..E17); the others send no body.
         action: () => this.api.submitPayrollRun({ path: { id: run.id }, header: this.headers(run) }, submitBody(run))
       })
@@ -1054,6 +1064,7 @@ export class PayrollRunPage {
         params: { number: run.number },
         confirmLabel: 'payroll.runs.review.confirm',
         icon: 'fact_check',
+        refresh: this.reloadRun,
         action: () => this.watchAnnex(this.api.reviewPayrollRun({ path: { id: run.id }, header: this.headers(run) }))
       })
       .subscribe((done) => {
@@ -1072,6 +1083,7 @@ export class PayrollRunPage {
         icon: 'task_alt',
         // PRL_ADVANCE_OVER_CEILING (UC-PRL-022 E10) names the files over their ceiling (a list of codes).
         errorParams: (error) => ({ ...error.params, employees: employeesText(error.params['employees']) }),
+        refresh: this.reloadRun,
         action: () => this.watchAnnex(this.api.approvePayrollRun({ path: { id: run.id }, header: this.headers(run) }))
       })
       .subscribe((done) => {
@@ -1098,6 +1110,7 @@ export class PayrollRunPage {
         confirmLabel: 'payroll.runs.return.confirm',
         icon: 'undo',
         reason: { label: 'payroll.runs.return.reason', maxLength: 200, singleLine: true },
+        refresh: this.reloadRun,
         action: (reason) => this.api.rejectPayrollRun({ path: { id: run.id }, header: this.headers(run) }, { reason: reason.trim() })
       })
       .subscribe((done) => {
@@ -1119,6 +1132,7 @@ export class PayrollRunPage {
         tone: 'warn',
         confirmLabel: 'payroll.runs.discard.confirm',
         icon: 'close',
+        refresh: this.reloadRun,
         action: () => this.api.discardPayrollRun({ path: { id: run.id }, header: this.headers(run) })
       })
       .subscribe((done) => {
@@ -1137,6 +1151,7 @@ export class PayrollRunPage {
         confirmLabel: 'payroll.runs.void.confirm',
         icon: 'undo',
         reason: { label: 'payroll.runs.void.reason', maxLength: 200, singleLine: true },
+        refresh: this.reloadRun,
         action: (reason) => this.api.voidPayrollRun({ path: { id: run.id }, header: this.headers(run) }, { reason: reason.trim() })
       })
       .subscribe((done) => {
@@ -1167,25 +1182,32 @@ export class PayrollRunPage {
 
   /** UC-PRL-075: "Retener a esta persona", with Gerencia's note, while the run waits for its approval. */
   protected async hold(run: PayrollRunResponse, employee: RunEmployeeResponse): Promise<void> {
-    if (await this.heldCases.mark(run, employee)) await this.reload();
+    await this.heldCases.mark(run, employee, this.reloadRun);
   }
 
   /** UC-PRL-026 (RUN-1): the lot's payment posts its NOM and PROV entries; the dialog is given the lot with the recipients' snapshot. */
   protected async payLot(run: PayrollRunResponse, lot: RunLotResponse): Promise<void> {
-    let detail: PayrollLotResponse;
-    try {
-      detail = await firstValueFrom(this.api.getPayrollLot({ path: { id: lot.id } }));
-    } catch (error) {
-      const failure = toApiError(error);
-      this.toast.error(errorKey(failure.code), failure.params);
-      return;
-    }
-    this.dialog
-      .open(PayRunDialog, { ...dialogSize('md'), data: { run, lot: detail } })
-      .afterClosed()
-      .subscribe((paid?: unknown) => {
-        if (paid) this.done('payroll.runs.paidToast');
-      });
+    await keepingFocus(() =>
+      this.paying.run(async () => {
+        let detail: PayrollLotResponse;
+        try {
+          detail = await firstValueFrom(this.api.getPayrollLot({ path: { id: lot.id } }));
+        } catch (error) {
+          const failure = toApiError(error);
+          this.toast.error(errorKey(failure.code), failure.params);
+          return;
+        }
+        await this.payment({ run, lot: detail });
+      })
+    );
+  }
+
+  /** The payment's dialog, and the run read again once it paid. */
+  private async payment(data: PayRunData): Promise<void> {
+    const paid: unknown = await firstValueFrom(this.dialog.open(PayRunDialog, { ...dialogSize('md'), data }).afterClosed());
+    if (!paid) return;
+    this.done('payroll.runs.paidToast');
+    await this.reload();
   }
 
   /** UC-PRL-027: the bank's file of a paid lot, one row per employee. */
@@ -1217,6 +1239,7 @@ export class PayrollRunPage {
         confirmLabel: 'payroll.runs.voidPayment.confirm',
         icon: 'undo',
         reason: { label: 'payroll.runs.voidPayment.reason', maxLength: 500, singleLine: true },
+        refresh: this.reloadRun,
         action: (reason) =>
           this.api.voidPayrollPayment(
             { path: { id: run.id }, query: { lotId: lot.id }, header: this.headers(run) },
@@ -1234,13 +1257,8 @@ export class PayrollRunPage {
   }
 
   /** UC-PRL-026: a run built before the lots is paid whole: one entry EG from a bank account, a transfer for some and a cheque each for the others. */
-  protected pay(run: PayrollRunResponse): void {
-    this.dialog
-      .open(PayRunDialog, { ...dialogSize('md'), data: { run } })
-      .afterClosed()
-      .subscribe((paid?: PayrollRunResponse) => {
-        if (paid) this.done('payroll.runs.paidToast');
-      });
+  protected async pay(run: PayrollRunResponse): Promise<void> {
+    await keepingFocus(() => this.paying.run(() => this.payment({ run })));
   }
 
   /** UC-PRL-027: the bank's file of the paid run, one row per employee. */
@@ -1272,6 +1290,7 @@ export class PayrollRunPage {
         confirmLabel: 'payroll.runs.voidPayment.confirm',
         icon: 'undo',
         reason: { label: 'payroll.runs.voidPayment.reason', maxLength: 500, singleLine: true },
+        refresh: this.reloadRun,
         action: (reason) => this.api.voidPayrollPayment({ path: { id: run.id }, header: this.headers(run) }, { reason: reason.trim() })
       })
       .subscribe((done) => {

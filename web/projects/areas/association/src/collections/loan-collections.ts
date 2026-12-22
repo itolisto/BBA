@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { AssociationLoanPaymentRow, AssociationLoanResponse, AssociationRemainingPlanResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { OriginNav, SessionStore } from '@bba/core';
+import { ActionLock, OriginNav, SessionStore } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -85,7 +85,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
                 icon="payments"
                 data-testid="record-payment"
                 [label]="'association.collections.payment.open' | translate"
-                [disabled]="block() !== null"
+                [disabled]="block() !== null || reloading.running()"
                 (clicked)="recordPayment()"
               />
             }
@@ -305,8 +305,8 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
 export class LoanCollections {
   /** The loan as the page read it (its live reads: `standing`, `payments`, `exceptions`, `openLot`). */
   readonly loan = input.required<AssociationLoanResponse>();
-  /** The loan changed (a payment, an exception): the page reads it again. */
-  readonly changed = output<void>();
+  /** The page's read of the loan, after a payment or an exception: the confirmations wait for it. */
+  readonly reloadLoan = input.required<() => Promise<unknown>>();
 
   private readonly api = inject(AsoApi);
   private readonly dialog = inject(MatDialog);
@@ -320,6 +320,9 @@ export class LoanCollections {
   protected readonly exceptionCode = EXCEPTION_CREATE;
   protected readonly voidCode = PAYMENT_VOID;
 
+  private readonly recording = new ActionLock();
+  /** The loan is being read again after a payment: the balance shown is the old one, so no other payment is started. */
+  protected readonly reloading = new ActionLock();
   protected readonly plan = signal<AssociationRemainingPlanResponse | null>(null);
   protected readonly failure = signal<string | null>(null);
 
@@ -385,16 +388,18 @@ export class LoanCollections {
   }
 
   protected async recordPayment(): Promise<void> {
-    const result = await firstValueFrom(
-      this.dialog
-        .open<PaymentDialog, PaymentDialogData, unknown>(PaymentDialog, {
-          ...dialogSize('md'),
-          data: { loan: this.loan(), plan: this.plan() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (result) this.changed.emit();
+    await this.recording.run(async () => {
+      const result = await firstValueFrom(
+        this.dialog
+          .open<PaymentDialog, PaymentDialogData, unknown>(PaymentDialog, {
+            ...dialogSize('md'),
+            data: { loan: this.loan(), plan: this.plan() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (result) await this.reloading.run(() => this.reloadLoan()());
+    });
   }
 
   protected async requestException(): Promise<void> {
@@ -410,22 +415,20 @@ export class LoanCollections {
     );
     if (result) {
       this.toast.success('association.collections.exception.asked');
-      this.changed.emit();
+      await this.reloadLoan()();
     }
   }
 
   protected async decide(
     exception: AssociationLoanResponse['exceptions'] extends (infer E)[] | null | undefined ? E : never
   ): Promise<void> {
-    const outcome = await this.exceptionActions.decide(exception);
-    if (outcome !== 'none') this.changed.emit();
+    await this.exceptionActions.decide(exception, this.reloadLoan());
   }
 
   protected async revoke(
     exception: AssociationLoanResponse['exceptions'] extends (infer E)[] | null | undefined ? E : never
   ): Promise<void> {
-    const outcome = await this.exceptionActions.revoke(exception);
-    if (outcome !== 'none') this.changed.emit();
+    await this.exceptionActions.revoke(exception, this.reloadLoan());
   }
 
   /** UC-ASO-070: the void by another person, with a reason; the newest manual payment only, while the loan is live. */
@@ -442,6 +445,7 @@ export class LoanCollections {
         icon: 'block',
         reason: { label: 'association.collections.void.reason', maxLength: PAYMENT_VOID_REASON_MAX, singleLine: true },
         errorLink: reconciledVoidLink(this.session.can('bank.read')),
+        refresh: this.reloadLoan(),
         action: (reason) =>
           firstValueFrom(
             this.api.voidAssociationPayment(
@@ -452,10 +456,7 @@ export class LoanCollections {
           )
       })
       .subscribe((done) => {
-        if (done) {
-          this.toast.success('association.collections.void.done', { number: payment.number });
-          this.changed.emit();
-        }
+        if (done) this.toast.success('association.collections.void.done', { number: payment.number });
       });
   }
 }

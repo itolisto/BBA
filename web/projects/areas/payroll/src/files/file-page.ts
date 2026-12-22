@@ -142,20 +142,20 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           <bba-tabs [label]="'payroll.page.tabs.label' | translate" [tabs]="tabs()">
             @switch (view()) {
               @case ('changes') {
-                <bba-changes-panel [file]="f" (changed)="reload()" />
+                <bba-changes-panel [file]="f" [reloadFile]="reloadFile" />
               }
               @case ('loans') {
                 <bba-loans-panel [file]="f" />
               }
               @case ('documents') {
-                <bba-documents-panel [file]="f" (changed)="reload()" />
+                <bba-documents-panel [file]="f" [reloadFile]="reloadFile" />
               }
               @case ('benefits') {
-                <bba-benefits-panel [file]="f" (changed)="reload()" />
+                <bba-benefits-panel [file]="f" [reloadFile]="reloadFile" />
               }
               @default {
                 <div class="tab-body">
-                  <bba-file-changes-card [file]="f" (changed)="reload()" />
+                  <bba-file-changes-card [file]="f" [reloadFile]="reloadFile" />
                   <div class="sections">
                     <bba-card [heading]="'payroll.page.general' | translate">
                       <bba-key-value data-testid="file-general" [items]="general()" />
@@ -466,6 +466,9 @@ export class FilePage {
     return this.t('page.pendingBanner', { parts: parts.join(', ') });
   }
 
+  /** The read a panel of the file runs after its own writes. */
+  protected readonly reloadFile = (): Promise<void> => this.reload();
+
   protected async reload(): Promise<void> {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
@@ -477,7 +480,7 @@ export class FilePage {
 
   /** UC-PRL-112: "Editar" proposes a change in one scope; another person authorises it (BR-PRL-077). UC-PRL-006 is retired in the web. */
   protected async edit(): Promise<void> {
-    if (await this.fileChanges.edit(this.file()!)) await this.reload();
+    await this.fileChanges.edit(this.file()!, this.reloadFile);
   }
 
   /** UC-PRL-051: a salary is proposed, never set: another person approves it, and the tab shows it pending (UC-PRL-007 is retired). */

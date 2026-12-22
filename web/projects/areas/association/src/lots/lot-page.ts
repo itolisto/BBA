@@ -569,6 +569,7 @@ export class LotPage {
         confirmLabel: 'association.lots.cancel.confirm',
         icon: 'block',
         reason: { label: 'association.lots.cancel.reason', maxLength: LOT_REASON_MAX, singleLine: true },
+        refresh: () => this.reload(),
         action: (reason) =>
           firstValueFrom(
             this.api.requestAssociationLotCancel({ path: { id: lot.id }, header: { 'If-Match': `"${lot.version}"` } }, { reason })
@@ -576,7 +577,7 @@ export class LotPage {
       })
     );
     if (done) this.toast.success('association.lots.cancel.asked', { number: lot.number });
-    void this.reload();
+    else await this.reload();
   }
 
   protected async approveCancel(): Promise<void> {
@@ -591,12 +592,13 @@ export class LotPage {
         tone: 'warn',
         confirmLabel: 'association.lots.cancel.approve',
         icon: 'check',
+        refresh: () => this.reload(),
         action: () =>
           firstValueFrom(this.api.approveAssociationLotCancel({ path: { id: lot.id }, header: { 'If-Match': `"${lot.version}"` } }))
       })
     );
     if (done) this.toast.success('association.lots.cancel.approved', { number: lot.number });
-    void this.reload();
+    else await this.reload();
   }
 
   protected async rejectCancel(): Promise<void> {
@@ -611,6 +613,7 @@ export class LotPage {
         confirmLabel: 'association.lots.cancel.reject',
         icon: 'block',
         reason: { label: 'association.lots.cancel.rejectReason', maxLength: LOT_REASON_MAX, singleLine: true },
+        refresh: () => this.reload(),
         action: (reason) =>
           firstValueFrom(
             this.api.rejectAssociationLotCancel({ path: { id: lot.id }, header: { 'If-Match': `"${lot.version}"` } }, { reason })
@@ -618,6 +621,6 @@ export class LotPage {
       })
     );
     if (done) this.toast.success('association.lots.cancel.rejected', { number: lot.number });
-    void this.reload();
+    else await this.reload();
   }
 }

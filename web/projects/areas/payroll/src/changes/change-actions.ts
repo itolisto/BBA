@@ -11,8 +11,9 @@ import { CommentDialog, type CommentDialogData } from './comment-dialog';
 
 /**
  * The decisions on a pay change and on a staff document, shared by the file's tabs, "Autorizaciones" and "Cambios de sueldo y
- * prestaciones" (UC-PRL-053, UC-PRL-054, UC-PRL-058, UC-PRL-059, UC-PRL-120..122): each answers whether it was done, so the screen
- * reloads. A salary is approved in its own dialog (the salary typed back, with an optional comment); any other approval asks for the
+ * prestaciones" (UC-PRL-053, UC-PRL-054, UC-PRL-058, UC-PRL-059, UC-PRL-120..122): each answers whether it was done. The screen
+ * gives its `refresh`, the awaited read that brings it up to date, run once the decision is made (a confirmation stays open until
+ * it settles, GEN-10); the screen does not read again. A salary is approved in its own dialog (the salary typed back, with an optional comment); any other approval asks for the
  * optional comment; "Devolver" and "Cerrar sin autorizar" ask their note (BR-PRL-079, the API checks it); a draft is discarded after a
  * confirmation. The API decides who may (BR-APR-002, BR-PRL-047); a refusal shows inside the confirmation (`PRL_REQUEST_STALE` too).
  * Each call sends the version the screen holds as `If-Match`.
@@ -26,7 +27,7 @@ export class PayChangeActions {
   private readonly translate = inject(TranslateService);
 
   /** UC-PRL-053: a salary types the salary back; any other kind is confirmed. */
-  async approveChange(change: PayChangeResponse): Promise<boolean> {
+  async approveChange(change: PayChangeResponse, refresh: () => Promise<unknown>): Promise<boolean> {
     if (change.kind === 'SUELDO') {
       const approved = await firstValueFrom(
         this.dialog
@@ -37,12 +38,16 @@ export class PayChangeActions {
           })
           .afterClosed()
       );
-      if (approved) this.toast.success('payroll.changes.done.approved');
+      if (approved) {
+        this.toast.success('payroll.changes.done.approved');
+        await refresh();
+      }
       return !!approved;
     }
-    const done = await this.withComment('payroll.changes.approve.title', 'payroll.changes.approve.message', this.params(change), (note) =>
-      this.api.approvePayChange({ path: { id: change.id }, header: { 'If-Match': `"${change.version}"` } }, { note })
-    );
+    const done = await this.withComment('payroll.changes.approve.title', 'payroll.changes.approve.message', this.params(change), {
+      action: (note) => this.api.approvePayChange({ path: { id: change.id }, header: { 'If-Match': `"${change.version}"` } }, { note }),
+      refresh
+    });
     if (done) this.toast.success('payroll.changes.done.approved');
     return done;
   }
@@ -52,13 +57,13 @@ export class PayChangeActions {
     title: string,
     message: string,
     params: Record<string, unknown>,
-    action: CommentDialogData['action']
+    request: Pick<CommentDialogData, 'action' | 'refresh'>
   ): Promise<boolean> {
     const done = await firstValueFrom(
       this.dialog
         .open<CommentDialog, CommentDialogData, boolean>(CommentDialog, {
           ...dialogSize('sm'),
-          data: { title, message, params, confirmLabel: 'payroll.changes.approve.confirm', action },
+          data: { title, message, params, confirmLabel: 'payroll.changes.approve.confirm', ...request },
           autoFocus: 'first-tabbable'
         })
         .afterClosed()
@@ -67,7 +72,7 @@ export class PayChangeActions {
   }
 
   /** UC-PRL-054, "Cerrar sin autorizar" (final): the note is required, 3 to 300 characters, and not a stock phrase (BR-PRL-079). */
-  async rejectChange(change: PayChangeResponse): Promise<boolean> {
+  async rejectChange(change: PayChangeResponse, refresh: () => Promise<unknown>): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.changes.reject.title',
@@ -77,6 +82,7 @@ export class PayChangeActions {
         confirmLabel: 'payroll.changes.reject.confirm',
         icon: 'close',
         reason: { label: 'payroll.changes.reject.reason', maxLength: CHANGE_LIMITS.reason },
+        refresh,
         action: (reason) =>
           this.api.rejectPayChange({ path: { id: change.id }, header: { 'If-Match': `"${change.version}"` } }, { reason: reason.trim() })
       })
@@ -86,7 +92,7 @@ export class PayChangeActions {
   }
 
   /** UC-PRL-120: the pay change goes back to its proposer, who corrects it and sends it again; the note is required (BR-PRL-079). */
-  async returnChange(change: PayChangeResponse): Promise<boolean> {
+  async returnChange(change: PayChangeResponse, refresh: () => Promise<unknown>): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.changes.return.title',
@@ -95,6 +101,7 @@ export class PayChangeActions {
         confirmLabel: 'payroll.changes.return.confirm',
         icon: 'undo',
         reason: { label: 'payroll.changes.return.reason', maxLength: CHANGE_LIMITS.reason },
+        refresh,
         action: (note) =>
           this.api.returnPayChange({ path: { id: change.id }, header: { 'If-Match': `"${change.version}"` } }, { note: note.trim() })
       })
@@ -104,7 +111,7 @@ export class PayChangeActions {
   }
 
   /** UC-PRL-122: a draft is discarded by its proposer. */
-  async discardChange(change: PayChangeResponse): Promise<boolean> {
+  async discardChange(change: PayChangeResponse, refresh: () => Promise<unknown>): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.changes.discard.title',
@@ -113,6 +120,7 @@ export class PayChangeActions {
         tone: 'warn',
         confirmLabel: 'payroll.changes.discard.confirm',
         icon: 'cancel',
+        refresh,
         action: () => this.api.discardPayChange({ path: { id: change.id }, header: { 'If-Match': `"${change.version}"` } })
       })
     );
@@ -121,7 +129,7 @@ export class PayChangeActions {
   }
 
   /** UC-PRL-058. */
-  async approveDocument(document: StaffDocumentResponse): Promise<boolean> {
+  async approveDocument(document: StaffDocumentResponse, refresh: () => Promise<unknown>): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.documents.approve.title',
@@ -129,6 +137,7 @@ export class PayChangeActions {
         params: this.documentParams(document),
         confirmLabel: 'payroll.documents.approve.confirm',
         icon: 'task_alt',
+        refresh,
         action: () => this.api.approveStaffDocument({ path: { id: document.id }, header: { 'If-Match': `"${document.version}"` } })
       })
     );
@@ -137,7 +146,7 @@ export class PayChangeActions {
   }
 
   /** UC-PRL-059, "Devolver": the recorder corrects the document (UC-PRL-123); allowed whatever the period's state, so it is the way out of a pending one. */
-  async rejectDocument(document: StaffDocumentResponse): Promise<boolean> {
+  async rejectDocument(document: StaffDocumentResponse, refresh: () => Promise<unknown>): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.documents.reject.title',
@@ -147,6 +156,7 @@ export class PayChangeActions {
         confirmLabel: 'payroll.documents.reject.confirm',
         icon: 'close',
         reason: { label: 'payroll.documents.reject.reason', maxLength: CHANGE_LIMITS.reason },
+        refresh,
         action: (reason) =>
           this.api.rejectStaffDocument(
             { path: { id: document.id }, header: { 'If-Match': `"${document.version}"` } },

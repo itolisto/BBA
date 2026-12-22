@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type { LabourFileResponse, StaffDocumentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
@@ -176,7 +176,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 })
 export class DocumentsPanel {
   readonly file = input.required<LabourFileResponse>();
-  readonly changed = output<void>();
+  /** The page's read of the file, which counts the documents that wait. */
+  readonly reloadFile = input.required<() => Promise<unknown>>();
 
   private readonly api = inject(PrlApi);
   private readonly dialog = inject(MatDialog);
@@ -241,7 +242,7 @@ export class DocumentsPanel {
     );
     if (document) {
       this.toast.success('payroll.documents.done.recorded');
-      this.changed.emit();
+      await this.refresh();
     }
   }
 
@@ -258,15 +259,17 @@ export class DocumentsPanel {
     );
     if (sent) {
       this.toast.success('payroll.documents.done.corrected');
-      this.changed.emit();
+      await this.refresh();
     }
   }
 
   protected async approve(document: StaffDocumentResponse): Promise<void> {
-    if (await this.actions.approveDocument(document)) this.changed.emit();
+    await this.actions.approveDocument(document, this.refresh);
   }
 
   protected async reject(document: StaffDocumentResponse): Promise<void> {
-    if (await this.actions.rejectDocument(document)) this.changed.emit();
+    await this.actions.rejectDocument(document, this.refresh);
   }
+
+  private readonly refresh = (): Promise<unknown> => Promise.all([this.fetch(), this.reloadFile()()]);
 }

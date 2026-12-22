@@ -324,7 +324,6 @@ export class SuspensionDialog implements OnInit {
         return;
       }
       if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') {
-        this.key.renew();
         // The server spends an upload once it has read it (the proof it keeps is its own copy, BR-PRL-073), whatever the movement
         // answers: the next try asks for a new upload and sends the same file again.
         this.uploaded = null;
@@ -348,6 +347,7 @@ export class SuspensionDialog implements OnInit {
     const file = this.file;
     if (!file) return null;
     if (this.uploaded?.file === file) return this.uploaded.uploadId;
+    // write-lock-ignore: called only from save(), which holds `saving`; it only asks for an upload link
     const link = await firstValueFrom(
       this.api.askSuspensionProofUpload({ file: { contentType: file.type as (typeof PROOF_TYPES)[number], size: file.size } })
     );

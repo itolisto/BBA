@@ -442,11 +442,12 @@ export class MemberPage {
         params: { name: m.name, bank: bank.bankName, account: bank.accountNumber },
         confirmLabel: 'association.members.page.confirmVerify.confirm',
         icon: 'verified',
+        refresh: () => this.reload(),
         action: () => firstValueFrom(this.api.verifyAssociationMemberBank({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } }))
       })
     );
     if (done) this.toast.success('association.members.page.verified');
-    await this.reload();
+    else await this.reload();
   }
 
   /** UC-ASO-009. */

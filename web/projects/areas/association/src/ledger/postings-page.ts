@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { AssociationPostingResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
 import { CoaApi } from '@bba/api/coa';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -349,6 +349,7 @@ export class PostingsPage {
     return movement.lines.filter((line) => !line.accountCode).length;
   }
   protected readonly busy = signal<string | null>(null);
+  private readonly posting = new ActionLock();
   protected readonly accountsFailed = signal(false);
   private accounts: ComboOption[] | null = null;
   private generation = 0;
@@ -482,23 +483,26 @@ export class PostingsPage {
 
   /** The prepare form of one movement: the lines as the queue showed them, the accounts to choose. */
   protected async post(movement: AssociationPostingResponse): Promise<void> {
-    this.busy.set(movement.id);
-    const accounts = await this.accountChoices();
-    this.busy.set(null);
-    const data: PostDialogData = { movement, accounts, accountsFailed: this.accountsFailed() };
-    const result = await firstValueFrom(
-      this.dialog
-        // The dialog itself takes the focus: a focused account picker opens its list over the other picker and the Save button.
-        .open<PostDialog, PostDialogData, PostDialogResult>(PostDialog, { ...dialogSize('md'), autoFocus: 'dialog', data })
-        .afterClosed()
-    );
-    if (result === 'posted') this.toast.success('association.ledger.post.done', { number: movement.number });
-    if (result) await this.reload();
+    // From the press, over the accounts' read and the dialog, until the queue is read again: a second press opens nothing.
+    await this.posting.run(async () => {
+      this.busy.set(movement.id);
+      const accounts = await this.accountChoices();
+      this.busy.set(null);
+      const data: PostDialogData = { movement, accounts, accountsFailed: this.accountsFailed() };
+      const result = await firstValueFrom(
+        this.dialog
+          // The dialog itself takes the focus: a focused account picker opens its list over the other picker and the Save button.
+          .open<PostDialog, PostDialogData, PostDialogResult>(PostDialog, { ...dialogSize('md'), autoFocus: 'dialog', data })
+          .afterClosed()
+      );
+      if (result === 'posted') this.toast.success('association.ledger.post.done', { number: movement.number });
+      if (result) await this.reload();
+    });
   }
 
   protected async voidPosting(movement: AssociationPostingResponse): Promise<void> {
-    const done = await confirmVoidPosting(this.confirm, this.api, movement);
+    const done = await confirmVoidPosting(this.confirm, this.api, movement, () => this.reload());
     if (done) this.toast.success('association.ledger.void.done', { number: movement.number });
-    await this.reload();
+    else await this.reload();
   }
 }

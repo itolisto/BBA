@@ -260,6 +260,7 @@ export class ContributionsPage implements OnInit {
         confirmLabel: 'payroll.contributions.void.confirm',
         icon: 'undo',
         reason: { label: 'payroll.contributions.void.reason', maxLength: 500, singleLine: true },
+        refresh: () => this.fetch(),
         action: (reason) =>
           this.api.voidPayrollContribution(
             { path: { id: payment.id }, header: { 'If-Match': `"${payment.version}"` } },
@@ -269,7 +270,6 @@ export class ContributionsPage implements OnInit {
       .subscribe((done) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.contributions.voidedToast'));
-        void this.fetch();
       });
   }
 

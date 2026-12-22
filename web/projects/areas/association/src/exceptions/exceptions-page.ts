@@ -312,14 +312,12 @@ export class ExceptionsPage {
   }
 
   protected async decide(item: AssociationExceptionResponse): Promise<void> {
-    const outcome = await this.actions.decide(item);
+    const outcome = await this.actions.decide(item, () => this.reload());
     this.conflict.set(outcome === 'conflict');
-    if (outcome !== 'none') void this.reload();
   }
 
   protected async revoke(item: AssociationExceptionResponse): Promise<void> {
-    const outcome = await this.actions.revoke(item);
+    const outcome = await this.actions.revoke(item, () => this.reload());
     this.conflict.set(outcome === 'conflict');
-    if (outcome !== 'none') void this.reload();
   }
 }

@@ -173,6 +173,7 @@ export class BankDialog {
     bankAccountType: AccountType | null;
     bankAccountNumber: string | null;
   }): Promise<void> {
+    if (this.saving()) return;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;

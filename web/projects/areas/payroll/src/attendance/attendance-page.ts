@@ -530,8 +530,8 @@ export class AttendancePage implements OnInit {
     });
   }
 
-  protected reload(): void {
-    void this.fetch(this.route.snapshot.queryParamMap.get('periodo'));
+  protected reload(): Promise<void> {
+    return this.fetch(this.route.snapshot.queryParamMap.get('periodo'));
   }
 
   private async fetch(chosen: string | null): Promise<void> {
@@ -570,7 +570,7 @@ export class AttendancePage implements OnInit {
       .subscribe((done?: boolean) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.attendance.imported'));
-        this.reload();
+        void this.reload();
       });
   }
 
@@ -582,7 +582,7 @@ export class AttendancePage implements OnInit {
       .subscribe((done?: boolean) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.attendance.corrected'));
-        this.reload();
+        void this.reload();
       });
   }
 
@@ -596,7 +596,7 @@ export class AttendancePage implements OnInit {
       .subscribe((done?: boolean) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.attendance.noveltiesSaved'));
-        this.reload();
+        void this.reload();
       });
   }
 
@@ -609,12 +609,12 @@ export class AttendancePage implements OnInit {
         params: { period: this.periodLabel(period) },
         confirmLabel: 'payroll.attendance.validateConfirm',
         icon: 'task_alt',
+        refresh: () => this.reload(),
         action: () => this.api.validatePayrollPeriod({ path: { id: period.id }, header: { 'If-Match': `"${period.version}"` } })
       })
       .subscribe((done) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.attendance.validated'));
-        this.reload();
       });
   }
 
@@ -628,6 +628,7 @@ export class AttendancePage implements OnInit {
         confirmLabel: 'payroll.attendance.reopenConfirm',
         icon: 'lock_open',
         reason: { label: 'payroll.attendance.reopenReason', maxLength: 200, singleLine: true },
+        refresh: () => this.reload(),
         action: (reason) =>
           this.api.reopenPayrollPeriod(
             { path: { id: period.id }, header: { 'If-Match': `"${period.version}"` } },
@@ -637,7 +638,6 @@ export class AttendancePage implements OnInit {
       .subscribe((done) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.attendance.reopened'));
-        this.reload();
       });
   }
 

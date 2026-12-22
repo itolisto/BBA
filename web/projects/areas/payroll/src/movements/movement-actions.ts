@@ -10,7 +10,8 @@ export const WITHDRAW_REASON_MAX = 300;
 /**
  * "Retirar" and "Descartar" (UC-PRL-105, BR-PRL-071): a registered movement is withdrawn with a written reason (its Alta's file turns
  * "Alta retirada"); a draft is discarded after a confirmation. The request runs inside the confirmation, so a refusal (the run left its
- * draft, another person's movement, a version that moved) shows there and the dialog stays open. Each answers whether it was done.
+ * draft, another person's movement, a version that moved) shows there and the dialog stays open. The confirmation waits for the
+ * screen's `refresh` (GEN-10). Each answers whether it was done.
  */
 @Injectable({ providedIn: 'root' })
 export class MovementActions {
@@ -18,7 +19,7 @@ export class MovementActions {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
 
-  async withdraw(movement: Pick<MovementItem, 'id' | 'number' | 'version'>): Promise<boolean> {
+  async withdraw(movement: Pick<MovementItem, 'id' | 'number' | 'version'>, refresh: () => Promise<unknown>): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.movements.withdraw.title',
@@ -28,6 +29,7 @@ export class MovementActions {
         confirmLabel: 'payroll.movements.withdraw.confirm',
         icon: 'undo',
         reason: { label: 'payroll.movements.withdraw.reason', maxLength: WITHDRAW_REASON_MAX },
+        refresh,
         action: (reason) =>
           this.api.withdrawMovement(
             { path: { id: movement.id }, header: { 'If-Match': `"${movement.version}"` } },
@@ -39,7 +41,7 @@ export class MovementActions {
     return done;
   }
 
-  async discard(movement: Pick<MovementItem, 'id' | 'number' | 'version'>): Promise<boolean> {
+  async discard(movement: Pick<MovementItem, 'id' | 'number' | 'version'>, refresh: () => Promise<unknown>): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.movements.discard.title',
@@ -48,6 +50,7 @@ export class MovementActions {
         tone: 'warn',
         confirmLabel: 'payroll.movements.discard.confirm',
         icon: 'cancel',
+        refresh,
         action: () => this.api.withdrawMovement({ path: { id: movement.id }, header: { 'If-Match': `"${movement.version}"` } }, {})
       })
     );

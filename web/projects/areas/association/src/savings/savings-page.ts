@@ -497,8 +497,8 @@ export class SavingsPage implements OnInit {
 
   /** UC-ASO-025: another person than who recorded it, with a reason; the list reloads whatever the answer (a stale version too). */
   protected async voidSaving(row: MonthSavingRow): Promise<void> {
-    const done = await confirmVoidSaving(this.confirm, this.api, row.saving, row.member.name);
+    const done = await confirmVoidSaving(this.confirm, this.api, row.saving, row.member.name, () => this.reload());
     if (done) this.toast.success('association.savings.void.done');
-    await this.reload();
+    else await this.reload();
   }
 }

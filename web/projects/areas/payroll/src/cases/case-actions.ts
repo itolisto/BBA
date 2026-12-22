@@ -17,8 +17,9 @@ export interface CaseRef {
 
 /**
  * The actions on a held case, shared by the run's page, "Casos retenidos" and "Autorizaciones" (UC-PRL-075, UC-PRL-076, UC-PRL-077,
- * UC-PRL-078, UC-PRL-079): each answers whether it was done, so the screen reloads. Gerencia's hold and its question ask a note in the
- * confirmation; the accountant's answer has its own dialog; the release is confirmed and carries one `Idempotency-Key` for the intention.
+ * UC-PRL-078, UC-PRL-079): each answers whether it was done and runs the screen's `refresh` once it is, so the screen does not read
+ * again (GEN-10). Gerencia's hold and its question ask a note in the confirmation; the accountant's answer has its own dialog; the
+ * release is confirmed and carries one `Idempotency-Key` per held case, kept until that case is released.
  * The API decides who may (BR-PRL-053); a refusal shows inside the confirmation. Each call sends the version the screen holds as `If-Match`.
  */
 @Injectable({ providedIn: 'root' })
@@ -27,10 +28,14 @@ export class HeldCaseActions {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
-  private readonly releaseKey = new IdempotencyKey();
+  private readonly releaseKeys = new Map<string, IdempotencyKey>();
 
   /** UC-PRL-075: "Retener a esta persona" with Gerencia's note, on a reviewed run. */
-  async mark(run: PayrollRunResponse, employee: { fileId: string; employeeCode: string }): Promise<boolean> {
+  async mark(
+    run: PayrollRunResponse,
+    employee: { fileId: string; employeeCode: string },
+    refresh: () => Promise<unknown>
+  ): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.cases.mark.title',
@@ -40,6 +45,7 @@ export class HeldCaseActions {
         confirmLabel: 'payroll.cases.mark.confirm',
         icon: 'front_hand',
         reason: { label: 'payroll.cases.mark.note', maxLength: NOTE_LIMITS.max, singleLine: false },
+        refresh,
         action: (note) =>
           this.api.markPayrollHeldCase(
             { path: { id: run.id }, header: { 'If-Match': `"${run.version}"` } },
@@ -52,7 +58,7 @@ export class HeldCaseActions {
   }
 
   /** UC-PRL-076: "Quitar la retención", while the run is still reviewed. */
-  async remove(item: CaseRef & { version: number }): Promise<boolean> {
+  async remove(item: CaseRef & { version: number }, refresh: () => Promise<unknown>): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.cases.remove.title',
@@ -60,6 +66,7 @@ export class HeldCaseActions {
         params: { code: item.employeeCode },
         confirmLabel: 'payroll.cases.remove.confirm',
         icon: 'undo',
+        refresh,
         action: () => this.api.removePayrollHeldCase({ path: { id: item.id }, header: { 'If-Match': `"${item.version}"` } })
       })
     );
@@ -68,7 +75,7 @@ export class HeldCaseActions {
   }
 
   /** UC-PRL-077: "Responder" opens the outcome and note dialog. */
-  async answer(held: HeldCaseResponse): Promise<boolean> {
+  async answer(held: HeldCaseResponse, refresh: () => Promise<unknown>): Promise<boolean> {
     const answered = await firstValueFrom(
       this.dialog
         .open<AnswerCaseDialog, AnswerDialogData, HeldCaseResponse>(AnswerCaseDialog, {
@@ -78,12 +85,16 @@ export class HeldCaseActions {
         })
         .afterClosed()
     );
-    if (answered) this.toast.success('payroll.cases.done.answered');
+    if (answered) {
+      this.toast.success('payroll.cases.done.answered');
+      await refresh();
+    }
     return !!answered;
   }
 
   /** UC-PRL-078: "Liberar": the outcome is applied and the employee joins a lot. */
-  async release(held: HeldCaseResponse): Promise<boolean> {
+  async release(held: HeldCaseResponse, refresh: () => Promise<unknown>): Promise<boolean> {
+    const key = this.releaseKey(held.id);
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.cases.release.title',
@@ -91,22 +102,23 @@ export class HeldCaseActions {
         params: { code: held.employeeCode, run: held.runNumber },
         confirmLabel: 'payroll.cases.release.confirm',
         icon: 'task_alt',
+        refresh,
         action: () =>
           this.api.releasePayrollHeldCase({
             path: { id: held.id },
-            header: { 'If-Match': `"${held.version}"`, 'Idempotency-Key': this.releaseKey.current() }
+            header: { 'If-Match': `"${held.version}"`, 'Idempotency-Key': key.current() }
           })
       })
     );
     if (done) {
-      this.releaseKey.renew();
+      key.renew();
       this.toast.success('payroll.cases.done.released');
     }
     return done;
   }
 
   /** UC-PRL-079: "Devolver al contador" with a note. */
-  async ask(held: HeldCaseResponse): Promise<boolean> {
+  async ask(held: HeldCaseResponse, refresh: () => Promise<unknown>): Promise<boolean> {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'payroll.cases.ask.title',
@@ -116,11 +128,21 @@ export class HeldCaseActions {
         confirmLabel: 'payroll.cases.ask.confirm',
         icon: 'undo',
         reason: { label: 'payroll.cases.ask.note', maxLength: NOTE_LIMITS.max, singleLine: false },
+        refresh,
         action: (note) =>
           this.api.askPayrollHeldCase({ path: { id: held.id }, header: { 'If-Match': `"${held.version}"` } }, { note: note.trim() })
       })
     );
     if (done) this.toast.success('payroll.cases.done.asked');
     return done;
+  }
+
+  private releaseKey(caseId: string): IdempotencyKey {
+    let key = this.releaseKeys.get(caseId);
+    if (!key) {
+      key = new IdempotencyKey();
+      this.releaseKeys.set(caseId, key);
+    }
+    return key;
   }
 }

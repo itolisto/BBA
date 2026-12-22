@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type { LabourFileResponse, PayChangeResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
@@ -245,8 +245,8 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
 })
 export class ChangesPanel {
   readonly file = input.required<LabourFileResponse>();
-  /** The page reloads the file: a decision moves its pending change, its concepts and, for a salary, its salaries. */
-  readonly changed = output<void>();
+  /** The page's read of the file: a decision moves its pending change, its concepts and, for a salary, its salaries. */
+  readonly reloadFile = input.required<() => Promise<unknown>>();
 
   private readonly api = inject(PrlApi);
   private readonly dialog = inject(MatDialog);
@@ -355,8 +355,7 @@ export class ChangesPanel {
     );
     if (saved) {
       this.toast.success(saved.status === 'BORRADOR' ? 'payroll.changes.done.drafted' : done);
-      this.changed.emit();
-      await this.fetch();
+      await this.refresh();
     }
   }
 
@@ -364,23 +363,22 @@ export class ChangesPanel {
     return this.session.can('payroll.employee') && ownPaper(this.session.me()?.user?.id, change.proposedBy);
   }
 
+  private readonly refresh = (): Promise<unknown> => Promise.all([this.fetch(), this.reloadFile()()]);
+
   protected async giveBack(change: PayChangeResponse): Promise<void> {
-    if (await this.actions.returnChange(change)) this.changed.emit();
+    await this.actions.returnChange(change, this.refresh);
   }
 
   protected async discard(change: PayChangeResponse): Promise<void> {
-    if (await this.actions.discardChange(change)) {
-      this.changed.emit();
-      await this.fetch();
-    }
+    await this.actions.discardChange(change, this.refresh);
   }
 
   protected async approve(change: PayChangeResponse): Promise<void> {
-    if (await this.actions.approveChange(change)) this.changed.emit();
+    await this.actions.approveChange(change, this.refresh);
   }
 
   protected async reject(change: PayChangeResponse): Promise<void> {
-    if (await this.actions.rejectChange(change)) this.changed.emit();
+    await this.actions.rejectChange(change, this.refresh);
   }
 
   private t(key: string): string {

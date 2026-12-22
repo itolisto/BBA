@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type { FileChangeResponse, LabourFileResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
@@ -128,8 +128,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 })
 export class FileChangesCard {
   readonly file = input.required<LabourFileResponse>();
-  /** The page reloads the file: an authorised request has changed it. */
-  readonly changed = output<void>();
+  /** The page's read of the file: an authorised request has changed it. */
+  readonly reloadFile = input.required<() => Promise<unknown>>();
 
   private readonly api = inject(PrlApi);
   private readonly dialog = inject(MatDialog);
@@ -172,26 +172,22 @@ export class FileChangesCard {
   }
 
   protected async run(change: FileChangeResponse, action: RequestAction): Promise<void> {
-    let done = false;
+    const refresh = () => Promise.all([this.fetch(), this.reloadFile()()]);
     switch (action) {
       case 'approve':
-        done = await this.actions.approve(change);
+        await this.actions.approve(change, refresh);
         break;
       case 'return':
-        done = await this.actions.giveBack(change);
+        await this.actions.giveBack(change, refresh);
         break;
       case 'close':
-        done = await this.actions.close(change);
+        await this.actions.close(change, refresh);
         break;
       case 'discard':
-        done = await this.actions.discard(change);
+        await this.actions.discard(change, refresh);
         break;
       default:
-        done = !!(await this.actions.edit(this.file(), change));
-    }
-    if (done) {
-      this.changed.emit();
-      await this.fetch();
+        await this.actions.edit(this.file(), refresh, change);
     }
   }
 }

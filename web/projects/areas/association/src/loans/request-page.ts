@@ -353,7 +353,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               }
             </bba-card>
 
-            <bba-loan-collections id="sec-collections" [loan]="l" (changed)="reload()" />
+            <bba-loan-collections id="sec-collections" [loan]="l" [reloadLoan]="reloadLoan" />
 
             <bba-card id="sec-history" class="wide" [heading]="'association.requests.page.history' | translate">
               <bba-table data-testid="history" [label]="'association.requests.page.history' | translate">
@@ -671,6 +671,9 @@ export class RequestPage {
     void this.origin.open(`/asociacion/solicitudes/${this.id()}/documento/${documentSlug(kind)}`);
   }
 
+  /** The read a confirmation waits for, and the collections section runs after its own writes. */
+  protected readonly reloadLoan = (): Promise<void> => this.reload();
+
   protected async reload(): Promise<void> {
     const keep = this.load().state === 'ready';
     if (!keep) this.load.set({ state: 'loading' });
@@ -769,9 +772,9 @@ export class RequestPage {
   protected async rejectCredit(): Promise<void> {
     const loan = this.loan();
     if (!loan) return;
-    const done = await this.decisions.rejectCredit({ id: loan.id, version: loan.version, folio: loan.folio });
+    const done = await this.decisions.rejectCredit({ id: loan.id, version: loan.version, folio: loan.folio }, this.reloadLoan);
     if (done) this.toast.success('association.approvals.rejectCredit.done');
-    await this.reload();
+    else await this.reload();
   }
 
   /** UC-ASO-050: a signature for one of the seats the person holds that have not signed (the second authorises the loan). */
@@ -792,9 +795,9 @@ export class RequestPage {
   protected async rejectRelease(): Promise<void> {
     const loan = this.loan();
     if (!loan) return;
-    const done = await this.decisions.rejectRelease({ id: loan.id, version: loan.version, folio: loan.folio });
+    const done = await this.decisions.rejectRelease({ id: loan.id, version: loan.version, folio: loan.folio }, this.reloadLoan);
     if (done) this.toast.success('association.approvals.rejectRelease.done');
-    await this.reload();
+    else await this.reload();
   }
 
   /** UC-ASO-058: a quote leaves the work queue and keeps its folio as history. */
@@ -809,13 +812,13 @@ export class RequestPage {
         tone: 'warn',
         confirmLabel: 'association.requests.discard.confirm',
         icon: 'block',
+        refresh: this.reloadLoan,
         action: () =>
           firstValueFrom(this.api.discardAssociationLoanQuote({ path: { id: loan.id }, header: { 'If-Match': `"${loan.version}"` } }))
       })
     );
     if (!done) return;
     this.toast.success('association.requests.discard.done');
-    await this.reload();
   }
 
   protected async download(): Promise<void> {

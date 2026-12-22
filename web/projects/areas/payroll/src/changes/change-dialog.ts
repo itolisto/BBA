@@ -381,7 +381,6 @@ export class ChangeDialog {
       this.dialogRef.close(change);
     } catch (error) {
       const failure = toApiError(error);
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       this.failure.set(this.failureText(failure));
       this.saving.set(false);
       this.dialogRef.disableClose = false;

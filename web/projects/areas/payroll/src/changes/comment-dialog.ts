@@ -3,7 +3,7 @@ import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent } from '@bba/ui';
+import { ButtonComponent, CONFIRM_REFRESH_LIMIT_MS, FieldComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
 
@@ -14,6 +14,8 @@ export interface CommentDialogData {
   readonly confirmLabel: string;
   /** The request to run with the comment (empty, or the trimmed text): it answers when it succeeded. */
   readonly action: (comment: string | null) => Observable<unknown>;
+  /** The read that brings the screen up to date after `action` succeeded: the dialog stays open and loading until it settles. */
+  readonly refresh: () => Promise<unknown>;
 }
 
 /** The longest comment an authorisation takes (UC-PRL-053, UC-PRL-117). */
@@ -21,7 +23,8 @@ export const COMMENT_MAX = 300;
 
 /**
  * The confirmation of an authorisation with its optional comment (BR-PRL-077; UC-PRL-053, UC-PRL-117): the approver may say why. The
- * request runs inside the dialog, so a refusal (the stale values, a locked run) shows in it and the dialog stays open.
+ * request runs inside the dialog, so a refusal (the stale values, a locked run) shows in it and the dialog stays open. After a
+ * success it waits for the screen's `refresh`, as the shared confirmation does, so the old buttons are never pressed (GEN-10).
  */
 @Component({
   selector: 'bba-comment-dialog',
@@ -89,7 +92,6 @@ export class CommentDialog {
     try {
       const text = this.control.value.trim();
       await firstValueFrom(this.data.action(text === '' ? null : text), { defaultValue: undefined });
-      this.ref.close(true);
     } catch (error) {
       const failure = toApiError(error);
       const first = failure.fieldErrors[0];
@@ -98,6 +100,22 @@ export class CommentDialog {
       );
       this.running.set(false);
       this.ref.disableClose = false;
+      return;
+    }
+    await this.refreshed();
+    this.ref.close(true);
+  }
+
+  /** The screen's read, for no longer than the confirmation's own limit; a failed read is the screen's to show. */
+  private async refreshed(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, CONFIRM_REFRESH_LIMIT_MS)));
+    try {
+      await Promise.race([this.data.refresh(), limit]);
+    } catch {
+      // The authorisation was made.
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

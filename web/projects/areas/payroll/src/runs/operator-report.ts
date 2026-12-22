@@ -274,8 +274,8 @@ export class OperatorReportPanel {
   readonly run = input.required<PayrollRunResponse>();
   /** The names of the dimension values the readout shows. */
   readonly dimensions = input<DimensionOptions>(NO_DIMENSIONS);
-  /** A report was generated, or the run moved under the preparer: the page reads the run again. */
-  readonly changed = output<void>();
+  /** The page's read of the run, after a generation, made or refused: the button waits for it. */
+  readonly reloadRun = input.required<() => Promise<unknown>>();
   /** "Imprimir reporte": the page marks the rest of its content `no-print`, prints and puts it back. */
   readonly printRequested = output<void>();
 
@@ -353,8 +353,8 @@ export class OperatorReportPanel {
       const failure = toApiError(error);
       this.toast.error(errorKey(failure.code), { ...failure.params, employees: employeesText(failure.params['employees']) });
     } finally {
+      await this.reloadRun()();
       this.busy.set(false);
-      this.changed.emit();
     }
   }
 

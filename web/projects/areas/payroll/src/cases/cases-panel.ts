@@ -25,7 +25,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * The held cases of a run or of the company, with the actions the person may try on each (RUN-1, UC-PRL-075..080): "Responder" for the
  * accountant on a `CONTABILIDAD` case, "Liberar" and "Devolver al contador" for Gerencia on a `GERENCIA` case, "Quitar la retención" on a
  * mark while the run is reviewed. Lists `GET /api/v1/payroll/held-cases` filtered on [runId] and [stages]; the API decides who may
- * (BR-PRL-053). [changed] fires after an action so the screen holding the panel reloads what depends on it (the run, its lots).
+ * (BR-PRL-053). After an action the list is read again, with [reloadHolder], the screen holding the panel reading what depends on
+ * it (the run, its lots); a confirmation waits for both (GEN-10).
  */
 @Component({
   selector: 'bba-held-cases-panel',
@@ -187,7 +188,8 @@ export class HeldCasesPanel {
   readonly compact = input(false);
   /** The holder's own version (a run's): a change reads the list again, since the holder's step moves the cases (the approval sends them). */
   readonly refreshOn = input<number | null>(null);
-  readonly changed = output<void>();
+  /** The holder's read of what depends on the cases; none on a page that shows nothing else of them. */
+  readonly reloadHolder = input<() => Promise<unknown>>(() => Promise.resolve());
   /** The cases the list holds, after each read (the Autorizaciones page counts what waits). */
   readonly counted = output<number>();
 
@@ -249,17 +251,10 @@ export class HeldCasesPanel {
   }
 
   protected async act(held: HeldCaseResponse, action: CaseAction): Promise<void> {
-    const done =
-      action === 'answer'
-        ? await this.actionsOf.answer(held)
-        : action === 'release'
-          ? await this.actionsOf.release(held)
-          : action === 'ask'
-            ? await this.actionsOf.ask(held)
-            : await this.actionsOf.remove({ id: held.id, version: held.version, employeeCode: held.employeeCode });
-    if (done) {
-      await this.fetch();
-      this.changed.emit();
-    }
+    const refresh = () => Promise.all([this.fetch(), this.reloadHolder()()]);
+    if (action === 'answer') await this.actionsOf.answer(held, refresh);
+    else if (action === 'release') await this.actionsOf.release(held, refresh);
+    else if (action === 'ask') await this.actionsOf.ask(held, refresh);
+    else await this.actionsOf.remove({ id: held.id, version: held.version, employeeCode: held.employeeCode }, refresh);
   }
 }

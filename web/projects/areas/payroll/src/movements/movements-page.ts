@@ -411,8 +411,8 @@ export class MovementsPage {
     void this.load();
   }
 
-  protected reload(): void {
-    void (this.periods().state === 'ready' ? this.load() : this.loadPeriods());
+  protected reload(): Promise<void> {
+    return this.periods().state === 'ready' ? this.load() : this.loadPeriods();
   }
 
   private async loadPeriods(): Promise<void> {
@@ -486,7 +486,8 @@ export class MovementsPage {
   protected async act(m: MovementItem, action: MovementAction): Promise<void> {
     if (this.busy()) return;
     if (action === 'withdraw' || action === 'discard') {
-      if (await (action === 'withdraw' ? this.actions.withdraw(m) : this.actions.discard(m))) this.reload();
+      const refresh = () => this.reload();
+      await (action === 'withdraw' ? this.actions.withdraw(m, refresh) : this.actions.discard(m, refresh));
       return;
     }
     this.busy.set(m.id);
@@ -523,7 +524,7 @@ export class MovementsPage {
     if (!result) return;
     if (result === 'conflict') {
       this.toast.error('payroll.movements.conflict');
-      this.reload();
+      void this.reload();
       return;
     }
     this.toast.success(
@@ -536,6 +537,6 @@ export class MovementsPage {
     );
     // A registered movement belongs to the fortnight its date falls in: show that one.
     if (result.periodId && result.periodId !== this.selected()) await this.setQuery({ periodo: result.periodId });
-    else this.reload();
+    else void this.reload();
   }
 }

@@ -740,6 +740,7 @@ export class SimulatorPage {
     this.running.set(true);
     this.failure.set(null);
     try {
+      // write-lock-ignore: a calculation that stores nothing (UC-ASO-030); simulate() and commit() wait while `running`
       const plan = await firstValueFrom(this.api.simulateAssociationLoan(body));
       this.shown.set({ request: body, plan });
       this.overrides.set(new Map(overrides));

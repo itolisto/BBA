@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { PayrollRunResponse, RunEmployeeResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
@@ -129,8 +129,8 @@ import { CARD_TONE, canOperate, cardState, hasCards, pendingCards } from './oper
 })
 export class OperatorCardsPanel {
   readonly run = input.required<PayrollRunResponse>();
-  /** A card was saved, or the run moved under the preparer (a stale version): the page reads the run again. */
-  readonly changed = output<void>();
+  /** The page's read of the run, after a save, saved or refused (a stale version): the buttons wait for it. */
+  readonly reloadRun = input.required<() => Promise<unknown>>();
 
   private readonly api = inject(PrlApi);
   private readonly toast = inject(ToastService);
@@ -162,8 +162,8 @@ export class OperatorCardsPanel {
       if (await this.write(employee))
         this.toast.success(this.translate.instant('payroll.operator.cards.saved', { code: employee.employeeCode }));
     } finally {
+      await this.reloadRun()();
       this.busy.set(false);
-      this.changed.emit();
     }
   }
 
@@ -179,14 +179,15 @@ export class OperatorCardsPanel {
       }
       if (saved > 0) this.toast.success(this.translate.instant('payroll.operator.cards.savedAll', { count: saved }));
     } finally {
+      await this.reloadRun()();
       this.busy.set(false);
-      this.changed.emit();
     }
   }
 
   private async write(employee: RunEmployeeResponse): Promise<boolean> {
     const run = this.run();
     try {
+      // write-lock-ignore: called only by save() and saveAll(), which hold `busy` until the run is read again
       await firstValueFrom(
         this.api.savePayrollRunCard(
           { path: { id: run.id, employeeId: employee.fileId }, header: { 'If-Match': `"${run.version}"` } },

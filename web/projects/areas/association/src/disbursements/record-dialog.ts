@@ -267,6 +267,13 @@ export class RecordDialog {
       .then((page) => this.accounts.set(page.items.filter((account) => account.currency === 'GTQ')))
       .catch(() => this.accountsFailed.set(true));
     void this.loadReceivables();
+    // Once recorded, Escape and the backdrop answer the record too, so the page reads again however the dialog closes.
+    this.dialogRef.keydownEvents().subscribe((event) => {
+      if (event.key === 'Escape' && this.recorded()) this.close();
+    });
+    this.dialogRef.backdropClick().subscribe(() => {
+      if (this.recorded()) this.close();
+    });
   }
 
   /** The chart's assets, page by page, kept to the receivable group's active posting accounts (the API has no filter by code). */
@@ -360,7 +367,7 @@ export class RecordDialog {
   }
 
   private async record(): Promise<void> {
-    if (!this.confirmed()) return;
+    if (this.saving() || !this.confirmed()) return;
     const raw = this.form.getRawValue();
     this.saving.set(true);
     this.failure.set(null);
@@ -391,7 +398,8 @@ export class RecordDialog {
       if (this.form.invalid) this.step.set('form');
     } finally {
       this.saving.set(false);
-      this.dialogRef.disableClose = false;
+      // With the disbursement recorded the dialog closes only through close() or print().
+      this.dialogRef.disableClose = this.recorded() !== null;
     }
   }
 }

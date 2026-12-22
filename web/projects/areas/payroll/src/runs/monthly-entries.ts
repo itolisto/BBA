@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type { MonthlyEntryRow, PayrollRunResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
@@ -159,8 +159,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 })
 export class MonthlyEntriesPanel {
   readonly run = input.required<PayrollRunResponse>();
-  /** An entry was saved or discarded: the page reads the run again (its computation may now be stale). */
-  readonly changed = output<void>();
+  /** The page's read of the run, after an entry was saved or discarded (its computation may now be stale). */
+  readonly reloadRun = input.required<() => Promise<unknown>>();
 
   private readonly api = inject(PrlApi);
   private readonly dialog = inject(MatDialog);
@@ -213,8 +213,7 @@ export class MonthlyEntriesPanel {
       .subscribe((done?: boolean) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.runs.entries.saved'));
-        void this.reload();
-        this.changed.emit();
+        void this.refresh();
       });
   }
 
@@ -229,13 +228,15 @@ export class MonthlyEntriesPanel {
         tone: 'warn',
         confirmLabel: 'payroll.runs.entries.discard',
         icon: 'close',
+        refresh: this.refresh,
         action: () => this.api.discardMonthlyEntry({ path: { id: entry.id }, header: { 'If-Match': `"${entry.version}"` } })
       })
       .subscribe((done) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.runs.entries.discarded'));
-        void this.reload();
-        this.changed.emit();
       });
   }
+
+  /** The entries and the run, both read again. */
+  private readonly refresh = (): Promise<unknown> => Promise.all([this.reload(), this.reloadRun()()]);
 }

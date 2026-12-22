@@ -227,11 +227,17 @@ export class MemberDialog {
       const failure = toApiError(error);
       if (failure.code === 'VERSION_CONFLICT' && current) {
         // UC-ASO-006 E2: the next save compares with what is stored now and sends its version; the user's edits stay in the form.
-        const stored = await firstValueFrom(this.api.getAssociationMember({ path: { id: current.id } }));
-        this.baseline.set(stored);
-        // A field the person did not touch shows what is stored now, so the next save never undoes the other person's change.
-        this.fill(stored, true);
-        this.failure.set({ key: 'association.members.dialog.conflict', params: {} });
+        try {
+          const stored = await firstValueFrom(this.api.getAssociationMember({ path: { id: current.id } }));
+          this.baseline.set(stored);
+          // A field the person did not touch shows what is stored now, so the next save never undoes the other person's change.
+          this.fill(stored, true);
+          this.failure.set({ key: 'association.members.dialog.conflict', params: {} });
+        } catch (readError) {
+          // The record could not be read: say why; the dialog unlocks and nothing is compared with it.
+          const read = toApiError(readError);
+          this.failure.set({ key: errorKey(read.code), params: read.params });
+        }
       } else if (failure.code === 'ASO_EMPLOYER_CODE_DUPLICATE') {
         const field = failure.params['field'] === 'legacyCode' ? 'legacyCode' : 'employerCode';
         const control = this.form.controls[field];

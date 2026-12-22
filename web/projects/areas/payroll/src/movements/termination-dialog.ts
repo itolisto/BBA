@@ -226,7 +226,6 @@ export class TerminationDialog implements OnInit {
         this.dialogRef.close('conflict');
         return;
       }
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       for (const field of failure.fieldErrors) {
         const control = this.form.get(field.field);
         control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
