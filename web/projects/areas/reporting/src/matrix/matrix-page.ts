@@ -11,6 +11,7 @@ import {
   ButtonComponent,
   CardComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   KpiTileComponent,
   type SelectOption,
   SelectComponent,
@@ -28,6 +29,9 @@ import { marginText, moneyText } from '../dashboards/figures';
 import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header';
 import { Loader } from '../shared/loader';
 import { MATRIX_ROWS, NO_LINE, chosenColumns, columnKey, contributions, isEmpty, tileFigures } from './matrix-view';
+
+/** The most characters of a line's name a column header shows (REP-10). */
+const HEADER_NAME_MAX = 14;
 
 /**
  * "Rentabilidad por línea de negocio" (UC-REP-018), the last tab of the boards' frame and the rail's `business-line-profitability`:
@@ -49,6 +53,7 @@ import { MATRIX_ROWS, NO_LINE, chosenColumns, columnKey, contributions, isEmpty,
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -160,6 +165,16 @@ export class MatrixPage {
   /** A column's header: "01 Transporte", or "Sin línea asignada". */
   protected columnLabel(line: { code: string; name: string } | null | undefined): string {
     return line ? `${line.code} ${line.name}` : this.t('reporting.matrix.unassigned');
+  }
+
+  /**
+   * A column's header (REP-10): a long line name is cut so the header does not wrap onto five lines; `full` is the whole label,
+   * shown in an ⓘ beside it (UX-1) when it was cut.
+   */
+  protected columnHead(line: { code: string; name: string } | null | undefined): { label: string; full: string; cut: boolean } {
+    const full = this.columnLabel(line);
+    if (!line || line.name.length <= HEADER_NAME_MAX) return { label: full, full, cut: false };
+    return { label: `${line.code} ${line.name.slice(0, HEADER_NAME_MAX - 1).trimEnd()}…`, full, cut: true };
   }
 
   /** The cell of a row and a column; a percentage row writes "—" for null. */

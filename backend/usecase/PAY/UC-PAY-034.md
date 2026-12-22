@@ -23,7 +23,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Clicks "Anular reintegro", types the reason, confirms |
+| 1 | User | Clicks "Anular reintegro", types the reason and confirms the question "¿Anular el reintegro …?" |
 | 2 | Web | Sends `POST /api/v1/advance-refunds/{id}/void` with `{ "reason": "…" }` and `If-Match` |
 | 3 | System | Validates the body (`reason` 1 to 500 characters, one line); locks the refund `FOR NO KEY UPDATE` (E2); refuses its recorder (E4); checks it `CONTABILIZADO` (E3) at the version sent (E5) |
 | 4 | System | Locks the advance `FOR NO KEY UPDATE`; reverses the entry (`Postings.voidFor`, E6); releases the line's claim when it was recorded from one (`StatementPostings.release`); releases the deposit reference (`BankReferences.release`) |

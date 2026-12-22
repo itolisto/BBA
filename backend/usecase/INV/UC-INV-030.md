@@ -27,7 +27,7 @@
 | 2 | Web | Sends `GET /api/v1/stock-adjustments` |
 | 3 | System | Validates the parameters; reads the tenant's adjustments with the filters, ordered, one page plus one row, the count, the branches and people; values only for a caller who may see them (above) |
 | 4 | System | Answers `200` with the page and `total` |
-| 5 | Web | Shows the table (Folio, Fecha, Sucursal, Motivo, Líneas, Estado, Solicitó, Valor); the row actions follow the status and the user's permission |
+| 5 | Web | Shows four tiles that count and filter the table ("Entradas", "Salidas", "Por aprobar" ("En espera de aprobación" for who cannot approve) and "Todos"; a tile pressed again removes its filter), then the table (Folio, Fecha, Sucursal, Motivo (with the supplier or the count's reference under it), Líneas, Estado (with who decided and when, and a rejection's reason), Solicitó, Valor ("Entradas" and "Salidas" separately), Acciones); a pending row offers "Aprobar" and "Rechazar" for `stock_adjustment.approve`, for its requester disabled with "Usted solicitó este ajuste" |
 
 #### Error Flows
 

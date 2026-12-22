@@ -27,7 +27,7 @@
 | 2 | Web | Sends `GET /api/v1/fixed-assets?status=ACTIVO` (the location view adds `sort=location`) |
 | 3 | System | Reads the page of the tenant's assets matching the filters, in the sort asked, with the total count |
 | 4 | System | Answers `200` with the page |
-| 5 | Web | The master shows "Código", "Activo" (with the branch below), "Clase", "Fecha de adquisición", "Costo", "Dep. acumulada", "Valor en libros", "Estado"; the location view groups the rows under "Sucursal · Centro de costo" headings with "Código", "Activo fijo", "Custodio", "Estado"; both show "{n} activos" and an empty state "No hay activos registrados con estos filtros." |
+| 5 | Web | The master (tab "Activos") shows "Código" (an imported asset's previous code under it), "Activo" (with the branch below), "Clase", "Fecha de adquisición", "Costo", "Dep. acumulada", "Valor en libros", "Estado"; its tab "Por completar" (`status=PENDIENTE`) shows "Código", "Activo", "Clase", "Fecha de adquisición", "Costo" and a "Completar" action instead of the state; the location view groups the rows under "Sucursal · Centro de costo" headings with "Código", "Activo", "Clase", "Custodio", "Estado"; the tabs and the views show "{n} activos" and an empty state "No hay activos registrados con estos filtros." |
 
 #### Error Flows
 

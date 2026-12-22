@@ -21,7 +21,7 @@
       class="accounts-toggle"
       variant="outlined"
       data-testid="toggle-accounts"
-      [icon]="withAccounts() ? 'visibility_off' : 'visibility'"
+      [icon]="withAccounts() ? 'unfold_less' : 'unfold_more'"
       [label]="(withAccounts() ? 'reporting.matrix.hideAccounts' : 'reporting.matrix.showAccounts') | translate"
       (clicked)="toggleAccounts()"
     />
@@ -51,12 +51,24 @@
         <p class="note" data-testid="matrix-empty">{{ 'reporting.matrix.empty' | translate }}</p>
       }
 
-      <bba-table [stickyFirstColumn]="true" data-testid="matrix" [label]="'reporting.matrix.title' | translate">
+      <bba-table
+        class="matrix"
+        [class.single]="!!shown().single"
+        [stickyFirstColumn]="true"
+        data-testid="matrix"
+        [label]="'reporting.matrix.title' | translate"
+      >
         <thead>
           <tr>
             <th scope="col" class="concept">{{ 'reporting.common.concept' | translate }}</th>
             @for (column of shown().columns; track $index) {
-              <th scope="col" class="num" [attr.data-column]="column.line?.code ?? 'unassigned'">{{ columnLabel(column.line) }}</th>
+              @let head = columnHead(column.line);
+              <th scope="col" class="num" [attr.data-column]="column.line?.code ?? 'unassigned'">
+                {{ head.label }}
+                @if (head.cut) {
+                  <bba-info-tip text="reporting.matrix.lineName" [params]="{ name: head.full }" [topic]="head.label" />
+                }
+              </th>
             }
             @if (!shown().single) {
               <th scope="col" class="num" data-column="total">{{ 'reporting.matrix.total' | translate }}</th>
@@ -92,7 +104,13 @@
                   <th scope="col" class="concept">{{ 'reporting.common.account' | translate }}</th>
                   <th scope="col">{{ 'reporting.matrix.accountRow' | translate }}</th>
                   @for (column of shown().columns; track $index) {
-                    <th scope="col" class="num">{{ columnLabel(column.line) }}</th>
+                    @let head = columnHead(column.line);
+                    <th scope="col" class="num">
+                      {{ head.label }}
+                      @if (head.cut) {
+                        <bba-info-tip text="reporting.matrix.lineName" [params]="{ name: head.full }" [topic]="head.label" />
+                      }
+                    </th>
                   }
                   @if (!shown().single) {
                     <th scope="col" class="num">{{ 'reporting.matrix.total' | translate }}</th>

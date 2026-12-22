@@ -21,7 +21,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Picks a business line and its managers, clicks "Guardar" |
+| 1 | User | Picks a business line and its managers, clicks "Guardar" (the web offers the users whose profile grants `budget_segment.prepare`, read with `profile.read`; "Ver todos los usuarios" adds the others, greyed out with "su perfil no prepara segmentos"; without `profile.read` every active user is offered; TC-REP-031-03) |
 | 2 | Web | Sends `PUT /api/v1/budget-line-managers` with `{ businessLineId, userIds }` |
 | 3 | System | Validates the body, locks the business line `FOR NO KEY UPDATE` (two replacements of one line wait for each other) and checks the users |
 | 4 | System | Inserts the new managers and deletes the missing ones, each with its `audit_event`, in one transaction |
@@ -52,5 +52,6 @@
 |---|---|---|---|---|---|---|
 | TC-REP-031-01 | Assign, replace, list and empty | Two active users, a business line | `PUT` both; `PUT` one; `GET`; `PUT` none | `200` each | Two `budget_line_manager.assign` events, one `.remove`; the list holds the one left; the last answer has no manager | api |
 | TC-REP-031-02 | Refusals | An unknown user, an inactive line, no `userIds`, a user without `budget.configure` | `PUT` each | `422 REP_BUDGET_MANAGER_INVALID` ×2; `400 VALIDATION_FAILED`; `403 AUTH_FORBIDDEN` |  | api |
+| TC-REP-031-03 | The editor offers who may prepare segments | The administrator; users whose profiles do and do not grant `budget_segment.prepare` | "Cambiar" on a line; then "Ver todos los usuarios" | Only the users whose profile prepares segments; then all, the others disabled with their reason | Nothing is saved | e2e |
 
 ---

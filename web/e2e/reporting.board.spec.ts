@@ -135,15 +135,22 @@ test.describe('UC-REP-005 Board view of a year', () => {
       await page.goto(`/tableros/junta-directiva?anio=${year}`);
       await read;
 
-      // "Comparación de años": per year its net sales and result; the table holds what the year cards say.
+      // "Comparación de años": per year its net sales and result; the table holds what the year cards say. With one year there is nothing
+      // to compare, so the chart is not drawn (REP-10).
       const years = page.getByTestId('years-chart');
-      await expect(years.getByRole('heading', { name: 'Ventas netas y resultado operativo por año' })).toBeVisible();
-      await expect(bands(years)).toHaveCount(board.years.length);
-      const yearsTable = await tableView(years);
-      expect(yearsTable.rows).toEqual(board.years.map((item) => [String(item.year), amount(item.netSales), amount(item.operatingResult)]));
-      expect(yearsTable.total).toBeNull();
+      if (board.years.length > 1) {
+        await expect(years.getByRole('heading', { name: 'Ventas netas y resultado operativo por año' })).toBeVisible();
+        await expect(bands(years)).toHaveCount(board.years.length);
+        const yearsTable = await tableView(years);
+        expect(yearsTable.rows).toEqual(
+          board.years.map((item) => [String(item.year), amount(item.netSales), amount(item.operatingResult)])
+        );
+        expect(yearsTable.total).toBeNull();
+      } else {
+        await expect(years).toHaveCount(0);
+      }
       await expect(page.getByTestId('years').locator(`[data-year="${year}"]`)).toContainText(`Q ${money(card.netSales)}`);
-      await years.getByRole('button', { name: 'Ver gráfica' }).click();
+      if (board.years.length > 1) await years.getByRole('button', { name: 'Ver gráfica' }).click();
 
       // "Ventas y resultado por mes": a column per month to the current one; its total equals the year card.
       const months = page.getByTestId('monthly');
@@ -192,11 +199,11 @@ test.describe('UC-REP-005 Board view of a year', () => {
 
       // Print: the three charts are on paper with the board, their toggles are not.
       await page.emulateMedia({ media: 'print' });
-      await expect(years.getByRole('img')).toBeVisible();
+      if (board.years.length > 1) await expect(years.getByRole('img')).toBeVisible();
       await expect(months.getByRole('img')).toBeVisible();
       await expect(months.getByTestId('monthly-preliminary')).toBeVisible();
       await expect(regions.getByRole('img')).toBeVisible();
-      await expect(years.getByRole('button', { name: 'Ver tabla' })).toBeHidden();
+      if (board.years.length > 1) await expect(years.getByRole('button', { name: 'Ver tabla' })).toBeHidden();
       await expect(months.getByRole('button', { name: 'Ver tabla' })).toBeHidden();
       await expect(regions.getByRole('button', { name: 'Ver tabla' })).toBeHidden();
       await page.emulateMedia({ media: 'screen' });
