@@ -142,7 +142,7 @@ const REASON_LENGTH = 500;
                   <th scope="col" class="num">{{ 'inventory.common.value' | translate }}</th>
                 }
                 @if (canDecide) {
-                  <th scope="col" class="actions">{{ 'inventory.transfers.actions' | translate }}</th>
+                  <th scope="col" class="actions cell-nowrap">{{ 'inventory.transfers.actions' | translate }}</th>
                 }
               </tr>
             </thead>
@@ -291,7 +291,11 @@ const REASON_LENGTH = 500;
       max-width: 16rem;
       overflow-wrap: anywhere;
     }
-    // Stacked, so the column stays narrow enough for the row to fit the page at desktop widths.
+    // Stacked, so the column stays narrow enough for the row to fit the page at desktop widths; the decision column keeps its width:
+    // "Autorizar"/"Rechazar" and the reason beside them were cut at 1280 (INVENTORY-04).
+    .actions {
+      min-inline-size: 11rem;
+    }
     .row-actions {
       display: inline-flex;
       flex-direction: column;

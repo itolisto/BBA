@@ -289,7 +289,8 @@ test.describe('UC-FIN Books and financial statements', () => {
     // The comparative is shown by default (BR-FIN-010): the same months a year earlier, with nothing posted there.
     await expect(table.getByTestId('compare-head')).toContainText('Sin datos');
     await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"] td.compared')).toHaveText('—');
-    await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"] td.variation-percent')).toHaveText('—');
+    // With nothing to compare the variation columns are not drawn: the header says why (REP-05).
+    await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"] td.variation-percent')).toHaveCount(0);
     // The range is kept in the URL.
     await choose(page, page.getByTestId('from'), 'Marzo');
     await expect(page).toHaveURL(/de=3/);

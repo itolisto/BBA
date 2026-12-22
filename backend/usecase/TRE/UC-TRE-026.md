@@ -25,6 +25,7 @@
 | 2 | Web | Sends `GET /api/v1/cash-flow-rubros` |
 | 3 | System | Reads the company's rubros and the count of accounts each one is mapped to |
 | 4 | System | Answers `200` with every rubro in the fixed order |
+| 5 | Web | Shows the rubros' name, activity, accounts and state; the "Código" column only for who holds `profile.read` or `audit.read` (UX-6, UX audit GAP-TREASURY-04: the code is a technical name; the new rubro's dialog proposes it from the name) |
 
 #### Error Flows
 

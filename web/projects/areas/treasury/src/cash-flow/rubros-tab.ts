@@ -40,7 +40,9 @@ import { RubroDialog, type RubroDialogData } from './rubro-dialog';
       <bba-table data-testid="rubros" [label]="'treasury.flow.rubros.title' | translate">
         <thead>
           <tr>
-            <th scope="col">{{ 'treasury.flow.fields.code' | translate }}</th>
+            @if (showCode()) {
+              <th scope="col">{{ 'treasury.flow.fields.code' | translate }}</th>
+            }
             <th scope="col">{{ 'treasury.flow.fields.name' | translate }}</th>
             <th scope="col">{{ 'treasury.flow.fields.activity' | translate }}</th>
             <th scope="col" class="num">{{ 'treasury.flow.fields.accounts' | translate }}</th>
@@ -55,8 +57,12 @@ import { RubroDialog, type RubroDialogData } from './rubro-dialog';
         <tbody>
           @for (rubro of rubros(); track rubro.id) {
             <tr [attr.data-code]="rubro.code">
-              <th scope="row" class="mono">{{ rubro.code }}</th>
-              <td>{{ rubro.name }}</td>
+              @if (showCode()) {
+                <th scope="row" class="mono">{{ rubro.code }}</th>
+                <td>{{ rubro.name }}</td>
+              } @else {
+                <th scope="row">{{ rubro.name }}</th>
+              }
               <td>{{ 'treasury.flow.activity.' + rubro.activity | translate }}</td>
               <td class="num" data-testid="rubro-accounts">{{ formatCount(rubro.mappedAccounts) }}</td>
               <td>
@@ -114,6 +120,8 @@ export class RubrosTab {
   private readonly toast = inject(ToastService);
   private readonly session = inject(SessionStore);
   protected readonly canEdit = computed(() => this.session.can('cash_flow_map.update'));
+  /** UX-6: the code is a technical name; its column is for who administers or audits (as the configuration pages' "Código" columns). */
+  protected readonly showCode = computed(() => this.session.can('profile.read') || this.session.can('audit.read'));
   protected formatCount = formatCount;
 
   protected edit(rubro: CashFlowRubroResponse | null): void {

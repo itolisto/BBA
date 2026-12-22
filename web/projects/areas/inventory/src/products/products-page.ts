@@ -13,6 +13,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   type SelectOption,
@@ -58,6 +59,7 @@ const STATES = ['activo', 'inactivo'] as const;
     PageHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     SelectComponent,
     ComboboxComponent,
@@ -169,7 +171,10 @@ const STATES = ['activo', 'inactivo'] as const;
               <tr>
                 <th bba-sort-header="code" [label]="'inventory.products.code' | translate"></th>
                 <th bba-sort-header="name" [label]="'inventory.products.product' | translate"></th>
-                <th scope="col" class="hide-sm">{{ 'inventory.products.category' | translate }}</th>
+                <th scope="col" class="hide-sm">
+                  {{ 'inventory.products.category' | translate }}
+                  <bba-info-tip text="inventory.products.categoryTip" [topic]="'inventory.products.category' | translate" />
+                </th>
                 <th scope="col" class="num">{{ 'inventory.products.stock' | translate }}</th>
                 <th scope="col" class="num hide-sm">{{ 'inventory.products.minimum' | translate }}</th>
                 @if (costs) {
@@ -225,7 +230,14 @@ const STATES = ['activo', 'inactivo'] as const;
                   <td class="num hide-sm cell-nowrap">{{ product.kind === 'SERVICIO' ? '—' : quantity(product.minimum) }}</td>
                   @if (costs) {
                     <td class="num cell-nowrap">{{ money(product.averageCost) }}</td>
-                    <td class="num cell-nowrap">{{ money(product.value) }}</td>
+                    <!-- One empty-value convention (INVENTORY-09): no cost and no value are both a dash, not "—" beside "0.00". -->
+                    <td class="num cell-nowrap">
+                      {{
+                        product.averageCost === null || product.averageCost === undefined
+                          ? money(product.averageCost)
+                          : money(product.value)
+                      }}
+                    </td>
                   }
                   <td class="num cell-nowrap">{{ money(product.basePrice) }}</td>
                   <td>
@@ -268,6 +280,10 @@ const STATES = ['activo', 'inactivo'] as const;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-1) var(--space-2);
+    }
+    // The product's name keeps room: the narrow column wrapped it onto three lines (INVENTORY-09).
+    th[scope='row'] {
+      min-width: 14rem;
     }
     .name-cell.with-photo {
       flex-wrap: nowrap;

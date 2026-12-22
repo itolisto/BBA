@@ -1292,7 +1292,7 @@
       "no": "No",
       "trail": "Registrado por {{name}} el {{created}}.",
       "confirm": {
-        "title": "Anular reintegro",
+        "title": "¿Anular el reintegro {{number}}?",
         "message": "Se anula el reintegro {{number}} del anticipo {{advance}} por Q {{amount}}.",
         "warning": "La partida {{entry}} se revierte y el saldo vuelve al anticipo.",
         "confirm": "Anular reintegro",

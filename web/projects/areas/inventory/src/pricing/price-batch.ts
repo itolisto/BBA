@@ -279,8 +279,12 @@ const ROUTE = '/inventario/precios';
     .note {
       margin: 0;
     }
+    // Wide enough for the longest option ("Precio base (todas las sucursales)", "Calcular con un margen sobre el costo"): the values
+    // were cut off at 12 rem (INVENTORY-10). They share the row and wrap to the next one when it is full.
     .select {
-      min-width: 12rem;
+      flex: 1 1 20rem;
+      min-width: 16rem;
+      max-width: 28rem;
     }
     .narrow {
       max-width: 10rem;
