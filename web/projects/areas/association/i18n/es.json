@@ -1175,7 +1175,9 @@
         "association_lot.apply": "Retorno aplicado",
         "association_lot.cancel_request": "Anulación pedida",
         "association_lot.cancel_approve": "Anulación aprobada",
-        "association_lot.cancel_reject": "Anulación rechazada"
+        "association_lot.cancel_reject": "Anulación rechazada",
+        "association_entry.post": "Movimiento de la asociación contabilizado",
+        "association_entry.void": "Contabilización de la asociación anulada"
       },
       "send": {
         "open": "Registrar envío",

@@ -109,7 +109,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       @case ('error') {
         <bba-page-header [title]="'payroll.runs.title' | translate">
           <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'payroll.page.back' | translate" (clicked)="back()" />
+            <bba-button variant="text" icon="arrow_back" [label]="'payroll.runs.back' | translate" (clicked)="back()" />
           </div>
         </bba-page-header>
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
@@ -122,7 +122,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <bba-status-tag data-testid="run-status" [tone]="tone(r.status)" [label]="'payroll.runs.status.' + r.status | translate" />
               </div>
               <div actions>
-                <bba-button variant="text" icon="arrow_back" [label]="'payroll.page.back' | translate" (clicked)="back()" />
+                <bba-button variant="text" icon="arrow_back" [label]="'payroll.runs.back' | translate" (clicked)="back()" />
               </div>
             </bba-page-header>
 

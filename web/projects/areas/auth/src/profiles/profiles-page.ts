@@ -15,7 +15,7 @@ import {
   dialogSize,
   formatCount
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ACTIONS, type PermissionGroup, RESOURCES, groupPermissions } from '../permission-groups';
 import { ProfileDialog, type ProfileDialogData } from './profile-dialog';
@@ -66,10 +66,10 @@ type Load =
                 <dl class="groups">
                   @for (group of profile.groups; track group.resource) {
                     <div class="group">
-                      <dt>{{ resourceKey(group.resource) | translate }}</dt>
+                      <dt>{{ resourceLabel(group.resource) }}</dt>
                       <dd>
                         @for (action of group.actions; track action) {
-                          <span class="action">{{ actionKey(action) | translate }}</span>
+                          <span class="action">{{ actionLabel(action) }}</span>
                         }
                       </dd>
                     </div>
@@ -176,6 +176,7 @@ type Load =
 })
 export class ProfilesPage implements OnInit {
   private readonly api = inject(AuthApi);
+  private readonly translate = inject(TranslateService);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -189,13 +190,13 @@ export class ProfilesPage implements OnInit {
     void this.reload();
   }
 
-  /** A known resource has a label; an unknown one shows its raw code (web/CLAUDE.md, i18n). */
-  protected resourceKey(code: string): string {
-    return KNOWN_RESOURCES.has(code) ? `auth.resources.${code}` : code;
+  /** A known resource has a label; an unknown code is shown as it is, never through translate (a code equal to a namespace would draw an object). */
+  protected resourceLabel(code: string): string {
+    return KNOWN_RESOURCES.has(code) ? this.translate.instant(`auth.resources.${code}`) : code;
   }
 
-  protected actionKey(code: string): string {
-    return KNOWN_ACTIONS.has(code) ? `auth.actions.${code}` : code;
+  protected actionLabel(code: string): string {
+    return KNOWN_ACTIONS.has(code) ? this.translate.instant(`auth.actions.${code}`) : code;
   }
 
   /** UC-AUTH-016: a copy of [source] under a code and a name; the copy then opens for its codes. */

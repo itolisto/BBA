@@ -102,7 +102,29 @@ export const ENTITY_TYPES = [
   'isr_withholding',
   'invoice_support',
   'system_account',
-  'year_close'
+  'year_close',
+  'budget_line_manager',
+  'budget_segment',
+  'budget_version',
+  'budget_warning_threshold',
+  'cash_flow_map',
+  'cash_flow_rubro',
+  'customer_batch',
+  'depreciation_run',
+  'fixed_asset',
+  'fixed_asset_movement',
+  'margin_light_rule',
+  'payroll_file_change',
+  'payroll_held_case',
+  'payroll_loan',
+  'payroll_lot',
+  'price_batch',
+  'price_setting',
+  'product_import',
+  'quote',
+  'stock_adjustment',
+  'stock_opening',
+  'supplier_document'
 ] as const;
 
 /** A pay period as "Q1 11/2026" from its kind and its month's first day (`2026-11-01`). */
