@@ -12,6 +12,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   KpiTileComponent,
   PageHeaderComponent,
   SelectComponent,
@@ -47,6 +48,7 @@ type Load =
     ButtonComponent,
     DateInputComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     KpiTileComponent,
     SelectComponent,
     TableComponent,
@@ -61,7 +63,7 @@ type Load =
   template: `
     <bba-page-header [title]="'ledger.fx.title' | translate" [subtitle]="'ledger.fx.subtitle' | translate">
       <div actions class="actions">
-        <a class="official" [href]="banguat" target="_blank" rel="noopener noreferrer">{{ 'ledger.fx.official' | translate }}</a>
+        <a class="link" [href]="banguat" target="_blank" rel="noopener noreferrer">{{ 'ledger.fx.official' | translate }}</a>
         @if (canRecord) {
           <bba-button variant="filled" icon="add" data-testid="rate-record" [label]="'ledger.fx.record' | translate" (clicked)="record()" />
         }
@@ -96,18 +98,20 @@ type Load =
       }
     </div>
 
-    <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
-      <bba-date-input class="date" data-testid="rate-from" [label]="'ledger.fx.from' | translate" [control]="from" name="desde" />
-      <bba-date-input class="date" data-testid="rate-to" [label]="'ledger.fx.to' | translate" [control]="to" name="hasta" />
-      <bba-select
-        class="narrow"
-        data-testid="rate-source-filter"
-        [label]="'ledger.fx.source' | translate"
-        [control]="source"
-        [options]="sourceOptions"
-        [emptyLabel]="'ledger.fx.anySource' | translate"
-      />
-    </bba-filters-bar>
+    @if (hasRates()) {
+      <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
+        <bba-date-input class="date" data-testid="rate-from" [label]="'ledger.fx.from' | translate" [control]="from" name="desde" />
+        <bba-date-input class="date" data-testid="rate-to" [label]="'ledger.fx.to' | translate" [control]="to" name="hasta" />
+        <bba-select
+          class="narrow"
+          data-testid="rate-source-filter"
+          [label]="'ledger.fx.source' | translate"
+          [control]="source"
+          [options]="sourceOptions"
+          [emptyLabel]="'ledger.fx.anySource' | translate"
+        />
+      </bba-filters-bar>
+    }
 
     @switch (load().state) {
       @case ('loading') {
@@ -150,6 +154,7 @@ type Load =
                 @if (canRecord) {
                   <th scope="col">
                     <span class="sr-only">{{ 'ledger.fx.voidAction' | translate }}</span>
+                    <bba-info-tip text="ledger.fx.tips.void" [topic]="'ledger.fx.voidAction' | translate" />
                   </th>
                 }
               </tr>
@@ -254,6 +259,12 @@ export class FxRatesPage implements OnInit {
   protected readonly query = computed(() =>
     rateListQuery({ desde: this.desde(), hasta: this.hasta(), fuente: this.fuente(), orden: this.orden(), pagina: this.pagina() })
   );
+  /** The filters wait for a first rate: above an empty list they filter nothing (LED-11). */
+  protected readonly hasRates = computed(() => {
+    const latest = this.latest();
+    const loaded = this.load();
+    return this.filtered() || (latest.state === 'ready' && !!latest.rate) || (loaded.state === 'ready' && loaded.items.length > 0);
+  });
   protected readonly filtered = computed(() => !!(this.query().from || this.query().to || this.query().source));
   private generation = 0;
 

@@ -129,6 +129,7 @@
   <section class="form-stack" [attr.aria-labelledby]="'settings-' + account().id">
     <h3 class="text-overline" [id]="'settings-' + account().id">{{ 'ledger.card.controlHeading' | translate }}</h3>
     <bba-switch [label]="'ledger.card.settings.budgetable' | translate" [control]="form.controls.budgetable" />
+    <p class="text-caption">{{ 'ledger.card.settings.budgetableHint' | translate }}</p>
     <h3 class="text-overline">{{ 'ledger.card.dimensionsHeading' | translate }}</h3>
     <bba-switch [label]="'ledger.card.settings.requireCostCenter' | translate" [control]="form.controls.requireCostCenter" />
     <bba-switch [label]="'ledger.card.settings.requireBusinessLine' | translate" [control]="form.controls.requireBusinessLine" />
@@ -139,6 +140,7 @@
       [control]="form.controls.partnerKind"
       [options]="partnerKinds"
       [emptyLabel]="'ledger.card.settings.partnerKindNone' | translate"
+      [hint]="'ledger.card.settings.partnerKindHint' | translate"
     />
     @if (canReadDimensions() && posting()) {
       @for (d of defaults; track d.field) {

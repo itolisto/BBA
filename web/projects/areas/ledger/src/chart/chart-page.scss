@@ -47,3 +47,19 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
+
+.toggles {
+  display: flex;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.balance-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3) 0;
+  color: var(--text-secondary);
+}

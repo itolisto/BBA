@@ -10,7 +10,6 @@ import {
   ButtonComponent,
   DateInputComponent,
   FieldComponent,
-  KeyValueComponent,
   type RadioOption,
   RadioGroupComponent,
   formatDate,
@@ -44,7 +43,6 @@ function rateValid(control: FormControl<string>): ValidationErrors | null {
     ButtonComponent,
     DateInputComponent,
     FieldComponent,
-    KeyValueComponent,
     RadioGroupComponent,
     TranslatePipe
   ],
@@ -54,7 +52,10 @@ function rateValid(control: FormControl<string>): ValidationErrors | null {
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <div class="form-stack">
-          <bba-key-value [items]="facts" />
+          <p class="currency" data-testid="rate-currency">
+            <span class="text-overline">{{ 'ledger.fx.currency' | translate }}</span>
+            {{ 'ledger.fx.usd' | translate }}
+          </p>
           <bba-date-input data-testid="rate-date" [label]="'ledger.fx.date' | translate" [control]="form.controls.rateDate" [max]="today" />
           <bba-field
             data-testid="rate-value"
@@ -76,7 +77,7 @@ function rateValid(control: FormControl<string>): ValidationErrors | null {
             [maxLength]="noteLength"
             [control]="form.controls.sourceNote"
           />
-          <a class="official" [href]="banguat" target="_blank" rel="noopener noreferrer" data-testid="rate-official">
+          <a class="link official" [href]="banguat" target="_blank" rel="noopener noreferrer" data-testid="rate-official">
             {{ 'ledger.fx.official' | translate }}
           </a>
           @if (failure(); as text) {
@@ -104,6 +105,13 @@ function rateValid(control: FormControl<string>): ValidationErrors | null {
     .official {
       align-self: flex-start;
     }
+    .currency {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      align-items: baseline;
+      margin: 0;
+    }
   `
 })
 export class RateDialog {
@@ -128,7 +136,6 @@ export class RateDialog {
     label: this.t(`sources.${value}`),
     hint: this.t(`sourceHint.${value}`)
   }));
-  protected readonly facts = [{ label: this.t('currency'), value: this.t('usd') }];
   protected readonly saving = signal(false);
   protected readonly failure = signal<string | null>(null);
 

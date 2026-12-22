@@ -19,6 +19,7 @@ import {
   FieldComponent,
   MoneyInputComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SelectComponent,
   type SelectOption,
   SpinnerComponent,
@@ -94,6 +95,7 @@ function ruleOf(account: AccountResponse): AccountRule {
     ReactiveFormsModule,
     PageHeaderComponent,
     ButtonComponent,
+    ReasonComponent,
     FieldComponent,
     DateInputComponent,
     MoneyInputComponent,
@@ -181,6 +183,26 @@ export class EntryPage implements OnInit {
   });
 
   protected readonly canPost = computed(() => this.summary().canPost && this.partnerProblem() === null);
+
+  /**
+   * What "Contabilizar" still waits for, as a sentence's list ("una cuenta en cada línea con importe, que el debe y el haber cuadren"),
+   * or '' once the entry can go (the reason line beside the button, UX-1; the API checks everything again).
+   */
+  protected readonly blocked = computed(() => {
+    const summary = this.summary();
+    if (this.canPost()) return '';
+    const kinds = new Set(summary.problems.values());
+    const missing: string[] = [];
+    if (!(/^\d{4}-\d{2}-\d{2}$/.test(this.dateChanges()) && !this.date.errors)) missing.push('date');
+    if (summary.lines.length < 2) missing.push('lines');
+    if (kinds.has('noAccount')) missing.push('account');
+    if (kinds.has('noAmount')) missing.push('amount');
+    if (kinds.has('bothSides')) missing.push('oneSide');
+    if (kinds.has('dimensionRequired')) missing.push('dimension');
+    if (summary.lines.length >= 2 && kinds.size === 0 && summary.difference !== 0) missing.push('balance');
+    if (this.partnerProblem() !== null) missing.push('partner');
+    return missing.map((item) => this.translate.instant(`ledger.entry.missing.${item}`) as string).join(', ');
+  });
 
   /** The three pickers of each line, in the order of the prototype's columns (L9016). */
   protected readonly lineDimensions = [
@@ -363,9 +385,5 @@ export class EntryPage implements OnInit {
   /** "Consultar partidas": the register with the search box ready (UC-JRN-002 A2). */
   protected search(): void {
     void this.router.navigate(['/contabilidad/partidas'], { queryParams: { buscar: 1 } });
-  }
-
-  protected list(): void {
-    void this.router.navigate(['/contabilidad/partidas']);
   }
 }
