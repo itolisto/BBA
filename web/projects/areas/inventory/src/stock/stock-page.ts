@@ -239,6 +239,10 @@ const SIZE = 50;
       // The navy header's own text token: a grey text-secondary on the navy vanished in light (INVENTORY-01).
       color: var(--table-head-text);
       white-space: nowrap;
+      // On paper the header is ink on white (ui _print.scss): the name takes the header's ink.
+      @media print {
+        color: inherit;
+      }
     }
     .cell {
       display: inline-flex;

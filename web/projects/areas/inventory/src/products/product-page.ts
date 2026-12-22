@@ -267,7 +267,7 @@ const PURCHASES_SIZE = 20;
                   @if ($any(purchases()).items.length === 0) {
                     <bba-empty-state icon="shopping_cart" [title]="'inventory.purchases.emptyTitle' | translate" />
                   } @else {
-                    <bba-table data-testid="purchases" [stickyFirstColumn]="true" [label]="'inventory.purchases.title' | translate">
+                    <bba-table data-testid="purchases" [label]="'inventory.purchases.title' | translate">
                       <thead>
                         <tr>
                           <th scope="col">{{ 'inventory.purchases.date' | translate }}</th>
@@ -393,7 +393,7 @@ const PURCHASES_SIZE = 20;
                     @if ($any(kardex()).items.length === 0) {
                       <bba-empty-state icon="receipt_long" [title]="'inventory.kardex.emptyTitle' | translate" />
                     } @else {
-                      <bba-table data-testid="kardex" [stickyFirstColumn]="true" [label]="'inventory.kardex.title' | translate">
+                      <bba-table data-testid="kardex" [label]="'inventory.kardex.title' | translate">
                         <thead>
                           <tr>
                             <th scope="col">{{ 'inventory.kardex.date' | translate }}</th>

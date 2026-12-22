@@ -116,7 +116,7 @@
       "writeOff": "Dar de baja",
       "voidWriteOff": "Anular baja",
       "voidWriteOffBarred": "Usted solicitó esta baja: debe anularla otra persona.",
-      "pendingMovement": "El movimiento {{code}} ({{kind}}) está pendiente de autorización: lo decide otra persona con permiso para autorizar movimientos de activos fijos.",
+      "pendingMovement": "El movimiento {{code}} ({{kind}}) está pendiente de autorización: lo decide una persona con permiso para autorizar movimientos de activos fijos que no sea quien lo solicitó.",
       "toMovements": "Ver en Traslados, bajas y ventas",
       "disposedNote": "Dado de baja el {{date}}. Ya no se deprecia ni figura en el registro.",
       "movements": "Movimientos",
