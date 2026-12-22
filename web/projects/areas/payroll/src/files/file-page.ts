@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { LabourFileResponse, PayChangeResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -13,6 +13,7 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -61,6 +62,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     ButtonComponent,
     CardComponent,
     KeyValueComponent,
+    ReasonComponent,
     BannerComponent,
     StatusTagComponent,
     SpinnerComponent,
@@ -81,21 +83,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'payroll.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'payroll.list.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'payroll.page.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'payroll.list.title' | translate" [back]="backTarget" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (file(); as f) {
-          <bba-page-header [title]="f.employee.name" [subtitle]="f.employeeCode + ' · ' + f.position">
+          <bba-page-header [title]="f.employee.name" [subtitle]="f.employeeCode + ' · ' + f.position" [back]="backTarget">
             <div meta>
               <bba-status-tag data-testid="file-status" [tone]="tone(f.status)" [label]="'payroll.status.' + f.status | translate" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'payroll.page.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -122,6 +117,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 [disabled]="!!f.pendingChange"
                 (clicked)="changeSalary()"
               />
+              @if (f.pendingChange) {
+                <bba-reason data-testid="change-salary-reason" text="payroll.page.changePending" />
+                <a class="link" data-testid="see-pending" routerLink="." [queryParams]="{ vista: 'cambios' }">{{
+                  'payroll.page.seePending' | translate
+                }}</a>
+              }
               @if (f.scheme === 'TURNOS' && session.can('customer.read')) {
                 <bba-button
                   variant="outlined"
@@ -135,9 +136,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           }
 
           @if (f.pendingChange || f.pendingDocuments > 0) {
-            <bba-banner tone="warning" data-testid="pending-banner">{{
-              'payroll.page.pendingBanner' | translate: { changes: f.pendingChange ? 1 : 0, documents: f.pendingDocuments }
-            }}</bba-banner>
+            <bba-banner tone="warning" data-testid="pending-banner">{{ pendingText(f) }}</bba-banner>
           }
 
           <bba-tabs [label]="'payroll.page.tabs.label' | translate" [tabs]="tabs()">
@@ -161,9 +160,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <bba-card [heading]="'payroll.page.general' | translate">
                       <bba-key-value data-testid="file-general" [items]="general()" />
                       @if (session.can('employee.read')) {
-                        <a class="link" data-testid="see-employee" [routerLink]="['/socios/empleados', f.employee.id]">{{
-                          'payroll.page.seeEmployee' | translate
-                        }}</a>
+                        <a
+                          class="link see"
+                          data-testid="see-employee"
+                          [routerLink]="['/socios/empleados', f.employee.id]"
+                          [state]="origin.from()"
+                          >{{ 'payroll.page.seeEmployee' | translate }}</a
+                        >
                       }
                     </bba-card>
                     <bba-card [heading]="'payroll.page.dimensions' | translate">
@@ -266,7 +269,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
       gap: var(--space-4);
     }
-    .link {
+    .see {
       display: inline-block;
       margin-top: var(--space-3);
     }
@@ -297,6 +300,12 @@ export class FilePage {
   private readonly router = inject(Router);
   private readonly fileChanges = inject(FileChangeActions);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a …": the page the file was opened from, else the list of files (UX-2). */
+  protected readonly backTarget = this.origin.back({
+    url: '/nomina/expedientes',
+    label: this.translate.instant('payroll.page.back') as string
+  });
 
   protected readonly load = signal<Load>({ state: 'loading' });
   private readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
@@ -445,8 +454,16 @@ export class FilePage {
     return formatMoney(cents);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/nomina/expedientes']);
+  /** The banner under the header: only the parts that are not zero (GAP-PAY-07). */
+  protected pendingText(file: LabourFileResponse): string {
+    const parts: string[] = [];
+    if (file.pendingChange) parts.push(this.t('page.pending.change'));
+    if (file.pendingDocuments > 0) {
+      parts.push(
+        this.t(file.pendingDocuments === 1 ? 'page.pending.documentOne' : 'page.pending.documentMany', { n: file.pendingDocuments })
+      );
+    }
+    return this.t('page.pendingBanner', { parts: parts.join(', ') });
   }
 
   protected async reload(): Promise<void> {

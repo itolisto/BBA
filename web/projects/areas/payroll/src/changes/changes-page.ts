@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { FileChangeResponse, LabourFileResponse, PayChangeResponse, StaffDocumentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -88,18 +88,24 @@ const PAGE = 200;
     <bba-page-header [title]="'payroll.requests.title' | translate" [subtitle]="'payroll.requests.subtitle' | translate" />
 
     <div class="filters">
-      <bba-button-toggle-group
-        data-testid="filter-type"
-        [label]="'payroll.requests.filterType' | translate"
-        [options]="typeOptions"
-        [(selected)]="types"
-      />
-      <bba-button-toggle-group
-        data-testid="filter-status"
-        [label]="'payroll.requests.filterStatus' | translate"
-        [options]="statusOptions"
-        [(selected)]="statuses"
-      />
+      <div class="filter-row">
+        <span class="filter-label text-secondary" aria-hidden="true">{{ 'payroll.requests.filterTypeShort' | translate }}</span>
+        <bba-button-toggle-group
+          data-testid="filter-type"
+          [label]="'payroll.requests.filterType' | translate"
+          [options]="typeOptions()"
+          [(selected)]="types"
+        />
+      </div>
+      <div class="filter-row">
+        <span class="filter-label text-secondary" aria-hidden="true">{{ 'payroll.requests.filterStatus' | translate }}</span>
+        <bba-button-toggle-group
+          data-testid="filter-status"
+          [label]="'payroll.requests.filterStatus' | translate"
+          [options]="statusOptions()"
+          [(selected)]="statuses"
+        />
+      </div>
     </div>
 
     @switch (load().state) {
@@ -114,9 +120,15 @@ const PAGE = 200;
           <bba-empty-state
             icon="swap_horiz"
             data-testid="requests-none"
+            [variant]="types().length + statuses().length > 0 ? 'filtered' : 'default'"
             [title]="'payroll.requests.noneTitle' | translate"
-            [body]="'payroll.requests.noneBody' | translate"
+            [body]="(types().length + statuses().length > 0 ? 'payroll.requests.noneBody' : 'payroll.requests.noneEmptyBody') | translate"
+            (clearFilters)="clearFilters()"
           />
+          <p class="text-secondary hint">
+            {{ 'payroll.requests.proposeFrom' | translate }}
+            <a class="link" data-testid="requests-files" routerLink="/nomina/expedientes">{{ 'payroll.requests.goToFiles' | translate }}</a>
+          </p>
         } @else {
           <bba-table data-testid="requests" [label]="'payroll.requests.title' | translate">
             <thead>
@@ -135,8 +147,9 @@ const PAGE = 200;
                   <td>{{ 'payroll.requests.types.' + row.type | translate }}</td>
                   <td class="cell-nowrap">
                     <a
-                      class="mono"
+                      class="link mono"
                       data-testid="request-link"
+                      [state]="origin.from()"
                       [routerLink]="['/nomina/expedientes', row.fileId]"
                       [queryParams]="{ vista: view(row) }"
                       >{{ row.code }}</a
@@ -181,6 +194,18 @@ const PAGE = 200;
       flex-direction: column;
       gap: var(--space-2);
     }
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-3);
+    }
+    .filter-label {
+      min-inline-size: var(--space-8);
+    }
+    .hint {
+      margin: 0;
+    }
     .hide-sm {
       @include bp.down(sm) {
         display: none;
@@ -192,6 +217,7 @@ export class PayrollChangesPage implements OnInit {
   /** `?estado=`: the status chips to start with (the "Por atender" line opens it on `PENDIENTE`). */
   readonly estado = input<string | undefined>();
 
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(PrlApi);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
@@ -202,14 +228,34 @@ export class PayrollChangesPage implements OnInit {
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly types = signal<readonly string[]>([]);
   protected readonly statuses = signal<readonly string[]>([]);
-  protected readonly typeOptions: ToggleOption[] = TYPES.map((type) => ({
-    value: type,
-    label: this.translate.instant(`payroll.requests.types.${type}`) as string
-  }));
-  protected readonly statusOptions: ToggleOption[] = Object.keys(STATUS_CHIPS).map((status) => ({
-    value: status,
-    label: this.translate.instant(`payroll.decision.${status}`) as string
-  }));
+  private readonly rows = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.rows : [];
+  });
+  /** Each chip with how many requests it would show (the count of the whole list, not of the other filter). */
+  protected readonly typeOptions = computed<ToggleOption[]>(() =>
+    TYPES.map((type) => ({
+      value: type,
+      label: this.translate.instant('payroll.requests.chip', {
+        name: this.translate.instant(`payroll.requests.types.${type}`),
+        count: this.rows().filter((row) => row.type === type).length
+      }) as string
+    }))
+  );
+  protected readonly statusOptions = computed<ToggleOption[]>(() =>
+    Object.keys(STATUS_CHIPS).map((status) => ({
+      value: status,
+      label: this.translate.instant('payroll.requests.chip', {
+        name: this.translate.instant(`payroll.decision.${status}`),
+        count: this.rows().filter((row) => STATUS_CHIPS[status].includes(row.status)).length
+      }) as string
+    }))
+  );
+
+  protected clearFilters(): void {
+    this.types.set([]);
+    this.statuses.set([]);
+  }
 
   /** The rows the two filters leave: none chosen means all. */
   protected readonly shown = computed(() => {

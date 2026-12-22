@@ -102,7 +102,7 @@ test.describe('UC-ASO-083 UC-ASO-084 The statement on screen', () => {
 
         await operator.setViewportSize({ width: 430, height: 900 });
         await operator.goto(`/asociacion/consulta-movil/${live.member.id}`);
-        await expect(operator.getByRole('heading', { name: 'Consulta móvil del socio', level: 1 })).toBeVisible();
+        await expect(operator.getByRole('heading', { name: 'Consulta móvil del asociado', level: 1 })).toBeVisible();
         const phone = operator.getByTestId('phone-statement');
         await expect(phone).toBeVisible();
         expect((await phone.boundingBox())!.width).toBeLessThanOrEqual(430);

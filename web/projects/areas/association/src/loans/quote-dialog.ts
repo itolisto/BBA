@@ -15,6 +15,8 @@ import { PURPOSE_MAX } from './request-rules';
 export interface QuoteDialogData {
   /** The body the simulator showed: what is saved is what the person saw (UC-ASO-040). */
   readonly request: LoanSimulationRequest;
+  /** The member the request is for when the simulator was opened from a member (`?socio=`); the picker starts with them. */
+  readonly memberId?: string | null;
 }
 
 /**
@@ -43,7 +45,11 @@ export interface QuoteDialogData {
         <div class="form-stack">
           <p class="text-secondary">{{ 'association.requests.quote.note' | translate }}</p>
           <div data-testid="quote-member">
-            <bba-member-picker [label]="'association.requests.quote.member' | translate" [control]="form.controls.memberId" />
+            <bba-member-picker
+              [label]="'association.requests.quote.member' | translate"
+              [control]="form.controls.memberId"
+              [preselected]="data.memberId ?? null"
+            />
           </div>
           <bba-field
             name="purpose"
@@ -83,7 +89,7 @@ export interface QuoteDialogData {
   `
 })
 export class QuoteDialog {
-  private readonly data = inject<QuoteDialogData>(MAT_DIALOG_DATA);
+  protected readonly data = inject<QuoteDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<QuoteDialog, AssociationLoanResponse>>(MatDialogRef);
   private readonly api = inject(AsoApi);
   private readonly key = new IdempotencyKey();

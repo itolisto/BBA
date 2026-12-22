@@ -8,7 +8,6 @@ import { IdempotencyKey, fieldErrorKey, sendToStore, toApiError } from '@bba/cor
 import {
   BannerComponent,
   ButtonComponent,
-  type ComboOption,
   ComboboxComponent,
   DateInputComponent,
   FieldComponent,
@@ -16,9 +15,9 @@ import {
   KeyValueComponent,
   MoneyInputComponent
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { searchActiveFiles } from './employee-picker';
+import { type ActiveFileOption, searchActiveFiles } from './employee-picker';
 import {
   type Failure,
   MOVEMENT_LIMITS,
@@ -77,7 +76,9 @@ interface Uploaded {
     <h2 mat-dialog-title>{{ 'payroll.movements.suspension.' + mode + 'Title' | translate }}</h2>
     <form [formGroup]="form" (ngSubmit)="save(false)" novalidate>
       <mat-dialog-content>
-        <p class="text-secondary intro">{{ 'payroll.movements.suspension.intro' | translate }}</p>
+        <p class="text-secondary intro">
+          {{ (mode === 'correct' ? 'payroll.movements.correctIntro' : 'payroll.movements.suspension.intro') | translate }}
+        </p>
         @if (mode === 'correct') {
           <bba-banner tone="info">{{
             'payroll.movements.hire.revisionNote' | translate: { revision: data.movement?.revision }
@@ -227,7 +228,8 @@ export class SuspensionDialog implements OnInit {
       Validators.max(MOVEMENT_LIMITS.maxSalary)
     ])
   });
-  protected readonly employees = signal<ComboOption[]>([]);
+  private readonly translate = inject(TranslateService);
+  protected readonly employees = signal<ActiveFileOption[]>([]);
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private file: File | null = null;
@@ -245,7 +247,11 @@ export class SuspensionDialog implements OnInit {
   protected async search(q: string): Promise<void> {
     const generation = ++this.searching;
     try {
-      const options = await searchActiveFiles(this.api, q);
+      const options = await searchActiveFiles(
+        this.api,
+        q,
+        (frequency) => this.translate.instant(`payroll.frequency.${frequency}`) as string
+      );
       if (generation === this.searching) this.employees.set(options);
     } catch (error) {
       const failure = toApiError(error);
@@ -262,6 +268,12 @@ export class SuspensionDialog implements OnInit {
       return;
     }
     this.file = file;
+  }
+
+  /** The pay frequency of the employee chosen: the period a suspension needs open is of that frequency (GAP-PAY-02). */
+  private frequencyOf(): string | null {
+    const id = this.form.controls.employeeId.value;
+    return this.employees().find((option) => option.value === id)?.frequency ?? null;
   }
 
   protected cancel(): void {
@@ -321,7 +333,9 @@ export class SuspensionDialog implements OnInit {
         control?.markAsTouched();
       }
       const first = failure.fieldErrors[0];
-      this.failure.set(first ? { key: fieldErrorKey(first.code), params: first.params } : movementFailure(failure.code, failure.params));
+      this.failure.set(
+        first ? { key: fieldErrorKey(first.code), params: first.params } : movementFailure(failure.code, failure.params, this.frequencyOf())
+      );
       this.saving.set(false);
       this.dialogRef.disableClose = false;
     }

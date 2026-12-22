@@ -25,7 +25,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, filter, firstValueFrom } from 'rxjs';
-import { parameterValue } from '../payroll-rules';
+import { parameterName, parameterNames, parameterValue } from '../payroll-rules';
 import { SettingsDialog, type SettingsDialogData } from './settings-dialog';
 
 type Load =
@@ -98,30 +98,34 @@ type Load =
           @if (missing().length > 0) {
             <bba-banner tone="warning" data-testid="missing">
               <strong>{{ 'payroll.rules.missingTitle' | translate }}.</strong>
-              {{ 'payroll.rules.missing' | translate: { keys: missing().join(', ') } }}
+              {{ 'payroll.rules.missing' | translate: { keys: missingNames() } }}
             </bba-banner>
           }
-          <bba-table data-testid="legal-parameters" [label]="'payroll.rules.legal' | translate">
+          <bba-table data-testid="legal-parameters" [label]="'payroll.rules.legal' | translate" [stickyFirstColumn]="true">
             <thead>
               <tr>
                 <th scope="col">{{ 'payroll.rules.key' | translate }}</th>
                 <th scope="col" class="num">{{ 'payroll.rules.value' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'payroll.rules.from' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'payroll.rules.to' | translate }}</th>
-                <th scope="col" class="hide-sm">{{ 'payroll.rules.rule' | translate }}</th>
-                <th scope="col" class="hide-sm">{{ 'payroll.rules.citation' | translate }}</th>
-                <th scope="col">{{ 'payroll.rules.review' | translate }}</th>
+                <th scope="col" class="citation hide-sm">{{ 'payroll.rules.citation' | translate }}</th>
+                @if (showCode()) {
+                  <th scope="col" class="hide-sm">{{ 'payroll.rules.code' | translate }}</th>
+                }
+                <th scope="col" class="review">{{ 'payroll.rules.review' | translate }}</th>
               </tr>
             </thead>
             <tbody>
               @for (row of items(); track row.key) {
                 <tr [attr.data-key]="row.key">
-                  <th scope="row" class="mono">{{ row.key }}</th>
+                  <th scope="row" data-testid="parameter-name">{{ name(row.key) }}</th>
                   <td class="num" data-testid="parameter-value">{{ value(row) }}</td>
                   <td class="hide-sm cell-nowrap">{{ day(row.validFrom) }}</td>
                   <td class="hide-sm cell-nowrap">{{ row.validTo ? day(row.validTo) : '—' }}</td>
-                  <td class="hide-sm mono">{{ row.ruleId }}</td>
-                  <td class="hide-sm">{{ row.citation }}</td>
+                  <td class="citation hide-sm">{{ row.citation }}</td>
+                  @if (showCode()) {
+                    <td class="hide-sm mono" data-testid="parameter-code">{{ row.key }}</td>
+                  }
                   <td>
                     <bba-status-tag
                       data-testid="parameter-review"
@@ -158,6 +162,12 @@ type Load =
     }
     .note {
       margin: 0 0 var(--space-3);
+    }
+    .citation {
+      min-inline-size: 16rem;
+    }
+    .review {
+      white-space: nowrap;
     }
     .signed {
       display: block;
@@ -225,6 +235,14 @@ export class RulesPage implements OnInit {
       )
       .subscribe(() => void this.reload());
     void this.reload();
+  }
+
+  /** The "Código" column is for administrators and auditors only (UX-6): who may read the audit log. */
+  protected readonly showCode = computed(() => this.session.can('audit.read'));
+  protected readonly missingNames = computed(() => parameterNames(this.translate, this.missing()));
+
+  protected name(key: string): string {
+    return parameterName(this.translate, key);
   }
 
   protected value(row: LegalParameterItem): string {

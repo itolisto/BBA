@@ -23,17 +23,23 @@ export type FlagFilter = 'si' | 'no' | null;
 export const flagOf = (value: string | null | undefined): FlagFilter => (value === 'si' || value === 'no' ? value : null);
 export const flagQuery = (flag: FlagFilter): boolean | undefined => (flag === 'si' ? true : flag === 'no' ? false : undefined);
 
-/**
- * A log row's `detail` as short text for a table cell: its scalar entries as `key value` (codes, numbers and dates, never text
- * meant for a person, BR-ASO-032), in the order the server gave them, cut at [limit] characters.
- */
-export function detailText(detail: LogRowResponse['detail'] | null | undefined, limit = 120): string {
-  const parts = Object.entries(detail ?? {})
-    .filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value))
-    .map(([key, value]) => `${key} ${String(value)}`);
-  const text = parts.join(' · ');
-  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+/** The record page a log row's subject opens, or null for a subject with no page of its own (a rate, the settings, a movement). */
+export function subjectRoute(subjectType: string, subjectId: string | null | undefined): string[] | null {
+  if (!subjectId) return null;
+  switch (subjectType) {
+    case 'ASSOCIATION_LOAN':
+      return ['/asociacion/solicitudes', subjectId];
+    case 'ASSOCIATION_LOT':
+      return ['/asociacion/descuentos', subjectId];
+    case 'ASSOCIATION_MEMBER':
+      return ['/asociacion/socios', subjectId];
+    default:
+      return null;
+  }
 }
 
-/** An id as its first segment, for a cell that has no name to show. */
-export const shortId = (id: string | null | undefined): string => (id ? id.slice(0, 8) : '');
+/** A log row's detail as short text for a cell: the formatter's rows as `Campo: valor`, in the order the server gave them, cut at [limit]. */
+export function detailText(rows: readonly { readonly label: string; readonly value: string }[], limit = 160): string {
+  const text = rows.map((row) => `${row.label}: ${row.value}`).join(' · ');
+  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+}

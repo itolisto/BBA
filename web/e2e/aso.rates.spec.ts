@@ -13,7 +13,7 @@ test.describe('UC-ASO-011..014 Rates and authorisation matrix', () => {
     await signIn(page, USERS.asoManager);
     await openMenuEntry(page, 'asoc-rates');
     await expect(page.getByRole('heading', { name: 'Tabla de tasas', level: 1 })).toBeVisible();
-    const bands = page.getByTestId('rates-in-force').locator('tbody tr');
+    const bands = page.getByTestId('rates-in-force').locator('tbody tr[data-band]');
     await expect(bands).toHaveCount(5);
     await expect(bands.filter({ hasText: 'Hasta Q 100,000' }).getByTestId('band-rate')).toHaveText('14.50 %');
     await expect(bands.filter({ hasText: 'Mayor de Q 101,000' }).getByTestId('band-rate')).toHaveText('13.50 %');
@@ -32,7 +32,7 @@ test.describe('UC-ASO-011..014 Rates and authorisation matrix', () => {
   test('TC-ASO-012-04 The Board records an agreement on screen', async ({ page }) => {
     await signIn(page, USERS.asoBoard);
     await page.goto('/asociacion/tasas');
-    const bands = page.getByTestId('rates-in-force').locator('tbody tr');
+    const bands = page.getByTestId('rates-in-force').locator('tbody tr[data-band]');
     const band = bands.filter({ hasText: 'Vehículo' });
     const before = ((await band.getByTestId('band-rate').textContent()) ?? '').trim();
     const rate = before.startsWith('11.') ? '11.75' : '11.25';

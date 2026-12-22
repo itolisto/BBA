@@ -44,30 +44,30 @@ test.describe('UC-ASO-055 Autorizaciones de crédito', () => {
         await expect(people.gerencia).toHaveURL(/\/asociacion\/autorizaciones/);
         // The Gerencia: takes the credit under the limit, sees the Junta's with its reason, and no release.
         await openApprovals(people.gerencia, 'tipo=CREDIT');
-        await expect(rowOf(people.gerencia, small.loan.folio).getByTestId('approve')).toBeVisible();
+        await expect(rowOf(people.gerencia, small.loan.folio).getByTestId('decide-link')).toBeVisible();
         await expect(rowOf(people.gerencia, small.loan.folio).getByTestId('approval-stage')).toHaveText('Gerencia');
         const bigRow = rowOf(people.gerencia, big.loan.folio);
-        await expect(bigRow.getByTestId('approve')).toHaveCount(0);
+        await expect(bigRow.getByTestId('decide-link')).toHaveCount(0);
         await expect(bigRow.getByTestId('why')).toHaveAttribute('data-why', 'AUTHORITY');
         await expect(bigRow.getByTestId('approval-stage')).toHaveText('Junta');
         // The Junta takes both.
         await openApprovals(people.junta, 'tipo=CREDIT');
-        await expect(rowOf(people.junta, big.loan.folio).getByTestId('approve')).toBeVisible();
+        await expect(rowOf(people.junta, big.loan.folio).getByTestId('decide-link')).toBeVisible();
 
         // The administrator holds every code and is barred like anyone: the creator as one of its authors, the analyst as the submitter.
         await openApprovals(people.admin, 'tipo=CREDIT');
         const created = rowOf(people.admin, createdByAdmin.folio);
-        await expect(created.getByTestId('approve')).toHaveCount(0);
+        await expect(created.getByTestId('decide-link')).toHaveCount(0);
         await expect(created.getByTestId('why')).toHaveAttribute('data-why', 'EDITOR');
         await expect(created.getByTestId('why')).toContainText('Usted creó, cambió o aprobó este crédito');
         const analysed = rowOf(people.admin, analysedByAdmin.folio);
-        await expect(analysed.getByTestId('approve')).toHaveCount(0);
+        await expect(analysed.getByTestId('decide-link')).toHaveCount(0);
         await expect(analysed.getByTestId('why')).toHaveAttribute('data-why', 'SUBMITTER');
         // "Solo las que puedo decidir" leaves the barred rows out.
         await people.admin.goto(`${APPROVALS}&tipo=CREDIT&decidir=si`);
         await expect(people.admin.getByTestId('approvals')).toBeVisible();
         await expect(rowOf(people.admin, createdByAdmin.folio)).toHaveCount(0);
-        await expect(rowOf(people.admin, small.loan.folio).getByTestId('approve')).toBeVisible();
+        await expect(rowOf(people.admin, small.loan.folio).getByTestId('decide-link')).toBeVisible();
       } finally {
         for (const loan of open) await rejectCredit(people.junta, await loanById(people.junta, loan.id)).catch(() => undefined);
       }
@@ -82,7 +82,7 @@ test.describe('UC-ASO-055 Autorizaciones de crédito', () => {
         const row = rowOf(people.presidency, loan.folio);
         await expect(row.getByTestId('approval-kind')).toHaveText('Liberación');
         await expect(row.getByTestId('approval-stage')).toHaveText('Primera firma');
-        await expect(row.getByTestId('sign')).toBeVisible();
+        await expect(row.getByTestId('decide-link')).toBeVisible();
         // The credit rows are not the seat holder's: unfiltered, a caller with a seat code and no credit code is listed no credit.
         await openApprovals(people.presidency);
         await expect(people.presidency.getByTestId('approvals').locator('tr[data-kind="CREDIT"]')).toHaveCount(0);
@@ -95,7 +95,7 @@ test.describe('UC-ASO-055 Autorizaciones de crédito', () => {
         const second = rowOf(people.boardTreasury, loan.folio);
         await expect(second.getByTestId('approval-stage')).toContainText('Segunda firma');
         await expect(second.getByTestId('approval-stage')).toContainText('Presidencia');
-        await expect(second.getByTestId('sign')).toBeVisible();
+        await expect(second.getByTestId('decide-link')).toBeVisible();
       } finally {
         await rejectRelease(people.boardTreasury, await loanById(people.boardTreasury, loan.id), 'Cierre de prueba').catch(() => undefined);
       }
@@ -109,8 +109,11 @@ test.describe('UC-ASO-045 UC-ASO-046 The credit decision', () => {
       const { loan } = await creditInApproval(people);
       const page = people.gerencia;
       await openApprovals(page, 'tipo=CREDIT');
-      await rowOf(page, loan.folio).getByTestId('approve').click();
+      // The queue only opens the request: the decision is taken on its page (UX-35).
+      await rowOf(page, loan.folio).getByTestId('decide-link').click();
+      await page.getByTestId('approve-credit').click();
       const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('approve-terms')).toBeVisible();
       // The planned date is read from the loan and prefilled: the approver confirms it.
       await expect(dialog.getByLabel('Fecha de desembolso')).toHaveValue(typedDate(loan.disbursedOn));
 
@@ -131,7 +134,10 @@ test.describe('UC-ASO-045 UC-ASO-046 The credit decision', () => {
       await dialog.getByLabel('Lugar de pago del pagaré').fill('Oficina de la Asociación');
       await dialog.getByTestId('save-approve').click();
       await expect(dialog).toHaveCount(0);
-      await expect(rowOf(page, loan.folio)).toHaveCount(0);
+      await expect(page.getByTestId('loan-status')).toHaveText('Aprobado');
+      // "Volver" returns to the queue the request was opened from, where the credit is no longer waiting.
+      await page.getByTestId('page-back').click();
+      await expect(page.getByRole('heading', { name: 'Autorizaciones de crédito', level: 1 })).toBeVisible();
       const approved = await loanById(page, loan.id);
       expect(approved.status).toBe('APROBADO');
       expect(approved.contractNumber).toMatch(/^CT-\d{4}-\d{6}$/);
@@ -166,14 +172,15 @@ test.describe('UC-ASO-045 UC-ASO-046 The credit decision', () => {
       const { loan } = await creditInApproval(people);
       const page = people.gerencia;
       await openApprovals(page, 'tipo=CREDIT');
-      await rowOf(page, loan.folio).getByTestId('reject').click();
+      await rowOf(page, loan.folio).getByTestId('decide-link').click();
+      await page.getByTestId('reject-credit').click();
       const dialog = page.getByRole('dialog');
       // The reason is required: the button waits for it.
       await expect(dialog.getByRole('button', { name: 'Rechazar' })).toBeDisabled();
       await dialog.getByLabel('Motivo del rechazo').fill('Capacidad de pago insuficiente');
       await dialog.getByRole('button', { name: 'Rechazar' }).click();
       await expect(dialog).toHaveCount(0);
-      await expect(rowOf(page, loan.folio)).toHaveCount(0);
+      await expect(page.getByTestId('loan-status')).toHaveText('Rechazado');
       const rejected = await loanById(page, loan.id);
       expect(rejected.status).toBe('RECHAZADO');
       expect(rejected.rejectionReason).toBe('Capacidad de pago insuficiente');
@@ -212,10 +219,11 @@ test.describe('UC-ASO-050 UC-ASO-051 The release', () => {
       const treasury = people.boardTreasury;
       await openApprovals(treasury, 'tipo=RELEASE');
       await expect(rowOf(treasury, loan.folio).getByTestId('approval-stage')).toContainText('Segunda firma');
-      await rowOf(treasury, loan.folio).getByTestId('sign').click();
+      await rowOf(treasury, loan.folio).getByTestId('decide-link').click();
+      await treasury.getByTestId('sign-release').click();
       await treasury.getByRole('dialog').getByTestId('save-sign').click();
       await expect(treasury.getByRole('dialog')).toHaveCount(0);
-      await expect(rowOf(treasury, loan.folio)).toHaveCount(0);
+      await expect(treasury.getByTestId('signatures')).toContainText('Tesorería');
       const authorised = await loanById(treasury, loan.id);
       expect(authorised.status).toBe('AUTORIZADO');
       expect(authorised.loanNumber).toMatch(/^PR-\d{4}-\d{6}$/);
@@ -229,12 +237,13 @@ test.describe('UC-ASO-050 UC-ASO-051 The release', () => {
       const { loan } = await creditInRelease(people);
       const page = people.presidency;
       await openApprovals(page, 'tipo=RELEASE');
-      await rowOf(page, loan.folio).getByTestId('reject').click();
+      await rowOf(page, loan.folio).getByTestId('decide-link').click();
+      await page.getByTestId('reject-release').click();
       const dialog = page.getByRole('dialog');
       await dialog.getByLabel('Motivo del rechazo').fill('El pagaré no coincide con el contrato');
       await dialog.getByRole('button', { name: 'Rechazar' }).click();
       await expect(dialog).toHaveCount(0);
-      await expect(rowOf(page, loan.folio)).toHaveCount(0);
+      await expect(page.getByTestId('loan-status')).toHaveText('Rechazado');
       const rejected = await loanById(page, loan.id);
       expect(rejected.status).toBe('RECHAZADO');
       expect(rejected.rejectionReason).toBe('El pagaré no coincide con el contrato');

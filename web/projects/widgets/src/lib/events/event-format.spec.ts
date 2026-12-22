@@ -72,6 +72,10 @@ describe('a value by its field kind', () => {
     expect(formatEventValue(t, 'generalRateBp', 1200)).toBe('12.00 %');
   });
 
+  it('shows a month as MM/YYYY', () => {
+    expect(formatEventValue(t, 'month', '2026-12')).toBe('12/2026');
+  });
+
   it('shows booleans as Sí and No, and an array as a count', () => {
     expect(formatEventValue(t, 'active', true)).toBe('Sí');
     expect(formatEventValue(t, 'budgetable', false)).toBe('No');

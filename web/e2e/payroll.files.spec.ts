@@ -170,7 +170,7 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await page.getByTestId('change-salary').click();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByTestId('change-kind')).toContainText('Sueldo');
-      await dialog.getByLabel(/^Sueldo mensual( \*)?$/).fill('4800.00');
+      await dialog.getByTestId('change-amount').locator('input').fill('4800.00');
       await dialog.getByLabel('Vigente desde').fill('16/11/2026');
       await dialog.getByLabel('Motivo').fill('Aumento por desempeño');
       await dialog.getByTestId('save-change').click();
@@ -231,13 +231,14 @@ test.describe('UC-PRL-003..009 Labour files', () => {
         support: 'Convenio de comisión'
       });
 
-      await finance.goto('/nomina/autorizaciones');
-      const row = finance.getByTestId('tray-changes').locator(`tr[data-code="${code}"]`);
-      await expect(row).toContainText('Comisión');
-      await expect(row).toContainText('1,500.00');
-      await row.getByTestId('reject-change').click();
+      // The change is decided from the file's tab (the board of Autorizaciones holds the same decision, one path each).
+      await finance.goto(`/nomina/expedientes/${file.id}?vista=cambios`);
+      const pending = finance.getByTestId('pending-change');
+      await expect(pending).toContainText('Comisión');
+      await expect(pending).toContainText('1,500.00');
+      await finance.getByTestId('reject-change').click();
       await confirmDialog(finance, 'Cerrar sin autorizar', 'El monto no coincide con el convenio');
-      await expect(row).toHaveCount(0);
+      await expect(pending).toHaveCount(0);
 
       await finance.goto(`/nomina/expedientes/${file.id}?vista=cambios`);
       const decided = finance.getByTestId('changes').locator('tr[data-kind="COMISION"]');
@@ -305,14 +306,12 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       // Human resources record it; they hold no approval.
       await expect(page.getByTestId('approve-document')).toHaveCount(0);
 
-      // The finance manager finds it in "Autorizaciones" and approves it.
-      await finance.goto('/nomina/autorizaciones');
-      const tray = finance.getByTestId('tray-documents').locator(`tr[data-code="${code}"]`);
+      // The finance manager approves it from the file's tab "Documentos".
+      await finance.goto(`/nomina/expedientes/${file.id}?vista=documentos`);
+      const tray = finance.getByTestId('document-row').filter({ hasText: 'Acta e2e 12-2026' });
       await expect(tray).toContainText('Ausencia sin goce');
       await tray.getByTestId('approve-document').click();
       await confirmDialog(finance, 'Aprobar');
-      await expect(tray).toHaveCount(0);
-      await finance.goto(`/nomina/expedientes/${file.id}?vista=documentos`);
       await expect(finance.getByTestId('document-row').filter({ hasText: 'Acta e2e 12-2026' })).toHaveAttribute('data-status', 'APROBADO');
 
       // A second one is returned with a note (V338 HR-3: "Devolver"; a suspension is no longer recorded as a document, BR-PRL-047); the
@@ -680,7 +679,7 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       fileId = file.id;
       await page.goto(`/nomina/expedientes/${file.id}`);
       await expect(page.getByTestId('file-personal')).toContainText('Dirección');
-      await expect(page.getByTestId('file-changes-none')).toBeVisible();
+      await expect(page.getByTestId('file-changes')).toHaveCount(0);
 
       // The first tab, "Identidad": the address and the phone, with the reason. The file does not change until another person approves.
       await page.getByTestId('edit-file').click();

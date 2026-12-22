@@ -5,12 +5,13 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { LabourFileItem, LabourFileResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   type SelectOption,
@@ -40,7 +41,7 @@ const SORTS = ['employeeCode', '-employeeCode', 'hireDate', '-hireDate'] as cons
  * "Expedientes" (UC-PRL-004, slice 20a; V231's `btPeoplePanel`): the company's labour files with the employee, the scheme and
  * frequency, the position, the hire date, the salary in force today and the status. Search by the file's code or the employee's name
  * or `EMP-` code, filters by status and scheme; code order by default, sortable by hire date. All in the URL
- * (`?q=&estado=ACTIVO&esquema=TURNOS&orden=hireDate&pagina=2`). "Abrir expediente" (UC-PRL-003) for who holds `payroll.employee`.
+ * (`?q=&estado=ACTIVO&esquema=TURNOS&orden=hireDate&pagina=2`). "Cargar expediente existente" (UC-PRL-003) for who holds `payroll.employee`; "Registrar alta" goes to Altas (UX-37).
  */
 @Component({
   selector: 'bba-labour-files-page',
@@ -49,6 +50,7 @@ const SORTS = ['employeeCode', '-employeeCode', 'hireDate', '-hireDate'] as cons
     PageHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     SelectComponent,
     TableComponent,
@@ -64,7 +66,15 @@ const SORTS = ['employeeCode', '-employeeCode', 'hireDate', '-hireDate'] as cons
     <bba-page-header [title]="'payroll.list.title' | translate" [subtitle]="'payroll.list.subtitle' | translate">
       <div actions>
         @if (session.can('payroll.employee')) {
-          <bba-button variant="filled" icon="add" data-testid="open-file" [label]="'payroll.list.new' | translate" (clicked)="open()" />
+          <bba-button
+            variant="filled"
+            icon="person_add"
+            data-testid="new-hire"
+            [label]="'payroll.list.newHire' | translate"
+            (clicked)="registerHire()"
+          />
+          <bba-button variant="outlined" icon="add" data-testid="open-file" [label]="'payroll.list.new' | translate" (clicked)="open()" />
+          <bba-info-tip text="payroll.list.newHint" [topic]="'payroll.list.new' | translate" />
         }
       </div>
     </bba-page-header>
@@ -140,7 +150,9 @@ const SORTS = ['employeeCode', '-employeeCode', 'hireDate', '-hireDate'] as cons
               @for (file of $any(load()).items; track file.id) {
                 <tr [attr.data-code]="file.employeeCode">
                   <td class="mono cell-nowrap">
-                    <a class="code" data-testid="file-link" [routerLink]="['/nomina/expedientes', file.id]">{{ file.employeeCode }}</a>
+                    <a class="link code" data-testid="file-link" [routerLink]="['/nomina/expedientes', file.id]" [state]="origin.from()">{{
+                      file.employeeCode
+                    }}</a>
                   </td>
                   <th scope="row">
                     <span class="name">{{ file.employee.name }}</span>
@@ -221,6 +233,7 @@ export class FilesPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly status = new FormControl<string | null>(null);
@@ -309,7 +322,12 @@ export class FilesPage implements OnInit {
     this.navigate({ q: null, estado: null, esquema: null, frecuencia: null, pagina: null });
   }
 
-  /** UC-PRL-003: the new file opens on its page. */
+  /** A new person is registered in Altas (UX-37): their file opens when the hire is authorised. */
+  protected registerHire(): void {
+    void this.origin.open('/nomina/personal/altas');
+  }
+
+  /** UC-PRL-003 (UX-54, "Cargar expediente existente"): the file of an employee who already works there; it opens on its page. */
   protected async open(): Promise<void> {
     const saved = await firstValueFrom(
       this.dialog

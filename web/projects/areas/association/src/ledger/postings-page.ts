@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { AssociationPostingResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
 import { CoaApi } from '@bba/api/coa';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -14,7 +14,9 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SelectComponent,
   type SelectOption,
   SpinnerComponent,
@@ -72,7 +74,9 @@ const ACCOUNT_PAGE = 200;
     EmptyStateComponent,
     ErrorStateComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     PageHeaderComponent,
+    ReasonComponent,
     SelectComponent,
     SpinnerComponent,
     StatusTagComponent,
@@ -131,6 +135,7 @@ const ACCOUNT_PAGE = 200;
             }
             <bba-table
               data-testid="postings"
+              [stickyFirstColumn]="true"
               [label]="'association.ledger.title' | translate"
               [paged]="true"
               [page]="page()"
@@ -139,7 +144,10 @@ const ACCOUNT_PAGE = 200;
             >
               <thead>
                 <tr>
-                  <th scope="col">{{ 'association.ledger.fields.number' | translate }}</th>
+                  <th scope="col">
+                    {{ 'association.ledger.fields.number' | translate }}
+                    <bba-info-tip text="association.ledger.referenceTip" [topic]="'association.ledger.fields.reference' | translate" />
+                  </th>
                   <th scope="col">{{ 'association.ledger.fields.date' | translate }}</th>
                   <th scope="col" class="hide-sm">{{ 'association.ledger.fields.kind' | translate }}</th>
                   <th scope="col" class="hide-sm">{{ 'association.ledger.fields.member' | translate }}</th>
@@ -172,7 +180,7 @@ const ACCOUNT_PAGE = 200;
                     <td class="num cell-nowrap" data-testid="movement-total">{{ money(movement.total) }}</td>
                     <td>
                       <ul class="lines" data-testid="movement-lines">
-                        @for (line of movement.lines; track $index) {
+                        @for (line of ordered(movement.lines); track $index) {
                           <li [attr.data-role]="line.role" [attr.data-side]="line.side">
                             <span class="side">{{ 'association.ledger.sides.' + line.side | translate }}</span>
                             @if (line.role) {
@@ -199,9 +207,13 @@ const ACCOUNT_PAGE = 200;
                         <p class="entry" data-testid="movement-entry">
                           {{ 'association.ledger.entry' | translate }}
                           @if (session.can('journal.read')) {
-                            <a class="link mono" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                              entry.number
-                            }}</a>
+                            <a
+                              class="link mono"
+                              data-testid="entry-link"
+                              [routerLink]="['/contabilidad/partidas', entry.id]"
+                              [state]="origin.from()"
+                              >{{ entry.number }}</a
+                            >
                           } @else {
                             <span class="mono">{{ entry.number }}</span>
                           }
@@ -217,14 +229,18 @@ const ACCOUNT_PAGE = 200;
                     <td>
                       @if (movement.state === 'UNPOSTED') {
                         @if (session.can(postCode)) {
+                          @let missing = missingOf(movement);
                           <bba-button
                             variant="filled"
                             icon="check"
                             data-testid="post"
-                            [label]="'association.ledger.post.open' | translate"
+                            [label]="(missing > 0 ? 'association.ledger.post.openMissing' : 'association.ledger.post.open') | translate"
                             [loading]="busy() === movement.id"
                             (clicked)="post(movement)"
                           />
+                          @if (missing > 0) {
+                            <bba-reason data-testid="post-missing" text="association.ledger.post.missing" [params]="{ count: missing }" />
+                          }
                         }
                       } @else if (session.can(voidCode)) {
                         @let barred = barredOf(movement);
@@ -237,7 +253,7 @@ const ACCOUNT_PAGE = 200;
                           (clicked)="voidPosting(movement)"
                         />
                         @if (barred === 'AUTHOR') {
-                          <p class="text-secondary barred" data-testid="void-barred">{{ 'association.ledger.void.barred' | translate }}</p>
+                          <bba-reason data-testid="void-barred" text="association.ledger.void.barred" />
                         }
                       }
                     </td>
@@ -292,13 +308,6 @@ const ACCOUNT_PAGE = 200;
       gap: var(--space-2);
       margin: var(--space-2) 0 0;
     }
-    .barred {
-      margin: var(--space-1) 0 0;
-    }
-    .link {
-      color: var(--accent-text);
-      font-weight: var(--font-weight-semibold);
-    }
     .num {
       text-align: right;
       font-variant-numeric: tabular-nums;
@@ -324,10 +333,21 @@ export class PostingsPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
   protected readonly postCode = POSTING_POST;
   protected readonly voidCode = POSTING_VOID;
 
   protected readonly load = signal<Load>({ state: 'loading' });
+
+  /** The lines in the books' order: Debe first, then Haber (ASO-16). */
+  protected ordered(lines: AssociationPostingResponse['lines']): AssociationPostingResponse['lines'] {
+    return [...lines].sort((a, b) => Number(a.side === 'CREDIT') - Number(b.side === 'CREDIT'));
+  }
+
+  /** How many lines still have no account: "Contabilizar" opens the form to choose them (ASO-16). */
+  protected missingOf(movement: AssociationPostingResponse): number {
+    return movement.lines.filter((line) => !line.accountCode).length;
+  }
   protected readonly busy = signal<string | null>(null);
   protected readonly accountsFailed = signal(false);
   private accounts: ComboOption[] | null = null;

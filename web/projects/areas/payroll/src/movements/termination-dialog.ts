@@ -5,18 +5,10 @@ import { MatIcon } from '@angular/material/icon';
 import type { MovementResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { IdempotencyKey, fieldErrorKey, toApiError } from '@bba/core';
-import {
-  BannerComponent,
-  ButtonComponent,
-  type ComboOption,
-  ComboboxComponent,
-  DateInputComponent,
-  FieldComponent,
-  KeyValueComponent
-} from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { BannerComponent, ButtonComponent, ComboboxComponent, DateInputComponent, FieldComponent, KeyValueComponent } from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { searchActiveFiles } from './employee-picker';
+import { type ActiveFileOption, searchActiveFiles } from './employee-picker';
 import { type Failure, MOVEMENT_LIMITS, movementFailure, terminationBody, terminationValuesFrom } from './movements-rules';
 
 export interface TerminationDialogData {
@@ -53,7 +45,9 @@ export interface TerminationDialogData {
     <h2 mat-dialog-title>{{ 'payroll.movements.termination.' + mode + 'Title' | translate }}</h2>
     <form [formGroup]="form" (ngSubmit)="save(false)" novalidate>
       <mat-dialog-content>
-        <p class="text-secondary intro">{{ 'payroll.movements.termination.intro' | translate }}</p>
+        <p class="text-secondary intro">
+          {{ (mode === 'correct' ? 'payroll.movements.correctIntro' : 'payroll.movements.termination.intro') | translate }}
+        </p>
         @if (mode === 'correct') {
           <bba-banner tone="info">{{
             'payroll.movements.hire.revisionNote' | translate: { revision: data.movement?.revision }
@@ -162,7 +156,8 @@ export class TerminationDialog implements OnInit {
     }),
     reason: new FormControl(this.start.reason, { nonNullable: true, validators: [Validators.maxLength(MOVEMENT_LIMITS.reason)] })
   });
-  protected readonly employees = signal<ComboOption[]>([]);
+  private readonly translate = inject(TranslateService);
+  protected readonly employees = signal<ActiveFileOption[]>([]);
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private searching = 0;
@@ -179,12 +174,22 @@ export class TerminationDialog implements OnInit {
   protected async search(q: string): Promise<void> {
     const generation = ++this.searching;
     try {
-      const options = await searchActiveFiles(this.api, q);
+      const options = await searchActiveFiles(
+        this.api,
+        q,
+        (frequency) => this.translate.instant(`payroll.frequency.${frequency}`) as string
+      );
       if (generation === this.searching) this.employees.set(options);
     } catch (error) {
       const failure = toApiError(error);
       if (generation === this.searching) this.failure.set(movementFailure(failure.code, failure.params));
     }
+  }
+
+  /** The pay frequency of the employee chosen: the period a Baja needs open is of that frequency (GAP-PAY-02). */
+  private frequencyOf(): string | null {
+    const id = this.form.controls.employeeId.value;
+    return this.employees().find((option) => option.value === id)?.frequency ?? null;
   }
 
   protected cancel(): void {
@@ -226,7 +231,9 @@ export class TerminationDialog implements OnInit {
         control?.markAsTouched();
       }
       const first = failure.fieldErrors[0];
-      this.failure.set(first ? { key: fieldErrorKey(first.code), params: first.params } : movementFailure(failure.code, failure.params));
+      this.failure.set(
+        first ? { key: fieldErrorKey(first.code), params: first.params } : movementFailure(failure.code, failure.params, this.frequencyOf())
+      );
       this.saving.set(false);
       this.dialogRef.disableClose = false;
     }

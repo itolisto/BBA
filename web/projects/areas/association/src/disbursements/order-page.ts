@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router } from '@angular/router';
 import type { AssociationLoanResponse, DisbursementDocumentResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -60,7 +60,13 @@ type Load =
       [printable]="load().state === 'ready'"
     >
       <div actions class="header-actions">
-        <bba-button variant="text" icon="arrow_back" [label]="'association.order.back' | translate" (clicked)="back()" />
+        <bba-button
+          variant="text"
+          icon="arrow_back"
+          data-testid="page-back"
+          [label]="'association.order.back' | translate: { label: parent().label }"
+          (clicked)="back()"
+        />
         @if (canVoid()) {
           <bba-button
             variant="outlined"
@@ -214,6 +220,15 @@ export class OrderPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   protected readonly session = inject(SessionStore);
+  private readonly origin = inject(OriginNav);
+  /** "Volver a <the page the order was opened from>", else Tesorería (its disbursed view once the order is paid). */
+  private readonly opener = this.origin.back({
+    url: '/asociacion/desembolsos',
+    label: this.translate.instant('association.disbursements.title') as string
+  });
+  protected readonly parent = computed(() =>
+    this.opener.fromOrigin || !this.recorded() ? this.opener : { ...this.opener, url: '/asociacion/desembolsos?vista=desembolsados' }
+  );
 
   protected readonly load = signal<Load>({ state: 'loading' });
   private generation = 0;
@@ -288,7 +303,7 @@ export class OrderPage {
     const t = (key: string) => this.translate.instant(`association.order.payee.${key}`) as string;
     return [
       { label: t('bank'), value: payee.bankName },
-      { label: t('type'), value: payee.accountType },
+      { label: t('type'), value: this.translate.instant(`association.members.bank.type.${payee.accountType}`) as string },
       // The number as the server gives it to this reader: masked unless they hold `association_member.bank_read` (UC-ASO-056).
       { label: t('number'), value: payee.accountNumber, mono: true }
     ];
@@ -317,7 +332,7 @@ export class OrderPage {
   }
 
   protected back(): void {
-    void this.router.navigate(['/asociacion/desembolsos'], { queryParams: this.recorded() ? { vista: 'desembolsados' } : {} });
+    void this.router.navigateByUrl(this.parent().url);
   }
 
   protected async reload(): Promise<void> {

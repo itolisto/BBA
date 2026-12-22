@@ -37,7 +37,7 @@ test.describe('UC-PRL-115 UC-PRL-120..122 Cambios de sueldo y prestaciones', () 
       await page.goto(`/nomina/expedientes/${file.id}`);
       await page.getByTestId('change-salary').click();
       const dialog = page.getByRole('dialog');
-      await dialog.getByLabel(/^Sueldo mensual( \*)?$/).fill('4800.00');
+      await dialog.getByTestId('change-amount').locator('input').fill('4800.00');
       await dialog.getByLabel('Vigente desde').fill('16/11/2026');
       await dialog.getByLabel('Motivo').fill('Aumento por desempeño');
       await dialog.getByTestId('save-change-draft').click();

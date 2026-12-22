@@ -108,7 +108,7 @@ const SIZE = 25;
                   @for (draft of $any(drafts()).items; track draft.id) {
                     <tr data-testid="draft-row" [attr.data-code]="draft.employeeCode" [class.selected]="draft.employeeId === empleado()">
                       <th scope="row">
-                        <a class="mono" data-testid="draft-link" [routerLink]="[]" [queryParams]="{ empleado: draft.employeeId }">{{
+                        <a class="link mono" data-testid="draft-link" [routerLink]="[]" [queryParams]="{ empleado: draft.employeeId }">{{
                           draft.employeeCode
                         }}</a>
                         <span class="name text-secondary">{{ draft.employeeName }}</span>

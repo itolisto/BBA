@@ -49,6 +49,7 @@ export interface DescribedEvent {
 
 const EMPTY = '—';
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_MONTH = /^\d{4}-\d{2}$/;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T/;
 
 /** The action's Spanish name; a code the catalogue lacks is returned as stored, with no translation. */
@@ -127,6 +128,8 @@ export function formatEventValue(
       return typeof value === 'string' && ISO_DAY.test(value) ? formatDate(value) : String(value);
     case 'instant':
       return typeof value === 'string' && (ISO_INSTANT.test(value) || ISO_DAY.test(value)) ? formatInstant(value) : String(value);
+    case 'month':
+      return typeof value === 'string' && ISO_MONTH.test(value) ? `${value.slice(5)}/${value.slice(0, 4)}` : String(value);
     case 'boolean':
       return value === 'true' || value === 'false'
         ? t.text(value === 'true' ? 'widgets.event.value.yes' : 'widgets.event.value.no')

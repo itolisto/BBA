@@ -1,14 +1,23 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { RateAgreementResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, DateInputComponent, FieldComponent, type SelectOption, SelectComponent, todayInGuatemala } from '@bba/ui';
+import {
+  ButtonComponent,
+  DateInputComponent,
+  FieldComponent,
+  type SelectOption,
+  SelectComponent,
+  formatDate,
+  todayInGuatemala
+} from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { RATE_BANDS, parsePercent } from '../members/member-rules';
+import { RATE_BANDS, bpsToPercent, parsePercent } from '../members/member-rules';
 
 const ACT_LENGTH = 80;
 const REASON_LENGTH = 500;
@@ -45,6 +54,15 @@ const REASON_LENGTH = 500;
             [control]="form.controls.band"
             [options]="bandOptions"
           />
+          @if (current(); as current) {
+            <p class="text-secondary current" data-testid="rate-current">
+              {{
+                current.rate === null
+                  ? ('association.rates.dialog.currentNone' | translate)
+                  : ('association.rates.dialog.current' | translate: current)
+              }}
+            </p>
+          }
           <div class="row">
             <bba-field
               name="rate"
@@ -101,6 +119,9 @@ const REASON_LENGTH = 500;
     .note {
       margin: 0;
     }
+    .current {
+      margin: calc(-1 * var(--space-2)) 0 0;
+    }
     .row {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -133,6 +154,17 @@ export class RateDialog {
     effectiveOn: new FormControl(todayInGuatemala(), { nonNullable: true, validators: [Validators.required] }),
     actReference: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(ACT_LENGTH)] }),
     reason: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(REASON_LENGTH)] })
+  });
+  /** The rates in force today: the chosen band shows its current rate under the field (ASO-20). */
+  private readonly inForce = toSignal(this.api.getAssociationRates({ query: { date: todayInGuatemala() } }), { initialValue: null });
+  private readonly band = toSignal(this.form.controls.band.valueChanges, { initialValue: null });
+  protected readonly current = computed(() => {
+    const band = this.band();
+    const found = band ? this.inForce()?.bands.find((item) => item.band === band) : null;
+    if (!found) return null;
+    return found.rateBps == null
+      ? { rate: null, since: '' }
+      : { rate: `${bpsToPercent(found.rateBps)} %`, since: found.effectiveOn ? formatDate(found.effectiveOn) : '' };
   });
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);

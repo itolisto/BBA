@@ -44,7 +44,9 @@ export interface HireDialogData {
     <h2 mat-dialog-title>{{ 'payroll.movements.hire.' + mode + 'Title' | translate }}</h2>
     <form [formGroup]="form" (ngSubmit)="save(false)" novalidate>
       <mat-dialog-content>
-        <p class="text-secondary intro">{{ 'payroll.movements.hire.intro' | translate }}</p>
+        <p class="text-secondary intro">
+          {{ (mode === 'correct' ? 'payroll.movements.correctIntro' : 'payroll.movements.hire.intro') | translate }}
+        </p>
         @if (mode === 'correct') {
           <bba-banner tone="info" data-testid="hire-revision">{{
             'payroll.movements.hire.revisionNote' | translate: { revision: data.movement?.revision }
@@ -214,7 +216,7 @@ export class HireDialog implements OnInit {
       this.failure.set({ key: fieldErrorKey(first.code), params: first.params });
       return;
     }
-    const shown = movementFailure(failure.code, failure.params);
+    const shown = movementFailure(failure.code, failure.params, this.form.controls.frequency.value);
     if (shown.field) {
       const control = this.form.get(shown.field);
       control?.setErrors({ server: { key: shown.key, params: shown.params } });

@@ -99,11 +99,20 @@ export interface Failure {
 }
 
 /**
+ * The refusal "no period open" names the kind of period the employee's pay frequency needs (GAP-PAY-02): the API answers the reason
+ * only, so the dialog passes the frequency it knows (the employee picked, or the hire's own).
+ */
+function periodClosedKey(reason: string, frequency: string | null): string {
+  const known = frequency === 'QUINCENAL' || frequency === 'MENSUAL' || frequency === 'MENSUAL_ANTICIPO';
+  return `payroll.movements.errors.periodClosed.${reason === 'NO_PERIOD' && known ? `NO_PERIOD_${frequency}` : reason}`;
+}
+
+/**
  * The text of an API refusal of a movement (UC-PRL-100..105): the six `PRL_MOVEMENT_*`/`PRL_HIRE_*` codes carry the values the person
  * needs (the open fortnight's dates, the field taken, the employer number to carry), formatted here (`DD/MM/YYYY`, money from cents);
  * any other code is its own `core.errors` text.
  */
-export function movementFailure(code: string, params: Record<string, unknown> = {}): Failure {
+export function movementFailure(code: string, params: Record<string, unknown> = {}, frequency: string | null = null): Failure {
   const text = (value: unknown): string => (typeof value === 'string' ? value : '');
   switch (code) {
     case 'PRL_MOVEMENT_DATE_INVALID':
@@ -114,7 +123,7 @@ export function movementFailure(code: string, params: Record<string, unknown> = 
           }
         : { key: errorKey(code), params };
     case 'PRL_MOVEMENT_PERIOD_CLOSED':
-      return { key: `payroll.movements.errors.periodClosed.${text(params['reason']) || 'NO_PERIOD'}`, params };
+      return { key: periodClosedKey(text(params['reason']) || 'NO_PERIOD', frequency), params };
     case 'PRL_HIRE_IDENTITY_TAKEN': {
       const field = text(params['field']) === 'igssNumber' ? 'igssNumber' : 'cui';
       return { key: `payroll.movements.errors.identityTaken.${field}`, params, field };
