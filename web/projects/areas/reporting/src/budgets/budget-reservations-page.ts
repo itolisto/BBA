@@ -411,8 +411,10 @@ const PAGE = 200;
       color: var(--warning);
       font-weight: var(--font-weight-semibold);
     }
+    /* "anywhere" lets the column shrink to one letter per line; break only a word too long for its column, and keep a minimum. */
     .cell-col {
-      overflow-wrap: anywhere;
+      min-width: 14rem;
+      overflow-wrap: break-word;
     }
     .actions {
       text-align: right;

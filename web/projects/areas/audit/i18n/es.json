@@ -113,7 +113,8 @@
         "validate": "Cliente validado",
         "contracts": "Contratos del cliente reemplazados",
         "contract_lines": "Puestos y rentas de un contrato reemplazados",
-        "contract_rate": "Tarifa de una línea de contrato registrada"
+        "contract_rate": "Tarifa de una línea de contrato registrada",
+        "cleanup": "Clientes depurados"
       },
       "dimension": {
         "create": "Dimensión creada",
@@ -185,7 +186,8 @@
         "close": "Período cerrado",
         "reopen": "Reapertura aprobada",
         "reopen_request": "Reapertura solicitada",
-        "reopen_reject": "Reapertura rechazada"
+        "reopen_reject": "Reapertura rechazada",
+        "open": "Período abierto"
       },
       "year_close": {
         "approve": "Cierre del ejercicio contabilizado",
@@ -481,12 +483,15 @@
       "payroll_pay_change": {
         "propose": "Cambio de pago propuesto",
         "approve": "Cambio de pago aprobado",
-        "reject": "Cambio de pago rechazado"
+        "reject": "Cambio de pago rechazado",
+        "discard": "Cambio de pago descartado"
       },
       "payroll_staff_document": {
         "record": "Documento de personal registrado",
         "approve": "Documento de personal aprobado",
-        "reject": "Documento de personal rechazado"
+        "reject": "Documento de personal rechazado",
+        "return": "Documento del personal devuelto",
+        "update": "Documento del personal modificado"
       },
       "association_disbursement": {
         "create": "Desembolso de préstamo registrado",
@@ -559,6 +564,112 @@
       },
       "payroll_operator_report": {
         "generate": "Reporte del operador generado"
+      },
+      "budget_line_manager": {
+        "assign": "Responsable de línea de presupuesto asignado",
+        "remove": "Responsable de línea de presupuesto retirado"
+      },
+      "budget_segment": {
+        "approve": "Segmento de presupuesto aprobado",
+        "create": "Segmento de presupuesto creado",
+        "discard": "Segmento de presupuesto descartado",
+        "reject": "Segmento de presupuesto rechazado",
+        "submit": "Segmento de presupuesto enviado a aprobación",
+        "update": "Segmento de presupuesto modificado"
+      },
+      "budget_threshold": {
+        "set": "Umbral de alerta del presupuesto fijado"
+      },
+      "budget_version": {
+        "approve": "Versión de presupuesto aprobada",
+        "create": "Versión de presupuesto creada",
+        "discard": "Versión de presupuesto descartada",
+        "reject": "Versión de presupuesto rechazada",
+        "submit": "Versión de presupuesto enviada a aprobación",
+        "update": "Versión de presupuesto modificada"
+      },
+      "cash_flow_map": {
+        "clear": "Rubro de una cuenta quitado",
+        "set": "Rubro de una cuenta asignado"
+      },
+      "cash_flow_rubro": {
+        "create": "Rubro de flujo de efectivo creado",
+        "update": "Rubro de flujo de efectivo modificado"
+      },
+      "customer_batch": {
+        "create": "Clientes cargados en lote"
+      },
+      "depreciation_run": {
+        "create": "Depreciación mensual contabilizada",
+        "void": "Depreciación mensual anulada"
+      },
+      "fixed_asset": {
+        "complete": "Activo fijo completado",
+        "create": "Activo fijo registrado",
+        "load": "Activos fijos cargados",
+        "update": "Activo fijo modificado",
+        "void": "Activo fijo anulado"
+      },
+      "fixed_asset_movement": {
+        "apply": "Movimiento de activo fijo aplicado",
+        "approve": "Movimiento de activo fijo aprobado",
+        "cancel": "Movimiento de activo fijo cancelado",
+        "reject": "Movimiento de activo fijo rechazado",
+        "request": "Movimiento de activo fijo solicitado",
+        "void": "Movimiento de activo fijo anulado"
+      },
+      "margin_light_rule": {
+        "clear": "Regla del semáforo de margen quitada",
+        "update": "Regla del semáforo de margen modificada"
+      },
+      "payroll_file_change": {
+        "approve": "Cambio de expediente aprobado",
+        "discard": "Cambio de expediente descartado"
+      },
+      "payroll_held_case": {
+        "answer": "Caso retenido respondido",
+        "ask": "Consulta sobre un caso retenido",
+        "mark": "Caso marcado como retenido",
+        "release": "Caso retenido liberado",
+        "unmark": "Retención de un caso quitada"
+      },
+      "payroll_loan": {
+        "update": "Préstamo de planilla modificado"
+      },
+      "payroll_lot": {
+        "create": "Lote de planilla creado",
+        "drop": "Lote de planilla quitado"
+      },
+      "price_batch": {
+        "publish": "Lote de precios publicado"
+      },
+      "price_setting": {
+        "update": "Configuración de precios modificada"
+      },
+      "product.branch_price_update": "Precio de sucursal modificado",
+      "product.price_tiers_update": "Escalas de precio modificadas",
+      "quote": {
+        "cancel": "Cotización anulada",
+        "create": "Cotización creada",
+        "update": "Cotización modificada"
+      },
+      "salary_advance": {
+        "release": "Adelanto de salario liberado",
+        "settle": "Adelanto de salario liquidado",
+        "unsettle": "Liquidación de adelanto de salario revertida"
+      },
+      "stock_adjustment": {
+        "approve": "Ajuste de inventario aprobado",
+        "reject": "Ajuste de inventario rechazado",
+        "request": "Ajuste de inventario solicitado"
+      },
+      "stock_opening": {
+        "create": "Inventario inicial registrado",
+        "void": "Inventario inicial anulado"
+      },
+      "supplier_document": {
+        "attach": "Documento del proveedor adjuntado",
+        "remove": "Documento del proveedor quitado"
       }
     },
     "entity": {
@@ -661,7 +772,28 @@
       "association_settings": "Configuración de la asociación",
       "payroll_settlement_draft": "Proyecto de finiquito",
       "payroll_run_card": "Ficha de empleado de la planilla",
-      "payroll_operator_report": "Reporte del operador"
+      "payroll_operator_report": "Reporte del operador",
+      "budget_line_manager": "Responsable de línea de presupuesto",
+      "budget_segment": "Segmento de presupuesto",
+      "budget_version": "Versión de presupuesto",
+      "budget_warning_threshold": "Umbral de alerta del presupuesto",
+      "cash_flow_map": "Rubro de una cuenta",
+      "cash_flow_rubro": "Rubro de flujo de efectivo",
+      "customer_batch": "Carga de clientes",
+      "depreciation_run": "Depreciación mensual",
+      "fixed_asset": "Activo fijo",
+      "fixed_asset_movement": "Movimiento de activo fijo",
+      "margin_light_rule": "Regla del semáforo de margen",
+      "payroll_file_change": "Cambio de expediente",
+      "payroll_held_case": "Caso retenido de planilla",
+      "payroll_loan": "Préstamo de planilla",
+      "payroll_lot": "Lote de planilla",
+      "price_batch": "Lote de precios",
+      "price_setting": "Configuración de precios",
+      "quote": "Cotización",
+      "stock_adjustment": "Ajuste de inventario",
+      "stock_opening": "Inventario inicial",
+      "supplier_document": "Documento del proveedor"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",

@@ -1,4 +1,5 @@
-import { groupPermissions } from './permission-groups';
+import catalogue from '../i18n/es.json';
+import { ACTIONS, RESOURCES, groupPermissions } from './permission-groups';
 
 describe('groupPermissions', () => {
   it('groups the codes by resource, in the card order, actions read first', () => {
@@ -27,5 +28,12 @@ describe('groupPermissions', () => {
 
   it('answers nothing for no codes', () => {
     expect(groupPermissions([])).toEqual([]);
+  });
+
+  it('labels every resource and action it lists, payroll included (a code equal to a namespace drew [object Object])', () => {
+    const labels = catalogue.auth as unknown as { resources: Record<string, string>; actions: Record<string, string> };
+    for (const resource of RESOURCES) expect(labels.resources[resource], resource).toEqual(expect.any(String));
+    for (const action of ACTIONS) expect(labels.actions[action], action).toEqual(expect.any(String));
+    expect(RESOURCES).toContain('payroll');
   });
 });

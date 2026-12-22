@@ -336,12 +336,14 @@ const REASON_LENGTH = 500;
                                     />
                                   </td>
                                   <td class="cell-nowrap hide-xs">
-                                    @if (can('journal.read')) {
-                                      <a class="mono link" [routerLink]="['/contabilidad/partidas', invoice.entry.id]">{{
-                                        invoice.entry.number
-                                      }}</a>
+                                    @if (invoice.entry; as entry) {
+                                      @if (can('journal.read')) {
+                                        <a class="mono link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                                      } @else {
+                                        <span class="mono">{{ entry.number }}</span>
+                                      }
                                     } @else {
-                                      <span class="mono">{{ invoice.entry.number }}</span>
+                                      <span class="text-secondary">—</span>
                                     }
                                   </td>
                                 </tr>

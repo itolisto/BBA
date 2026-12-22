@@ -6,7 +6,7 @@ import type { ProfileResponse } from '@bba/api';
 import { AuthApi } from '@bba/api/auth';
 import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, CheckboxComponent, FieldComponent, ToastService } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ACTIONS, RESOURCES, groupPermissions } from '../permission-groups';
 
@@ -60,10 +60,10 @@ const KNOWN_ACTIONS = new Set<string>(ACTIONS);
             <div class="matrix" data-testid="profile-matrix">
               @for (group of groups(); track group.resource) {
                 <fieldset class="group">
-                  <legend>{{ resourceKey(group.resource) | translate }}</legend>
+                  <legend>{{ resourceLabel(group.resource) }}</legend>
                   @for (action of group.actions; track action) {
                     <bba-checkbox
-                      [label]="actionKey(action) | translate"
+                      [label]="actionLabel(action)"
                       [checked]="picked().has(group.resource + '.' + action)"
                       [disabled]="!picked().has(group.resource + '.' + action) && !mine.has(group.resource + '.' + action)"
                       (checkedChange)="toggle(group.resource + '.' + action, $event)"
@@ -124,6 +124,7 @@ export class ProfileDialog {
   protected readonly data = inject<ProfileDialogData>(MAT_DIALOG_DATA);
   private readonly ref = inject<MatDialogRef<ProfileDialog, ProfileResponse>>(MatDialogRef);
   private readonly api = inject(AuthApi);
+  private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
   private readonly key = new IdempotencyKey();
   /** The codes the editor holds: the only ones the matrix lets them add. */
@@ -146,12 +147,13 @@ export class ProfileDialog {
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 
-  protected resourceKey(code: string): string {
-    return KNOWN_RESOURCES.has(code) ? `auth.resources.${code}` : code;
+  /** A known resource has a label; an unknown code is shown as it is, never through translate (a code equal to a namespace would draw an object). */
+  protected resourceLabel(code: string): string {
+    return KNOWN_RESOURCES.has(code) ? this.translate.instant(`auth.resources.${code}`) : code;
   }
 
-  protected actionKey(code: string): string {
-    return KNOWN_ACTIONS.has(code) ? `auth.actions.${code}` : code;
+  protected actionLabel(code: string): string {
+    return KNOWN_ACTIONS.has(code) ? this.translate.instant(`auth.actions.${code}`) : code;
   }
 
   protected toggle(code: string, on: boolean): void {
