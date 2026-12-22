@@ -916,7 +916,8 @@ const firstSegment = (path: string): string => path.split('/')[1] ?? '';
  *
  * SHELL-09: a page below an entry's route (a record: `/contabilidad/partidas/<id>`) opened from a page of another group keeps what
  * was lit there (`previous`, the entry that was active a page ago), so opening a depreciation's entry does not move the mark to
- * Finanzas; a page no entry holds (the assets' opening load) is marked on the group whose entries share its first path segment, with
+ * Finanzas (unless that group's panel is where the person just chose: `prefer`); a page an entry lists in `alsoRoutes` is that entry's own
+ * (the customer statement, under `/ventas`); a page no entry holds (the assets' opening load) is marked on the group whose entries share its first path segment, with
  * no entry lit (`id` null), the `previous` group first.
  */
 export function activeEntry(
@@ -927,23 +928,28 @@ export function activeEntry(
 ): ActiveEntry | null {
   const [path, rest = ''] = url.split('#')[0].split('?');
   const query = new URLSearchParams(rest);
-  let best: { group: RailGroupId; entry: RailLink; matches: boolean } | null = null;
+  let best: { group: RailGroupId; entry: RailLink; route: string; matches: boolean } | null = null;
   for (const group of groups) {
     for (const entry of flatEntries(group)) {
       if (entry.kind !== 'link') continue;
-      if (path !== entry.route && !path.startsWith(`${entry.route}/`)) continue;
+      // The route the path is, or is under, and that is the longest of the entry's own and its `alsoRoutes`.
+      const route = [entry.route, ...(entry.alsoRoutes ?? [])]
+        .filter((candidate) => path === candidate || path.startsWith(`${candidate}/`))
+        .sort((a, b) => b.length - a.length)[0];
+      if (route === undefined) continue;
       const matches = Object.entries(entry.query ?? {}).every(([key, value]) => query.get(key) === value);
-      const longer = best === null || entry.route.length > best.entry.route.length;
-      const sameRoute = best !== null && entry.route === best.entry.route;
+      const longer = best === null || route.length > best.route.length;
+      const sameRoute = best !== null && route === best.route;
       const sameButMatches = sameRoute && matches && !best?.matches;
       const sameEntryInPreferred = sameRoute && entry.id === best?.entry.id && group.id === prefer && best?.group !== prefer;
-      if (longer || sameButMatches || sameEntryInPreferred) best = { group: group.id, entry, matches };
+      if (longer || sameButMatches || sameEntryInPreferred) best = { group: group.id, entry, route, matches };
     }
   }
   const stays = previous !== null && groups.some((group) => group.id === previous.group);
   if (best) {
-    // A record page below the entry's route, reached from another group's page: the user's place does not move.
-    if (stays && path !== best.entry.route && previous.group !== best.group) return previous;
+    // A record page below the entry's route, reached from another group's page: the user's place does not move. An entry just chosen
+    // from its own group's panel (`prefer`) is no record page: a tab of it (`…/aprobaciones/por-revisar`) lights its own group.
+    if (stays && path !== best.route && previous.group !== best.group && prefer !== best.group) return previous;
     return { group: best.group, id: best.entry.id };
   }
   const segment = firstSegment(path);

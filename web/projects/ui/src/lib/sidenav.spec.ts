@@ -73,6 +73,30 @@ describe('activeEntry', () => {
     expect(activeEntry('/contabilidad/partidas/7', both)).toEqual({ group: 'audit', id: 'entries' });
   });
 
+  it('lights the group of the entry chosen even when its page is below the route, a tab, and the previous page was another group', () => {
+    const both = [
+      group('sales', [link('invoices', '/ventas')]),
+      group('receivables', [link('approvals', '/socios/clientes/aprobaciones')])
+    ];
+    const before = { group: 'sales' as RailGroupId, id: 'invoices' };
+    // Reached from a link of another group: the place does not move.
+    expect(activeEntry('/socios/clientes/aprobaciones/por-revisar', both, null, before)).toEqual(before);
+    // Chosen from the entry's own group panel: the mark moves.
+    expect(activeEntry('/socios/clientes/aprobaciones/por-revisar', both, 'receivables', before)).toEqual({
+      group: 'receivables',
+      id: 'approvals'
+    });
+  });
+
+  it('lights the entry that lists a path in alsoRoutes, over a shorter route of another group', () => {
+    const both = [
+      group('sales', [link('invoices', '/ventas')]),
+      group('receivables', [{ ...link('receivables', '/ventas/cuentas-por-cobrar'), alsoRoutes: ['/ventas/estado-de-cuenta'] }])
+    ];
+    expect(activeEntry('/ventas/estado-de-cuenta?cliente=1', both)).toEqual({ group: 'receivables', id: 'receivables' });
+    expect(activeEntry('/ventas/abc', both)).toEqual({ group: 'sales', id: 'invoices' });
+  });
+
   it('never lights a heading: it has no route (ADR-0028)', () => {
     const budgets: RailGroup[] = [
       group('reports', [{ kind: 'heading', id: 'preparation', label: 'Preparación' }, link('budgets', '/reportes/presupuestos')])
