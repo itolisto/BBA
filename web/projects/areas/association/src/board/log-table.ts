@@ -35,14 +35,16 @@ import { detailText, shortId } from './board-rules';
             <td class="hide-sm">
               {{ subjectText(row.subjectType) }}
               @if (row.subjectId) {
-                <span class="text-secondary mono">{{ short(row.subjectId) }}</span>
+                <span class="text-secondary mono">{{ row.subjectNumber ?? short(row.subjectId) }}</span>
               }
             </td>
             <td class="hide-sm">
               @if (row.seat) {
                 {{ 'association.requests.seat.' + row.seat | translate }}
               } @else if (row.actorId) {
-                <span class="mono">{{ me() === row.actorId ? ('association.board.log.you' | translate) : short(row.actorId) }}</span>
+                <span [class.mono]="!row.actor?.name">{{
+                  me() === row.actorId ? ('association.board.log.you' | translate) : (row.actor?.name ?? short(row.actorId))
+                }}</span>
               } @else {
                 <span class="text-secondary">{{ 'association.board.log.system' | translate }}</span>
               }

@@ -25205,7 +25205,7 @@
             "type" : [ "string", "null" ]
           },
           "subjectNumber" : {
-            "description" : "The subject's number or code when it has one (`SC-...`, `ASO-...`, `RH-...`, `CB-...`, `AH-...`); null otherwise (BR-AUD-005)",
+            "description" : "The subject's number or code when it has one (`SC-...`, `ASO-...`, `RH-...`, `AH-...`); null otherwise (BR-AUD-005)",
             "type" : [ "string", "null" ]
           },
           "subjectType" : {

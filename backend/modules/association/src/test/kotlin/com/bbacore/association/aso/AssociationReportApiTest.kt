@@ -394,6 +394,28 @@ internal class AssociationReportApiTest : AssociationCollectionsApiBase() {
     }
 
     @Test
+    fun `TC-ASO-087-08 an actor of another company is never named (BR-AUD-005, tenant isolation)`() {
+        val org = Org()
+        val other = Org()
+        val stranger: String = other.operator.id
+        org.exec(
+            "INSERT INTO association_log (tenant_id, at, actor, event, subject_type, subject_id, detail, flag) VALUES ('${org.tenant}', " +
+                "now(), '$stranger', 'association_loan.update', 'ASSOCIATION_LOAN', NULL, '{}'::jsonb, false)",
+        )
+        val item =
+            org
+                .log(query = "?size=10")
+                .ok()
+                .read<List<Map<String, Any?>>>("$.items")
+                .single()
+
+        @Suppress("UNCHECKED_CAST")
+        val actor = item["actor"] as Map<String, Any?>
+        assertEquals(stranger, actor["id"])
+        assertNull(actor["name"], "another company's user has no name here")
+    }
+
+    @Test
     fun `TC-ASO-087-06 every write adds one row`() {
         val org = Org()
         val member = org.member()

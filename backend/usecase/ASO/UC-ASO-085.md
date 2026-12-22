@@ -21,7 +21,7 @@ Nothing is written. Text is in codes; the web translates.
 
 **Rules:** BR-ASO-031, BR-ASO-032, BR-AUD-005
 
-**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; backend built 2026-12-21, web adoption pending; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each log row of the report gives `actor` `{ id, name }` instead of `actorId` and, beside `subjectId`, the `subjectNumber` of the loan, member or lot it names (null when it has none); the Board report's page shows both and no id.
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; backend built 2026-12-21, web adoption pending; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each log row of the report gives `actor` `{ id, name }` beside `actorId` (which stays, as built: the web compares it with the session's user) and, beside `subjectId`, the `subjectNumber` of the loan, member or lot it names (null when it has none); the Board report's page shows both and no id.
 
 **Prototype:** V338's Board report (`ASOC338` L41162-41168 checked 2026-12-20: `board()` only). **Deliberate:** data for the browser's print; "alert" is defined from the log's flag; the log is capped in the report.
 

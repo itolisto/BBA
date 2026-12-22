@@ -80,6 +80,11 @@
                     {{ 'ledger.periods.reopenUntil' | translate: { date: until } }}
                   </div>
                 }
+                @if (period.status === 'CLOSED' && period.closedBy?.name) {
+                  <div class="note text-caption" data-testid="closed-by">
+                    {{ 'ledger.periods.closedBy' | translate: { name: period.closedBy.name } }}
+                  </div>
+                }
                 @if (period.forced) {
                   <div class="note text-caption" data-testid="forced">{{ 'ledger.periods.forced' | translate }}</div>
                 }
@@ -92,6 +97,11 @@
                   <div class="note" data-testid="reopen-pending">
                     <bba-status-tag tone="warning" [label]="'ledger.periods.reopenPending' | translate" />
                     <span class="text-secondary">{{ pending.reason }}</span>
+                    @if (pending.requester?.name) {
+                      <span class="text-caption" data-testid="reopen-requester">
+                        {{ 'ledger.periods.reopenRequestedBy' | translate: { name: pending.requester.name } }}
+                      </span>
+                    }
                   </div>
                 }
                 @if (period.checks; as checks) {

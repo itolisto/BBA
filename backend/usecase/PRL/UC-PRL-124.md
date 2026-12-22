@@ -21,7 +21,7 @@ Each row carries `type`, `id`, `version` (what UC-PRL-125 names to decide it), t
 
 **Rules:** BR-PRL-080, BR-PRL-042, BR-PRL-047, BR-PRL-077, BR-APR-002, BR-AUD-005
 
-**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; backend built 2026-12-21, web adoption pending; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each board row gives `proposedBy` as `{ id, name }` instead of the bare id (the review object's people likewise); the board shows the name.
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; backend built 2026-12-21, web adoption pending; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each board row gives `proposedBy` as `{ id, name }` instead of the bare id (the `review` object of a file change likewise carries `proposer` and `decider`, UC-PRL-116; the `review` of a pay change and of a staff document is not named yet, open); the board shows the name.
 
 **Prototype:** V338 `managementRows` and `managementBoard` (ASTRA338 L38798-38889): one row per request with "Rubro y folio", "Empleado", "Datos para revisar" and the choice; the proposer's own requests read "Pendiente de Gerencia" with no choice.
 
