@@ -19,6 +19,7 @@
             class="branch"
             data-testid="adjustment-branch"
             [label]="'inventory.adjustments.branch' | translate"
+            [required]="true"
             [control]="branchId"
             [options]="choiceList('branches')"
           />
@@ -26,6 +27,7 @@
             class="reason"
             data-testid="adjustment-reason"
             [label]="'inventory.adjustments.reason' | translate"
+            [required]="true"
             [control]="reason"
             [options]="reasonOptions"
           />
@@ -95,12 +97,13 @@
             <tr>
               <th scope="col" class="num col-no">#</th>
               <th scope="col" class="col-item">{{ 'inventory.common.product' | translate }}</th>
-              @if (exchange()) {
-                <th scope="col" class="col-direction">{{ 'inventory.adjustmentPage.direction' | translate }}</th>
-              }
+              <th scope="col" class="col-direction">{{ 'inventory.adjustmentPage.direction' | translate }}</th>
               <th scope="col" class="num col-quantity">{{ 'inventory.common.quantity' | translate }}</th>
               <th scope="col" class="num col-available">{{ 'inventory.adjustmentForm.available' | translate }}</th>
-              <th scope="col" class="num col-value">{{ 'inventory.adjustmentForm.lineValue' | translate }}</th>
+              <th scope="col" class="num col-value">
+                {{ 'inventory.adjustmentForm.lineValue' | translate }}
+                <bba-info-tip text="inventory.adjustmentForm.valueTip" [topic]="'inventory.adjustmentForm.lineValue' | translate" />
+              </th>
               <th scope="col" class="actions col-actions">
                 <span class="sr-only">{{ 'inventory.adjustmentForm.lineActions' | translate }}</span>
               </th>
@@ -118,16 +121,23 @@
                     [options]="productOptions()"
                   />
                 </td>
-                @if (exchange()) {
-                  <td>
+                <td>
+                  @if (exchange()) {
                     <bba-select
                       data-testid="line-direction"
                       [label]="'inventory.adjustmentPage.direction' | translate"
                       [control]="row.controls.direction"
                       [options]="directionOptions"
                     />
-                  </td>
-                }
+                  } @else if (direction(row); as dir) {
+                    <!-- The reason fixes the direction: said as soon as it is chosen (INVENTORY-13). -->
+                    <span class="text-cell" data-testid="line-direction-text">{{
+                      'inventory.adjustmentDirection.' + dir | translate
+                    }}</span>
+                  } @else {
+                    <span class="text-cell text-secondary">{{ 'inventory.adjustmentForm.directionPending' | translate }}</span>
+                  }
+                </td>
                 <td>
                   <bba-field
                     data-testid="line-quantity"
@@ -167,6 +177,7 @@
           </tbody>
         </table>
       </div>
+      <p class="text-secondary lines-note" data-testid="lines-note">{{ 'inventory.adjustmentForm.linesNote' | translate }}</p>
       <div>
         <bba-button
           variant="text"

@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BranchRef, StockResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   EmptyStateComponent,
   ErrorStateComponent,
@@ -121,6 +121,7 @@ const SIZE = 50;
             }
             <bba-table
               data-testid="stock"
+              [stickyFirstColumn]="true"
               [label]="'inventory.stock.title' | translate"
               [paged]="!data.whole"
               [page]="page()"
@@ -131,13 +132,13 @@ const SIZE = 50;
                 <tr>
                   <th scope="col">{{ 'inventory.common.code' | translate }}</th>
                   <th scope="col">{{ 'inventory.common.product' | translate }}</th>
+                  <th scope="col" class="num">{{ 'inventory.common.total' | translate }}</th>
                   @for (branch of data.branches; track branch.id) {
                     <th scope="col" class="num branch-head" [attr.data-branch]="branch.code">
                       <span class="mono">{{ branch.code }}</span>
                       <span class="branch-name">{{ branch.name }}</span>
                     </th>
                   }
-                  <th scope="col" class="num">{{ 'inventory.common.total' | translate }}</th>
                   @if (costs) {
                     <th scope="col" class="num">{{ 'inventory.common.value' | translate }}</th>
                   }
@@ -149,11 +150,12 @@ const SIZE = 50;
                     <td class="mono cell-nowrap">{{ row.code }}</td>
                     <th scope="row" class="product">
                       @if (canProducts) {
-                        <a class="name" [routerLink]="['/inventario/articulos', row.id]">{{ row.name }}</a>
+                        <a class="name link" [routerLink]="['/inventario/articulos', row.id]" [state]="origin.from()">{{ row.name }}</a>
                       } @else {
                         <span class="name">{{ row.name }}</span>
                       }
                     </th>
+                    <td class="num cell-nowrap strong" data-testid="row-total">{{ quantity(row.quantity) }}</td>
                     @for (cell of row.cells; track cell.branchId; let i = $index) {
                       <td class="num" [attr.data-branch]="data.branches[i].code" [class.zero]="cell.quantity === 0">
                         <span class="cell">
@@ -164,7 +166,6 @@ const SIZE = 50;
                         </span>
                       </td>
                     }
-                    <td class="num cell-nowrap strong" data-testid="row-total">{{ quantity(row.quantity) }}</td>
                     @if (costs) {
                       <td class="num cell-nowrap">{{ money(row.value) }}</td>
                     }
@@ -219,7 +220,9 @@ const SIZE = 50;
     .zero {
       color: var(--text-secondary);
     }
-    .name,
+    .name {
+      font-weight: var(--font-weight-semibold);
+    }
     .strong,
     .summary dd,
     .footer th,
@@ -233,7 +236,8 @@ const SIZE = 50;
     .branch-name {
       font-weight: var(--font-weight-regular);
       font-size: var(--font-size-caption);
-      color: var(--text-secondary);
+      // The navy header's own text token: a grey text-secondary on the navy vanished in light (INVENTORY-01).
+      color: var(--table-head-text);
       white-space: nowrap;
     }
     .cell {
@@ -263,6 +267,7 @@ export class StockPage implements OnInit {
 
   private readonly api = inject(InvApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);

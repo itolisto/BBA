@@ -95,6 +95,7 @@ const BATCH_NUMBER = /^MP-[0-9]{4}-[0-9]{6,7}$/;
         } @else {
           <bba-table
             data-testid="price-history"
+            [stickyFirstColumn]="true"
             [label]="'inventory.pricing.tabs.history' | translate"
             [paged]="true"
             [page]="page()"

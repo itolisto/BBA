@@ -78,7 +78,7 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
     await dialog.getByLabel('Código', { exact: true }).fill(code.toLowerCase());
     await expect(dialog.getByLabel('Código', { exact: true })).toHaveValue(code);
     await dialog.getByLabel('Nombre').fill(`Producto e2e ${code}`);
-    await dialog.getByLabel('Categoría').fill('Pruebas');
+    await dialog.getByLabel('Categoría', { exact: true }).fill('Pruebas');
     await dialog.getByLabel('Existencia mínima').fill('5');
     // Slice 12d (UC-INV-004 as revised): the logistics manager names no prices; the product starts at 0 until a holder of
     // sale_price.update prices it (UC-INV-025).

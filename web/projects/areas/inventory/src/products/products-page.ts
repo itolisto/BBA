@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { ProductResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -190,7 +190,13 @@ const STATES = ['activo', 'inactivo'] as const;
                         <!-- BR-INV-019: the thumbnail beside the name, nothing without one (V136's list); the name says what it is. -->
                         <bba-thumbnail data-testid="product-thumbnail" [src]="product.photo.thumbnailUrl" alt="" />
                       }
-                      <a class="name" data-testid="product-link" [routerLink]="['/inventario/articulos', product.id]">{{ product.name }}</a>
+                      <a
+                        class="name"
+                        data-testid="product-link"
+                        [routerLink]="['/inventario/articulos', product.id]"
+                        [state]="origin.from()"
+                        >{{ product.name }}</a
+                      >
                       @if (product.kind === 'SERVICIO') {
                         <bba-status-tag data-testid="service-tag" tone="info" [label]="'inventory.kind.SERVICIO' | translate" />
                       }
@@ -299,6 +305,7 @@ export class ProductsPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
 

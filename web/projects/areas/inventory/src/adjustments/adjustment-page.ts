@@ -3,13 +3,14 @@ import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import type { StockAdjustmentLineResponse, StockAdjustmentResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ErrorStateComponent,
   KeyValueComponent,
+  ReasonComponent,
   type KeyValueItem,
   PageHeaderComponent,
   SpinnerComponent,
@@ -34,11 +35,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * and, for who may see values, its average and an exit's estimated value, an exit above the stock marked (A1); once applied, the
  * value each line moved), the approval round (`bba-stepper`) and, applied, its entry linked to the journal for who reads it. On a
  * pending adjustment "Aprobar" and "Rechazar" follow the list's rule (UC-INV-030): `stock_adjustment.approve`, disabled with the
- * reason for its requester (BR-APR-002). The navy workspace of ADR-0024.
+ * reason for its requester (BR-APR-002). Light, like the module's other documents (UX-5).
  */
 @Component({
   selector: 'bba-adjustment-page',
-  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     MatIcon,
@@ -47,6 +47,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     BannerComponent,
     CardComponent,
     KeyValueComponent,
+    ReasonComponent,
     StepperComponent,
     TableComponent,
     StatusTagComponent,
@@ -62,11 +63,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'inventory.adjustmentPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'inventory.adjustments.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'inventory.adjustmentPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'inventory.adjustments.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
@@ -82,6 +79,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       date: date(a.requestedOn)
                     }
             "
+            [back]="back"
           >
             <div meta>
               <bba-status-tag
@@ -91,7 +89,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               />
             </div>
             <div actions class="header-actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'inventory.adjustmentPage.back' | translate" (clicked)="back()" />
               @if (canDecide && a.status === 'PENDIENTE') {
                 <bba-button
                   variant="outlined"
@@ -117,7 +114,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
           @if (canDecide && a.status === 'PENDIENTE' && barred()) {
             <!-- UC-INV-033 E3, UC-INV-034 E4 (BR-APR-002): said in words, never only in a tooltip. -->
-            <p class="text-secondary note" data-testid="barred">{{ 'inventory.adjustments.barred' | translate }}</p>
+            <bba-reason data-testid="barred" text="inventory.adjustments.barred" />
           }
           @if (a.status === 'RECHAZADO') {
             <bba-banner tone="danger" data-testid="rejected-note">{{
@@ -152,9 +149,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'inventory.adjustmentPage.entry' | translate }}</dt>
                     <dd>
                       @if (a.entry; as entry) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                          entry.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', entry.id]"
+                          [state]="origin.from()"
+                          >{{ entry.number }}</a
+                        >
                       } @else if (canJournal) {
                         <!-- UC-INV-033 A2: no value above zero, no entry. -->
                         <span class="text-secondary" data-testid="no-entry">{{ 'inventory.adjustmentPage.noEntry' | translate }}</span>
@@ -209,7 +210,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 >
                   <td class="num">{{ line.lineNo }}</td>
                   <th scope="row" class="item">
-                    <span class="mono">{{ line.product.code }}</span> {{ line.product.name }}
+                    @if (canProducts) {
+                      <a class="link" [routerLink]="['/inventario/articulos', line.product.id]" [state]="origin.from()"
+                        ><span class="mono">{{ line.product.code }}</span> {{ line.product.name }}</a
+                      >
+                    } @else {
+                      <span class="mono">{{ line.product.code }}</span> {{ line.product.name }}
+                    }
                   </th>
                   <td>{{ 'inventory.adjustmentDirection.' + line.direction | translate }}</td>
                   <td class="num cell-nowrap">
@@ -276,10 +283,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-variant-numeric: tabular-nums;
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .item {
       font-weight: var(--font-weight-regular);
       min-width: 12rem;
@@ -319,6 +322,13 @@ export class AdjustmentPage {
   private readonly translate = inject(TranslateService);
   protected readonly decisions = inject(AdjustmentDecisions);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the user came from>": the list with its filters, the control centre, Por atender (UX-2). */
+  protected readonly back = this.origin.back({
+    url: '/inventario/ajustes',
+    label: this.translate.instant('inventory.adjustments.title') as string
+  });
+  protected readonly canProducts = this.session.can('product.read');
 
   protected readonly canDecide = this.session.can('stock_adjustment.approve');
   protected readonly canJournal = this.session.can('journal.read');
@@ -409,10 +419,6 @@ export class AdjustmentPage {
   protected short(line: StockAdjustmentLineResponse): boolean {
     const a = this.adjustment();
     return !!a && exitShort(a.status, line);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/inventario/ajustes']);
   }
 
   protected async approve(a: StockAdjustmentResponse): Promise<void> {

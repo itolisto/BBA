@@ -89,6 +89,7 @@ export type ApproveResult = StockAdjustmentResponse | 'conflict';
                             'inventory.adjustmentApprove.entryValueOf' | translate: { line: line.lineNo, product: line.product.code }
                           "
                           [control]="control"
+                          infoTip="inventory.adjustmentApprove.valueTip"
                         />
                       } @else if (line.direction === 'ENTRADA') {
                         <span class="cell-nowrap">{{ money(line.value) }}</span>
