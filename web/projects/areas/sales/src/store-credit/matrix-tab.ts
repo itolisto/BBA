@@ -472,16 +472,17 @@ export class MatrixTab {
             outcome.failure = toApiError(error);
             throw error;
           }
-        }
+        },
+        refresh: () => this.loadList()
       })
     );
     if (confirmed && outcome.saved) {
       this.toast.success(done, { number: outcome.saved.number });
       this.show(outcome.saved);
       onSaved?.(outcome.saved);
+      return;
     }
     await this.loadList();
-    if (outcome.saved) return;
     const failed = outcome.failure;
     if (failed?.code === 'CLI_MATRIX_OPEN' && typeof failed.params['matrixId'] === 'string') {
       this.openVersion(failed.params['matrixId'] as string);

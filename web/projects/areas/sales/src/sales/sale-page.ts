@@ -41,7 +41,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * entries (links for who holds `journal.read`) and, once reversed, the reversals; the lines with discount, base, IVA and, for who
  * holds `stock_cost.read`, the cost; the totals, the balance and the due date. "Anular venta" (UC-SAL-004) for who holds `sale.void`
  * while the sale is certified and today is within its cancellation window: a confirmation with a required reason that sends the
- * version on screen as `If-Match` and one `Idempotency-Key` per confirmation; the API decides, and a refusal is said in the dialog.
+ * version on screen as `If-Match` and the sale's `Idempotency-Key`; the API decides, and a refusal is said in the dialog.
  * 7b-2: the balance is the total less the posted receipts, "Pagada" at 0; for who holds `receipt.read` the section "Cobros" lists
  * the receipts applied to the sale (links to UC-SAL-008); "Registrar cobro" for `receipt.create` on a certified credit sale with a
  * balance opens UC-SAL-009 with the customer and this sale filled; "Anular venta" is disabled, with the reason said beside it, while a
@@ -724,6 +724,8 @@ export class SalePage {
   /** The ticket's heading (slice 15b stage 6): the company's name in the system until its profile is read on the first print. */
   private readonly company = signal<TicketIssuer | null>(null);
   protected readonly issuer = computed<TicketIssuer>(() => this.company() ?? { name: this.session.me()?.tenant?.name ?? '', nit: null });
+  /** The `Idempotency-Key` of this sale's void: one per intention, renewed once it succeeds or the page turns to another sale. */
+  private readonly voidKey = new IdempotencyKey();
   protected readonly printing = signal(false);
   /** The ticket is in the page from "Imprimir ticket" until the print dialog closes (`afterprint`). */
   protected readonly ticketShown = signal(false);
@@ -847,6 +849,7 @@ export class SalePage {
   constructor() {
     effect(() => {
       this.id();
+      this.voidKey.renew();
       untracked(() => void this.reload());
     });
   }
@@ -975,10 +978,9 @@ export class SalePage {
 
   /**
    * UC-SAL-004: the DTE is cancelled at SAT through the certifier, then the entries are reversed and the stock comes back; the sale
-   * stays as annulled. One key per confirmation, reused if the user confirms again after a failure shown in the dialog.
+   * stays as annulled. One key for this sale's void, kept after a failure, a second confirmation included.
    */
   protected async voidSale(s: SaleResponse): Promise<void> {
-    const key = new IdempotencyKey();
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'sales.page.confirm.title',
@@ -1012,22 +1014,25 @@ export class SalePage {
           try {
             await firstValueFrom(
               this.api.voidSale(
-                { path: { id: s.id }, header: { 'If-Match': `"${s.version}"`, 'Idempotency-Key': key.current() } },
+                { path: { id: s.id }, header: { 'If-Match': `"${s.version}"`, 'Idempotency-Key': this.voidKey.current() } },
                 { reason }
               )
             );
           } catch (error) {
             // A refused cancellation committed the void's first step under this key (E12): the key's stored answer is that step's
             // (`ANULACION_PENDIENTE`, E11), so a second confirmation must be a new request, never its replay.
-            if (toApiError(error).code === 'SAL_FEL_CANCEL_REFUSED') key.renew();
+            // write-lock-ignore: this refusal comes after the server stored the key with the first step (E12), so it is spent
+            if (toApiError(error).code === 'SAL_FEL_CANCEL_REFUSED') this.voidKey.renew();
             throw error;
           }
-        }
+        },
+        refresh: () => this.reload()
       })
     );
     // A refusal was said in the dialog (a 412, a refused cancellation, a closed period): the page shows what is stored now, and the
     // notice follows the sale as it is now, not the answer, which may be a replay of the void's first step.
-    await this.reload();
+    if (done) this.voidKey.renew();
+    else await this.reload();
     const now = this.sale();
     if (!done || !now) return;
     if (now.felStatus === 'ANULADO') this.toast.success('sales.page.voidedToast', { number: now.number });

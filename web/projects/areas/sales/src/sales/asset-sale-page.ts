@@ -63,7 +63,7 @@ type Line = FormGroup<{ assetId: FormControl<string | null>; unitPrice: FormCont
  * than the authorisation of its sale (UC-AST-011, UC-AST-013). It has no quantity, no discount, no quote and never goes through
  * "Caja" or a card: credit, or cash received on a bank account (BR-AST-017, the user's decision of 2026-12-09), whatever the
  * customer's segment. The lines are the assets with an approved authorisation in force, read for `fixed_asset.read`; the server
- * decides again at the invoice. The request is sent with one `Idempotency-Key` kept across a retry and renewed after a refusal.
+ * decides again at the invoice. The request is sent with one `Idempotency-Key` kept after a failure and renewed after a sale.
  */
 /** Slice 15b (BR-POS-011): the transfer's reference, required and of the server's shape. */
 function referenceValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -489,7 +489,7 @@ export class AssetSalePage implements OnInit {
       const sale = await firstValueFrom(this.api.issueSale({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.key.renew();
       this.toast.success('sales.assetSale.done', { number: sale.number ?? '' });
-      void this.router.navigate(['/ventas', sale.id]);
+      await this.router.navigate(['/ventas', sale.id]);
     } catch (error) {
       this.refused(toApiError(error));
     } finally {
@@ -499,8 +499,6 @@ export class AssetSalePage implements OnInit {
 
   /** A field error goes under its field; any other refusal on the page's error line (UC-SAL-003 E26). */
   private refused(error: ApiError): void {
-    // A refusal is final for this body: the next try is a new request. A lost answer or a lock wait keeps the key.
-    if (error.status >= 400 && error.status < 500 && error.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
     for (const item of error.fieldErrors) {
       const control = this.controlOf(item.field);
       if (!control) continue;

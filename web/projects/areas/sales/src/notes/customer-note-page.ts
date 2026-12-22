@@ -526,8 +526,9 @@ export class CustomerNotePage {
   ): Promise<void> {
     this.advice.set(null);
     this.acting.set(true);
+    let done = false;
     try {
-      const done = await firstValueFrom(
+      done = await firstValueFrom(
         this.confirm.confirm({
           title: options.title,
           message: options.message,
@@ -539,14 +540,15 @@ export class CustomerNotePage {
           ...(options.reason ? { reason: options.reason } : {}),
           ...(options.errorLink ? { errorLink: options.errorLink } : {}),
           errorParams: (error: ApiError) => noteRefusalParams(error, (key, raw) => this.label(key, raw)),
-          action: (reason: string) => options.run(reason)
+          action: (reason: string) => options.run(reason),
+          refresh: () => this.reload()
         })
       );
-      if (done) this.toast.success(options.done, { number: n.number });
     } finally {
       this.acting.set(false);
     }
-    await this.reload();
+    if (done) this.toast.success(options.done, { number: n.number });
+    else await this.reload();
   }
 
   /** A label of the area, or the raw code when it has none. */

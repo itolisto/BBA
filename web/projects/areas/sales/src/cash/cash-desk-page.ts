@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import type { CashSessionResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -27,6 +27,7 @@ import { idFilterOf } from '../sale-rules';
 import { CashSessionView } from './cash-session-view';
 import { myOpenSessions } from './cash-choices';
 import { OpenSessionDialog } from './open-session-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sessions: CashSessionResponse[] };
 
@@ -67,7 +68,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             icon="point_of_sale"
             data-testid="open-session"
             [label]="'sales.cash.open.another' | translate"
-            [disabled]="otherBranchBlock() !== null"
+            [disabled]="otherBranchBlock() !== null || openLock.running()"
             (clicked)="open()"
           />
         }
@@ -94,6 +95,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               icon="point_of_sale"
               data-testid="open-session"
               [label]="'sales.cash.open.action' | translate"
+              [disabled]="openLock.running()"
               (clicked)="open()"
             />
           </bba-empty-state>
@@ -142,6 +144,8 @@ export class CashDeskPage implements OnInit {
   private readonly destroy = inject(DestroyRef);
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** "Abrir caja", from the press until the sessions are read again (GEN-10). */
+  protected readonly openLock = new ActionLock();
   protected readonly branch = new FormControl<string | null>(null);
   protected readonly sessions = computed(() => {
     const load = this.load();
@@ -204,16 +208,18 @@ export class CashDeskPage implements OnInit {
   }
 
   protected async open(): Promise<void> {
-    const opened = await firstValueFrom(
-      this.dialog.open<OpenSessionDialog, null, CashSessionResponse>(OpenSessionDialog, { ...dialogSize('sm'), data: null }).afterClosed()
-    );
-    if (!opened) {
+    await runFromTrigger(this.openLock, async () => {
+      const opened = await firstValueFrom(
+        this.dialog.open<OpenSessionDialog, null, CashSessionResponse>(OpenSessionDialog, { ...dialogSize('sm'), data: null }).afterClosed()
+      );
+      if (!opened) {
+        await this.reload();
+        return;
+      }
+      this.toast.success('sales.cash.open.done', { number: opened.number, float: formatMoney(opened.openingFloat) });
+      this.chosen.set(opened.branch.id);
       await this.reload();
-      return;
-    }
-    this.toast.success('sales.cash.open.done', { number: opened.number, float: formatMoney(opened.openingFloat) });
-    this.chosen.set(opened.branch.id);
-    await this.reload();
-    this.branch.setValue(opened.branch.id, { emitEvent: false });
+      this.branch.setValue(opened.branch.id, { emitEvent: false });
+    });
   }
 }

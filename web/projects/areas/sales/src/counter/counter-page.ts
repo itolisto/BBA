@@ -20,7 +20,7 @@ import { OrgApi } from '@bba/api/org';
 import { PosApi } from '@bba/api/pos';
 import { SalApi } from '@bba/api/sal';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -90,6 +90,7 @@ import {
 import { loadBankAccounts, loadCustomers, loadProducts } from '../sales/sale-choices';
 import { SaleTicketComponent, type TicketIssuer } from '../sales/sale-ticket';
 import { FelSimulatedBannerComponent } from '../fel-simulated-banner';
+import { runFromTrigger } from '../run-from-trigger';
 
 /** The payment forms of the counter (BR-POS-003): "Transferencia" only for `bank.read` (UC-SAL-003 E17). */
 type Method = 'CASH' | 'CARD' | 'MIXED' | 'BANK_ACCOUNT' | 'CREDIT';
@@ -188,7 +189,6 @@ export class CounterPage implements OnInit {
   private readonly store = inject(SessionStore);
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly canBanks = this.store.can('bank.read');
   /**
@@ -206,7 +206,13 @@ export class CounterPage implements OnInit {
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly ticket = signal<TicketLine[]>([]);
   protected readonly paying = signal(false);
-  protected readonly saving = signal(false);
+  /** One "Emitir factura" at a time, from the press on, the repriced question included. */
+  private readonly askLock = new ActionLock();
+  /** The button and the ticket, from the account lookup on: not during the question, so "Cancelar" gives the button its focus back. */
+  private readonly issueLock = new ActionLock();
+  protected readonly saving = this.issueLock.running;
+  /** "Abrir caja", from the press until the sessions are read again (GEN-10). */
+  protected readonly openLock = new ActionLock();
   protected readonly issued = signal<Issued | null>(null);
   /** The sale last issued, for "Imprimir ticket" in the success banner (GAP-SALES-06). */
   protected readonly lastSale = signal<SaleResponse | null>(null);
@@ -438,14 +444,16 @@ export class CounterPage implements OnInit {
   }
 
   protected async openSession(): Promise<void> {
-    const opened = await firstValueFrom(
-      this.dialog.open<OpenSessionDialog, null, CashSessionResponse>(OpenSessionDialog, { ...dialogSize('sm'), data: null }).afterClosed()
-    );
-    if (!opened) return;
-    this.toast.success('sales.cash.open.done', { number: opened.number, float: formatMoney(opened.openingFloat) });
-    this.chosenBranch.set(opened.branch.id);
-    await this.refreshSessions();
-    this.branch.setValue(opened.branch.id, { emitEvent: false });
+    await runFromTrigger(this.openLock, async () => {
+      const opened = await firstValueFrom(
+        this.dialog.open<OpenSessionDialog, null, CashSessionResponse>(OpenSessionDialog, { ...dialogSize('sm'), data: null }).afterClosed()
+      );
+      if (!opened) return;
+      this.toast.success('sales.cash.open.done', { number: opened.number, float: formatMoney(opened.openingFloat) });
+      this.chosenBranch.set(opened.branch.id);
+      await this.refreshSessions();
+      this.branch.setValue(opened.branch.id, { emitEvent: false });
+    });
   }
 
   /** Adds the product with "Cantidad" (1 by default), at its tier price (BR-INV-006), then clears the search for the next one. */
@@ -678,6 +686,8 @@ export class CounterPage implements OnInit {
     this.repriced.set(null);
     this.tendered.setValue(null);
     this.attempted.set(false);
+    // The form is reset: the next ticket is a new intention (this page is never left, so the key would otherwise stay).
+    this.key.renew();
   }
 
   protected pay(): void {
@@ -703,7 +713,10 @@ export class CounterPage implements OnInit {
 
   /** "Emitir factura": UC-SAL-003 at the session's branch with the dimensions proposed as on "Nueva factura". */
   protected async issue(): Promise<void> {
-    if (this.saving()) return;
+    await this.askLock.run(() => this.checkAndIssue());
+  }
+
+  private async checkAndIssue(): Promise<void> {
     const session = this.session();
     const choices = this.choices();
     const customer = this.customer();
@@ -750,72 +763,67 @@ export class CounterPage implements OnInit {
       if (!sure) return;
       this.repriced.set(null);
     }
-    try {
-      await this.loadNamedAccounts(customer, method);
-    } catch (error) {
-      // A lookup that is refused or fails is said, never read as "no account" (BR-AUTH-017).
-      await this.refused(toApiError(error));
-      return;
-    }
-    const dims = this.dimensionsFor(customer, method);
-    if (dims.missing.length > 0) {
-      this.failure.set({
-        key: 'sales.counter.dimensionsMissing',
-        params: { dimensions: dims.missing.map((field) => this.t(`counter.dimension.${field}`)).join(', ') },
-        link: { route: ['/ventas/nueva'], label: 'sales.counter.goToInvoice' }
-      });
-      return;
-    }
-    const body = saleBody(
-      {
-        customerId: customer.id,
-        saleDate: todayInGuatemala(),
-        branchId: session.branch.id,
-        ...dims.values,
-        condition: method === 'CREDIT' ? 'CREDITO' : 'CONTADO',
-        bankAccountId: method === 'BANK_ACCOUNT' ? this.bankAccountId.value : null,
-        card: method === 'CARD',
-        cashTendered: method === 'CASH' ? this.tendered.value : null,
-        paymentReference: method === 'CARD' || method === 'MIXED' || method === 'BANK_ACCOUNT' ? this.reference.value : null,
-        mixed: method === 'MIXED' ? this.mixed() : null,
-        discount: 0,
-        notes: ''
-      },
-      this.ticket().map((line) => ({
-        productId: line.productId,
-        description: '',
-        quantity: quantityText(line.quantity),
-        unitPrice: line.unitPrice,
-        priceCosignatureId: this.proofOf(line)?.id ?? null
-      }))
-    );
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
-    this.saving.set(true);
-    this.failure.set(null);
-    try {
-      const sale = await firstValueFrom(this.sales.issueSale({ header: { 'Idempotency-Key': this.key.current() } }, body));
-      this.key.renew();
-      this.sentBody = null;
-      this.issued.set(this.notice(sale));
-      this.lastSale.set(sale);
-      this.attempted.set(false);
-      this.ticket.set([]);
-      this.proofs.set(new Map());
-      this.repriced.set(null);
-      this.paying.set(false);
-      this.tendered.setValue(null);
-      this.reference.setValue('');
-      this.mixedCash.setValue(null);
-      this.method.setValue('CASH');
-      this.customerId.setValue(choices.customers.find((c) => c.finalConsumer)?.id ?? null);
-      await this.refreshSessions();
-    } catch (error) {
-      await this.refused(toApiError(error));
-    } finally {
-      this.saving.set(false);
-    }
+    await this.issueLock.run(async () => {
+      try {
+        await this.loadNamedAccounts(customer, method);
+      } catch (error) {
+        // A lookup that is refused or fails is said, never read as "no account" (BR-AUTH-017).
+        await this.refused(toApiError(error));
+        return;
+      }
+      const dims = this.dimensionsFor(customer, method);
+      if (dims.missing.length > 0) {
+        this.failure.set({
+          key: 'sales.counter.dimensionsMissing',
+          params: { dimensions: dims.missing.map((field) => this.t(`counter.dimension.${field}`)).join(', ') },
+          link: { route: ['/ventas/nueva'], label: 'sales.counter.goToInvoice' }
+        });
+        return;
+      }
+      const body = saleBody(
+        {
+          customerId: customer.id,
+          saleDate: todayInGuatemala(),
+          branchId: session.branch.id,
+          ...dims.values,
+          condition: method === 'CREDIT' ? 'CREDITO' : 'CONTADO',
+          bankAccountId: method === 'BANK_ACCOUNT' ? this.bankAccountId.value : null,
+          card: method === 'CARD',
+          cashTendered: method === 'CASH' ? this.tendered.value : null,
+          paymentReference: method === 'CARD' || method === 'MIXED' || method === 'BANK_ACCOUNT' ? this.reference.value : null,
+          mixed: method === 'MIXED' ? this.mixed() : null,
+          discount: 0,
+          notes: ''
+        },
+        this.ticket().map((line) => ({
+          productId: line.productId,
+          description: '',
+          quantity: quantityText(line.quantity),
+          unitPrice: line.unitPrice,
+          priceCosignatureId: this.proofOf(line)?.id ?? null
+        }))
+      );
+      this.failure.set(null);
+      try {
+        const sale = await firstValueFrom(this.sales.issueSale({ header: { 'Idempotency-Key': this.key.current() } }, body));
+        this.key.renew();
+        this.issued.set(this.notice(sale));
+        this.lastSale.set(sale);
+        this.attempted.set(false);
+        this.ticket.set([]);
+        this.proofs.set(new Map());
+        this.repriced.set(null);
+        this.paying.set(false);
+        this.tendered.setValue(null);
+        this.reference.setValue('');
+        this.mixedCash.setValue(null);
+        this.method.setValue('CASH');
+        this.customerId.setValue(choices.customers.find((c) => c.finalConsumer)?.id ?? null);
+        await this.refreshSessions();
+      } catch (error) {
+        await this.refused(toApiError(error));
+      }
+    });
   }
 
   /**

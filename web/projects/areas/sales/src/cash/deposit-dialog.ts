@@ -34,8 +34,8 @@ function slipText(control: AbstractControl<string>): ValidationErrors | null {
 /**
  * "Registrar depósito" (UC-POS-004): the session's expected cash, the bank account (from `depositAccounts`, the active GTQ accounts
  * the API offers the session's cashier), the amount (from Q0.01 up to the expected cash) and the slip's number; it says the deposit
- * posts at once to the bank account and stays pending bank reconciliation. One `Idempotency-Key` per body (a corrected retry is a new
- * intention). An amount above the expected cash now (E3) says the figure; a closed session (E5) closes the dialog and reloads.
+ * posts at once to the bank account and stays pending bank reconciliation. One `Idempotency-Key` for the dialog, kept after a failure.
+ * An amount above the expected cash now (E3) says the figure; a closed session (E5) closes the dialog and reloads.
  */
 @Component({
   selector: 'bba-deposit-dialog',
@@ -151,7 +151,6 @@ export class DepositDialog {
   private readonly translate = inject(TranslateService);
   private readonly store = inject(SessionStore);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly session = this.data.session;
   protected readonly slipLength = SLIP_REFERENCE_LENGTH;
@@ -207,9 +206,6 @@ export class DepositDialog {
     if (this.form.invalid) return;
     const value = this.form.getRawValue();
     const body = { bankAccountId: value.bankAccountId!, amount: value.amount!, slipReference: value.slipReference.trim() };
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;

@@ -11,7 +11,7 @@ import type {
   StoreCreditBatchResponse
 } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, FileDownload, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, FileDownload, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -61,6 +61,7 @@ import {
 } from './batch-rules';
 import { ReconcileDialog, type ReconcileDialogResult } from './reconcile-dialog';
 import { isPlanMonth, monthOfDate, monthText, planMonths } from './store-credit-rules';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; answer: T };
 
@@ -121,6 +122,9 @@ export class BatchTab implements OnInit {
   protected readonly origin = inject(OriginNav);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
+
+  /** "Aplicar pago" and "Conciliar", from the press until the batch is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
   /** One key per emission: a retry after a timeout replays the same request, a success renews it. */
   private readonly emitKey = new IdempotencyKey();
 
@@ -362,13 +366,13 @@ export class BatchTab implements OnInit {
             outcome.saved = await firstValueFrom(
               this.api.emitStoreCreditBatch({ header: { 'Idempotency-Key': this.emitKey.current() } }, { month })
             );
-          }
+          },
+          refresh: () => this.reloadAll()
         })
       );
       if (!confirmed || !outcome.saved) return;
       this.emitKey.renew();
       this.toast.success('sales.storeCredit.batch.done.emitted', { month: monthText(month), total: formatMoney(outcome.saved.total) });
-      await this.reloadAll();
       await this.download(outcome.saved);
     } finally {
       this.emitting.set(false);
@@ -461,45 +465,49 @@ export class BatchTab implements OnInit {
 
   // ---- UC-SAL-056: apply the return -----------------------------------------------------------------------------------------------
 
-  protected openApply(): void {
+  protected async openApply(): Promise<void> {
     const batch = this.detail();
     if (!batch || this.apply() !== 'enabled') return;
-    this.dialog
-      .open<ApplyDialog, { batch: StoreCreditBatchResponse }, ApplyDialogResult>(ApplyDialog, {
-        ...dialogSize('md', { look: 'navy' }),
-        data: { batch }
-      })
-      .afterClosed()
-      .subscribe((result) => {
-        if (!result) return;
-        if ('reload' in result) {
-          this.conflict.set(true);
-        } else {
-          this.detail.set(result.saved);
-          this.toast.success('sales.storeCredit.batch.done.applied', {
-            count: result.saved.receipts.length,
-            total: formatMoney(result.saved.received ?? 0)
-          });
-        }
-        void this.reloadAll();
-      });
+    await runFromTrigger(this.dialogLock, async () => {
+      const result = await firstValueFrom(
+        this.dialog
+          .open<ApplyDialog, { batch: StoreCreditBatchResponse }, ApplyDialogResult>(ApplyDialog, {
+            ...dialogSize('md', { look: 'navy' }),
+            data: { batch }
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if ('reload' in result) {
+        this.conflict.set(true);
+      } else {
+        this.detail.set(result.saved);
+        this.toast.success('sales.storeCredit.batch.done.applied', {
+          count: result.saved.receipts.length,
+          total: formatMoney(result.saved.received ?? 0)
+        });
+      }
+      await this.reloadAll();
+    });
   }
 
   // ---- UC-SAL-057: reconcile a held invoice ---------------------------------------------------------------------------------------
 
-  protected openReconcile(hold: StoreCreditBatchHold): void {
+  protected async openReconcile(hold: StoreCreditBatchHold): Promise<void> {
     if (!this.canReconcile(hold)) return;
-    this.dialog
-      .open<ReconcileDialog, { hold: StoreCreditBatchHold }, ReconcileDialogResult>(ReconcileDialog, {
-        ...dialogSize('md', { look: 'navy' }),
-        data: { hold }
-      })
-      .afterClosed()
-      .subscribe((result) => {
-        if (!result) return;
-        if ('reload' in result) this.conflict.set(true);
-        else this.toast.success('sales.storeCredit.batch.done.reconciled', { sale: result.saved.saleNumber });
-        void this.reloadPreview();
-      });
+    await runFromTrigger(this.dialogLock, async () => {
+      const result = await firstValueFrom(
+        this.dialog
+          .open<ReconcileDialog, { hold: StoreCreditBatchHold }, ReconcileDialogResult>(ReconcileDialog, {
+            ...dialogSize('md', { look: 'navy' }),
+            data: { hold }
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if ('reload' in result) this.conflict.set(true);
+      else this.toast.success('sales.storeCredit.batch.done.reconciled', { sale: result.saved.saleNumber });
+      await this.reloadPreview();
+    });
   }
 }

@@ -447,7 +447,7 @@
                         data-testid="correct-deposit"
                         [label]="'sales.cash.correct.action' | translate"
                         [ariaLabel]="'sales.cash.correct.actionOf' | translate: { slip: deposit.slipReference }"
-                        [disabled]="correctionBar(s, deposit) !== null"
+                        [disabled]="correctionBar(s, deposit) !== null || dialogLock.running()"
                         (clicked)="correct(s, deposit)"
                       />
                       @if (correctionBar(s, deposit); as bar) {
@@ -464,7 +464,7 @@
                         size="sm"
                         data-testid="void-deposit"
                         [label]="'sales.cash.voidDeposit.action' | translate"
-                        [disabled]="depositAuthor(deposit)"
+                        [disabled]="depositAuthor(deposit) || dialogLock.running()"
                         (clicked)="voidDeposit(s, deposit)"
                       />
                       @if (depositAuthor(deposit)) {
@@ -570,7 +570,7 @@
                             data-testid="void-correction"
                             [label]="'sales.cash.voidCorrection.action' | translate"
                             [ariaLabel]="'sales.cash.voidCorrection.actionOf' | translate: { entry: correction.entry.number }"
-                            [disabled]="bar !== null"
+                            [disabled]="bar !== null || dialogLock.running()"
                             (clicked)="voidCorrection(s, deposit, correction)"
                           />
                           @if (bar) {
@@ -598,7 +598,7 @@
             icon="fact_check"
             data-testid="review-close"
             [label]="'sales.cash.review.action' | translate"
-            [disabled]="reviewBarred() !== null"
+            [disabled]="reviewBarred() !== null || dialogLock.running()"
             (clicked)="review(s)"
           />
           @if (reviewBarred(); as barred) {
@@ -613,6 +613,7 @@
             icon="account_balance"
             data-testid="record-deposit"
             [label]="'sales.cash.deposit.action' | translate"
+            [disabled]="dialogLock.running()"
             (clicked)="deposit(s)"
           />
         }
@@ -622,7 +623,7 @@
             icon="lock"
             data-testid="close-session"
             [label]="'sales.cash.close.action' | translate"
-            [disabled]="s.pendingCertification > 0"
+            [disabled]="s.pendingCertification > 0 || dialogLock.running()"
             (clicked)="close(s)"
           />
         }
@@ -632,6 +633,7 @@
             icon="account_balance"
             data-testid="record-deposit"
             [label]="'sales.cash.deposit.action' | translate"
+            [disabled]="dialogLock.running()"
             (clicked)="deposit(s)"
           />
           <bba-button
@@ -639,7 +641,7 @@
             icon="lock"
             data-testid="close-session"
             [label]="'sales.cash.close.action' | translate"
-            [disabled]="s.pendingCertification > 0"
+            [disabled]="s.pendingCertification > 0 || dialogLock.running()"
             (clicked)="close(s)"
           />
         }

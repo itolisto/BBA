@@ -122,7 +122,7 @@ type Line = ReturnType<typeof newLine>;
  * by default) with the date it ends, the branch, the lines (product, description, quantity, unit price with IVA: the list price of
  * the quantity at the branch proposed, BR-INV-024, editable), the header discount, the notes and the totals as the issue page computes them (the customer's
  * exemption when valid on the date). A quote moves no stock, credit or account. Saving creates the quote with one `Idempotency-Key`
- * (kept on a refusal, so a retry is the same intention), or sends the whole quote as a change with the version read as `If-Match`;
+ * (kept after a failure, so a retry is the same intention), or sends the whole quote as a change with the version read as `If-Match`;
  * the API's field errors go under their fields and lines, its refusals above the button. Then the quote's page opens.
  */
 @Component({
@@ -545,7 +545,7 @@ export class QuoteFormPage implements OnInit {
         : await firstValueFrom(this.api.createQuote({ header: { 'Idempotency-Key': this.key.current() } }, body));
       if (!original) this.key.renew();
       this.toast.success(original ? 'sales.quoteForm.updated' : 'sales.quoteForm.created', { number: quote.number });
-      void this.router.navigate(['/ventas/cotizaciones', quote.id]);
+      await this.router.navigate(['/ventas/cotizaciones', quote.id]);
     } catch (error) {
       this.refused(toApiError(error));
     } finally {

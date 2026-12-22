@@ -143,8 +143,8 @@ type Line = ReturnType<typeof newLine>;
  * `bank.read`, E4), the bank account for a bank form (active, in GTQ), the reference named by the form, the amount received, notes;
  * below, the customer's open credit sales oldest due date first, a pending one disabled with its state. Typing the amount spreads it
  * oldest due first ("Aplicar a las más antiguas" again on demand); every amount can be changed; "Aplicado" and "Por aplicar" must
- * meet before sending. "Registrar cobro" asks first, then records with one `Idempotency-Key` per body (a retry of the same body reuses
- * it); the API's field errors go under their fields and lines, its refusals are said above the button with their figures.
+ * meet before sending. "Registrar cobro" asks first, then records with one `Idempotency-Key`, kept after a failure and renewed after
+ * a receipt; the API's field errors go under their fields and lines, its refusals are said above the button with their figures.
  */
 @Component({
   selector: 'bba-receipt-form-page',
@@ -203,8 +203,6 @@ export class ReceiptFormPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
-  /** The body the key was last sent with: another body is another intention, with a new key. */
-  private sentBody: string | null = null;
   /** Each sent application's row on the page, for the API's `applications[n]` and `params.line`. */
   private sentRows: number[] = [];
   /** The sale of `?venta=`, prefilled once its customer's open sales are read. */
@@ -652,16 +650,12 @@ export class ReceiptFormPage implements OnInit {
         };
       })
     );
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.sentRows = rows;
     try {
       const saved = await firstValueFrom(this.api.recordReceipt({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.key.renew();
-      this.sentBody = null;
       this.toast.success('sales.collect.done', { number: saved.number, amount: formatMoney(saved.amount), entry: saved.entry.number });
-      void this.router.navigate(['/ventas/cobros', saved.id]);
+      await this.router.navigate(['/ventas/cobros', saved.id]);
     } catch (error) {
       await this.refused(toApiError(error));
     } finally {

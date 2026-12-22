@@ -29,8 +29,8 @@ function floatRange(control: AbstractControl<number | null>): ValidationErrors |
  * "Apertura de caja" (UC-POS-003): the branch (the company's active branches, without those where the user already has an open
  * session; proposed: the branch of the user's last session), the terminal (since slice 15b, BR-POS-010: the branch's free active
  * terminals, UC-POS-012 A1, the first proposed) and the float, Q0.00 by default; it says the float must be in the drawer
- * and that the user's cash sales and cash receipts at that branch count in the session. One `Idempotency-Key` for the dialog's life
- * (a refusal stores nothing). E3, a session already open there, is said with a way to open it. Closes with the opened session.
+ * and that the user's cash sales and cash receipts at that branch count in the session. One `Idempotency-Key` for the dialog,
+ * kept after a failure. E3, a session already open there, is said with a way to open it. Closes with the opened session.
  */
 @Component({
   selector: 'bba-open-session-dialog',
@@ -247,8 +247,6 @@ export class OpenSessionDialog implements OnInit {
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }
-      // A refusal stores nothing: a new try is a new intention with its own key.
-      this.key.renew();
       this.saving.set(false);
       this.dialogRef.disableClose = false;
     }

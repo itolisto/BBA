@@ -582,8 +582,9 @@ export class SaleNotePage {
     const answer: { saved: SaleNoteResponse | null } = { saved: null };
     this.advice.set(null);
     this.acting.set(true);
+    let done = false;
     try {
-      const done = await firstValueFrom(
+      done = await firstValueFrom(
         this.confirm.confirm({
           title: 'sales.saleNote.confirmAuthorize.title',
           message: 'sales.saleNote.confirmAuthorize.message',
@@ -596,7 +597,8 @@ export class SaleNotePage {
             answer.saved = await firstValueFrom(
               this.api.authorizeSaleNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } })
             );
-          }
+          },
+          refresh: () => this.reload()
         })
       );
       const saved = answer.saved as SaleNoteResponse | null;
@@ -612,15 +614,16 @@ export class SaleNotePage {
     } finally {
       this.acting.set(false);
     }
-    await this.reload();
+    if (!done) await this.reload();
   }
 
   /** UC-SAL-039: a reason of 1 to 500 characters, then the rejection inside the confirmation. */
   protected async reject(n: SaleNoteResponse): Promise<void> {
     this.advice.set(null);
     this.acting.set(true);
+    let done = false;
     try {
-      const done = await firstValueFrom(
+      done = await firstValueFrom(
         this.confirm.confirm({
           title: 'sales.saleNote.confirmReject.title',
           message: 'sales.saleNote.confirmReject.message',
@@ -633,22 +636,24 @@ export class SaleNotePage {
           action: (reason) =>
             firstValueFrom(
               this.api.rejectSaleNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }, { reason: reason.trim() })
-            )
+            ),
+          refresh: () => this.reload()
         })
       );
-      if (done) this.toast.success('sales.saleNote.done.rejected', { number: n.number });
     } finally {
       this.acting.set(false);
     }
-    await this.reload();
+    if (done) this.toast.success('sales.saleNote.done.rejected', { number: n.number });
+    else await this.reload();
   }
 
   /** UC-SAL-040: the requester takes back a note nobody has decided; the credit it held is free again. */
   protected async withdraw(n: SaleNoteResponse): Promise<void> {
     this.advice.set(null);
     this.acting.set(true);
+    let done = false;
     try {
-      const done = await firstValueFrom(
+      done = await firstValueFrom(
         this.confirm.confirm({
           title: 'sales.saleNote.confirmWithdraw.title',
           message: 'sales.saleNote.confirmWithdraw.message',
@@ -656,14 +661,15 @@ export class SaleNotePage {
           confirmLabel: 'sales.saleNote.confirmWithdraw.confirm',
           icon: 'undo',
           errorParams: (error) => this.refusalParams(error),
-          action: () => firstValueFrom(this.api.withdrawSaleNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }))
+          action: () => firstValueFrom(this.api.withdrawSaleNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } })),
+          refresh: () => this.reload()
         })
       );
-      if (done) this.toast.success('sales.saleNote.done.withdrawn', { number: n.number });
     } finally {
       this.acting.set(false);
     }
-    await this.reload();
+    if (done) this.toast.success('sales.saleNote.done.withdrawn', { number: n.number });
+    else await this.reload();
   }
 
   /**
@@ -675,8 +681,9 @@ export class SaleNotePage {
     const answer: { saved: SaleNoteResponse | null; refused: ApiError | null } = { saved: null, refused: null };
     this.advice.set(null);
     this.acting.set(true);
+    let done = false;
     try {
-      const done = await firstValueFrom(
+      done = await firstValueFrom(
         this.confirm.confirm({
           title: 'sales.saleNote.confirmVoid.title',
           message: 'sales.saleNote.confirmVoid.message',
@@ -699,7 +706,8 @@ export class SaleNotePage {
               answer.refused = toApiError(error);
               throw error;
             }
-          }
+          },
+          refresh: () => this.reload()
         })
       );
       const saved = answer.saved as SaleNoteResponse | null;
@@ -714,7 +722,7 @@ export class SaleNotePage {
     } finally {
       this.acting.set(false);
     }
-    await this.reload();
+    if (!done) await this.reload();
   }
 
   /** A refusal's params as its text shows them: money, dates and the reason codes in words (`noteRefusalParams`), a period as MM/YYYY. */

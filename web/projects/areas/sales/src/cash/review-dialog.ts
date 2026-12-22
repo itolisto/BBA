@@ -40,7 +40,7 @@ type Decision = 'CONFIRM' | 'REJECT';
  * the count's date to the account of its role, the session closes) or "Rechazar cierre" (the count is discarded, the session opens
  * again; it names no bearer), the pair of
  * an approval (patterns.md: one filled confirm, an outlined warn reject). Sends the session's version as `If-Match` and one
- * `Idempotency-Key` per decision and reason. A refusal of the posting (a system account, a dimension, the period) is said in the
+ * `Idempotency-Key` for the dialog. A refusal of the posting (a system account, a dimension, the period) is said in the
  * dialog, which stays open so the reviewer may reject instead; a stale or settled session closes it and the page reloads.
  */
 @Component({
@@ -182,7 +182,6 @@ export class ReviewCloseDialog {
   private readonly translate = inject(TranslateService);
   private readonly store = inject(SessionStore);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly session = this.data.session;
   protected readonly reasonLength = REVIEW_REASON_LENGTH;
@@ -271,9 +270,6 @@ export class ReviewCloseDialog {
       reason: this.reason.value.trim(),
       ...(withBearer ? { bearer: this.bearer.value as 'CASHIER' | 'COMPANY' } : {})
     };
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(decision);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
