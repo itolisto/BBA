@@ -52,6 +52,16 @@ Global styles handle these; features never override them.
 | Error (request) | `.form-error` above the dialog actions, or `ToastService.error` when no form is open. |
 | Success | `ToastService.success`, and the UI reflects the change: the row updates, the tag changes, the entry shows as posted. |
 
+## Write buttons (GEN-10)
+
+A button that creates, updates or deletes is locked from the first press until the action fails, or until the fresh data or the next screen shows (register GEN-10).
+
+- **Confirmed actions:** `ConfirmDialogService` with `action`, and `refresh` for the read that follows it (`destructive-actions.md`).
+- **A dialog with a form:** its `saving` guard, held until it closes (`dialogs.md`, "Behaviour").
+- **Everything else:** an `ActionLock` of `@bba/core` per action: the confirmation, the request and the awaited reload or navigation go inside `lock.run`, the button binds `lock.running()`. Never set and unset by hand.
+- **A file picker:** `bba-file-upload [disabled]` while its file is being sent.
+- **A retry after a failure** keeps the request's `Idempotency-Key` (`dialogs.md`, "Idempotency").
+
 ## Disabled with a reason (UX-1)
 
 A button that is disabled, or an action the page already knows the server will refuse, never stays silent: a short line says why, in words the user can act on. A disabled native button is not focusable, so a `title` or a description attached to it is never read; the line is visible text instead, in the reading order beside the action.

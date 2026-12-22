@@ -33,7 +33,8 @@ export interface RepaymentDialogData {
  * "Registrar reintegro" of "Faltantes de cajeros" (UC-POS-017, BR-POS-014; `cash.read` with `cash.operate`): the cashier who owes
  * (never the recorder), the recorder's own open session the cash is counted in (it is deposited with that session's cash), the
  * amount from Q0.01 up to what the cashier owes, an optional reason and the entry's dimensions. Without an open session of one's
- * own it says so and offers "Caja". One `Idempotency-Key` per body. Closes with the repayment as recorded.
+ * own it says so and offers "Caja". One `Idempotency-Key` for the dialog, kept after a failure.
+ * Closes with the repayment as recorded.
  */
 @Component({
   selector: 'bba-repayment-dialog',
@@ -173,7 +174,6 @@ export class RepaymentDialog implements OnInit {
   private readonly dim = inject(DimApi);
   private readonly router = inject(Router);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly reasonLength = REPAYMENT_REASON_LENGTH;
   protected readonly cashierOptions: SelectOption[] = this.data.cashiers.map((cashier) => ({
@@ -270,9 +270,6 @@ export class RepaymentDialog implements OnInit {
       businessLineId: value.businessLineId,
       projectId: value.projectId
     });
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
@@ -295,8 +292,6 @@ export class RepaymentDialog implements OnInit {
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }
-      this.key.renew();
-      this.sentBody = null;
       this.saving.set(false);
       this.dialogRef.disableClose = false;
     }

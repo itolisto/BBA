@@ -53,11 +53,12 @@
 |---|---|---|
 | 1 | System | `409` with `params.bill`: an emitted pre-invoice cannot take it; once that sale is voided (BR-BIL-011) the extra may be recorded and billed again. A `BORRADOR` or `REVISADA` one does not refuse: a rebuild (UC-BIL-008) takes the extra |
 
-**E5: Key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+**E5: Key** (at Step 2) `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | No key `400`; the same key with another body `422`; while the first runs `409`; the same key and body answer the stored `201` |
+| 2 | Web | Keeps one key for the dialog, after any failure too. After a refusal the corrected data is saved with it; after a lost answer, saving again gets the stored `201`; with changed data it shows `IDEMPOTENCY_KEY_REUSED`'s text, since the first one was saved |
 
 #### Alternative Flows
 
@@ -84,3 +85,5 @@
 | TC-BIL-001-03 | Body and post (E2, E3) | A `RENTA` line; a post ended on the 10th | Each field wrong; the rental; the post on the 11th; tomorrow | `400` with each code, `NOT_POST`, `NOT_IN_FORCE`, `OUT_OF_RANGE` | Nothing written | api |
 | TC-BIL-001-04 | An emitted period (E4) | The first quincena's pre-invoice `EMITIDA`; the second's `BORRADOR` | An extra on the 10th; one on the 20th | `409 BIL_BILL_EXISTS` with `bill`; `201` | | api |
 | TC-BIL-001-05 | Permission and tenancy | A line of company A | As `VENTAS_REV`; as a user of B with `billing.prepare` | `403`; `400` `contractLineId` `REFERENCE_NOT_FOUND` | | api |
+| TC-BIL-001-06 | The answer is lost, saved again (E5) | The first `201` never reaches the page | The preparer saves 8 hours twice | The dialog closes on the second | One extra service; both requests carry the same key | e2e |
+| TC-BIL-001-07 | The answer is lost, changed and saved again (E5) | The first `201` never reaches the page | Save 8 hours; change to 9; save | The dialog stays and says the first request was saved | One extra service of 8 hours; the same key | e2e |

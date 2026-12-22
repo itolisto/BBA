@@ -1,10 +1,9 @@
 /**
  * The `Idempotency-Key` of one create (backend/API_CONVENTIONS.md, section 8). A form makes one when it opens and keeps it on every
- * retry of the same request, including after a 503, a timeout or a `409 IDEMPOTENCY_IN_PROGRESS`, so the server never runs the work
- * twice. It is replaced only after a success (the next entry is a new request) or when the form is reset.
- *
- * A refused request stores nothing on the server, so the key may stay while the user corrects the form; a stored success
- * answered for the same key is replayed, which is exactly what a retry wants.
+ * retry of the same intention, so the server never runs the work twice. **A failure never changes it**, whatever the failure: the
+ * server stores a key only with a success, so after a refusal the key is still free, and after a lost answer the retry gets the
+ * stored answer back, or `422 IDEMPOTENCY_KEY_REUSED` if the data changed in between (the first request was saved; a new key would
+ * save a second one).
  */
 export class IdempotencyKey {
   private value = crypto.randomUUID();
@@ -14,7 +13,7 @@ export class IdempotencyKey {
     return this.value;
   }
 
-  /** A new key, for the next request. */
+  /** A new key, for the next request: after a success, or when the form is reset or turns to another record. Never after a failure. */
   renew(): void {
     this.value = crypto.randomUUID();
   }

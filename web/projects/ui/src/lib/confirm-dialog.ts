@@ -37,6 +37,13 @@ export interface ConfirmOptions {
    */
   readonly action?: (reason: string, date: string | null) => Promise<unknown> | Observable<unknown>;
   /**
+   * The read that brings the page up to date, run after `action` succeeded (ignored without `action`). The dialog stays open,
+   * loading and not closable until it settles, so the buttons behind it are never pressed on the old record, then answers `true`.
+   * A failure is ignored, since the action did succeed and the page shows its own read error; the wait ends at
+   * `CONFIRM_REFRESH_LIMIT_MS`.
+   */
+  readonly refresh?: () => Promise<unknown>;
+  /**
    * Asks for a written reason first (a void, a reopen). The field is marked required and says "Obligatorio: queda en la bitácora"; the
    * confirm button stays enabled (UX-1) and, pressed with the text empty or shorter than `minLength`, shows the error under the field
    * and does not run `action`. The reason, trimmed, is handed to `action`.
@@ -237,7 +244,6 @@ export class ConfirmDialogComponent {
     try {
       const result = action(this.reasonText(), this.data.date ? this.dateControl.value : null);
       await firstValueFrom(isObservable(result) ? result : from(result), { defaultValue: undefined });
-      this.ref.close(true);
     } catch (error) {
       // The code's text with the API's params (the line and product of a refused void), shaped by the screen when it asks to.
       const failure = toApiError(error);
@@ -254,9 +260,30 @@ export class ConfirmDialogComponent {
       });
       this.running.set(false);
       this.ref.disableClose = false;
+      return;
+    }
+    await this.refreshed();
+    this.ref.close(true);
+  }
+
+  /** Waits for the screen's `refresh`, if any, for no longer than the limit: a read that hangs must not trap the person. */
+  private async refreshed(): Promise<void> {
+    const refresh = this.data.refresh;
+    if (!refresh) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, CONFIRM_REFRESH_LIMIT_MS)));
+    try {
+      await Promise.race([refresh(), limit]);
+    } catch {
+      // The action succeeded: the failed read is the page's to show.
+    } finally {
+      clearTimeout(timer);
     }
   }
 }
+
+/** The most the confirmation waits for `refresh` before it closes anyway. */
+export const CONFIRM_REFRESH_LIMIT_MS = 10_000;
 
 /** The least characters a required reason has, trimmed (UX-1); a screen may ask for more with `reason.minLength`. */
 export const MIN_REASON_LENGTH = 3;

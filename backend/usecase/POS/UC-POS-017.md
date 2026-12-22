@@ -66,11 +66,12 @@ Every refusal changes nothing and takes no number.
 | 1 | System | The amount is above what the cashier owes now (0 included: a shortage the company bears, or one closed within the limit, is owed by no one), read under the cashier's lock, so of two repayments at once whose sum passes the debt one is refused. Answers `422` with `params.owed` and `params.amount`. The database refuses it too |
 | 2 | Web | "El reintegro supera lo que el cajero debe (Q….)." with the figure refreshed |
 
-**E6: Idempotency** (at Step 2) [api] `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+**E6: Idempotency** (at Step 2) `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | The same key with the same body answers the first answer again; with another body `422`; while the first runs `409` |
+| 2 | Web | Keeps one key for the dialog, after any failure too. After a refusal the corrected data is saved with it; after a lost answer, saving again gets the first answer; with changed data it shows `IDEMPOTENCY_KEY_REUSED`'s text, since the first one was saved |
 
 **E7: A role names no account** (at Step 4) `SAL_SYSTEM_ACCOUNT_MISSING` (BR-COA-007)
 
@@ -142,5 +143,7 @@ Every refusal changes nothing and takes no number.
 | TC-POS-017-08 | The database keeps BR-POS-014 | A registered repayment of 4 000 (11 000 owed) | As the owner role: insert 11 001; as the debtor (into another's session, then into the debtor's own open one); into another's session; into the recorder's own closed session; on the wrong account; with a sale's entry; change its amount; a void that changes the amount; a void by the debtor or its author; a void leaving its entry posted; a delete; a truncate; an open session's `shortage_repayments` set | Each refused, the guard or the deferred check naming the failure | | api |
 | TC-POS-017-09 | Repayment on screen | A shortage of Q25.00 the treasurer puts on the seeded cashier (`cajero@`) | The treasurer opens "Faltantes de cajeros", "Registrar reintegro", the cashier, Q10.00, a reason, confirms | The notice "Reintegro RF-… de Q 10.00 registrado."; the row "Registrado" with "Anular" disabled for its author; the treasurer's session shows "Reintegros de faltantes" Q 10.00 | The administrator voids it in `finally` | e2e |
 | TC-POS-017-10 | A session holding a repayment through review (BR-POS-006, BR-POS-007) | 15 000 owed; the treasurer's session takes all of it | Close 11 000 short; the accountant rejects; as the owner role close it freezing 0 repayments; close short again; the accountant confirms on the company | `EN_REVISION` with `shortageRepayments` 15 000 frozen; `ABIERTA`, the column back to 0 and the live figure 15 000; refused ("freezes the totals", BR-POS-014); `EN_REVISION`; `CERRADA` with 15 000 and a difference of −11 000 | Owed 0 | api |
+| TC-POS-017-11 | The answer is lost, saved again (E6) | A shortage on the seeded cashier; the first `201` never reaches the page | The treasurer registers Q10.00 twice | The dialog closes on the second | One repayment; both requests carry the same key | e2e |
+| TC-POS-017-12 | Refused, corrected and saved again (E5, E6) | The page reads what is owed; Q1.00 of it is repaid elsewhere | The treasurer registers all of it; lowers it to Q10.00; saves | The refusal in the dialog; the dialog closes on the second | `422` then `201` with the same key; one repayment of Q10.00 | e2e |
 
 ---

@@ -19,6 +19,8 @@ let nextId = 0;
     <div
       class="zone"
       [class.over]="over()"
+      [class.disabled]="disabled()"
+      [attr.aria-disabled]="disabled() || null"
       (dragover)="dragOver($event)"
       (dragleave)="over.set(false)"
       (drop)="dropped($event)"
@@ -31,7 +33,14 @@ let nextId = 0;
           {{ name() ?? (hint() || ('ui.fileUpload.drop' | translate)) }}
         </span>
       </div>
-      <bba-button variant="outlined" size="sm" [label]="'ui.fileUpload.choose' | translate" [ariaLabel]="label()" (clicked)="open()" />
+      <bba-button
+        variant="outlined"
+        size="sm"
+        [label]="'ui.fileUpload.choose' | translate"
+        [ariaLabel]="label()"
+        [disabled]="disabled()"
+        (clicked)="open()"
+      />
       <input
         #input
         class="sr-only"
@@ -40,6 +49,7 @@ let nextId = 0;
         [id]="inputId"
         [attr.accept]="accept()"
         [multiple]="multiple()"
+        [disabled]="disabled()"
         (change)="picked($event)"
       />
     </div>
@@ -65,6 +75,13 @@ let nextId = 0;
     }
     .zone.over {
       background: var(--bg-selected);
+    }
+    .zone.disabled {
+      background: var(--bg-sunken);
+      cursor: not-allowed;
+    }
+    .zone.disabled .text span {
+      color: var(--text-muted);
     }
     mat-icon {
       color: var(--text-muted);
@@ -98,6 +115,8 @@ export class FileUploadComponent {
   readonly maxBytes = input(5 * 1024 * 1024);
   /** Several files at once (a picker's or a drop's), handed together through `filesChange`. */
   readonly multiple = input(false);
+  /** No file can be picked or dropped (while the last one is being sent). */
+  readonly disabled = input(false);
   readonly fileChange = output<File>();
   readonly filesChange = output<File[]>();
 
@@ -118,8 +137,9 @@ export class FileUploadComponent {
   }
 
   protected dragOver(event: DragEvent): void {
+    // Prevented even when disabled, or the browser would open a dropped file and leave the app.
     event.preventDefault();
-    this.over.set(true);
+    this.over.set(!this.disabled());
   }
 
   protected dropped(event: DragEvent): void {
@@ -137,7 +157,7 @@ export class FileUploadComponent {
 
   private take(picked: File[]): void {
     const files = this.multiple() ? picked : picked.slice(0, 1);
-    if (files.length === 0) return;
+    if (files.length === 0 || this.disabled()) return;
     const extensions = this.extensions();
     for (const file of files) {
       const name = file.name.toLowerCase();

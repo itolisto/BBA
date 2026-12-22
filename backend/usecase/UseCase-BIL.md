@@ -137,7 +137,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 | UC | Status |
 |---|---|
-| UC-BIL-001 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-001 | Implemented (backend and web, slice 21a, 2026-12-11); a lost answer keeps the request key (2026-12-22, TC-BIL-001-06..07) |
 | UC-BIL-002 | Implemented (backend and web, slice 21a, 2026-12-11) |
 | UC-BIL-003 | Implemented (backend and web, slice 21a, 2026-12-11) |
 | UC-BIL-004 | Implemented (backend and web, slice 21a, 2026-12-11) |
