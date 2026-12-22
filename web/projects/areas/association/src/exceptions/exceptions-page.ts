@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { AssociationExceptionResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   EmptyStateComponent,
@@ -25,6 +25,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { EXCEPTION_STATUSES, EXCEPTION_TONE, type ExceptionStatus, mayDecideExceptions } from '../collections/collections-rules';
 import { ExceptionActions } from '../collections/exception-actions';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: AssociationExceptionResponse[]; hasNext: boolean };
@@ -172,6 +173,7 @@ export const exceptionStatusOf = (value: string | null | undefined): ExceptionSt
                             icon="check"
                             data-testid="decide"
                             [label]="'association.collections.decide.open' | translate"
+                            [disabled]="dialogLock.running()"
                             (clicked)="decide(item)"
                           />
                         }
@@ -181,6 +183,7 @@ export const exceptionStatusOf = (value: string | null | undefined): ExceptionSt
                             icon="block"
                             data-testid="revoke"
                             [label]="'association.collections.revoke.open' | translate"
+                            [disabled]="dialogLock.running()"
                             (clicked)="revoke(item)"
                           />
                         }
@@ -234,6 +237,8 @@ export class ExceptionsPage {
   private readonly actions = inject(ExceptionActions);
   private readonly session = inject(SessionStore);
   protected readonly origin = inject(OriginNav);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly conflict = signal(false);
@@ -312,8 +317,10 @@ export class ExceptionsPage {
   }
 
   protected async decide(item: AssociationExceptionResponse): Promise<void> {
-    const outcome = await this.actions.decide(item, () => this.reload());
-    this.conflict.set(outcome === 'conflict');
+    await runFromTrigger(this.dialogLock, async () => {
+      const outcome = await this.actions.decide(item, () => this.reload());
+      this.conflict.set(outcome === 'conflict');
+    });
   }
 
   protected async revoke(item: AssociationExceptionResponse): Promise<void> {

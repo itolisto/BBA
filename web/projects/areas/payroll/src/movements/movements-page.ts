@@ -7,7 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { MovementItem, MovementResponse, PayrollPeriodResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, OriginNav, type PageOrigin, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, type PageOrigin, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -33,6 +33,7 @@ import { MovementDetail, type MovementDetailData } from './movement-detail';
 import { type MovementAction, type MovementKind, kindOfSlug, movementActions, movementTone } from './movements-rules';
 import { SuspensionDialog, type SuspensionDialogData } from './suspension-dialog';
 import { TerminationDialog, type TerminationDialogData } from './termination-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Rows = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: MovementItem[]; hasNext: boolean };
 type Periods = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: PayrollPeriodResponse[] };
@@ -84,6 +85,7 @@ const SIZE = 50;
               icon="add"
               data-testid="record-movement"
               [label]="'payroll.movements.' + kind + '.record' | translate"
+              [disabled]="dialogLock.running()"
               (clicked)="record(kind)"
             />
           }
@@ -201,7 +203,7 @@ const SIZE = 50;
                               [attr.data-testid]="'movement-' + action"
                               [label]="'payroll.movements.actions.' + action | translate"
                               [loading]="busy() === m.id"
-                              [disabled]="busy() !== null"
+                              [disabled]="busy() !== null || dialogLock.running()"
                               (clicked)="act(m, action)"
                             />
                           }
@@ -212,7 +214,7 @@ const SIZE = 50;
                             matButton="text"
                             data-testid="movement-more"
                             [matMenuTriggerFor]="rowMenu"
-                            [disabled]="busy() !== null"
+                            [disabled]="busy() !== null || dialogLock.running()"
                             [attr.aria-label]="'payroll.movements.moreActions' | translate: { number: m.number }"
                           >
                             {{ 'payroll.movements.more' | translate }}
@@ -311,6 +313,8 @@ export class MovementsPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly actions = inject(MovementActions);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly kindOf = computed<MovementKind | null>(() => kindOfSlug(this.kind()));
   protected readonly canRecord = computed(() => this.session.can('payroll.employee'));
@@ -504,39 +508,41 @@ export class MovementsPage {
   }
 
   private async edit(kind: MovementKind, movement: MovementResponse | null, employeeName: string | null): Promise<void> {
-    const base = { ...dialogSize(kind === 'ALTA' ? 'xl' : 'md'), disableClose: kind === 'ALTA', autoFocus: 'first-tabbable' as const };
-    const result: Result =
-      kind === 'ALTA'
-        ? await firstValueFrom(
-            this.dialog.open<HireDialog, HireDialogData, Result>(HireDialog, { ...base, data: { movement } }).afterClosed()
-          )
-        : kind === 'BAJA'
+    await runFromTrigger(this.dialogLock, async () => {
+      const base = { ...dialogSize(kind === 'ALTA' ? 'xl' : 'md'), disableClose: kind === 'ALTA', autoFocus: 'first-tabbable' as const };
+      const result: Result =
+        kind === 'ALTA'
           ? await firstValueFrom(
-              this.dialog
-                .open<TerminationDialog, TerminationDialogData, Result>(TerminationDialog, { ...base, data: { movement, employeeName } })
-                .afterClosed()
+              this.dialog.open<HireDialog, HireDialogData, Result>(HireDialog, { ...base, data: { movement } }).afterClosed()
             )
-          : await firstValueFrom(
-              this.dialog
-                .open<SuspensionDialog, SuspensionDialogData, Result>(SuspensionDialog, { ...base, data: { movement, employeeName } })
-                .afterClosed()
-            );
-    if (!result) return;
-    if (result === 'conflict') {
-      this.toast.error('payroll.movements.conflict');
-      void this.reload();
-      return;
-    }
-    this.toast.success(
-      result.status === 'BORRADOR'
-        ? 'payroll.movements.done.draftSaved'
-        : movement?.status === 'REGISTRADA'
-          ? 'payroll.movements.done.corrected'
-          : 'payroll.movements.done.registered',
-      { number: result.number }
-    );
-    // A registered movement belongs to the fortnight its date falls in: show that one.
-    if (result.periodId && result.periodId !== this.selected()) await this.setQuery({ periodo: result.periodId });
-    else void this.reload();
+          : kind === 'BAJA'
+            ? await firstValueFrom(
+                this.dialog
+                  .open<TerminationDialog, TerminationDialogData, Result>(TerminationDialog, { ...base, data: { movement, employeeName } })
+                  .afterClosed()
+              )
+            : await firstValueFrom(
+                this.dialog
+                  .open<SuspensionDialog, SuspensionDialogData, Result>(SuspensionDialog, { ...base, data: { movement, employeeName } })
+                  .afterClosed()
+              );
+      if (!result) return;
+      if (result === 'conflict') {
+        this.toast.error('payroll.movements.conflict');
+        await this.reload();
+        return;
+      }
+      this.toast.success(
+        result.status === 'BORRADOR'
+          ? 'payroll.movements.done.draftSaved'
+          : movement?.status === 'REGISTRADA'
+            ? 'payroll.movements.done.corrected'
+            : 'payroll.movements.done.registered',
+        { number: result.number }
+      );
+      // A registered movement belongs to the fortnight its date falls in: show that one.
+      if (result.periodId && result.periodId !== this.selected()) await this.setQuery({ periodo: result.periodId });
+      else await this.reload();
+    });
   }
 }

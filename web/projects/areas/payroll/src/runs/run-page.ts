@@ -31,7 +31,7 @@ import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom, tap } from 'rxjs';
 import { HeldCaseActions } from '../cases/case-actions';
-import { keepingFocus } from '../focus-return';
+import { runFromTrigger } from '../run-from-trigger';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { AdvanceCutPanel } from './advance-cut';
@@ -243,7 +243,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   variant="filled"
                   icon="payments"
                   data-testid="pay-run"
-                  [disabled]="paying.running()"
+                  [disabled]="payLock.running()"
                   [label]="'payroll.runs.actions.pay' | translate"
                   (clicked)="pay(r)"
                 />
@@ -335,7 +335,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
             <div class="group" id="run-news">
               <bba-monthly-entries-panel [run]="r" [reloadRun]="reloadRun" />
-              <bba-run-deductions-panel [run]="r" (changed)="reload()" />
+              <bba-run-deductions-panel [run]="r" [reloadRun]="reloadRun" />
               <bba-operator-cards-panel [run]="r" [reloadRun]="reloadRun" />
             </div>
 
@@ -379,7 +379,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                                 icon="payments"
                                 data-testid="pay-lot"
                                 [label]="'payroll.runs.actions.payLot' | translate"
-                                [disabled]="paying.running()"
+                                [disabled]="payLock.running()"
                                 (clicked)="payLot(r, lot)"
                               />
                             }
@@ -785,7 +785,7 @@ export class PayrollRunPage {
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly downloading = signal(false);
   /** One payment at a time: from the press, over the lot's read and the dialog, until the run is read again (GEN-10). */
-  protected readonly paying = new ActionLock();
+  protected readonly payLock = new ActionLock();
   /** The read a confirmation waits for, and the panels run after their own writes. */
   protected readonly reloadRun = (): Promise<void> => this.reload();
   /** "Imprimir reporte" is on: only the operator report prints (the rest of the page and the annex are `no-print` meanwhile). */
@@ -1187,23 +1187,22 @@ export class PayrollRunPage {
 
   /** UC-PRL-026 (RUN-1): the lot's payment posts its NOM and PROV entries; the dialog is given the lot with the recipients' snapshot. */
   protected async payLot(run: PayrollRunResponse, lot: RunLotResponse): Promise<void> {
-    await keepingFocus(() =>
-      this.paying.run(async () => {
-        let detail: PayrollLotResponse;
-        try {
-          detail = await firstValueFrom(this.api.getPayrollLot({ path: { id: lot.id } }));
-        } catch (error) {
-          const failure = toApiError(error);
-          this.toast.error(errorKey(failure.code), failure.params);
-          return;
-        }
-        await this.payment({ run, lot: detail });
-      })
-    );
+    await runFromTrigger(this.payLock, async () => {
+      let detail: PayrollLotResponse;
+      try {
+        detail = await firstValueFrom(this.api.getPayrollLot({ path: { id: lot.id } }));
+      } catch (error) {
+        const failure = toApiError(error);
+        this.toast.error(errorKey(failure.code), failure.params);
+        return;
+      }
+      await this.payment({ run, lot: detail });
+    });
   }
 
   /** The payment's dialog, and the run read again once it paid. */
   private async payment(data: PayRunData): Promise<void> {
+    // write-lock-ignore: called only from pay() and payLot(), inside payLock
     const paid: unknown = await firstValueFrom(this.dialog.open(PayRunDialog, { ...dialogSize('md'), data }).afterClosed());
     if (!paid) return;
     this.done('payroll.runs.paidToast');
@@ -1258,7 +1257,7 @@ export class PayrollRunPage {
 
   /** UC-PRL-026: a run built before the lots is paid whole: one entry EG from a bank account, a transfer for some and a cheque each for the others. */
   protected async pay(run: PayrollRunResponse): Promise<void> {
-    await keepingFocus(() => this.paying.run(() => this.payment({ run })));
+    await runFromTrigger(this.payLock, () => this.payment({ run }));
   }
 
   /** UC-PRL-027: the bank's file of the paid run, one row per employee. */

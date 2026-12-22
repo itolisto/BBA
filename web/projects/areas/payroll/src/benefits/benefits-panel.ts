@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import type { LabourFileResponse } from '@bba/api';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -40,6 +40,7 @@ import {
 import { OpeningDialog, type OpeningDialogData } from './opening-dialog';
 import { PayApplicationDialog, type PayApplicationDialogData } from './pay-application-dialog';
 import { BenefitRowActions } from './row-actions';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; data: BenefitsResponse };
 
@@ -85,6 +86,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             icon="add"
             data-testid="record-opening"
             [label]="'payroll.benefits.recordOpening' | translate"
+            [disabled]="dialogLock.running()"
             (clicked)="recordOpening()"
           />
           <bba-button
@@ -92,6 +94,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             icon="payments"
             data-testid="request-application"
             [label]="'payroll.benefits.requestApplication' | translate"
+            [disabled]="dialogLock.running()"
             (clicked)="requestApplication()"
           />
         </div>
@@ -205,7 +208,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         }
                       </td>
                       <td>
-                        <bba-benefit-row-actions kind="opening" [actions]="openingSteps(opening)" (act)="onOpening(opening, $event)" />
+                        <bba-benefit-row-actions
+                          kind="opening"
+                          [actions]="openingSteps(opening)"
+                          [busy]="dialogLock.running()"
+                          (act)="onOpening(opening, $event)"
+                        />
                       </td>
                     </tr>
                   }
@@ -246,6 +254,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         <bba-benefit-row-actions
                           kind="application"
                           [actions]="applicationSteps(application)"
+                          [busy]="dialogLock.running()"
                           (act)="onApplication(application, $event)"
                         />
                       </td>
@@ -308,6 +317,8 @@ export class BenefitsPanel implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly maxDate = '2099-12-31';
   protected readonly dateControl = new FormControl(todayInGuatemala(), { nonNullable: true });
@@ -396,36 +407,40 @@ export class BenefitsPanel implements OnInit {
 
   /** UC-PRL-061. */
   protected async recordOpening(): Promise<void> {
-    const opening = await firstValueFrom(
-      this.dialog
-        .open<OpeningDialog, OpeningDialogData, BenefitOpening>(OpeningDialog, {
-          ...dialogSize('md'),
-          data: { file: this.file() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (opening) {
-      this.toast.success('payroll.benefits.done.openingRecorded');
-      await this.refresh();
-    }
+    await runFromTrigger(this.dialogLock, async () => {
+      const opening = await firstValueFrom(
+        this.dialog
+          .open<OpeningDialog, OpeningDialogData, BenefitOpening>(OpeningDialog, {
+            ...dialogSize('md'),
+            data: { file: this.file() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (opening) {
+        this.toast.success('payroll.benefits.done.openingRecorded');
+        await this.refresh();
+      }
+    });
   }
 
   /** UC-PRL-067. */
   protected async requestApplication(): Promise<void> {
-    const application = await firstValueFrom(
-      this.dialog
-        .open<ApplicationDialog, ApplicationDialogData, BenefitApplication>(ApplicationDialog, {
-          ...dialogSize('md'),
-          data: { file: this.file() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (application) {
-      this.toast.success('payroll.benefits.done.applicationRequested');
-      await this.refresh();
-    }
+    await runFromTrigger(this.dialogLock, async () => {
+      const application = await firstValueFrom(
+        this.dialog
+          .open<ApplicationDialog, ApplicationDialogData, BenefitApplication>(ApplicationDialog, {
+            ...dialogSize('md'),
+            data: { file: this.file() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (application) {
+        this.toast.success('payroll.benefits.done.applicationRequested');
+        await this.refresh();
+      }
+    });
   }
 
   protected async onOpening(opening: BenefitOpening, step: RowAction['action']): Promise<void> {
@@ -434,10 +449,12 @@ export class BenefitsPanel implements OnInit {
   }
 
   protected async onApplication(application: BenefitApplication, step: RowAction['action']): Promise<void> {
-    if (step === 'approve') await this.actions.approveApplication(application, this.refresh);
-    else if (step === 'reject') await this.actions.rejectApplication(application, this.refresh);
-    else if (step === 'void') await this.actions.voidApplication(application, this.refresh);
-    else if (await this.pay(application)) await this.refresh();
+    await runFromTrigger(this.dialogLock, async () => {
+      if (step === 'approve') await this.actions.approveApplication(application, this.refresh);
+      else if (step === 'reject') await this.actions.rejectApplication(application, this.refresh);
+      else if (step === 'void') await this.actions.voidApplication(application, this.refresh);
+      else if (await this.pay(application)) await this.refresh();
+    });
   }
 
   /** UC-PRL-071: for who holds `payroll.pay` and is neither who requested nor who approved the application. */

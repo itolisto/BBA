@@ -40,6 +40,7 @@ import {
 import { ExceptionActions } from './exception-actions';
 import { ExceptionRequestDialog, type ExceptionRequestData } from './exception-dialogs';
 import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 /**
  * A loan's collections on its page (UC-ASO-043, 069..073, 077, 078): the standing (what it owes now), the payments with the
@@ -85,7 +86,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
                 icon="payments"
                 data-testid="record-payment"
                 [label]="'association.collections.payment.open' | translate"
-                [disabled]="block() !== null || reloading.running()"
+                [disabled]="block() !== null || dialogLock.running()"
                 (clicked)="recordPayment()"
               />
             }
@@ -95,7 +96,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
                 icon="rule"
                 data-testid="request-exception"
                 [label]="'association.collections.exception.open' | translate"
-                [disabled]="block() !== null"
+                [disabled]="block() !== null || dialogLock.running()"
                 (clicked)="requestException()"
               />
             }
@@ -149,7 +150,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
                           icon="block"
                           data-testid="void-payment"
                           [label]="'association.collections.void.open' | translate"
-                          [disabled]="voidWhy() !== null"
+                          [disabled]="voidWhy() !== null || dialogLock.running()"
                           (clicked)="voidPayment(payment)"
                         />
                         @if (voidWhy(); as why) {
@@ -200,6 +201,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
                             icon="check"
                             data-testid="decide-exception"
                             [label]="'association.collections.decide.open' | translate"
+                            [disabled]="dialogLock.running()"
                             (clicked)="decide(exception)"
                           />
                         }
@@ -209,6 +211,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
                             icon="block"
                             data-testid="revoke-exception"
                             [label]="'association.collections.revoke.open' | translate"
+                            [disabled]="dialogLock.running()"
                             (clicked)="revoke(exception)"
                           />
                         }
@@ -320,9 +323,8 @@ export class LoanCollections {
   protected readonly exceptionCode = EXCEPTION_CREATE;
   protected readonly voidCode = PAYMENT_VOID;
 
-  private readonly recording = new ActionLock();
-  /** The loan is being read again after a payment: the balance shown is the old one, so no other payment is started. */
-  protected readonly reloading = new ActionLock();
+  /** From the press of a button that opens a dialog until the loan is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
   protected readonly plan = signal<AssociationRemainingPlanResponse | null>(null);
   protected readonly failure = signal<string | null>(null);
 
@@ -388,7 +390,7 @@ export class LoanCollections {
   }
 
   protected async recordPayment(): Promise<void> {
-    await this.recording.run(async () => {
+    await runFromTrigger(this.dialogLock, async () => {
       const result = await firstValueFrom(
         this.dialog
           .open<PaymentDialog, PaymentDialogData, unknown>(PaymentDialog, {
@@ -398,31 +400,35 @@ export class LoanCollections {
           })
           .afterClosed()
       );
-      if (result) await this.reloading.run(() => this.reloadLoan()());
+      if (result) await this.reloadLoan()();
     });
   }
 
   protected async requestException(): Promise<void> {
-    const loan = this.loan();
-    const result = await firstValueFrom(
-      this.dialog
-        .open<ExceptionRequestDialog, ExceptionRequestData, unknown>(ExceptionRequestDialog, {
-          ...dialogSize('sm'),
-          data: { loan, plan: this.plan() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (result) {
-      this.toast.success('association.collections.exception.asked');
-      await this.reloadLoan()();
-    }
+    await runFromTrigger(this.dialogLock, async () => {
+      const loan = this.loan();
+      const result = await firstValueFrom(
+        this.dialog
+          .open<ExceptionRequestDialog, ExceptionRequestData, unknown>(ExceptionRequestDialog, {
+            ...dialogSize('sm'),
+            data: { loan, plan: this.plan() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (result) {
+        this.toast.success('association.collections.exception.asked');
+        await this.reloadLoan()();
+      }
+    });
   }
 
   protected async decide(
     exception: AssociationLoanResponse['exceptions'] extends (infer E)[] | null | undefined ? E : never
   ): Promise<void> {
-    await this.exceptionActions.decide(exception, this.reloadLoan());
+    await runFromTrigger(this.dialogLock, async () => {
+      await this.exceptionActions.decide(exception, this.reloadLoan());
+    });
   }
 
   protected async revoke(

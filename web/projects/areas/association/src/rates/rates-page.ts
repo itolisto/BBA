@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { RateAgreementResponse, RatesResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -27,6 +27,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { bpsToPercent } from '../members/member-rules';
 import { RateDialog } from './rate-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; rates: RatesResponse };
 
@@ -62,6 +63,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
             icon="add"
             data-testid="new-rate"
             [label]="'association.rates.new' | translate"
+            [disabled]="dialogLock.running()"
             (clicked)="record()"
           />
         }
@@ -192,6 +194,8 @@ export class RatesPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly at = new FormControl(todayInGuatemala(), { nonNullable: true });
@@ -256,13 +260,15 @@ export class RatesPage implements OnInit {
 
   /** UC-ASO-012: the new agreement shows in the table and the history at once. */
   protected async record(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<RateDialog, void, RateAgreementResponse>(RateDialog, { ...dialogSize('md'), autoFocus: 'first-tabbable' })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('association.rates.dialog.saved');
-    await this.reload();
+    await runFromTrigger(this.dialogLock, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<RateDialog, void, RateAgreementResponse>(RateDialog, { ...dialogSize('md'), autoFocus: 'first-tabbable' })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('association.rates.dialog.saved');
+      await this.reload();
+    });
   }
 }

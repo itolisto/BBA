@@ -22,7 +22,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
 import { FileChangeDetail, type FileChangeDetailData } from '../files/file-change-detail';
-import { keepingFocus } from '../focus-return';
+import { runFromTrigger } from '../run-from-trigger';
 import { PayChangeActions } from './change-actions';
 import { ChangeDialog, type ChangeDialogData } from './change-dialog';
 import { DECISION_TONE, type DecisionStatus, type RequestAction, type RequestType, changeValueText } from './changes-rules';
@@ -378,15 +378,13 @@ export class PayrollChangesPage implements OnInit {
   }
 
   protected async run(row: Row, action: RequestAction): Promise<void> {
-    await keepingFocus(() =>
-      this.lock.run(async () => {
-        try {
-          await this.perform(row, action);
-        } catch (error) {
-          this.toast.error(errorKey(toApiError(error).code));
-        }
-      })
-    );
+    await runFromTrigger(this.lock, async () => {
+      try {
+        await this.perform(row, action);
+      } catch (error) {
+        this.toast.error(errorKey(toApiError(error).code));
+      }
+    });
   }
 
   private readonly refresh = (): Promise<void> => this.fetch();
@@ -445,6 +443,7 @@ export class PayrollChangesPage implements OnInit {
   /** UC-PRL-121: the proposer completes the draft or corrects the returned change, in the dialog of the file's tab. */
   private async openPayDialog(change: PayChangeResponse): Promise<void> {
     const file = await this.labourFile(change.employeeId);
+    // write-lock-ignore: called only from perform(), inside run()'s lock
     const saved = await firstValueFrom(
       this.dialog
         .open<ChangeDialog, ChangeDialogData, PayChangeResponse>(ChangeDialog, {
@@ -462,6 +461,7 @@ export class PayrollChangesPage implements OnInit {
   /** UC-PRL-123: the recorder corrects the returned document and sends it again. */
   private async openDocumentDialog(document: StaffDocumentResponse): Promise<void> {
     const file = await this.labourFile(document.employeeId);
+    // write-lock-ignore: called only from perform(), inside run()'s lock
     const saved = await firstValueFrom(
       this.dialog
         .open<DocumentDialog, DocumentDialogData, StaffDocumentResponse>(DocumentDialog, {

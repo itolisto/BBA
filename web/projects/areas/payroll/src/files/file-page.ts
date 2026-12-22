@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { LabourFileResponse, PayChangeResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -37,6 +37,7 @@ import { FILE_STATUS_TONE, type FileStatus, daysText } from '../payroll-rules';
 import { FileChangeActions } from '../changes/file-change-actions';
 import { FileChangesCard } from './file-changes-card';
 import { PostDialog, type PostDialogData } from './post-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 /** The openings and applications of the file waiting for a decision (UC-PRL-005's `benefits` link). */
 function pendingBenefits(file: LabourFileResponse | null): number {
@@ -107,6 +108,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 icon="edit"
                 data-testid="edit-file"
                 [label]="'payroll.page.edit' | translate"
+                [disabled]="dialogLock.running()"
                 (clicked)="edit()"
               />
               <bba-button
@@ -114,7 +116,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 icon="payments"
                 data-testid="change-salary"
                 [label]="'payroll.page.changeSalary' | translate"
-                [disabled]="!!f.pendingChange"
+                [disabled]="!!f.pendingChange || dialogLock.running()"
                 (clicked)="changeSalary()"
               />
               @if (f.pendingChange) {
@@ -129,6 +131,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="work_history"
                   data-testid="assign-post"
                   [label]="'payroll.page.assignPost' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="assignPost()"
                 />
               }
@@ -301,6 +304,8 @@ export class FilePage {
   private readonly fileChanges = inject(FileChangeActions);
   protected readonly session = inject(SessionStore);
   protected readonly origin = inject(OriginNav);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
   /** "Volver a …": the page the file was opened from, else the list of files (UX-2). */
   protected readonly backTarget = this.origin.back({
     url: '/nomina/expedientes',
@@ -480,25 +485,29 @@ export class FilePage {
 
   /** UC-PRL-112: "Editar" proposes a change in one scope; another person authorises it (BR-PRL-077). UC-PRL-006 is retired in the web. */
   protected async edit(): Promise<void> {
-    await this.fileChanges.edit(this.file()!, this.reloadFile);
+    await runFromTrigger(this.dialogLock, async () => {
+      await this.fileChanges.edit(this.file()!, this.reloadFile);
+    });
   }
 
   /** UC-PRL-051: a salary is proposed, never set: another person approves it, and the tab shows it pending (UC-PRL-007 is retired). */
   protected async changeSalary(): Promise<void> {
-    const change = await firstValueFrom(
-      this.dialog
-        .open<ChangeDialog, ChangeDialogData, PayChangeResponse>(ChangeDialog, {
-          ...dialogSize('md'),
-          data: { file: this.file()!, kind: 'SUELDO' },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (change) {
-      this.toast.success('payroll.changes.done.proposed');
-      await this.router.navigate(['/nomina/expedientes', this.id()], { queryParams: { vista: 'cambios' } });
-      await this.reload();
-    }
+    await runFromTrigger(this.dialogLock, async () => {
+      const change = await firstValueFrom(
+        this.dialog
+          .open<ChangeDialog, ChangeDialogData, PayChangeResponse>(ChangeDialog, {
+            ...dialogSize('md'),
+            data: { file: this.file()!, kind: 'SUELDO' },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (change) {
+        this.toast.success('payroll.changes.done.proposed');
+        await this.router.navigate(['/nomina/expedientes', this.id()], { queryParams: { vista: 'cambios' } });
+        await this.reload();
+      }
+    });
   }
 
   /** UC-PRL-008: a guard's post from a date; the open one ends the day before. */

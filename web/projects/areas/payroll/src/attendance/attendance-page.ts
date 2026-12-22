@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { AttendanceRowItem, PayrollPeriodAttendanceResponse, PayrollPeriodResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -31,6 +31,7 @@ import { CorrectDialog, type CorrectDialogData } from './correct-dialog';
 import { ImportDialog, type ImportDialogData } from './import-dialog';
 import { NoveltiesDialog, type NoveltiesDialogData } from './novelties-dialog';
 import { OpenPeriodDialog } from './open-period-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   | { state: 'loading' }
@@ -78,6 +79,7 @@ interface MatrixLine {
             icon="calendar_add_on"
             data-testid="open-period"
             [label]="'payroll.attendance.openPeriod' | translate"
+            [disabled]="dialogLock.running()"
             (clicked)="openPeriod()"
           />
         }
@@ -116,6 +118,7 @@ interface MatrixLine {
                 icon="upload"
                 data-testid="import-attendance"
                 [label]="'payroll.attendance.import' | translate"
+                [disabled]="dialogLock.running()"
                 (clicked)="importFile(period)"
               />
               <bba-button
@@ -123,6 +126,7 @@ interface MatrixLine {
                 icon="work_history"
                 data-testid="record-novelties"
                 [label]="'payroll.attendance.novelties' | translate"
+                [disabled]="dialogLock.running()"
                 (clicked)="novelties(period, null)"
               />
             }
@@ -131,7 +135,7 @@ interface MatrixLine {
                 variant="filled"
                 icon="task_alt"
                 data-testid="validate-period"
-                [disabled]="period.contributed"
+                [disabled]="period.contributed || dialogLock.running()"
                 [label]="'payroll.attendance.validate' | translate"
                 (clicked)="validate(period)"
               />
@@ -142,6 +146,7 @@ interface MatrixLine {
                 icon="lock_open"
                 data-testid="reopen-period"
                 [label]="'payroll.attendance.reopen' | translate"
+                [disabled]="dialogLock.running()"
                 (clicked)="reopen(period)"
               />
             }
@@ -259,6 +264,7 @@ interface MatrixLine {
                           icon="edit"
                           data-testid="correct-row"
                           [label]="'payroll.attendance.correct' | translate"
+                          [disabled]="dialogLock.running()"
                           (clicked)="correct(period, row)"
                         />
                       }
@@ -336,6 +342,7 @@ interface MatrixLine {
                           icon="edit"
                           data-testid="edit-novelties"
                           [label]="'payroll.attendance.editNovelties' | translate"
+                          [disabled]="dialogLock.running()"
                           (clicked)="novelties(period, employee.fileId)"
                         />
                       }
@@ -480,6 +487,8 @@ export class AttendancePage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly periodControl = new FormControl<string | null>(null);
@@ -551,53 +560,48 @@ export class AttendancePage implements OnInit {
     }
   }
 
-  protected openPeriod(): void {
-    this.dialog
-      .open(OpenPeriodDialog, { ...dialogSize('sm') })
-      .afterClosed()
-      .subscribe((period?: PayrollPeriodResponse) => {
-        if (!period) return;
-        this.toast.success(this.translate.instant('payroll.attendance.opened'));
-        void this.router.navigate([], { queryParams: { periodo: period.id }, queryParamsHandling: 'merge' }).then(() => this.reload());
-      });
+  protected async openPeriod(): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const period: PayrollPeriodResponse | undefined = await firstValueFrom(
+        this.dialog.open(OpenPeriodDialog, { ...dialogSize('sm') }).afterClosed()
+      );
+      if (!period) return;
+      this.toast.success(this.translate.instant('payroll.attendance.opened'));
+      await this.router.navigate([], { queryParams: { periodo: period.id }, queryParamsHandling: 'merge' });
+      await this.reload();
+    });
   }
 
-  protected importFile(period: PayrollPeriodResponse): void {
-    const data: ImportDialogData = { period };
-    this.dialog
-      .open(ImportDialog, { ...dialogSize('md'), data })
-      .afterClosed()
-      .subscribe((done?: boolean) => {
-        if (!done) return;
-        this.toast.success(this.translate.instant('payroll.attendance.imported'));
-        void this.reload();
-      });
+  protected async importFile(period: PayrollPeriodResponse): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const data: ImportDialogData = { period };
+      const done: unknown = await firstValueFrom(this.dialog.open(ImportDialog, { ...dialogSize('md'), data }).afterClosed());
+      if (!done) return;
+      this.toast.success(this.translate.instant('payroll.attendance.imported'));
+      await this.reload();
+    });
   }
 
-  protected correct(period: PayrollPeriodResponse, row: AttendanceRowItem): void {
-    const data: CorrectDialogData = { period, row };
-    this.dialog
-      .open(CorrectDialog, { ...dialogSize('sm'), data })
-      .afterClosed()
-      .subscribe((done?: boolean) => {
-        if (!done) return;
-        this.toast.success(this.translate.instant('payroll.attendance.corrected'));
-        void this.reload();
-      });
+  protected async correct(period: PayrollPeriodResponse, row: AttendanceRowItem): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const data: CorrectDialogData = { period, row };
+      const done: unknown = await firstValueFrom(this.dialog.open(CorrectDialog, { ...dialogSize('sm'), data }).afterClosed());
+      if (!done) return;
+      this.toast.success(this.translate.instant('payroll.attendance.corrected'));
+      await this.reload();
+    });
   }
 
-  protected novelties(period: PayrollPeriodResponse, fileId: string | null): void {
-    const load = this.load();
-    if (load.state !== 'ready') return;
-    const data: NoveltiesDialogData = { period, fileId, current: load.attendance.novelties };
-    this.dialog
-      .open(NoveltiesDialog, { ...dialogSize('md'), data })
-      .afterClosed()
-      .subscribe((done?: boolean) => {
-        if (!done) return;
-        this.toast.success(this.translate.instant('payroll.attendance.noveltiesSaved'));
-        void this.reload();
-      });
+  protected async novelties(period: PayrollPeriodResponse, fileId: string | null): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const load = this.load();
+      if (load.state !== 'ready') return;
+      const data: NoveltiesDialogData = { period, fileId, current: load.attendance.novelties };
+      const done: unknown = await firstValueFrom(this.dialog.open(NoveltiesDialog, { ...dialogSize('md'), data }).afterClosed());
+      if (!done) return;
+      this.toast.success(this.translate.instant('payroll.attendance.noveltiesSaved'));
+      await this.reload();
+    });
   }
 
   protected validate(period: PayrollPeriodResponse): void {

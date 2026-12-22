@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import type { LabourFileResponse, PayChangeResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -26,6 +26,7 @@ import { firstValueFrom } from 'rxjs';
 import { ChangeDialog, type ChangeDialogData } from './change-dialog';
 import { PayChangeActions } from './change-actions';
 import { type ChangeKind, DECISION_TONE, type DecisionStatus, OPEN_STATUSES, changeValueText, ownPaper } from './changes-rules';
+import { runFromTrigger } from '../run-from-trigger';
 
 type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; changes: PayChangeResponse[] };
 
@@ -59,7 +60,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
           icon="add"
           data-testid="propose-change"
           [label]="'payroll.changes.propose' | translate"
-          [disabled]="!!file().pendingChange || !!openChange()"
+          [disabled]="!!file().pendingChange || !!openChange() || dialogLock.running()"
           (clicked)="propose()"
         />
         @if (file().pendingChange || openChange()) {
@@ -79,7 +80,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
               icon="task_alt"
               data-testid="approve-change"
               [label]="'payroll.changes.approve.action' | translate"
-              [disabled]="own()"
+              [disabled]="own() || dialogLock.running()"
               (clicked)="approve(pending)"
             />
             <bba-button
@@ -87,7 +88,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
               icon="undo"
               data-testid="return-change"
               [label]="'payroll.changes.return.action' | translate"
-              [disabled]="own()"
+              [disabled]="own() || dialogLock.running()"
               (clicked)="giveBack(pending)"
             />
             <bba-button
@@ -96,7 +97,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
               icon="close"
               data-testid="reject-change"
               [label]="'payroll.changes.reject.action' | translate"
-              [disabled]="own()"
+              [disabled]="own() || dialogLock.running()"
               (clicked)="reject(pending)"
             />
           </div>
@@ -182,6 +183,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
                             size="sm"
                             data-testid="complete-change"
                             [label]="'payroll.requests.complete' | translate"
+                            [disabled]="dialogLock.running()"
                             (clicked)="edit(change)"
                           />
                           <bba-button
@@ -190,6 +192,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
                             size="sm"
                             data-testid="discard-change"
                             [label]="'payroll.requests.discard' | translate"
+                            [disabled]="dialogLock.running()"
                             (clicked)="discard(change)"
                           />
                         </div>
@@ -200,6 +203,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
                           size="sm"
                           data-testid="correct-change"
                           [label]="'payroll.requests.correct' | translate"
+                          [disabled]="dialogLock.running()"
                           (clicked)="edit(change)"
                         />
                       }
@@ -254,6 +258,8 @@ export class ChangesPanel {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   protected readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly history = signal<History>({ state: 'loading' });
   protected readonly decided = computed(() => {
@@ -344,19 +350,21 @@ export class ChangesPanel {
   }
 
   private async open(data: ChangeDialogData, done: string): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<ChangeDialog, ChangeDialogData, PayChangeResponse>(ChangeDialog, {
-          ...dialogSize('md'),
-          data,
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) {
-      this.toast.success(saved.status === 'BORRADOR' ? 'payroll.changes.done.drafted' : done);
-      await this.refresh();
-    }
+    await runFromTrigger(this.dialogLock, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<ChangeDialog, ChangeDialogData, PayChangeResponse>(ChangeDialog, {
+            ...dialogSize('md'),
+            data,
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) {
+        this.toast.success(saved.status === 'BORRADOR' ? 'payroll.changes.done.drafted' : done);
+        await this.refresh();
+      }
+    });
   }
 
   protected mine(change: PayChangeResponse): boolean {
@@ -374,7 +382,9 @@ export class ChangesPanel {
   }
 
   protected async approve(change: PayChangeResponse): Promise<void> {
-    await this.actions.approveChange(change, this.refresh);
+    await runFromTrigger(this.dialogLock, async () => {
+      await this.actions.approveChange(change, this.refresh);
+    });
   }
 
   protected async reject(change: PayChangeResponse): Promise<void> {

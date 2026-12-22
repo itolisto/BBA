@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type {
   PayrollRunResponse,
@@ -8,7 +8,7 @@ import type {
   RunSalaryAdvanceEmployee
 } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { SessionStore, type ApiError, toApiError } from '@bba/core';
+import { ActionLock, SessionStore, type ApiError, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -26,6 +26,7 @@ import { firstValueFrom } from 'rxjs';
 import { DeductionDialog, type DeductionDialogData } from './deduction-dialog';
 import { type AdvanceSummary, amountOf, canEditDeductions, showsDeductions, summarize } from './deduction-rules';
 import { IsrDialog, type IsrDialogData } from './isr-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 interface Ready {
   readonly state: 'ready';
@@ -146,6 +147,7 @@ const NO_ADVANCES: AdvanceSummary = { discounted: 0, deferred: 0, undecided: 0, 
                               variant="text"
                               icon="edit"
                               [label]="'payroll.runs.deductions.edit' | translate"
+                              [disabled]="dialogLock.running()"
                               (clicked)="edit(employee, state)"
                             />
                             <bba-button
@@ -153,6 +155,7 @@ const NO_ADVANCES: AdvanceSummary = { discounted: 0, deferred: 0, undecided: 0, 
                               variant="text"
                               icon="receipt_long"
                               [label]="'payroll.runs.isr.edit' | translate"
+                              [disabled]="dialogLock.running()"
                               (clicked)="editIsr(employee, state)"
                             />
                           }
@@ -194,14 +197,16 @@ const NO_ADVANCES: AdvanceSummary = { discounted: 0, deferred: 0, undecided: 0, 
 })
 export class RunDeductionsPanel {
   readonly run = input.required<PayrollRunResponse>();
-  /** A row was saved: the page reads the run again (its computation may now be stale). */
-  readonly changed = output<void>();
+  /** The page's read of the run, awaited after a save (GEN-10). */
+  readonly reloadRun = input.required<() => Promise<unknown>>();
 
   private readonly api = inject(PrlApi);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly shown = computed(() => showsDeductions(this.run()));
@@ -255,44 +260,43 @@ export class RunDeductionsPanel {
     }
   }
 
-  protected edit(employee: RunEmployeeResponse, state: Ready): void {
-    const run = this.run();
-    const data: DeductionDialogData = {
-      runId: run.id,
-      runVersion: run.version,
-      code: employee.employeeCode,
-      employeeId: employee.fileId,
-      saved: state.deductions.get(employee.fileId) ?? null,
-      advances: state.advances.get(employee.fileId)?.advances ?? []
-    };
-    this.dialog
-      .open(DeductionDialog, { ...dialogSize('md'), data })
-      .afterClosed()
-      .subscribe((saved?: RunDeductionResponse) => {
-        if (!saved) return;
-        this.toast.success(this.translate.instant('payroll.runs.deductions.saved'));
-        void this.reload();
-        this.changed.emit();
-      });
+  protected async edit(employee: RunEmployeeResponse, state: Ready): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const run = this.run();
+      const data: DeductionDialogData = {
+        runId: run.id,
+        runVersion: run.version,
+        code: employee.employeeCode,
+        employeeId: employee.fileId,
+        saved: state.deductions.get(employee.fileId) ?? null,
+        advances: state.advances.get(employee.fileId)?.advances ?? []
+      };
+      const saved: RunDeductionResponse | undefined = await firstValueFrom(
+        this.dialog.open(DeductionDialog, { ...dialogSize('md'), data }).afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success(this.translate.instant('payroll.runs.deductions.saved'));
+      await Promise.all([this.reload(), this.reloadRun()()]);
+    });
   }
 
-  protected editIsr(employee: RunEmployeeResponse, state: Ready): void {
-    const run = this.run();
-    const data: IsrDialogData = {
-      runId: run.id,
-      runVersion: run.version,
-      code: employee.employeeCode,
-      employeeId: employee.fileId,
-      isrNow: amountOf(employee, 'ISR'),
-      saved: state.isr.get(employee.fileId) ?? null
-    };
-    this.dialog
-      .open(IsrDialog, { ...dialogSize('md'), data })
-      .afterClosed()
-      .subscribe((saved?: RunIsrEntryResponse) => {
-        if (!saved) return;
-        this.toast.success(this.translate.instant('payroll.runs.isr.saved'));
-        this.changed.emit();
-      });
+  protected async editIsr(employee: RunEmployeeResponse, state: Ready): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const run = this.run();
+      const data: IsrDialogData = {
+        runId: run.id,
+        runVersion: run.version,
+        code: employee.employeeCode,
+        employeeId: employee.fileId,
+        isrNow: amountOf(employee, 'ISR'),
+        saved: state.isr.get(employee.fileId) ?? null
+      };
+      const saved: RunIsrEntryResponse | undefined = await firstValueFrom(
+        this.dialog.open(IsrDialog, { ...dialogSize('md'), data }).afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success(this.translate.instant('payroll.runs.isr.saved'));
+      await Promise.all([this.reload(), this.reloadRun()()]);
+    });
   }
 }

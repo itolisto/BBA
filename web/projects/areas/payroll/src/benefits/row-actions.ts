@@ -23,7 +23,7 @@ import type { RowAction } from './benefits-rules';
             [tone]="step.action === 'reject' || step.action === 'void' ? 'warn' : 'default'"
             [attr.data-testid]="step.action + '-' + kind()"
             [label]="'payroll.benefits.actions.' + step.action | translate"
-            [disabled]="step.blocked !== null"
+            [disabled]="busy() || step.blocked !== null"
             (clicked)="act.emit(step.action)"
           />
         }
@@ -48,6 +48,8 @@ export class BenefitRowActions {
   readonly actions = input.required<readonly RowAction[]>();
   /** `opening` or `application`: the test ids and the reasons are of the kind. */
   readonly kind = input.required<'opening' | 'application'>();
+  /** The screen is writing or reading again after a write: no step starts (GEN-10). */
+  readonly busy = input(false);
   readonly act = output<RowAction['action']>();
 
   protected readonly reason = computed(() => this.actions().find((step) => step.blocked !== null)?.blocked ?? null);

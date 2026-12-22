@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import type { LabourFileResponse, StaffDocumentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -22,6 +22,7 @@ import { firstValueFrom } from 'rxjs';
 import { PayChangeActions } from './change-actions';
 import { DECISION_TONE, type DecisionStatus, ownPaper } from './changes-rules';
 import { DocumentDialog, type DocumentDialogData } from './document-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; documents: StaffDocumentResponse[] };
 
@@ -52,6 +53,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           icon="add"
           data-testid="record-document"
           [label]="'payroll.documents.record' | translate"
+          [disabled]="dialogLock.running()"
           (clicked)="record()"
         />
       </div>
@@ -111,7 +113,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                             size="sm"
                             data-testid="approve-document"
                             [label]="'payroll.documents.approve.action' | translate"
-                            [disabled]="own(doc)"
+                            [disabled]="own(doc) || dialogLock.running()"
                             (clicked)="approve(doc)"
                           />
                           <bba-button
@@ -120,7 +122,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                             size="sm"
                             data-testid="reject-document"
                             [label]="'payroll.documents.reject.action' | translate"
-                            [disabled]="own(doc)"
+                            [disabled]="own(doc) || dialogLock.running()"
                             (clicked)="reject(doc)"
                           />
                         </div>
@@ -134,6 +136,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           size="sm"
                           data-testid="correct-document"
                           [label]="'payroll.requests.correct' | translate"
+                          [disabled]="dialogLock.running()"
                           (clicked)="correct(doc)"
                         />
                       }
@@ -184,6 +187,8 @@ export class DocumentsPanel {
   private readonly actions = inject(PayChangeActions);
   private readonly toast = inject(ToastService);
   protected readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly documents = computed(() => {
@@ -231,36 +236,40 @@ export class DocumentsPanel {
 
   /** UC-PRL-056. */
   protected async record(): Promise<void> {
-    const document = await firstValueFrom(
-      this.dialog
-        .open<DocumentDialog, DocumentDialogData, StaffDocumentResponse>(DocumentDialog, {
-          ...dialogSize('md'),
-          data: { file: this.file() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (document) {
-      this.toast.success('payroll.documents.done.recorded');
-      await this.refresh();
-    }
+    await runFromTrigger(this.dialogLock, async () => {
+      const document = await firstValueFrom(
+        this.dialog
+          .open<DocumentDialog, DocumentDialogData, StaffDocumentResponse>(DocumentDialog, {
+            ...dialogSize('md'),
+            data: { file: this.file() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (document) {
+        this.toast.success('payroll.documents.done.recorded');
+        await this.refresh();
+      }
+    });
   }
 
   /** UC-PRL-123: the recorder corrects the returned document and sends it again. */
   protected async correct(document: StaffDocumentResponse): Promise<void> {
-    const sent = await firstValueFrom(
-      this.dialog
-        .open<DocumentDialog, DocumentDialogData, StaffDocumentResponse>(DocumentDialog, {
-          ...dialogSize('md'),
-          data: { file: this.file(), document },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (sent) {
-      this.toast.success('payroll.documents.done.corrected');
-      await this.refresh();
-    }
+    await runFromTrigger(this.dialogLock, async () => {
+      const sent = await firstValueFrom(
+        this.dialog
+          .open<DocumentDialog, DocumentDialogData, StaffDocumentResponse>(DocumentDialog, {
+            ...dialogSize('md'),
+            data: { file: this.file(), document },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (sent) {
+        this.toast.success('payroll.documents.done.corrected');
+        await this.refresh();
+      }
+    });
   }
 
   protected async approve(document: StaffDocumentResponse): Promise<void> {

@@ -349,7 +349,7 @@ export class PostingsPage {
     return movement.lines.filter((line) => !line.accountCode).length;
   }
   protected readonly busy = signal<string | null>(null);
-  private readonly posting = new ActionLock();
+  private readonly postLock = new ActionLock();
   protected readonly accountsFailed = signal(false);
   private accounts: ComboOption[] | null = null;
   private generation = 0;
@@ -484,7 +484,7 @@ export class PostingsPage {
   /** The prepare form of one movement: the lines as the queue showed them, the accounts to choose. */
   protected async post(movement: AssociationPostingResponse): Promise<void> {
     // From the press, over the accounts' read and the dialog, until the queue is read again: a second press opens nothing.
-    await this.posting.run(async () => {
+    await this.postLock.run(async () => {
       this.busy.set(movement.id);
       const accounts = await this.accountChoices();
       this.busy.set(null);

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { RouterLink } from '@angular/router';
 import type { HeldCaseResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -18,6 +18,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { HeldCaseActions } from './case-actions';
 import { CASE_STAGE_TONE, type CaseAction, type CaseStage, caseActions } from './cases-rules';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: HeldCaseResponse[] };
 
@@ -133,6 +134,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           [variant]="action === 'release' || action === 'answer' ? 'filled' : 'outlined'"
                           [attr.data-testid]="'case-' + action"
                           [label]="'payroll.cases.actions.' + action | translate"
+                          [disabled]="dialogLock.running()"
                           (clicked)="act(held, action)"
                         />
                       }
@@ -197,6 +199,8 @@ export class HeldCasesPanel {
   private readonly api = inject(PrlApi);
   private readonly session = inject(SessionStore);
   private readonly actionsOf = inject(HeldCaseActions);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly items = computed(() => {
@@ -251,10 +255,12 @@ export class HeldCasesPanel {
   }
 
   protected async act(held: HeldCaseResponse, action: CaseAction): Promise<void> {
-    const refresh = () => Promise.all([this.fetch(), this.reloadHolder()()]);
-    if (action === 'answer') await this.actionsOf.answer(held, refresh);
-    else if (action === 'release') await this.actionsOf.release(held, refresh);
-    else if (action === 'ask') await this.actionsOf.ask(held, refresh);
-    else await this.actionsOf.remove({ id: held.id, version: held.version, employeeCode: held.employeeCode }, refresh);
+    await runFromTrigger(this.dialogLock, async () => {
+      const refresh = () => Promise.all([this.fetch(), this.reloadHolder()()]);
+      if (action === 'answer') await this.actionsOf.answer(held, refresh);
+      else if (action === 'release') await this.actionsOf.release(held, refresh);
+      else if (action === 'ask') await this.actionsOf.ask(held, refresh);
+      else await this.actionsOf.remove({ id: held.id, version: held.version, employeeCode: held.employeeCode }, refresh);
+    });
   }
 }

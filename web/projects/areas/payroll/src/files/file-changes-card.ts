@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import type { FileChangeResponse, LabourFileResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -20,6 +20,7 @@ import { FileChangeActions } from '../changes/file-change-actions';
 import { DECISION_TONE, type DecisionStatus, OPEN_STATUSES, type RequestAction } from '../changes/changes-rules';
 import { RequestActionsComponent } from '../changes/request-actions';
 import { FileChangeDetail, type FileChangeDetailData } from './file-change-detail';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; changes: FileChangeResponse[] };
 
@@ -99,6 +100,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           type="FILE"
                           [status]="change.status"
                           [author]="change.proposedBy"
+                          [busy]="dialogLock.running()"
                           (act)="run(change, $event)"
                         />
                       </td>
@@ -134,6 +136,8 @@ export class FileChangesCard {
   private readonly api = inject(PrlApi);
   private readonly dialog = inject(MatDialog);
   private readonly actions = inject(FileChangeActions);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly changes = computed(() => {
@@ -172,22 +176,24 @@ export class FileChangesCard {
   }
 
   protected async run(change: FileChangeResponse, action: RequestAction): Promise<void> {
-    const refresh = () => Promise.all([this.fetch(), this.reloadFile()()]);
-    switch (action) {
-      case 'approve':
-        await this.actions.approve(change, refresh);
-        break;
-      case 'return':
-        await this.actions.giveBack(change, refresh);
-        break;
-      case 'close':
-        await this.actions.close(change, refresh);
-        break;
-      case 'discard':
-        await this.actions.discard(change, refresh);
-        break;
-      default:
-        await this.actions.edit(this.file(), refresh, change);
-    }
+    await runFromTrigger(this.dialogLock, async () => {
+      const refresh = () => Promise.all([this.fetch(), this.reloadFile()()]);
+      switch (action) {
+        case 'approve':
+          await this.actions.approve(change, refresh);
+          break;
+        case 'return':
+          await this.actions.giveBack(change, refresh);
+          break;
+        case 'close':
+          await this.actions.close(change, refresh);
+          break;
+        case 'discard':
+          await this.actions.discard(change, refresh);
+          break;
+        default:
+          await this.actions.edit(this.file(), refresh, change);
+      }
+    });
   }
 }

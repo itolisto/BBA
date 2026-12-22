@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import type { MonthlyEntryRow, PayrollRunResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { SessionStore, type ApiError, toApiError } from '@bba/core';
+import { ActionLock, SessionStore, type ApiError, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -21,6 +21,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { MonthlyEntryDialog, type MonthlyEntryDialogData } from './monthly-entry-dialog';
 import { canEditEntries, entryTone, showsEntries } from './monthly-entry-rules';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; rows: readonly MonthlyEntryRow[] };
 
@@ -109,6 +110,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               variant="text"
                               icon="edit"
                               [label]="'payroll.runs.entries.edit' | translate"
+                              [disabled]="dialogLock.running()"
                               (clicked)="edit(row)"
                             />
                           }
@@ -118,6 +120,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               variant="text"
                               icon="close"
                               [label]="'payroll.runs.entries.discard' | translate"
+                              [disabled]="dialogLock.running()"
                               (clicked)="discard(row)"
                             />
                           }
@@ -168,6 +171,8 @@ export class MonthlyEntriesPanel {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly shown = computed(() => showsEntries(this.run()));
@@ -205,16 +210,14 @@ export class MonthlyEntriesPanel {
     }
   }
 
-  protected edit(row: MonthlyEntryRow): void {
-    const data: MonthlyEntryDialogData = { periodId: this.run().periodId, row };
-    this.dialog
-      .open(MonthlyEntryDialog, { ...dialogSize('md'), data })
-      .afterClosed()
-      .subscribe((done?: boolean) => {
-        if (!done) return;
-        this.toast.success(this.translate.instant('payroll.runs.entries.saved'));
-        void this.refresh();
-      });
+  protected async edit(row: MonthlyEntryRow): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const data: MonthlyEntryDialogData = { periodId: this.run().periodId, row };
+      const done: unknown = await firstValueFrom(this.dialog.open(MonthlyEntryDialog, { ...dialogSize('md'), data }).afterClosed());
+      if (!done) return;
+      this.toast.success(this.translate.instant('payroll.runs.entries.saved'));
+      await this.refresh();
+    });
   }
 
   protected discard(row: MonthlyEntryRow): void {
