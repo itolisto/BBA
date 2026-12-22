@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { MatDialog } from '@angular/material/dialog';
 import type { PriceSettingsResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   ButtonComponent,
   ErrorStateComponent,
@@ -13,6 +13,7 @@ import {
   dialogSize,
   formatInstant
 } from '@bba/ui';
+import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { formatPercent } from './pricing-rules';
@@ -79,6 +80,7 @@ const SEGMENTS: readonly DiscountSegment[] = ['SOCIO', 'EMPLEADO', 'INSTITUCIONA
                         size="sm"
                         icon="edit"
                         data-testid="change-segment-rate"
+                        [disabled]="changing.running()"
                         [label]="'inventory.pricing.settings.change' | translate"
                         (clicked)="change(settings, segment)"
                       />
@@ -141,6 +143,8 @@ export class SegmentDiscountsPage implements OnInit {
   private readonly api = inject(InvApi);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
+  /** Locked while a rate is changed and the settings read again. */
+  protected readonly changing = new ActionLock();
   protected readonly canSet = inject(SessionStore).can('sale_price.update');
   protected readonly segments = SEGMENTS;
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -174,18 +178,20 @@ export class SegmentDiscountsPage implements OnInit {
     return formatInstant(value);
   }
 
-  protected async change(settings: PriceSettingsResponse, segment: DiscountSegment): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<SegmentRateDialog, SegmentRateDialogData, PriceSettingsResponse>(SegmentRateDialog, {
-          ...dialogSize('sm'),
-          data: { segment, rateBp: this.rateOf(settings, segment), version: settings.version },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('inventory.pricing.done.settings');
-    await this.reload();
+  protected change(settings: PriceSettingsResponse, segment: DiscountSegment): Promise<void> {
+    return runFromTrigger(this.changing, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<SegmentRateDialog, SegmentRateDialogData, PriceSettingsResponse>(SegmentRateDialog, {
+            ...dialogSize('sm'),
+            data: { segment, rateBp: this.rateOf(settings, segment), version: settings.version },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('inventory.pricing.done.settings');
+      await this.reload();
+    });
   }
 }

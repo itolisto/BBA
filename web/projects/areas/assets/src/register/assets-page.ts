@@ -7,7 +7,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { FixedAssetClassResponse, FixedAssetResponse, FixedAssetSummary } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
 import { DimApi } from '@bba/api/dim';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -31,6 +31,7 @@ import {
   formatDate,
   formatMoney
 } from '@bba/ui';
+import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { assetTone, pageOf, rateText, uuidOrNull } from '../asset-rules';
@@ -272,6 +273,7 @@ const DIMENSION_SIZE = 200;
                               size="sm"
                               icon="task_alt"
                               data-testid="complete-row"
+                              [disabled]="completing.running()"
                               [label]="'assets.complete.action' | translate"
                               (clicked)="complete(asset)"
                             />
@@ -427,6 +429,8 @@ export class AssetsPage implements OnInit {
   private readonly destroy = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
+  /** One row is completed at a time: locked from its dialog until the list and the count show it. */
+  protected readonly completing = new ActionLock();
   protected readonly session = inject(SessionStore);
   protected readonly canReadDimensions = this.session.can('dimension.read');
   /** UC-AST-004 from the tab: the permission, and the dimensions to choose from (`dimension.read`). */
@@ -605,19 +609,20 @@ export class AssetsPage implements OnInit {
   }
 
   /** UC-AST-004 from the tab: the completed asset leaves the list, and the tab's count goes down. */
-  protected async complete(asset: FixedAssetSummary): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<CompleteDialog, CompleteDialogData, FixedAssetResponse>(CompleteDialog, {
-          ...dialogSize('md'),
-          data: { asset },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('assets.complete.done', { code: saved.code });
-    void this.reload();
-    void this.countPending();
+  protected complete(asset: FixedAssetSummary): Promise<void> {
+    return runFromTrigger(this.completing, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<CompleteDialog, CompleteDialogData, FixedAssetResponse>(CompleteDialog, {
+            ...dialogSize('md'),
+            data: { asset },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('assets.complete.done', { code: saved.code });
+      await Promise.all([this.reload(), this.countPending()]);
+    });
   }
 
   /** The tab's count: one row of the pending assets, and the total UC-AST-002 answers. */

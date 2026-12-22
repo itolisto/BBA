@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import type { DteItemMapResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -26,7 +26,7 @@ import {
   dialogSize,
   formatInstant
 } from '@bba/ui';
-import { loadSuppliers } from '@bba/widgets';
+import { loadSuppliers, runFromTrigger } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ifMatch } from '../dte-rules';
@@ -180,6 +180,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         icon="edit"
                         data-testid="map-edit"
                         [label]="'integrations.equivalences.edit' | translate"
+                        [disabled]="editing.running()"
                         (clicked)="edit(map)"
                       />
                       <bba-button
@@ -189,6 +190,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         icon="link_off"
                         data-testid="map-remove"
                         [label]="'integrations.equivalences.remove' | translate"
+                        [disabled]="editing.running()"
                         (clicked)="remove(map)"
                       />
                     </td>
@@ -230,6 +232,8 @@ export class EquivalencesPage implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  /** The rows' actions wait while an equivalence is edited and the list read again. */
+  protected readonly editing = new ActionLock();
   private readonly session = inject(SessionStore);
   private readonly suppliers = inject(SupApi);
   private readonly destroy = inject(DestroyRef);
@@ -299,21 +303,23 @@ export class EquivalencesPage implements OnInit {
   }
 
   /** UC-INT-012 from the list: the stored key's texts are their own keys, so the save finds the same row. */
-  protected async edit(map: DteItemMapResponse): Promise<void> {
-    const data: MapDialogData = {
-      issuerNit: map.issuerNit,
-      description: map.descriptionKey,
-      unit: map.unitKey,
-      current: { version: map.version, productId: map.product.id, factor: map.factor }
-    };
-    const result = await firstValueFrom(
-      this.dialog
-        .open<MapDialog, MapDialogData, DteItemMapResponse | 'conflict' | undefined>(MapDialog, { ...dialogSize('md'), data })
-        .afterClosed()
-    );
-    if (result === 'conflict') this.toast.error('integrations.map.conflict');
-    else if (result) this.toast.success('integrations.map.saved');
-    if (result) await this.reload();
+  protected edit(map: DteItemMapResponse): Promise<void> {
+    return runFromTrigger(this.editing, async () => {
+      const data: MapDialogData = {
+        issuerNit: map.issuerNit,
+        description: map.descriptionKey,
+        unit: map.unitKey,
+        current: { version: map.version, productId: map.product.id, factor: map.factor }
+      };
+      const result = await firstValueFrom(
+        this.dialog
+          .open<MapDialog, MapDialogData, DteItemMapResponse | 'conflict' | undefined>(MapDialog, { ...dialogSize('md'), data })
+          .afterClosed()
+      );
+      if (result === 'conflict') this.toast.error('integrations.map.conflict');
+      else if (result) this.toast.success('integrations.map.saved');
+      if (result) await this.reload();
+    });
   }
 
   /** UC-INT-014: asked first; the list is read again whatever happened. */

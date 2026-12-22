@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { EffectiveRef } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -25,6 +25,7 @@ import {
   dialogSize,
   formatCount
 } from '@bba/ui';
+import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -79,6 +80,7 @@ const ALL = 'todo';
             variant="filled"
             icon="add"
             data-testid="new-class"
+            [disabled]="acting.running()"
             [label]="'inventory.catalogue.newClass' | translate"
             (clicked)="create(null)"
           />
@@ -183,6 +185,7 @@ const ALL = 'todo';
                         variant="outlined"
                         icon="edit"
                         data-testid="edit-class"
+                        [disabled]="acting.running()"
                         [label]="'inventory.catalogue.card.edit' | translate"
                         (clicked)="edit(node)"
                       />
@@ -192,6 +195,7 @@ const ALL = 'todo';
                         variant="outlined"
                         icon="add"
                         data-testid="new-child"
+                        [disabled]="acting.running()"
                         [label]="'inventory.catalogue.card.newChild.' + (node.level + 1) | translate"
                         (clicked)="create(node)"
                       />
@@ -203,6 +207,7 @@ const ALL = 'todo';
                           tone="warn"
                           icon="block"
                           data-testid="deactivate-class"
+                          [disabled]="acting.running()"
                           [label]="'inventory.catalogue.card.deactivate' | translate"
                           (clicked)="setActive(node, false)"
                         />
@@ -211,6 +216,7 @@ const ALL = 'todo';
                           variant="outlined"
                           icon="restart_alt"
                           data-testid="activate-class"
+                          [disabled]="acting.running()"
                           [label]="'inventory.catalogue.card.activate' | translate"
                           (clicked)="setActive(node, true)"
                         />
@@ -300,6 +306,8 @@ export class CataloguePage {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  /** The tree's actions wait while a node is saved and the tree read again. */
+  protected readonly acting = new ActionLock();
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   protected readonly session = inject(SessionStore);
@@ -442,20 +450,24 @@ export class CataloguePage {
   }
 
   /** UC-INV-013: a class, or a family or subfamily under [parent]. */
-  protected async create(parent: CatalogueNode | null): Promise<void> {
-    const saved = await this.open({ node: null, parent });
-    if (!saved) return;
-    this.toast.success(`inventory.catalogue.done.created.${saved.level}`);
-    await this.reload();
-    this.reveal(saved);
+  protected create(parent: CatalogueNode | null): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await this.open({ node: null, parent });
+      if (!saved) return;
+      this.toast.success(`inventory.catalogue.done.created.${saved.level}`);
+      await this.reload();
+      this.reveal(saved);
+    });
   }
 
   /** UC-INV-014. */
-  protected async edit(node: CatalogueNode): Promise<void> {
-    const saved = await this.open({ node, parent: null });
-    if (saved && saved.version !== node.version) this.toast.success('inventory.catalogue.done.saved');
-    // A refused save may have reloaded the node inside the dialog (412): the tree shows what is stored now.
-    await this.reload();
+  protected edit(node: CatalogueNode): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await this.open({ node, parent: null });
+      if (saved && saved.version !== node.version) this.toast.success('inventory.catalogue.done.saved');
+      // A refused save may have reloaded the node inside the dialog (412): the tree shows what is stored now.
+      await this.reload();
+    });
   }
 
   /** UC-INV-014: "Desactivar" (its products keep the class, A2) and "Activar". */

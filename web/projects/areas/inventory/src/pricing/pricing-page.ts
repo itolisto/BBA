@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { BranchPriceResponse, BranchRef, ProductResponse, SalePriceItem, SalePriceListResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError, ActionLock } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -30,7 +30,7 @@ import {
   formatDate,
   formatMoney
 } from '@bba/ui';
-import { canLookUpDimensions } from '@bba/widgets';
+import { canLookUpDimensions, runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { BranchPriceDialog, type BranchPriceDialogData } from './branch-price-dialog';
@@ -393,6 +393,8 @@ export class PricingPage implements OnInit {
   private readonly dim = inject(DimApi);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
+  /** The rows' actions wait while a price is set and the list read again. */
+  protected readonly pricing = new ActionLock();
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   protected readonly origin = inject(OriginNav);
@@ -615,8 +617,20 @@ export class PricingPage implements OnInit {
   /** UC-INV-024: the row's branch price; the list is read again after a change (the margins and the source follow). */
   /** The two actions of a price-list row, in one menu so the rows stay one line tall (INVENTORY-11). */
   protected readonly rowActions = computed<RowMenuItem[]>(() => [
-    { id: 'price', label: this.translate.instant('inventory.pricing.list.setPrice') as string, icon: 'edit', testId: 'set-branch-price' },
-    { id: 'tiers', label: this.translate.instant('inventory.pricing.list.tiers') as string, icon: 'list_alt', testId: 'set-price-tiers' }
+    {
+      id: 'price',
+      label: this.translate.instant('inventory.pricing.list.setPrice') as string,
+      icon: 'edit',
+      testId: 'set-branch-price',
+      disabled: this.pricing.running()
+    },
+    {
+      id: 'tiers',
+      label: this.translate.instant('inventory.pricing.list.tiers') as string,
+      icon: 'list_alt',
+      testId: 'set-price-tiers',
+      disabled: this.pricing.running()
+    }
   ]);
 
   protected onRowAction(item: SalePriceItem, action: string): void {
@@ -624,39 +638,43 @@ export class PricingPage implements OnInit {
     else void this.setTiers(item);
   }
 
-  protected async setPrice(item: SalePriceItem): Promise<void> {
-    // The branch of the answer the row came from: while another branch's list loads, the rows on screen are still this one's.
-    const load = this.load();
-    if (load.state !== 'ready') return;
-    const branch = load.answer.branch;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<BranchPriceDialog, BranchPriceDialogData, BranchPriceResponse>(BranchPriceDialog, {
-          ...dialogSize('md'),
-          data: { branch, item, vatRateBp: load.answer.vatRateBp ?? null, costs: this.costs },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success(saved.belowCost ? 'inventory.pricing.done.priceBelowCost' : 'inventory.pricing.done.price');
-    void this.reload();
+  protected setPrice(item: SalePriceItem): Promise<void> {
+    return runFromTrigger(this.pricing, async () => {
+      // The branch of the answer the row came from: while another branch's list loads, the rows on screen are still this one's.
+      const load = this.load();
+      if (load.state !== 'ready') return;
+      const branch = load.answer.branch;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<BranchPriceDialog, BranchPriceDialogData, BranchPriceResponse>(BranchPriceDialog, {
+            ...dialogSize('md'),
+            data: { branch, item, vatRateBp: load.answer.vatRateBp ?? null, costs: this.costs },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success(saved.belowCost ? 'inventory.pricing.done.priceBelowCost' : 'inventory.pricing.done.price');
+      await this.reload();
+    });
   }
 
   /** UC-INV-025: the product's base and tier prices. */
-  protected async setTiers(item: SalePriceItem): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<PriceTiersDialog, PriceTiersDialogData, ProductResponse>(PriceTiersDialog, {
-          ...dialogSize('md'),
-          data: { product: item.product },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('inventory.pricing.done.tiers');
-    void this.reload();
+  protected setTiers(item: SalePriceItem): Promise<void> {
+    return runFromTrigger(this.pricing, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<PriceTiersDialog, PriceTiersDialogData, ProductResponse>(PriceTiersDialog, {
+            ...dialogSize('md'),
+            data: { product: item.product },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('inventory.pricing.done.tiers');
+      await this.reload();
+    });
   }
 
   /** "Descuentos por segmento" (UC-INV-027, UC-INV-028), its own page since stage 5. */

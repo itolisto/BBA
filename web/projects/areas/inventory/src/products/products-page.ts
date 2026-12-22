@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { ProductResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -30,6 +30,7 @@ import {
   formatMoney,
   formatQuantity
 } from '@bba/ui';
+import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { loadCatalogue } from '../catalogue/item-account-choices';
@@ -93,6 +94,7 @@ const STATES = ['activo', 'inactivo'] as const;
             icon="add"
             data-testid="new-product"
             [label]="'inventory.products.new' | translate"
+            [disabled]="creating.running()"
             (clicked)="create()"
           />
         }
@@ -319,6 +321,8 @@ export class ProductsPage implements OnInit {
   private readonly api = inject(InvApi);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
+  /** Locked from "Nuevo artículo" until the new product's page shows. */
+  protected readonly creating = new ActionLock();
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   protected readonly origin = inject(OriginNav);
@@ -414,19 +418,22 @@ export class ProductsPage implements OnInit {
     void this.router.navigate(['/inventario/articulos/importar']);
   }
 
-  protected async create(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<ProductDialog, ProductDialogData, ProductResponse>(ProductDialog, {
-          ...dialogSize('lg'),
-          data: { product: null },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('inventory.dialog.created');
-    void this.router.navigate(['/inventario/articulos', saved.id]);
+  protected create(): Promise<void> {
+    return runFromTrigger(this.creating, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<ProductDialog, ProductDialogData, ProductResponse>(ProductDialog, {
+            ...dialogSize('lg'),
+            data: { product: null },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('inventory.dialog.created');
+      // Stays locked until the product's page shows.
+      await this.router.navigate(['/inventario/articulos', saved.id]);
+    });
   }
 
   /** The catalogue's nodes for the class filter, by path; the filter keeps working if they cannot be read. */
