@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, un
 import { RouterLink } from '@angular/router';
 import type { BoardResults, Figure, ManagementResponse } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
-import { SessionStore } from '@bba/core';
+import { SessionStore, OriginNav } from '@bba/core';
 import {
   ErrorStateComponent,
   KpiTileComponent,
@@ -10,7 +10,8 @@ import {
   StatusTagComponent,
   TableComponent,
   formatDate,
-  todayInGuatemala
+  todayInGuatemala,
+  InfoTipComponent
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -46,6 +47,7 @@ export function readingKey(figure: string, level: ReturnType<typeof levelOf>): s
 @Component({
   selector: 'bba-management-page',
   imports: [
+    InfoTipComponent,
     ReportHeaderComponent,
     BoardFilterComponent,
     BusinessLineTableComponent,
@@ -64,6 +66,7 @@ export function readingKey(figure: string, level: ReturnType<typeof levelOf>): s
   styleUrl: './management-page.scss'
 })
 export class ManagementPage {
+  protected readonly origin = inject(OriginNav);
   readonly anio = input<string | undefined>();
   readonly mes = input<string | undefined>();
 

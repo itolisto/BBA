@@ -1,3 +1,5 @@
+import { OriginNav } from '@bba/core';
+import { RouterLink } from '@angular/router';
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, input, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
@@ -12,7 +14,8 @@ import {
   SelectComponent,
   SpinnerComponent,
   TableComponent,
-  formatMoney
+  formatMoney,
+  InfoTipComponent
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -38,6 +41,8 @@ const CUSTOM = 'custom';
 @Component({
   selector: 'bba-trial-balance-page',
   imports: [
+    RouterLink,
+    InfoTipComponent,
     ReportHeaderComponent,
     DateInputComponent,
     SelectComponent,
@@ -54,6 +59,7 @@ const CUSTOM = 'custom';
   styleUrl: './trial-balance-page.scss'
 })
 export class TrialBalancePage extends DateRangePage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   readonly nivel = input<string | undefined>();
   /** "Detalle" (`?detalle=todas`): every account, idle ones with zeros (BR-FIN-003); absent for "Con saldo o movimiento". */
   readonly detalle = input<string | undefined>();

@@ -267,7 +267,9 @@ async function monthlyCard(page: Page, browser: Browser): Promise<void> {
 
   // The budget beside the actual: an outlined column of budgeted net sales and a dashed line of the budgeted result, both named.
   const card = page.getByTestId('monthly');
-  await expect(card.locator('.legend')).toHaveText(/Ventas netas\s+Presupuesto ventas\s+Resultado\s+Presupuesto resultado/);
+  await expect(card.locator('.legend')).toHaveText(
+    /Ventas netas\s+Presupuesto ventas\s+Resultado antes de ISR\s+Presupuesto resultado antes de ISR/
+  );
   await expect(card.locator('svg path.line[stroke-dasharray]')).toHaveCount(1);
   expect(await card.locator('svg path.outlined').count()).toBeGreaterThan(0);
   await expect(bands(card)).toHaveCount(answer.months.length);
@@ -288,8 +290,8 @@ async function monthlyCard(page: Page, browser: Browser): Promise<void> {
     'Mes',
     'Ventas netas',
     'Presupuesto ventas',
-    'Resultado',
-    'Presupuesto resultado'
+    'Resultado antes de ISR',
+    'Presupuesto resultado antes de ISR'
   ]);
 
   // Without budget.read the card draws the actual alone (UC-REP-007's `budget` is null, BR-REP-008).
@@ -297,7 +299,7 @@ async function monthlyCard(page: Page, browser: Browser): Promise<void> {
   try {
     await signIn(treasurer, USERS.treasury);
     await treasurer.goto('/tableros/inicio-ejecutivo');
-    await expect(treasurer.getByTestId('monthly').locator('.legend')).toHaveText(/^\s*Ventas netas\s+Resultado\s*$/);
+    await expect(treasurer.getByTestId('monthly').locator('.legend')).toHaveText(/^\s*Ventas netas\s+Resultado antes de ISR\s*$/);
   } finally {
     await treasurer.context().close();
   }

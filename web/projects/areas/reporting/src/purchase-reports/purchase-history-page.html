@@ -40,7 +40,11 @@
           [body]="(search() ? 'reporting.purchaseHistory.emptySearch' : 'reporting.purchaseReports.emptyBody') | translate"
         />
       } @else {
-        <bba-table data-testid="purchase-history" [label]="('reporting.purchaseHistory.title' | translate) + ', ' + rangeText()">
+        <bba-table
+          [stickyFirstColumn]="true"
+          data-testid="purchase-history"
+          [label]="('reporting.purchaseHistory.title' | translate) + ', ' + rangeText()"
+        >
           <thead>
             <tr>
               <th scope="col">{{ 'reporting.purchaseHistory.date' | translate }}</th>
@@ -60,9 +64,13 @@
               <tr [attr.data-number]="row.invoice.number" [attr.data-code]="row.product.code">
                 <td class="cell-nowrap">{{ formatDate(row.invoiceDate) }}</td>
                 <td class="cell-nowrap">
-                  <a class="link mono" data-testid="invoice-link" [routerLink]="['/compras/facturas', row.invoice.id]">{{
-                    row.invoice.number
-                  }}</a>
+                  <a
+                    class="link mono"
+                    data-testid="invoice-link"
+                    [state]="origin.from()"
+                    [routerLink]="['/compras/facturas', row.invoice.id]"
+                    >{{ row.invoice.number }}</a
+                  >
                   <div class="text-caption text-secondary mono">{{ row.invoice.dteSeries }}-{{ row.invoice.dteNumber }}</div>
                 </td>
                 <td class="hide-xs">

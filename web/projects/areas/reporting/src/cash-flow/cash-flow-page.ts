@@ -1,3 +1,4 @@
+import { OriginNav } from '@bba/core';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
@@ -52,6 +53,7 @@ import { CashFlowLinesPanel, type CashFlowLinesData } from './cash-flow-lines-pa
   styleUrl: './cash-flow-page.scss'
 })
 export class CashFlowPage extends MonthsPage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   readonly detalle = input<string | undefined>();
 
   private readonly api = inject(FinApi);

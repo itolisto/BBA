@@ -41,11 +41,12 @@
 
       @if (unclassified() > 0) {
         <bba-banner tone="warning" data-testid="unclassified-warning" class="no-print">
-          {{ 'reporting.cashFlow.unclassifiedWarning' | translate: { amount: formatMoney(unclassified()) } }}
+          {{ 'reporting.cashFlow.unclassifiedWarning' | translate: { amount: 'Q ' + formatMoney(unclassified()) } }}
           <a
             action
             class="map-link"
             data-testid="map-link"
+            [state]="origin.from()"
             routerLink="/tesoreria/rubros-de-flujo"
             [queryParams]="{ vista: 'mapa', filtro: 'sin-rubro' }"
             >{{ 'reporting.cashFlow.openMap' | translate }}</a
@@ -53,7 +54,12 @@
         </bba-banner>
       }
 
-      <bba-table class="statement" data-testid="cash-flow" [label]="('reporting.cashFlow.title' | translate) + ', ' + rangeText()">
+      <bba-table
+        [stickyFirstColumn]="true"
+        class="statement"
+        data-testid="cash-flow"
+        [label]="('reporting.cashFlow.title' | translate) + ', ' + rangeText()"
+      >
         <thead>
           <tr>
             <th scope="col" class="label">{{ 'reporting.common.concept' | translate }}</th>
@@ -69,9 +75,6 @@
           @for (row of rows(); track row.key) {
             <tr [class]="'kind-' + row.kind" [attr.data-key]="row.key">
               <th scope="row" class="label">
-                @if (row.code) {
-                  <span class="mono code">{{ row.code }}</span>
-                }
                 {{ labelKey(row) ? (labelKey(row)! | translate) : row.label }}
               </th>
               @for (cell of row.cells; track $index) {

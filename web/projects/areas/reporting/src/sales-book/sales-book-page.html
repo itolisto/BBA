@@ -54,6 +54,7 @@
         />
       } @else {
         <bba-table
+          [stickyFirstColumn]="true"
           data-testid="sales-book"
           [label]="('reporting.salesBook.title' | translate) + ', ' + periodText()"
           [paged]="!book.whole"
@@ -98,7 +99,9 @@
                 <td class="mono cell-nowrap" data-testid="row-dte">{{ row.dteNumber }}</td>
                 <td class="mono cell-nowrap">
                   @if (canSales) {
-                    <a class="link" data-testid="sale-link" [routerLink]="['/ventas', row.saleId]">{{ row.number }}</a>
+                    <a class="link" data-testid="sale-link" [state]="origin.from()" [routerLink]="['/ventas', row.saleId]">{{
+                      row.number
+                    }}</a>
                   } @else {
                     {{ row.number }}
                   }

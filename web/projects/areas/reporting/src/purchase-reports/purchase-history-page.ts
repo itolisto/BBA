@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { PurchaseHistoryItem } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { errorKey, toApiError } from '@bba/core';
+import { errorKey, toApiError, OriginNav } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -65,6 +65,7 @@ const MAX_Q = 100;
   styleUrl: './purchase-reports.scss'
 })
 export class PurchaseHistoryPage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   readonly desde = input<string | undefined>();
   readonly hasta = input<string | undefined>();
   readonly q = input<string | undefined>();

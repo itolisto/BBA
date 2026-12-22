@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal, viewChild } from '@angular/core';
-import { FileDownload, PageFrame, errorKey, toApiError } from '@bba/core';
-import { ButtonComponent, PageHeaderComponent, StatusTagComponent, ToastService } from '@bba/ui';
+import { FileDownload, PageFrame, type PageOrigin, errorKey, toApiError } from '@bba/core';
+import { ButtonComponent, InfoTipComponent, PageHeaderComponent, ReasonComponent, StatusTagComponent, ToastService } from '@bba/ui';
 import { PrintIssuerComponent } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
 
@@ -26,12 +26,23 @@ export interface CsvRequest {
  */
 @Component({
   selector: 'bba-report-header',
-  imports: [PageHeaderComponent, ButtonComponent, StatusTagComponent, PrintIssuerComponent, TranslatePipe],
+  imports: [
+    PageHeaderComponent,
+    ButtonComponent,
+    InfoTipComponent,
+    ReasonComponent,
+    StatusTagComponent,
+    PrintIssuerComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header class="no-print" [title]="title()" [subtitle]="subtitle()">
+    <bba-page-header class="no-print" [title]="title()" [subtitle]="subtitle()" [back]="back()">
       @if (preliminary() && preliminaryTag()) {
-        <bba-status-tag meta tone="warning" data-testid="preliminary" [label]="'reporting.common.preliminary' | translate" />
+        <span meta class="preliminary">
+          <bba-status-tag tone="warning" data-testid="preliminary" [label]="'reporting.common.preliminary' | translate" />
+          <bba-info-tip text="reporting.common.preliminaryTip" [topic]="'reporting.common.preliminary' | translate" />
+        </span>
       }
       <!-- A screen's own state beside the title (a budget version's status, UC-REP-011). -->
       <ng-container ngProjectAs="[meta]"><ng-content select="[meta]" /></ng-container>
@@ -61,6 +72,11 @@ export interface CsvRequest {
         }
       </div>
     </bba-page-header>
+    @if (needs(); as key) {
+      @if (!csv()) {
+        <bba-reason class="no-print" [text]="key" />
+      }
+    }
     <header class="print-only" data-testid="print-head">
       <bba-print-issuer />
       <p class="report">{{ title() }}</p>
@@ -80,7 +96,10 @@ export interface CsvRequest {
       gap: var(--space-2);
     }
     // The heading is a column: the tag keeps its own width instead of stretching across it.
-    bba-status-tag {
+    .preliminary {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
       align-self: flex-start;
     }
     .print-only {
@@ -105,6 +124,10 @@ export interface CsvRequest {
 export class ReportHeaderComponent {
   readonly title = input.required<string>();
   readonly subtitle = input<string | null>(null);
+  /** The screen the person came from, for a record page (UX-2). */
+  readonly back = input<PageOrigin | null>(null);
+  /** Why the CSV and print are off while no CSV is offered (UX-1): a translation key, shown as a reason line. */
+  readonly needs = input<string | null>(null);
   /** The range or cut-off date in words, for the printed heading. */
   readonly range = input('');
   /** What to download; null while there is nothing to (no account chosen, a range the API would refuse): both actions are off. */

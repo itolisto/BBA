@@ -24,6 +24,7 @@
         <bba-banner tone="info" data-testid="filtered">{{ 'reporting.dimensionFilter.filtered' | translate }}</bba-banner>
       }
       <bba-table
+        [stickyFirstColumn]="true"
         class="statement"
         data-testid="equity-changes"
         [label]="('reporting.equityChanges.title' | translate) + ', ' + rangeText()"

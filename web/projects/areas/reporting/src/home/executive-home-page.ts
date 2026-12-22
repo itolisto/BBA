@@ -2,8 +2,16 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, un
 import { RouterLink } from '@angular/router';
 import type { DashboardResponse, Figure } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
-import { SessionStore } from '@bba/core';
-import { ErrorStateComponent, KpiTileComponent, SpinnerComponent, StatusTagComponent, formatDate, todayInGuatemala } from '@bba/ui';
+import { SessionStore, OriginNav } from '@bba/core';
+import {
+  ErrorStateComponent,
+  KpiTileComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  formatDate,
+  todayInGuatemala,
+  InfoTipComponent
+} from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { BoardFilterComponent } from '../dashboards/board-filter';
@@ -33,6 +41,7 @@ interface Tile {
 @Component({
   selector: 'bba-executive-home-page',
   imports: [
+    InfoTipComponent,
     ReportHeaderComponent,
     BoardFilterComponent,
     BusinessLineTableComponent,
@@ -51,6 +60,7 @@ interface Tile {
   styleUrl: './executive-home-page.scss'
 })
 export class ExecutiveHomePage {
+  protected readonly origin = inject(OriginNav);
   readonly anio = input<string | undefined>();
   readonly mes = input<string | undefined>();
 
