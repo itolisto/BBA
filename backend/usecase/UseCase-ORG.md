@@ -19,7 +19,7 @@ Not written yet, with where each belongs:
 
 | Table | Scope | Holds |
 |---|---|---|
-| `company_profile` | tenant, RLS (owner `org`) | One row per company, unique `tenant_id`: `legal_name` (1 to 200), `trade_name` (optional, 1 to 200), `nit` (digits and an optional final `K`, no leading zero, BR-SUP-007's form), `fiscal_address` (1 to 300), `dte_email` (optional, at most 254), and, designed with UX-28 (not built), `vat_regime` (`GENERAL_12`, `PEQUENO`, `EXENTO`, null) and `isr_regime` (`UTILIDADES`, `OPCIONAL_SIMPLIFICADO`, `EXENTO`, null) with check constraints, standard columns. No row until the first save (UC-ORG-002) |
+| `company_profile` | tenant, RLS (owner `org`) | One row per company, unique `tenant_id`: `legal_name` (1 to 200), `trade_name` (optional, 1 to 200), `nit` (digits and an optional final `K`, no leading zero, BR-SUP-007's form), `fiscal_address` (1 to 300), `dte_email` (optional, at most 254), and, since UX-28 (migration `V20261221110000`), `vat_regime` (`GENERAL_12`, `PEQUENO`, `EXENTO`, null) and `isr_regime` (`UTILIDADES`, `OPCIONAL_SIMPLIFICADO`, `EXENTO`, null) with check constraints, standard columns. No row until the first save (UC-ORG-002) |
 | `fel_establishment` | tenant, RLS (owner `org`) | `code` (integer 1 to 999, unique in the company, never changed), `name` (1 to 120), `address` (1 to 300), `department` (optional, one of `branch.department`'s 22 codes, `UseCase-DIM.md`, "Entities"), `active`, standard columns. Never deleted |
 | `company_export` | tenant, RLS (owner `org`) | One row per export asked for (slice 23d, UC-ORG-005): `job_id` (the `job` of `platform`), `requested_by`, `status` (`PENDING`, `READY`, `FAILED`, `EXPIRED`), and once `READY` the `file_id` on the file store, `sha256`, `size_bytes`, `table_count`, `row_count`, `expires_at` (seven days), `downloaded_count`, standard columns. One `PENDING` per company (a partial unique index). Never deleted; no company data inside. `company_export_guard` keeps the states forward, an expired row without its file and a ready row's file and counts |
 | `job` | tenant, RLS (owner `platform`, ADR-0026) | Read by UC-ORG-008: `type`, `status` (`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`), progress, result, error code and params, the lease. Written by the worker only |
@@ -86,8 +86,8 @@ The endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated request"
 
 | UC | Status |
 |---|---|
-| UC-ORG-001 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): designed 2026-12-21, not built. |
-| UC-ORG-002 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): designed 2026-12-21, not built. |
+| UC-ORG-001 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): backend built 2026-12-21 (`V20261221110000__org_company_regimes`, `CompanyApiTest` TC-ORG-001-06; web adoption pending). |
+| UC-ORG-002 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): backend built 2026-12-21 (`V20261221110000__org_company_regimes`, `CompanyApiTest` TC-ORG-001-06; web adoption pending). |
 | UC-ORG-003 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
 | UC-ORG-004 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
 | UC-ORG-005 | Implemented (backend 2026-12-11, slice 23d; the web the same day). Not measured: the export of a company at production volume (each table streams with a fetch size, so memory does not grow with the company; its time is unmeasured) |

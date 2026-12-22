@@ -79,7 +79,7 @@ internal data class AdvanceRefundRef(
 @Schema(description = "An advance (UC-PAY-027, UC-PAY-028). `payments` and `invoices` only in the answer about one advance")
 internal data class AdvanceResponse(
     val id: UUID,
-    @field:Schema(description = "`ANT-YYYY-NNNNNN` (BR-NUM-002)") val number: String,
+    @field:Schema(description = "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)") val number: String,
     val kind: AdvanceKind,
     val supplier: InvoiceSupplierRef,
     val branch: InvoiceDimensionRef,

@@ -83,7 +83,7 @@ internal enum class AdvanceRefundStatus { CONTABILIZADO, ANULADO }
 @Schema(description = "The advance a refund returns money of (UC-PAY-032)")
 internal data class RefundAdvanceRef(
     val id: UUID,
-    @field:Schema(description = "`ANT-YYYY-NNNNNN`") val number: String,
+    @field:Schema(description = "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)") val number: String,
     val kind: AdvanceKind,
     @field:Schema(description = "Cents: what the advance holds now (BR-PAY-045)") val balance: Long,
 )
@@ -712,7 +712,7 @@ internal class AdvanceRefundController(
     @Parameter(
         name = Q,
         `in` = ParameterIn.QUERY,
-        description = "Part of the RAN number, the advance's ANT number or the bank reference, any case",
+        description = "Part of the RAN number, the advance's ANT or AEM number or the bank reference, any case",
         schema = Schema(type = "string", maxLength = MAX_Q),
     )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))

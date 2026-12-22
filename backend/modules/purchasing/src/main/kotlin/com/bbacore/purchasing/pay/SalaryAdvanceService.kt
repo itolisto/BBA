@@ -38,7 +38,7 @@ import java.util.UUID
  * is an advance of kind `SUELDO` and the employee payment that pays it, written together; the payment is approved, rejected and voided
  * by [EmployeePaymentService], which calls the hooks here. **Lock order of a preparation** (UC-PAY-071): the employee
  * (`Employees.lock`), the branch `FOR SHARE`, payroll's window read (no lock), the bank `FOR SHARE`, the cheque check, the registry's
- * claim, the `ANT` counter, the `PAG` counter, the approval round, then the inserts.
+ * claim, the `AEM` counter, the `PAG` counter, the approval round, then the inserts.
  */
 @Service
 internal class SalaryAdvanceService(
@@ -120,7 +120,7 @@ internal class SalaryAdvanceService(
                 bankReferences.claim(bank.id, kind, it, DocumentRef(DocumentType.SUPPLIER_PAYMENT, paymentId), session.userId)
             }
         }
-        val advanceNumber = numbers.next(AdvanceService.SERIES, command.advanceDate.year)
+        val advanceNumber = numbers.next(AdvanceService.EMPLOYEE_SERIES, command.advanceDate.year)
         val paymentNumber = numbers.next(SupplierPaymentService.SERIES, command.advanceDate.year)
         val round = approvals.submit(Subject(SubjectType.PAYMENT, paymentId), session.userId)
         val advanceId = UuidV7.generate(now)

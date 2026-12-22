@@ -158,7 +158,7 @@ internal class EmployeeAdvanceController(
     @Parameter(
         name = Q,
         `in` = ParameterIn.QUERY,
-        description = "Part of the ANT number, the purpose or the employee's code or name, any case",
+        description = "Part of the ANT or AEM number, the purpose or the employee's code or name, any case",
         schema = Schema(type = "string", maxLength = MAX_Q),
     )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))

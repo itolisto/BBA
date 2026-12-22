@@ -84,7 +84,7 @@ internal class AdvanceController(
     @Parameter(
         name = Q,
         `in` = ParameterIn.QUERY,
-        description = "Part of the ANT number or of the purpose, any case",
+        description = "Part of the ANT or AEM number or of the purpose, any case",
         schema = Schema(type = "string", maxLength = MAX_Q),
     )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
