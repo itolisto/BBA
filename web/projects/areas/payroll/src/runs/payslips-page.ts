@@ -1,11 +1,10 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import type { PayslipsResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import { ButtonComponent, ErrorStateComponent, PageHeaderComponent, SpinnerComponent, formatDate, formatMoney } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { sideOf } from './runs-rules';
 
@@ -30,9 +29,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (slips(); as s) {
-          <bba-page-header [title]="'payroll.payslips.title' | translate: { number: s.number }">
+          <bba-page-header [title]="'payroll.payslips.title' | translate: { number: s.number }" [back]="backTarget()">
             <div actions class="no-print">
-              <bba-button variant="text" icon="arrow_back" [label]="'payroll.payslips.back' | translate" (clicked)="back()" />
               <bba-button
                 variant="filled"
                 icon="print"
@@ -151,7 +149,12 @@ export class PayslipsPage {
   readonly lote = input<string | undefined>();
 
   private readonly api = inject(PrlApi);
-  private readonly router = inject(Router);
+  private readonly origin = inject(OriginNav);
+  private readonly translate = inject(TranslateService);
+  /** "Volver a …": the run the slips were opened from, else the run (UX-2). */
+  protected readonly backTarget = computed(() =>
+    this.origin.back({ url: `/nomina/planillas/${this.id()}`, label: this.translate.instant('payroll.payslips.back') as string })
+  );
   private readonly document = inject(DOCUMENT);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -205,10 +208,6 @@ export class PayslipsPage {
 
   protected money(cents: number): string {
     return formatMoney(cents);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/nomina/planillas', this.id()]);
   }
 
   protected print(): void {

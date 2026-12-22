@@ -1,10 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { PayrollLotResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
-  ButtonComponent,
   CardComponent,
   ErrorStateComponent,
   type KeyValueItem,
@@ -18,6 +17,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { monthTitle } from '../payroll-rules';
 import { LOT_STATUS_TONE, type LotStatus } from '../runs/runs-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; lot: PayrollLotResponse };
@@ -32,7 +32,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   imports: [
     RouterLink,
     PageHeaderComponent,
-    ButtonComponent,
     CardComponent,
     KeyValueComponent,
     TableComponent,
@@ -48,21 +47,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'payroll.lots.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'payroll.lots.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'payroll.lots.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'payroll.lots.title' | translate" [back]="backTarget" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (lot(); as l) {
-          <bba-page-header [title]="l.number" [subtitle]="subtitle(l)">
+          <bba-page-header [title]="l.number" [subtitle]="subtitle(l)" [back]="backTarget">
             <div meta>
               <bba-status-tag data-testid="lot-status" [tone]="tone(l.status)" [label]="'payroll.lots.status.' + l.status | translate" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'payroll.lots.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -70,7 +62,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-card [heading]="'payroll.lots.summary' | translate">
               <bba-key-value data-testid="lot-summary" [items]="summary()" />
               <p class="text-secondary">
-                <a data-testid="lot-run-link" [routerLink]="['/nomina/planillas', l.runId]">{{
+                <a class="link" data-testid="lot-run-link" [routerLink]="['/nomina/planillas', l.runId]" [state]="origin.from()">{{
                   'payroll.lots.openRun' | translate: { number: l.runNumber }
                 }}</a>
               </p>
@@ -169,9 +161,11 @@ export class PayrollLotPage {
   readonly id = input.required<string>();
 
   private readonly api = inject(PrlApi);
-  private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly translate = inject(TranslateService);
 
+  /** "Volver a …": the page the lot was opened from, else the list of lots (UX-2). */
+  protected readonly backTarget = this.origin.back({ url: '/nomina/lotes', label: this.translate.instant('payroll.lots.back') as string });
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly lot = computed(() => {
     const load = this.load();
@@ -217,17 +211,13 @@ export class PayrollLotPage {
     }
   }
 
-  protected back(): void {
-    void this.router.navigate(['/nomina/lotes']);
-  }
-
   protected tone(status: string) {
     return LOT_STATUS_TONE[status as LotStatus];
   }
 
   protected subtitle(lot: PayrollLotResponse): string {
     // The month, the cut and the sequence come from the lot's own fields: its number (LOT-YYYY-NNNNNN) carries none of them.
-    const period = `${lot.periodMonth} · ${this.translate.instant(`payroll.lots.period.${lot.periodKind}`)}`;
+    const period = `${this.translate.instant('payroll.lots.ofRun', { number: lot.runNumber })} · ${monthTitle(this.translate, lot.periodMonth)} · ${this.translate.instant(`payroll.lots.period.${lot.periodKind}`)}`;
     return lot.sequence > 0 ? `${period} · ${this.translate.instant('payroll.lots.complement', { n: lot.sequence })}` : period;
   }
 

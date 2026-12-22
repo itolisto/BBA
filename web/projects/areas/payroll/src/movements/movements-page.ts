@@ -4,13 +4,14 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { MovementItem, MovementResponse, PayrollPeriodResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, type PageOrigin, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -53,6 +54,7 @@ const SIZE = 50;
     ErrorStateComponent,
     FiltersBarComponent,
     PageHeaderComponent,
+    ReasonComponent,
     SelectComponent,
     SpinnerComponent,
     StatusTagComponent,
@@ -65,6 +67,7 @@ const SIZE = 50;
       <bba-page-header
         [title]="'payroll.movements.' + kind + '.title' | translate"
         [subtitle]="'payroll.movements.' + kind + '.subtitle' | translate"
+        [back]="backTarget"
       >
         <div actions>
           @if (canRecord()) {
@@ -80,11 +83,12 @@ const SIZE = 50;
       </bba-page-header>
 
       @if (!canRecord()) {
-        <p class="text-secondary" data-testid="read-only">{{ 'payroll.movements.readOnly' | translate }}</p>
+        <bba-reason data-testid="read-only" text="payroll.movements.readOnly" />
       }
 
       <bba-filters-bar [active]="!!frecuencia()" (clear)="setFrequency(null)">
         <bba-select
+          class="period"
           data-testid="movement-period"
           [label]="'payroll.movements.period' | translate"
           [control]="periodControl"
@@ -113,7 +117,7 @@ const SIZE = 50;
             <bba-empty-state
               icon="groups"
               data-testid="movements-empty"
-              [variant]="frecuencia() ? 'filtered' : 'default'"
+              variant="default"
               [title]="'payroll.movements.' + kind + '.emptyTitle' | translate"
               [body]="'payroll.movements.' + kind + '.emptyBody' | translate"
               (clearFilters)="setFrequency(null)"
@@ -148,14 +152,22 @@ const SIZE = 50;
                     [attr.data-code]="m.employeeCode"
                   >
                     <th scope="row" class="cell-nowrap">
-                      <a class="mono" href="#" data-testid="movement-open" (click)="$event.preventDefault(); open(m)">{{ m.number }}</a>
+                      <a class="link mono" href="#" data-testid="movement-open" (click)="$event.preventDefault(); open(m)">{{
+                        m.number
+                      }}</a>
                       @if (m.status === 'BORRADOR') {
                         <span class="text-caption">{{ 'payroll.movements.draftMark' | translate }}</span>
                       }
                     </th>
                     <td>
                       @if (m.employeeCode) {
-                        <span class="mono">{{ m.employeeCode }}</span>
+                        @if (pendingCode(m.employeeCode)) {
+                          <span class="text-secondary code" data-testid="movement-code-pending">{{
+                            'payroll.movements.codeOnApproval' | translate
+                          }}</span>
+                        } @else {
+                          <span class="mono code">{{ m.employeeCode }}</span>
+                        }
                         <span class="text-secondary">{{ nameOf(m.employeeId) }}</span>
                       } @else {
                         <span class="text-secondary">{{ 'payroll.movements.noEmployee' | translate }}</span>
@@ -175,7 +187,7 @@ const SIZE = 50;
                         @for (action of actionsOf(m); track action) {
                           <bba-button
                             size="sm"
-                            [variant]="action === 'complete' || action === 'correct' ? 'filled' : 'outlined'"
+                            [variant]="action === 'correct' ? 'text' : 'outlined'"
                             [tone]="action === 'discard' || action === 'withdraw' ? 'warn' : 'default'"
                             [attr.data-testid]="'movement-' + action"
                             [label]="'payroll.movements.actions.' + action | translate"
@@ -200,7 +212,7 @@ const SIZE = 50;
         [title]="'payroll.movements.notFoundTitle' | translate"
         [body]="'payroll.movements.notFoundBody' | translate"
       />
-      <a routerLink="/nomina/expedientes">{{ 'payroll.movements.notFoundBack' | translate }}</a>
+      <a class="link" routerLink="/nomina/expedientes">{{ 'payroll.movements.notFoundBack' | translate }}</a>
     }
   `,
   styles: `
@@ -218,6 +230,12 @@ const SIZE = 50;
     }
     .actions-col {
       text-align: end;
+    }
+    .code {
+      display: block;
+    }
+    .period {
+      flex: 1 1 22rem;
     }
     .text-caption {
       display: block;
@@ -243,6 +261,7 @@ export class MovementsPage {
   readonly frecuencia = input<string | undefined>();
 
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(PrlApi);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -301,7 +320,18 @@ export class MovementsPage {
     });
   }
 
+  /** "Volver a Control de personal" only when the list was opened from it (PAY-10); a menu entry has no back otherwise. */
+  protected readonly backTarget = ((): PageOrigin | null => {
+    const target = this.origin.back({ url: '/nomina/personal/control', label: this.translate.instant('payroll.control.title') as string });
+    return target.fromOrigin ? target : null;
+  })();
+
   protected tone = movementTone;
+
+  /** A pending hire has no employee code yet: its slot holds the file's number (GAP-PAY-03). */
+  protected pendingCode(code: string): boolean {
+    return code.startsWith('EXP-');
+  }
 
   protected actionsOf(movement: MovementItem): readonly MovementAction[] {
     return movementActions(movement, { userId: this.session.me()?.user?.id, can: (code) => this.session.can(code) });

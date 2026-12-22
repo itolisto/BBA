@@ -17,7 +17,6 @@ import {
   type SelectOption,
   SelectComponent,
   type ToggleOption,
-  formatDate,
   formatMoney
 } from '@bba/ui';
 import { NO_DIMENSIONS, type DimensionOptions, loadDimensionOptions } from '@bba/widgets';
@@ -36,6 +35,7 @@ import {
   supportRequired,
   toText
 } from './file-change-rules';
+import { missingParameterParams } from '../payroll-rules';
 
 export interface FileChangeDialogData {
   readonly file: LabourFileResponse;
@@ -383,7 +383,7 @@ export class FileChangeDialog implements OnInit {
     } else if (failure.code === 'PRL_LEGAL_PARAMETER_MISSING') {
       this.failure.set({
         key: 'payroll.errors.missingParameter',
-        params: { key: failure.params['key'], date: formatDate(String(failure.params['date'] ?? '')) }
+        params: missingParameterParams(this.translate, failure.params)
       });
     } else if (failure.code === 'PRL_REQUEST_STALE') {
       // The values in force moved since the dialog opened: the person reopens it to see the new ones.

@@ -233,3 +233,14 @@ describe('the detail (UC-PRL-107)', () => {
     ]);
   });
 });
+
+describe('movementFailure for a missing period (GAP-PAY-02)', () => {
+  it("names the period kind of the employee's frequency", () => {
+    expect(movementFailure('PRL_MOVEMENT_PERIOD_CLOSED', { reason: 'NO_PERIOD' }, 'QUINCENAL').key).toBe(
+      'payroll.movements.errors.periodClosed.NO_PERIOD_QUINCENAL'
+    );
+    expect(movementFailure('PRL_MOVEMENT_PERIOD_CLOSED', { reason: 'NO_PERIOD' }, 'MENSUAL').key).toBe(
+      'payroll.movements.errors.periodClosed.NO_PERIOD_MENSUAL'
+    );
+  });
+});

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { RouterLink } from '@angular/router';
 import type { HeldCaseResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -81,7 +81,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <tr data-testid="case-row" [attr.data-code]="held.employeeCode" [attr.data-stage]="held.stage">
                   @if (!runId()) {
                     <td class="cell-nowrap">
-                      <a class="mono" data-testid="case-run-link" [routerLink]="['/nomina/planillas', held.runId]">{{ held.runNumber }}</a>
+                      <a
+                        class="link mono"
+                        data-testid="case-run-link"
+                        [routerLink]="['/nomina/planillas', held.runId]"
+                        [state]="origin.from()"
+                        >{{ held.runNumber }}</a
+                      >
                     </td>
                   }
                   <th scope="row">
@@ -182,7 +188,10 @@ export class HeldCasesPanel {
   /** The holder's own version (a run's): a change reads the list again, since the holder's step moves the cases (the approval sends them). */
   readonly refreshOn = input<number | null>(null);
   readonly changed = output<void>();
+  /** The cases the list holds, after each read (the Autorizaciones page counts what waits). */
+  readonly counted = output<number>();
 
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(PrlApi);
   private readonly session = inject(SessionStore);
   private readonly actionsOf = inject(HeldCaseActions);
@@ -216,6 +225,7 @@ export class HeldCasesPanel {
         })
       );
       this.load.set({ state: 'ready', items: answer.items });
+      this.counted.emit(answer.items.length);
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }

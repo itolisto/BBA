@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { PayrollBatchItem } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   EmptyStateComponent,
@@ -193,16 +193,22 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               @for (batch of items; track batch.lotId ?? batch.runId) {
                 <tr data-testid="batch-row" [attr.data-number]="number(batch)" [attr.data-status]="batch.status">
                   <td class="cell-nowrap">
-                    <a class="mono" data-testid="batch-link" [routerLink]="linkOf(batch)">{{ number(batch) }}</a>
+                    <a class="link mono" data-testid="batch-link" [routerLink]="linkOf(batch)" [state]="origin.from()">{{
+                      number(batch)
+                    }}</a>
                   </td>
                   <td class="cell-nowrap">{{ date(batch.period.start) }} - {{ date(batch.period.end) }}</td>
                   <td class="hide-sm">{{ 'payroll.runs.kind.' + batch.kind | translate }}</td>
                   <td class="cell-nowrap">
                     <bba-status-tag [tone]="tone(batch.status)" [label]="'payroll.batches.status.' + batch.status | translate" />
                     @if (waiting(batch.status) && session.can('payroll.pay')) {
-                      <a class="pay" data-testid="batch-pay" [routerLink]="['/nomina/planillas', batch.runId]">{{
-                        'payroll.batches.pay' | translate
-                      }}</a>
+                      <a
+                        class="link pay"
+                        data-testid="batch-pay"
+                        [routerLink]="['/nomina/planillas', batch.runId]"
+                        [state]="origin.from()"
+                        >{{ 'payroll.batches.pay' | translate }}</a
+                      >
                     }
                   </td>
                   <td class="num">{{ money(batch.netTotal) }}</td>
@@ -260,6 +266,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 })
 export class PayrollBatchesPage implements OnInit {
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(PrlApi);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

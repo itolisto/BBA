@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { FileChangeResponse, LabourFileResponse, PayChangeResponse, StaffDocumentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -135,8 +135,9 @@ const PAGE = 200;
                   <td>{{ 'payroll.requests.types.' + row.type | translate }}</td>
                   <td class="cell-nowrap">
                     <a
-                      class="mono"
+                      class="link mono"
                       data-testid="request-link"
+                      [state]="origin.from()"
                       [routerLink]="['/nomina/expedientes', row.fileId]"
                       [queryParams]="{ vista: view(row) }"
                       >{{ row.code }}</a
@@ -192,6 +193,7 @@ export class PayrollChangesPage implements OnInit {
   /** `?estado=`: the status chips to start with (the "Por atender" line opens it on `PENDIENTE`). */
   readonly estado = input<string | undefined>();
 
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(PrlApi);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);

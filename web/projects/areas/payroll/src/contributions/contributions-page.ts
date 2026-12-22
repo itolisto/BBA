@@ -83,6 +83,10 @@ type Load =
       @default {
         @let due = $any(load()).due;
         @let payments = $any(load()).payments;
+        <h2 class="text-section">{{ 'payroll.contributions.dueTitle' | translate }}</h2>
+        @if (nothingOwed(due)) {
+          <p class="text-secondary" data-testid="due-none">{{ 'payroll.contributions.nothingOwed' | translate }}</p>
+        }
         <bba-table data-testid="due" [label]="'payroll.contributions.dueTitle' | translate">
           <thead>
             <tr>
@@ -122,6 +126,7 @@ type Load =
           </tbody>
         </bba-table>
 
+        <h2 class="text-section">{{ 'payroll.contributions.paymentsTitle' | translate }}</h2>
         @if (payments.length === 0) {
           <bba-empty-state
             icon="payments"
@@ -278,6 +283,10 @@ export class ContributionsPage implements OnInit {
 
   protected date(iso: string): string {
     return formatDate(iso);
+  }
+
+  protected nothingOwed(due: readonly { owed: number; paid: number }[]): boolean {
+    return due.every((item) => item.owed === 0 && item.paid === 0);
   }
 
   protected money(cents: number): string {

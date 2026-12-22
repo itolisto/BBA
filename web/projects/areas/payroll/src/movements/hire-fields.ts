@@ -5,6 +5,7 @@ import {
   DateInputComponent,
   FieldComponent,
   MoneyInputComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SwitchComponent
@@ -38,6 +39,7 @@ import { MOVEMENT_LIMITS } from './movements-rules';
     DateInputComponent,
     FieldComponent,
     MoneyInputComponent,
+    ReasonComponent,
     SelectComponent,
     SwitchComponent,
     TranslatePipe
@@ -326,6 +328,7 @@ import { MOVEMENT_LIMITS } from './movements-rules';
           [hint]="'payroll.movements.fields.employerIgssNumberHint' | translate"
           [control]="form().controls.employerIgssNumber"
         />
+        <bba-reason data-testid="hire-employer-missing" text="payroll.movements.fields.employerMissing" />
       } @else if (employerNumber()) {
         <p class="text-secondary" data-testid="hire-employer-known">
           {{ 'payroll.movements.fields.employerKnown' | translate: { number: employerNumber() } }}

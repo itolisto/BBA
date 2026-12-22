@@ -15,9 +15,9 @@ import {
   DateInputComponent,
   FieldComponent,
   MoneyInputComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
-  formatDate,
   formatMoney
 } from '@bba/ui';
 import { NO_DIMENSIONS, type DimensionOptions, loadDimensionOptions } from '@bba/widgets';
@@ -36,7 +36,8 @@ import {
   SCHEMES,
   WEEKDAYS,
   WORK_CENTRES,
-  employeeCodeValid
+  employeeCodeValid,
+  missingParameterParams
 } from '../payroll-rules';
 
 export interface FileDialogData {
@@ -78,6 +79,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
     DateInputComponent,
     FieldComponent,
     MoneyInputComponent,
+    ReasonComponent,
     SelectComponent,
     TranslatePipe
   ],
@@ -89,13 +91,18 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <div class="form-stack">
+          <h3 class="subheading">{{ 'payroll.dialog.contract' | translate }}</h3>
           <bba-combobox
             data-testid="file-employee"
             [label]="'payroll.fields.employee' | translate"
+            [required]="true"
             [control]="form.controls.employeeId"
             [options]="employees()"
             [hint]="'payroll.dialog.employeeHint' | translate"
           />
+          @if (choicesLoaded() && employees().length === 0) {
+            <bba-reason data-testid="no-free-employees" text="payroll.dialog.noFreeEmployees" />
+          }
           <div class="pair">
             <bba-field
               name="employeeCode"
@@ -174,6 +181,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
             <bba-combobox
               data-testid="file-branch"
               [label]="'payroll.fields.branch' | translate"
+              [hint]="'payroll.dialog.dimensionHint' | translate"
               [control]="form.controls.branchId"
               [options]="dimensions().branches"
             />
@@ -336,6 +344,8 @@ export class FileDialog implements OnInit {
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly employees = signal<ComboOption[]>([]);
+  /** The employees without a file were read (an empty list before that says nothing). */
+  protected readonly choicesLoaded = signal(false);
   protected readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
 
   private readonly options = (prefix: string, values: readonly (string | number)[]): SelectOption[] =>
@@ -438,7 +448,7 @@ export class FileDialog implements OnInit {
     } else if (failure.code === 'PRL_LEGAL_PARAMETER_MISSING') {
       this.failure.set({
         key: 'payroll.errors.missingParameter',
-        params: { key: failure.params['key'], date: formatDate(String(failure.params['date'] ?? '')) }
+        params: missingParameterParams(this.translate, failure.params)
       });
     } else if (failure.code === 'PRL_EMPLOYEE_FILE_EXISTS') {
       const field = String(failure.params['field'] ?? 'employeeId');
@@ -487,6 +497,7 @@ export class FileDialog implements OnInit {
       const [dimensions, employees] = await Promise.all([loadDimensionOptions(this.dim), this.freeEmployees()]);
       this.dimensions.set(dimensions);
       this.employees.set(employees);
+      this.choicesLoaded.set(true);
     } catch (error) {
       const failure = toApiError(error);
       this.failure.set({ key: errorKey(failure.code), params: failure.params });

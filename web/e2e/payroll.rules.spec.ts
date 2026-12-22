@@ -23,7 +23,7 @@ test.describe('UC-PRL-001, UC-PRL-002, UC-PRL-041 Reglas Guatemala', () => {
 
     // 2027 has no minimum wage yet: the screen says which keys a run of that date would refuse.
     await page.getByLabel('Vigentes al').fill('15/01/2027');
-    await expect(page.getByTestId('missing')).toContainText('SALARIO_MINIMO_CE1_NO_AGRICOLA');
+    await expect(page.getByTestId('missing')).toContainText('Salario mínimo no agrícola de la circunscripción 1');
   });
 
   test('TC-PRL-041-05 The provision rates left the policy (T-PRL P2)', async ({ page }) => {
