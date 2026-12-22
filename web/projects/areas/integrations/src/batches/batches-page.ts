@@ -4,13 +4,14 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { DteBatchResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   SortHeaderComponent,
@@ -43,6 +44,7 @@ type Load =
     PageHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     DateInputComponent,
     TableComponent,
@@ -103,10 +105,14 @@ type Load =
           }
         } @else {
           <p class="text-secondary count" data-testid="batch-count">
-            {{ 'integrations.batches.count' | translate: { count: count($any(load()).total) } }}
+            {{
+              ($any(load()).total === 1 ? 'integrations.batches.countOne' : 'integrations.batches.count')
+                | translate: { count: count($any(load()).total) }
+            }}
           </p>
           <bba-table
             data-testid="batches"
+            [stickyFirstColumn]="true"
             [label]="'integrations.batches.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -123,7 +129,10 @@ type Load =
                 <th scope="col" class="num">{{ 'integrations.batch.rows' | translate }}</th>
                 <th scope="col" class="num hide-sm">{{ 'integrations.batch.recorded' | translate }}</th>
                 <th scope="col" class="num hide-sm">{{ 'integrations.batch.discarded' | translate }}</th>
-                <th scope="col" class="num">{{ 'integrations.batch.pending' | translate }}</th>
+                <th scope="col" class="num">
+                  {{ 'integrations.batch.pending' | translate }}
+                  <bba-info-tip text="integrations.batch.tip.pending" [topic]="'integrations.batch.pending' | translate" />
+                </th>
                 <th scope="col" class="num hide-xs">{{ 'integrations.batch.total' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'integrations.batch.importedBy' | translate }}</th>
               </tr>
@@ -133,9 +142,13 @@ type Load =
                 <tr [attr.data-id]="batch.id" data-testid="batch-row">
                   <td class="cell-nowrap">{{ dateTime(batch.createdAt) }}</td>
                   <th scope="row">
-                    <a class="link file" data-testid="batch-link" [routerLink]="['/integraciones/dte-recibidos', batch.id]">{{
-                      batch.fileName
-                    }}</a>
+                    <a
+                      class="link file"
+                      data-testid="batch-link"
+                      [routerLink]="['/integraciones/dte-recibidos', batch.id]"
+                      [state]="origin.from()"
+                      >{{ batch.fileName }}</a
+                    >
                   </th>
                   <td class="cell-nowrap hide-xs" data-testid="batch-period">{{ period(batch) }}</td>
                   <td class="num" data-testid="batch-rows">{{ count(batch.rowCount) }}</td>
@@ -171,10 +184,6 @@ type Load =
     .count {
       margin: 0;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .file {
       overflow-wrap: anywhere;
     }
@@ -194,6 +203,7 @@ export class BatchesPage implements OnInit {
 
   private readonly api = inject(IntApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 

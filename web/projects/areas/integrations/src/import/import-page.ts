@@ -5,10 +5,11 @@ import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import type { DteImportResult, DteRowRequest, ImportDteBatchRequest } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { IdempotencyKey, OriginNav, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
+  ReasonComponent,
   CardComponent,
   type DecimalSeparator,
   FileUploadComponent,
@@ -106,6 +107,7 @@ type AnyRow = PreviewRow | XmlPreviewRow;
     ButtonComponent,
     CardComponent,
     BannerComponent,
+    ReasonComponent,
     SelectComponent,
     FileUploadComponent,
     TableComponent,
@@ -114,11 +116,11 @@ type AnyRow = PreviewRow | XmlPreviewRow;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'integrations.import.title' | translate" [subtitle]="'integrations.import.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'integrations.import.back' | translate" (clicked)="cancel()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [title]="'integrations.import.title' | translate"
+      [subtitle]="'integrations.import.subtitle' | translate"
+      [back]="cameFrom"
+    />
 
     <form class="import" [formGroup]="form" (ngSubmit)="save()" novalidate>
       <bba-card [heading]="'integrations.import.file' | translate">
@@ -260,6 +262,9 @@ type AnyRow = PreviewRow | XmlPreviewRow;
       }
 
       <div class="footer">
+        @if (requests().length === 0 && !saving()) {
+          <bba-reason data-testid="import-block" text="integrations.import.block.noRows" />
+        }
         <bba-button variant="text" [label]="'integrations.common.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
@@ -350,6 +355,12 @@ export class ImportPage {
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly origin = inject(OriginNav);
+  /** "Volver a DTE recibidos (SAT)", or to the page the person came from (UX-2). */
+  protected readonly cameFrom = this.origin.back({
+    url: '/integraciones/dte-recibidos',
+    label: this.translate.instant('integrations.batches.title') as string
+  });
   private key = new IdempotencyKey();
 
   private readonly today = todayInGuatemala();
@@ -464,7 +475,7 @@ export class ImportPage {
   }
 
   protected cancel(): void {
-    if (!this.saving()) void this.router.navigate(['/integraciones/dte-recibidos']);
+    if (!this.saving()) void this.router.navigateByUrl(this.cameFrom.url);
   }
 
   /**
