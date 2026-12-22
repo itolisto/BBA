@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { DimensionValueResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -18,6 +18,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { type DimensionKind, KINDS, nextCode } from './kinds';
 import { ValueActions, loadAll } from './value-actions';
 import { ValueTable } from './value-table';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; values: DimensionValueResponse[] };
 
@@ -51,6 +52,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             icon="add"
             data-testid="new-value"
             [label]="'org.dim.kinds.' + config().key + '.new' | translate"
+            [disabled]="acting.running()"
             (clicked)="create()"
           />
         }
@@ -83,6 +85,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             [canUpdate]="session.can('dimension.update')"
             [canDelete]="session.can('dimension.delete')"
             [busy]="actions.busy()"
+            [locked]="acting.running()"
             (edit)="edit($event)"
             (toggle)="toggle($event)"
             (remove)="remove($event)"
@@ -119,6 +122,7 @@ export class ValuesPage implements OnInit {
   protected readonly inactive = new FormControl(false, { nonNullable: true });
   protected readonly showInactive = computed(() => this.inactivos() === '1');
   protected readonly filtered = computed(() => !!this.q());
+  protected readonly acting = new ActionLock();
   private generation = 0;
 
   constructor() {
@@ -159,18 +163,22 @@ export class ValuesPage implements OnInit {
     this.navigate({ q: null });
   }
 
-  protected async create(): Promise<void> {
-    // The code proposed is the next free one among every value of the kind, inactive ones included.
-    const all = await loadAll(this.api, this.kind()).catch(() => []);
-    if (
-      await this.actions.edit({ config: this.config(), value: null, proposedCode: nextCode(all, this.config().codeLength), region: null })
-    ) {
-      await this.reload();
-    }
+  protected create(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      // The code proposed is the next free one among every value of the kind, inactive ones included.
+      const all = await loadAll(this.api, this.kind()).catch(() => []);
+      if (
+        await this.actions.edit({ config: this.config(), value: null, proposedCode: nextCode(all, this.config().codeLength), region: null })
+      ) {
+        await this.reload();
+      }
+    });
   }
 
-  protected async edit(value: DimensionValueResponse): Promise<void> {
-    if (await this.actions.edit({ config: this.config(), value, proposedCode: null, region: null })) await this.reload();
+  protected edit(value: DimensionValueResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      if (await this.actions.edit({ config: this.config(), value, proposedCode: null, region: null })) await this.reload();
+    });
   }
 
   protected async toggle(value: DimensionValueResponse): Promise<void> {

@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { CashFlowMapRow, CashFlowRubroResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -35,6 +35,7 @@ import {
   unclassifiedCount,
   visibleMapRows
 } from './cash-flow-map-rules';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; rows: CashFlowMapRow[] };
 
@@ -152,6 +153,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       icon="edit"
                       data-testid="map-assign"
                       [label]="(account.own ? 'treasury.flow.map.change' : 'treasury.flow.map.assign') | translate"
+                      [disabled]="acting.running()"
                       (clicked)="assign(account)"
                     />
                     @if (account.own) {
@@ -161,6 +163,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         icon="close"
                         data-testid="map-clear"
                         [label]="'treasury.flow.map.clear' | translate"
+                        [disabled]="acting.running()"
                         (clicked)="clearOwn(account)"
                       />
                     }
@@ -259,6 +262,7 @@ export class MapTab implements OnInit {
   private readonly session = inject(SessionStore);
 
   protected readonly canEdit = computed(() => this.session.can('cash_flow_map.update'));
+  protected readonly acting = new ActionLock();
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly expanded = signal<ReadonlySet<string>>(new Set());
   protected readonly filter = computed<MapFilter>(() => mapFilterOf(this.filtro()));
@@ -344,17 +348,17 @@ export class MapTab implements OnInit {
     this.navigate({ q: null, filtro: null });
   }
 
-  protected assign(account: CashFlowMapRow): void {
-    const data: AssignDialogData = { account, rubros: this.rubros() };
-    this.dialog
-      .open(AssignDialog, { ...dialogSize('sm'), data })
-      .afterClosed()
-      .subscribe((saved?: boolean) => {
-        if (!saved) return;
-        this.toast.success('treasury.flow.map.assigned');
-        void this.reload();
-        this.changed.emit();
-      });
+  protected assign(account: CashFlowMapRow): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const data: AssignDialogData = { account, rubros: this.rubros() };
+      const saved = await firstValueFrom(
+        this.dialog.open<AssignDialog, AssignDialogData, boolean>(AssignDialog, { ...dialogSize('sm'), data }).afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('treasury.flow.map.assigned');
+      this.changed.emit();
+      await this.reload();
+    });
   }
 
   protected clearOwn(account: CashFlowMapRow): void {

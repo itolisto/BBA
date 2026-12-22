@@ -6,6 +6,7 @@
       icon="savings"
       data-testid="edit-reserve"
       [label]="'treasury.projection.reserveAction' | translate"
+      [disabled]="acting.running()"
       (clicked)="editReserve()"
     />
   }
@@ -16,6 +17,7 @@
       icon="add"
       data-testid="new-commitment"
       [label]="'treasury.plan.new' | translate"
+      [disabled]="acting.running()"
       (clicked)="editCommitment(null)"
     />
   }
@@ -99,6 +101,7 @@
               icon="savings"
               data-testid="define-reserve"
               [label]="'treasury.projection.defineReserve' | translate"
+              [disabled]="acting.running()"
               (clicked)="editReserve()"
             />
           }
@@ -240,6 +243,7 @@
                       icon="event"
                       data-testid="move-date"
                       [label]="'treasury.projection.moveDate' | translate"
+                      [disabled]="acting.running()"
                       (clicked)="moveDate(item)"
                     />
                   }
@@ -303,6 +307,7 @@
                     icon="edit"
                     data-testid="edit-commitment"
                     [ariaLabel]="'treasury.plan.edit' | translate: { name: c.description }"
+                    [disabled]="acting.running()"
                     (clicked)="editCommitment(c)"
                   />
                   <bba-button
@@ -310,6 +315,7 @@
                     icon="task_alt"
                     data-testid="fulfil-commitment"
                     [ariaLabel]="'treasury.plan.fulfil' | translate: { name: c.description }"
+                    [disabled]="acting.running()"
                     (clicked)="closeCommitment(c, 'CUMPLIDO')"
                   />
                   <bba-button
@@ -317,6 +323,7 @@
                     icon="cancel"
                     data-testid="cancel-commitment"
                     [ariaLabel]="'treasury.plan.cancelAction' | translate: { name: c.description }"
+                    [disabled]="acting.running()"
                     (clicked)="closeCommitment(c, 'CANCELADO')"
                   />
                 </td>

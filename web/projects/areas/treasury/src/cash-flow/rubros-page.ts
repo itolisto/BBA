@@ -36,7 +36,7 @@ const ROUTE = '/tesoreria/rubros-de-flujo';
           @if (view() === 'map') {
             <bba-map-tab [rubros]="rubros()" [q]="q()" [filtro]="filtro()" (changed)="reload()" />
           } @else {
-            <bba-rubros-tab [rubros]="rubros()" (saved)="reload()" />
+            <bba-rubros-tab [rubros]="rubros()" [reload]="readAgain" />
           }
         }
       }
@@ -84,6 +84,9 @@ export class RubrosPage implements OnInit {
     ];
     return links;
   });
+
+  /** For the rubros tab, which holds its buttons until the catalogue is read again. */
+  protected readonly readAgain = (): Promise<void> => this.reload();
 
   ngOnInit(): void {
     void this.reload();
