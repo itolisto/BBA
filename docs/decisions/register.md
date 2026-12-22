@@ -17,7 +17,7 @@ Sources are under `docs/decisions/sources/` unless a path says otherwise. Built 
 | The standing decision of 2026-12-11 | its wording, scope and exclusions |
 | R-1..R-23, N-1..N-22, Q, F | the V231 review's conflicts, new features and gates |
 | V270:Q-A..Q-D, R-24..R-51, N-23..N-50 | the V270 review's gates, conflicts and new features |
-| UX-1..UX-39 | the UX audit of 2026-12-21 |
+| UX-1..UX-48 | the UX audit of 2026-12-21 |
 | G | the V231 parity gaps |
 | Slice lists | each list's numbered decisions and conflicts (`<list>:Decision N`) |
 | V136 plan sections | "plan §5x" references |
@@ -669,6 +669,15 @@ The review is `docs/reviews/2026-12-21-ux-audit.md` (themes 1-12 and the finding
 | UX-37 | 2026-12-21 | Two ways to open a labour file (Abrir expediente, Registrar alta) | Altas is the path / keep both | **Altas is the path**; Expedientes links to it instead of its own create button | user (chat) | PAY | people |
 | UX-38 | 2026-12-21 | Casos retenidos: own entry or only from Autorizaciones | keep + badge / only from Autorizaciones | **Keep its entry; its count shows in Por atender** | user (chat) | — | people |
 | UX-39 | 2026-12-21 | The ~190 findings with a single proposed fix or a recommended option | accept recommendations / review by area / high impact only | **Accept each finding's recommended fix**, adjusted to UX-1..UX-38; the few in conflict are listed in the review for the user; each wave is reviewed on its screenshots | user (chat) | the build | review |
+| UX-40 | 2026-12-21 | Which modules are navy (UX-5) | — | **The boards and the Cuentas por cobrar group navy; every other module light** (suppliers, customers, stock adjustments and Cajas turn light) | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | ADR-0024 amendment | `ux-audit/prep` |
+| UX-41 | 2026-12-21 | The single name of each screen whose menu label differs from its title (UX-3; 39 entries, 6 boards without a title) | — | **The researcher's proposed name for each**, the old label kept as a search keyword | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | menu and titles | `ux-audit/prep` |
+| UX-42 | 2026-12-21 | How the Por atender badge counts and loads (UX-4) | — | **Actionable lines only** (not DTE alerts or low stock), on the group header, loaded lazily and refreshed on Por atender and every few minutes | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | ADR-0028 amendment | `ux-audit/prep` |
+| UX-43 | 2026-12-21 | UX-21 assumed 'Lotes de nómina' was only in Tesorería; it is in both groups today | — | **Leave it in both groups**, as today | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | — | `ux-audit/prep` |
+| UX-44 | 2026-12-21 | Where the received-DTE inbox and equivalences go (UX-27) | — | **Integraciones** | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | menu | `ux-audit/prep` |
+| UX-45 | 2026-12-21 | Does Dimensiones move with Cajas to Configuración (UX-23) | — | **No; only Cajas moves** | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | menu | `ux-audit/prep` |
+| UX-46 | 2026-12-21 | How the Bandeja de Tesorería is limited (UX-22) | — | **Its menu entry and route need payment.read**; no profile changes | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | menu | `ux-audit/prep` |
+| UX-47 | 2026-12-21 | UX-37 would remove the only way to load an existing employee's file (UC-PRL-003) | — | **'Registrar alta' for new hires; 'Abrir expediente' stays for existing employees**, each explained | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | use case | `ux-audit/prep` |
+| UX-48 | 2026-12-21 | What 'both Resultados' means on the boards (UX-9) | — | **Labels only**, no new fields | Claude's rec., provisional (user pre-authorised recommendations, 2026-12-21) | — | `ux-audit/prep` |
 
 ## G: the V231 parity gaps
 
