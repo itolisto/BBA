@@ -221,6 +221,31 @@ class StockAdjustmentApprovalApiTest : AbstractApiTest() {
         assertEquals(2_000L to 1L, c.balance(cheap))
     }
 
+    /** BR-APR-008: the list and the page mark what segregation bars the session from, and the server still refuses. */
+    @Test
+    fun `TC-INV-030-05 barred marks the adjustments the session requested and still refuses them`() {
+        val c = company()
+        val p = c.stocked()
+        val own = c.exit(p, by = c.approver)
+        val theirs = c.exit(p)
+        val role = {
+            by: TestClient,
+            id: String,
+            ->
+            by.get(ADJUSTMENTS).read<List<String?>>("$.items[?(@.id == '$id')].barred.role").singleOrNull()
+        }
+
+        assertEquals("SUBMITTER", role(c.approver, own), "the approver requested it")
+        assertNull(role(c.approver, theirs))
+        assertNull(role(c.admin, own), "another approver may decide it")
+        assertNull(role(c.accountant, own), "without the approving permission the mark is the permission's, not this field's")
+        c.approver.get("$ADJUSTMENTS/$own").andExpect(jsonPath("$.barred.role").value("SUBMITTER"))
+        c.approve(own, by = c.approver).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        c.reject(own, by = c.approver).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        c.approve(theirs).andExpect(status().isOk)
+        assertNull(role(c.approver, theirs), "a decided adjustment waits for nothing")
+    }
+
     @Test
     fun `TC-INV-033-05 the requester cannot approve`() {
         val c = company()

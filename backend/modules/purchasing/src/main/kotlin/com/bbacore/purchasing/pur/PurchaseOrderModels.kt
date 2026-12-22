@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pur
 
+import com.bbacore.approval.api.Barred
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
 import io.swagger.v3.oas.annotations.media.Schema
@@ -227,6 +228,12 @@ internal data class PurchaseOrderResponse(
     val updatedBy: UUID?,
     @field:Schema(description = "The number of the approved revision its content is (BR-PUR-010); 0, the original") val revisionNo: Int = 0,
     @field:Schema(description = "The number of its pending revision (BR-PUR-010), or null") val pendingRevision: Int? = null,
+    @field:Schema(
+        description =
+            "BR-APR-008: while it waits for a decision the session holds the permission for, the role that bars the session from " +
+                "giving it (BR-APR-002); null otherwise",
+    )
+    val barred: Barred? = null,
     val lines: List<OrderLineView>? = null,
     @field:Schema(description = "The supplier invoices that bill it, voided ones included, newest first") val invoices:
         List<OrderInvoiceView>? = null,

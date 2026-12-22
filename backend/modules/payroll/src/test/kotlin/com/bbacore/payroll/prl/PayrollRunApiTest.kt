@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.sql.SQLException
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -4320,6 +4321,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         listOf(preparer, reviewer, approver, makerId).forEach { assertEquals(0L, lots(it).count) }
         assertEquals(1L, lots(seventh).count)
         assertEquals(1L, lots(seventh).waiting)
+        // UC-REP-004's `oldest`: the lot waits since its run's approval (today); nothing is counted for the run's own people.
+        assertEquals(LocalDate.of(2026, 12, 1), lots(seventh).oldest)
+        assertNull(lots(preparer).oldest)
         // Another company's lots are never counted.
         val other = Company()
         assertEquals(0L, tenantTx.execute(other.tenant) { lotsToPay.count(seventh) }!!.waiting)
@@ -4347,6 +4351,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         // A case with the accountant: counted for the accountants who are neither the sender nor a maker.
         assertEquals(1L, cases(reviewer).count)
         assertEquals(1L, cases(accountant).count)
+        // UC-REP-004's `oldest` (UX-4): the case waits since it was sent; null where the person may take none.
+        assertEquals(LocalDate.of(2026, 12, 1), cases(accountant).oldest)
+        assertNull(cases(sender).oldest)
         assertEquals(0L, cases(sender).count)
         assertEquals(0L, cases(preparer).count)
         assertEquals(0L, cases(accountant, answer = false).count)
@@ -4355,6 +4362,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         // Answered, it waits for the manager: not the one who held it, nor who answered it, nor the reviewer.
         val manager = UUID.randomUUID()
         assertEquals(1L, cases(manager).count)
+        assertEquals(LocalDate.of(2026, 12, 1), cases(manager).oldest, "waiting since the accountant's answer")
         assertEquals(0L, cases(sender).count)
         assertEquals(0L, cases(answerer).count)
         assertEquals(0L, cases(manager, release = false).count)

@@ -3,6 +3,7 @@ package com.bbacore.purchasing.pay
 import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.PendingCount
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.openedOn
 import com.bbacore.ledger.api.CheckSeverity
 import com.bbacore.ledger.api.CloseCheck
 import com.bbacore.ledger.api.PeriodCloseChecks
@@ -100,12 +101,12 @@ internal class WaitingInvoices(
                 }.list()
                 .toMap()
         val current = rounds.mapNotNull { round -> invoices[round.subject.id]?.takeIf { it.roundId == round.roundId }?.let { round to it } }
-        return PendingCount(
-            count =
-                current.count { (round, invoice) ->
-                    round.barredAs == null && invoice.recorder != actor && !invoice.orderUnderRevision
-                },
-            waiting = current.size,
+        val mine = current.filter { (round, invoice) -> round.barredAs == null && invoice.recorder != actor && !invoice.orderUnderRevision }
+        return PendingCount(count = mine.size, waiting = current.size).since(
+            mine
+                .minOfOrNull { (round, _) ->
+                    round.openedAt
+                }?.let(::openedOn),
         )
     }
 }

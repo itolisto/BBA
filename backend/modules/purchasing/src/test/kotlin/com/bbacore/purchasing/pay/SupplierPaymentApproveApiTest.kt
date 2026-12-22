@@ -60,6 +60,25 @@ class SupplierPaymentApproveApiTest : AbstractApiTest() {
         assertEquals(PendingCount(0, 0), d.pendingFor(preparer))
     }
 
+    /** BR-APR-008: the list and the page mark the payment the session prepared, and the server still refuses it (UC-PAY-006). */
+    @Test
+    fun `TC-PAY-006-07 barred marks the payments the session prepared and still refuses them`() {
+        val d = desk()
+        val invoice = d.invoiceOf(50_000)
+        val preparer = d.person(PAY_READ, PAY_PREPARE, PAY_APPROVE)
+        val reader = d.person(PAY_READ)
+        val payment = d.prepare(d.body(listOf(invoice to 10_000L)), by = preparer).andExpect(status().isCreated).read<String>("$.id")
+        val role = { by: TestClient -> by.get(PAYMENTS).read<List<String?>>("$.items[?(@.id == '$payment')].barred.role").singleOrNull() }
+
+        assertEquals("SUBMITTER", role(preparer))
+        assertNull(role(d.manager), "another approver may decide it")
+        assertNull(role(reader), "no permission to approve: the permission's reason, not this field's")
+        assertEquals("SUBMITTER", preparer.get("$PAYMENTS/$payment").read<String>("$.barred.role"))
+        assertEquals("SUBMITTER", d.approve(payment, by = preparer).refused(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
+        d.approve(payment, by = d.manager).andExpect(status().isOk)
+        assertNull(role(preparer), "an approved payment waits for nothing")
+    }
+
     private fun desk(years: List<Int>? = null): PaymentDesk {
         val signer = { tenant: UUID, permissions: Array<out String> -> signedIn(tenant, *permissions) }
         val c = if (years == null) PayCompany(clock, signer) else PayCompany(clock, signer, years = years)

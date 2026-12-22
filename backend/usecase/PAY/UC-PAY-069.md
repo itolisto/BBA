@@ -15,7 +15,7 @@
 
 **Rules:** BR-PAY-044, BR-APR-008
 
-**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; not built; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
+**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; backend built 2026-12-21 (track `api-queues`), web adoption pending; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
 
 **Counts:** none.
 
@@ -39,3 +39,4 @@
 |---|---|---|---|---|---|---|
 | TC-PAY-069-01 | The list by status and text, with who prepared and who decided; an invalid sort and a reader without the permission | A payment prepared, then approved | `GET` | `200`, `400`, `403` | `preparedBy`, `decidedBy`, `SORT_FIELD_INVALID` | api |
 | TC-PAY-069-02 | On screen: the employee payments' list (slice W2) | The administrator | "Pagos a empleados"; a search that matches nothing | The list with its status chips; the filtered empty state | The chips, the message | e2e |
+| TC-PAY-069-03 | An employee payment the session prepared | A payment to an employee prepared by a holder of `payment.approve` | The list and the page as the preparer, another approver and a preparer without the code; the preparer approves | `SUBMITTER` for the preparer only; `422 APR_SEGREGATION_OF_DUTIES` | An approved payment is not marked | api |

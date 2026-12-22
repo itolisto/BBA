@@ -109,7 +109,7 @@ internal class CustomerController(
                 .map { value -> CustomerStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
                 .toSet()
         val segments = list.filter(SEGMENT).onEach { if (it !in SEGMENTS) throw invalid(SEGMENT) }.toSet()
-        return customers.list(list, CustomerFilter(text, statuses, segments), session.permissions)
+        return customers.list(list, CustomerFilter(text, statuses, segments), session)
     }
 
     @RequiresPermission(CliPermissions.CUSTOMER_READ)
@@ -118,7 +118,7 @@ internal class CustomerController(
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<CustomerResponse> = answer(customers.get(uuid(id), session.permissions))
+    ): ResponseEntity<CustomerResponse> = answer(customers.get(uuid(id), session))
 
     @RequiresPermission(CliPermissions.CUSTOMER_CREATE)
     @PostMapping

@@ -200,6 +200,31 @@ class BudgetDecisionApiTest : BudgetApiBase() {
         assertEquals("BORRADOR", c.status(id))
     }
 
+    /** BR-APR-008: the year's list marks the version the session submitted, and the server still refuses it (UC-REP-010). */
+    @Test
+    fun `TC-REP-010-06 barred marks the version the session submitted and still refuses it`() {
+        val c = Company()
+        val u = c.person("budget.read", "budget.prepare", "budget.approve")
+        val id = c.draft(u, SALES to 12_000)
+        val role = { who: Person ->
+            who.client
+                .get(PATH, "year" to YEAR.toString())
+                .ok()
+                .read<List<String?>>("$.items[?(@.id == '$id')].barred.role")
+                .singleOrNull()
+        }
+        assertNull(role(u), "a draft waits for no decision")
+        c.submitted(u, id).ok()
+
+        assertEquals("SUBMITTER", role(u))
+        assertNull(role(c.person(*approver)), "another approver may decide it")
+        assertNull(role(c.person("budget.read", "budget.prepare")), "no approving code: the permission's reason, not this field's")
+        c.approved(u, id).andExpect(status().isUnprocessableContent).andExpect(jsonPath("$.code").value("APR_SEGREGATION_OF_DUTIES"))
+        c.rejected(u, id).andExpect(status().isUnprocessableContent).andExpect(jsonPath("$.code").value("APR_SEGREGATION_OF_DUTIES"))
+        c.approved(c.person(*approver), id).ok()
+        assertNull(role(u), "an approved version waits for nothing")
+    }
+
     // ---- UC-REP-015 ---------------------------------------------------------------------------------------------------------------
 
     @Test

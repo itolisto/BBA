@@ -102,7 +102,7 @@ internal class SalaryAdvanceController(
         val command = parse(body)
         return idempotency
             .run(key, "POST", SALARY_ADVANCES, body, session.userId) {
-                val created = payments.get(salary.prepare(command, session))
+                val created = payments.get(salary.prepare(command, session), session)
                 Created(
                     201,
                     mapOf(

@@ -1,5 +1,6 @@
 package com.bbacore.partners.sup
 
+import com.bbacore.approval.api.Barred
 import com.bbacore.audit.api.NamedPerson
 import com.bbacore.org.api.BankInstitutions
 import com.bbacore.partners.api.SupplierAccount
@@ -321,6 +322,10 @@ internal data class SupplierResponse(
     val stoppedAt: Instant?,
     val stoppedBy: UUID?,
     val round: SupplierRound,
+    @field:Schema(
+        description = "BR-APR-008: why segregation of duties keeps the session from deciding this supplier; null when it does not",
+    )
+    val barred: Barred?,
     @field:Schema(
         description = "When the open round was submitted: how long the supplier has waited for a decision; null when no round is open",
     )

@@ -4,6 +4,7 @@ import com.bbacore.auth.api.GrantHolder
 import com.bbacore.auth.api.UserGrants
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import java.util.UUID
 
@@ -42,4 +43,18 @@ internal class AuthUserGrants(
             .param("tenant", TenantContext.require())
             .query { rs, _ -> GrantHolder(rs.getObject("id", UUID::class.java), rs.getString("name"), rs.getString("email")) }
             .list()
+
+    /** The company's profiles (tens), each probed in `profile_permission`'s primary key (tenant, profile, permission). */
+    override fun grantedByActiveProfiles(permissions: Collection<String>): Set<String> {
+        if (permissions.isEmpty()) return emptySet()
+        return jdbc
+            .sql(
+                "SELECT DISTINCT pp.permission FROM profile p JOIN profile_permission pp ON pp.tenant_id = p.tenant_id " +
+                    "AND pp.profile_id = p.id WHERE p.tenant_id = :tenant AND p.active AND pp.permission = ANY(:permissions)",
+            ).param("tenant", TenantContext.require())
+            .param("permissions", SqlArrayValue("text", *permissions.toSet().toTypedArray()))
+            .query { rs, _ -> rs.getString(1) }
+            .list()
+            .toSet()
+    }
 }

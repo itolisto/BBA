@@ -108,7 +108,7 @@ internal class SupplierController(
                 }.toSet()
         val origins = list.filter(ORIGIN)
         if (origins.size > 1 || origins.any { it !in SupplierField.ORIGIN.allowed }) throw invalid(ORIGIN)
-        return suppliers.list(list, SupplierFilter(text, statuses, origins.singleOrNull()), session.permissions)
+        return suppliers.list(list, SupplierFilter(text, statuses, origins.singleOrNull()), session)
     }
 
     @RequiresPermission(SupPermissions.SUPPLIER_READ)
@@ -118,7 +118,7 @@ internal class SupplierController(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<SupplierResponse> {
-        val supplier = suppliers.get(uuid(id), session.permissions)
+        val supplier = suppliers.get(uuid(id), session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(supplier.version)).body(supplier)
     }
 

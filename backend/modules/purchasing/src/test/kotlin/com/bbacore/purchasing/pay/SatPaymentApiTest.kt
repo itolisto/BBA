@@ -584,6 +584,25 @@ class SatPaymentApiTest : AbstractApiTest() {
         d.satApprove(id).andExpect(status().isOk)
     }
 
+    /** BR-APR-008: the list and the page mark the payment the session prepared, and the server still refuses it (UC-PAY-018). */
+    @Test
+    fun `TC-PAY-018-06 barred marks the payments the session prepared and still refuses them`() {
+        val d = desk()
+        d.withheld(d.isrSupplier())
+        val preparer = d.person(PAY_READ, PAY_PREPARE, PAY_APPROVE)
+        val id = d.satPrepared(by = preparer)
+        val role = { by: TestClient -> by.get(sat).read<List<String?>>("$.items[?(@.id == '$id')].barred.role").singleOrNull() }
+
+        assertEquals("SUBMITTER", role(preparer))
+        assertNull(role(d.manager), "another approver may decide it")
+        assertNull(role(d.reader), "no permission to approve: the permission's reason, not this field's")
+        assertEquals("SUBMITTER", preparer.get("$sat/$id").read<String>("$.barred.role"))
+        d.satApprove(id, by = preparer).refused(422, "APR_SEGREGATION_OF_DUTIES")
+        d.satReject(id, by = preparer).refused(422, "APR_SEGREGATION_OF_DUTIES")
+        d.satApprove(id).andExpect(status().isOk)
+        assertNull(role(preparer), "an approved payment waits for nothing")
+    }
+
     @Test
     fun `TC-PAY-021-04 wrong status, stale and missing version, another company, no permission`() {
         val d = desk()

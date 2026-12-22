@@ -106,12 +106,25 @@ internal data class PendingLine(
                 "the month to close, when its count is 1; else null",
     )
     val since: LocalDate?,
+    @field:Schema(
+        description =
+            "The date the oldest counted item has waited since (an approval line: its round's submission; else the document's own " +
+                "date), in the company's zone; null when nothing is counted and on PERIOD_CLOSE_DUE, DTE_ALERTS and " +
+                "LOW_STOCK (UX-4, SHELL-10)",
+    )
+    val oldest: LocalDate?,
     @field:Schema(description = "DTE_ALERTS: the batches with alerts, newest import first, at most 5; else null")
     val batches: List<PendingBatch>?,
 )
 
 @Schema(description = "UC-REP-004: the lines the session may act on, in a fixed order, zero counts included")
 internal data class PendingResponse(
+    @field:Schema(
+        description =
+            "The sum of `count` over the lines that are work to decide or do: every line but DTE_ALERTS, LOW_STOCK and " +
+                "SALE_FEL_REJECTED, which are windows of warnings (UX-4); the badge of the rail",
+    )
+    val total: Long,
     val lines: List<PendingLine>,
 )
 
@@ -133,7 +146,7 @@ internal class PendingService(
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun pending(session: CurrentSession): PendingResponse {
         val shown = PendingKind.entries.filter { session.may(it.part) }.toSet()
-        if (shown.isEmpty()) return PendingResponse(emptyList())
+        if (shown.isEmpty()) return PendingResponse(0, emptyList())
         val today = BusinessDate.today(clock)
         val engine = ROUND_LINES.filterKeys { it in shown }
         // UC-REP-004 (V338 HR-3): the payroll-change line also counts the file-change requests' rounds (BR-PRL-078).
@@ -150,58 +163,60 @@ internal class PendingService(
         val sales = if (shown.any { it in SALE_LINES }) saleCounts(today) else null
         val dte = if (PendingKind.DTE_ALERTS in shown) dteAlerts.byBatch() else null
 
-        fun round(count: PendingCount) = count.count.toLong() to count.waiting.toLong()
+        fun line(
+            kind: PendingKind,
+            count: Long,
+            waiting: Long?,
+            oldest: LocalDate?,
+            since: LocalDate? = null,
+            batches: List<PendingBatch>? = null,
+        ) = PendingLine(kind, count, waiting, since, oldest, batches)
+
+        fun round(
+            kind: PendingKind,
+            count: PendingCount,
+        ) = line(kind, count.count.toLong(), count.waiting.toLong(), count.oldest)
+
         val lines =
             shown.sortedBy { it.ordinal }.map { kind ->
                 when (kind) {
                     in ROUND_LINES -> {
                         val (type, step) = ROUND_LINES.getValue(kind)
-                        val (count, waiting) = round(rounds.pending(type, step))
+                        val counted = rounds.pending(type, step)
                         if (kind == PendingKind.PAYROLL_CHANGE_APPROVAL) {
                             val documents = staffDocuments.count(session.userId)
-                            val (changes, changesWaiting) = round(rounds.pending(SubjectType.PAYROLL_FILE_CHANGE, step))
-                            PendingLine(kind, count + documents.count + changes, waiting + documents.waiting + changesWaiting, null, null)
+                            val changes = rounds.pending(SubjectType.PAYROLL_FILE_CHANGE, step)
+                            line(
+                                kind,
+                                counted.count + documents.count + changes.count,
+                                counted.waiting + documents.waiting + changes.waiting,
+                                listOfNotNull(counted.oldest, documents.oldest, changes.oldest).minOrNull(),
+                            )
                         } else {
-                            PendingLine(kind, count, waiting, null, null)
+                            round(kind, counted)
                         }
                     }
-                    PendingKind.PURCHASE_ORDER_REVIEW -> {
-                        val (count, waiting) = round(checkNotNull(purchaseOrders).review)
-                        PendingLine(kind, count, waiting, null, null)
-                    }
-                    PendingKind.PURCHASE_ORDER_AUTHORIZATION -> {
-                        val (count, waiting) = round(checkNotNull(purchaseOrders).authorization)
-                        PendingLine(kind, count, waiting, null, null)
-                    }
+                    PendingKind.PURCHASE_ORDER_REVIEW -> round(kind, checkNotNull(purchaseOrders).review)
+                    PendingKind.PURCHASE_ORDER_AUTHORIZATION -> round(kind, checkNotNull(purchaseOrders).authorization)
                     PendingKind.PURCHASE_ORDER_REVISION -> {
                         val p = session.permissions
-                        val (count, waiting) =
-                            round(
-                                orders.revisions(
-                                    session.userId,
-                                    mayReview = RepCodes.PURCHASE_ORDER_REVIEW in p,
-                                    mayApprove = RepCodes.PURCHASE_ORDER_APPROVE in p,
-                                    mayApproveUnlimited = RepCodes.PURCHASE_ORDER_APPROVE_UNLIMITED in p,
-                                ),
-                            )
-                        PendingLine(kind, count, waiting, null, null)
+                        round(
+                            kind,
+                            orders.revisions(
+                                session.userId,
+                                mayReview = RepCodes.PURCHASE_ORDER_REVIEW in p,
+                                mayApprove = RepCodes.PURCHASE_ORDER_APPROVE in p,
+                                mayApproveUnlimited = RepCodes.PURCHASE_ORDER_APPROVE_UNLIMITED in p,
+                            ),
+                        )
                     }
-                    PendingKind.SUPPLIER_INVOICE_AUTHORIZATION -> {
-                        val (count, waiting) = round(invoices.toAuthorize(session.userId))
-                        PendingLine(kind, count, waiting, null, null)
-                    }
-                    PendingKind.CASH_CLOSE_REVIEW -> {
-                        val (count, waiting) = cashReviews(session.userId)
-                        PendingLine(kind, count, waiting, null, null)
-                    }
-                    PendingKind.PAYROLL_NOVELTIES_TO_VALIDATE -> {
-                        val (count, waiting) = noveltiesToValidate(session.userId)
-                        PendingLine(kind, count, waiting, null, null)
-                    }
+                    PendingKind.SUPPLIER_INVOICE_AUTHORIZATION -> round(kind, invoices.toAuthorize(session.userId))
+                    PendingKind.CASH_CLOSE_REVIEW -> cashReviews(kind, session.userId)
+                    PendingKind.PAYROLL_NOVELTIES_TO_VALIDATE -> noveltiesToValidate(kind, session.userId)
                     PendingKind.PAYROLL_LOT_TO_PAY -> {
                         // UC-REP-004 (RUN-1): the lots to pay; counted for the person who is none of the run's people (BR-PRL-040).
                         val counted = lotsToPay.count(session.userId)
-                        PendingLine(kind, counted.count, counted.waiting, null, null)
+                        line(kind, counted.count, counted.waiting, counted.oldest)
                     }
                     PendingKind.PAYROLL_HELD_CASE -> {
                         // UC-REP-004 (RUN-1): the cases to answer (`payroll.review`) and to release (`payroll.approve`), BR-PRL-052.
@@ -211,7 +226,7 @@ internal class PendingService(
                                 mayAnswer = RepCodes.PAYROLL_REVIEW in session.permissions,
                                 mayRelease = RepCodes.PAYROLL_APPROVE in session.permissions,
                             )
-                        PendingLine(kind, counted.count, counted.waiting, null, null)
+                        line(kind, counted.count, counted.waiting, counted.oldest)
                     }
                     PendingKind.ASOC_CREDIT_APPROVAL -> association.creditsToDecide(session.userId, session.permissions).line(kind)
                     PendingKind.ASOC_RELEASE_SIGNATURE -> association.releasesToSign(session.userId, session.permissions).line(kind)
@@ -221,43 +236,61 @@ internal class PendingService(
                     PendingKind.BILLING_TO_REVIEW -> {
                         // BR-BIL-009: the drafts the person neither generated nor changed, from `sales.api` (no lock).
                         val counted = billsToReview.count(session.userId)
-                        PendingLine(kind, counted.count, counted.waiting, null, null)
+                        line(kind, counted.count, counted.waiting, counted.oldest)
                     }
-                    PendingKind.SALE_FEL_PENDING -> PendingLine(kind, checkNotNull(sales).felPending, null, null, null)
-                    PendingKind.SALE_FEL_REJECTED -> PendingLine(kind, checkNotNull(sales).felRejected, null, sales.since, null)
-                    PendingKind.SALE_VOID_PENDING -> PendingLine(kind, checkNotNull(sales).voidPending, null, null, null)
+                    PendingKind.SALE_FEL_PENDING -> line(kind, checkNotNull(sales).felPending, null, sales.felPendingOldest)
+                    PendingKind.SALE_FEL_REJECTED ->
+                        line(
+                            kind,
+                            checkNotNull(sales).felRejected,
+                            null,
+                            sales.felRejectedOldest,
+                            since = sales.since,
+                        )
+                    PendingKind.SALE_VOID_PENDING -> line(kind, checkNotNull(sales).voidPending, null, sales.voidPendingOldest)
                     PendingKind.DTE_ALERTS -> {
                         val window = checkNotNull(dte)
-                        PendingLine(
+                        line(
                             kind,
                             window.batches.sumOf { it.alerts.toLong() },
                             null,
-                            window.since,
-                            window.batches.take(DTE_BATCHES_SHOWN).map {
-                                PendingBatch(it.batchId, it.importedAt, it.dateFrom, it.dateTo, it.alerts)
-                            },
+                            null,
+                            since = window.since,
+                            batches =
+                                window.batches.take(DTE_BATCHES_SHOWN).map {
+                                    PendingBatch(it.batchId, it.importedAt, it.dateFrom, it.dateTo, it.alerts)
+                                },
                         )
                     }
-                    PendingKind.LOW_STOCK -> PendingLine(kind, lowStock(), null, null, null)
+                    PendingKind.LOW_STOCK -> line(kind, lowStock(), null, null)
                     PendingKind.PERIOD_CLOSE_DUE -> {
                         val previous = closeDue(today)
-                        PendingLine(kind, if (previous == null) 0 else 1, null, previous, null)
+                        line(kind, if (previous == null) 0 else 1, null, null, since = previous)
                     }
                     else -> error("line $kind has no count")
                 }
             }
-        return PendingResponse(lines)
+        return PendingResponse(lines.filter { it.kind !in WINDOWS }.sumOf { it.count }, lines)
     }
 
-    private fun AssociationPendingCount.line(kind: PendingKind) = PendingLine(kind, count, waiting, null, null)
+    private fun AssociationPendingCount.line(kind: PendingKind) = PendingLine(kind, count, waiting, null, oldest, null)
 
     /** The sales waiting on the certifier, and those it rejected on or after [today] less 30 days (BR-SAL-013). */
     internal class SaleCounts(
         val felPending: Long,
         val felPendingOldest: LocalDate?,
         val voidPending: Long,
+        val voidPendingOldest: LocalDate?,
         val felRejected: Long,
+        val felRejectedOldest: LocalDate?,
         val since: LocalDate,
+    )
+
+    private class SaleOpen(
+        val felPending: Long,
+        val felPendingOldest: LocalDate?,
+        val voidPending: Long,
+        val voidPendingOldest: LocalDate?,
     )
 
     /** Shared with the control centre (UC-REP-006), which shows the same counts company-wide. */
@@ -268,33 +301,54 @@ internal class PendingService(
             jdbc
                 .sql(SALES_OPEN_SQL)
                 .param("tenant", tenant)
-                .query { rs, _ -> Triple(rs.getLong(1), rs.getObject(2, LocalDate::class.java), rs.getLong(3)) }
-                .single()
+                .query { rs, _ ->
+                    SaleOpen(
+                        rs.getLong(1),
+                        rs.getObject(2, LocalDate::class.java),
+                        rs.getLong(3),
+                        rs.getObject(4, LocalDate::class.java),
+                    )
+                }.single()
         val rejected =
             jdbc
                 .sql(SALES_REJECTED_SQL)
                 .param("tenant", tenant)
                 .param("since", since)
-                .query(Long::class.java)
+                .query { rs, _ -> rs.getLong(1) to rs.getObject(2, LocalDate::class.java) }
                 .single()
-        return SaleCounts(open.first, open.second, open.third, rejected, since)
+        return SaleCounts(
+            open.felPending,
+            open.felPendingOldest,
+            open.voidPending,
+            open.voidPendingOldest,
+            rejected.first,
+            rejected.second,
+            since,
+        )
     }
 
     /** The sessions in review the person neither opened nor counted (BR-POS-007), and every session in review. */
-    private fun cashReviews(me: UUID): Pair<Long, Long> =
-        jdbc
-            .sql(CASH_REVIEW_SQL)
-            .param("tenant", TenantContext.require())
-            .param("me", me)
-            .query { rs, _ -> rs.getLong(1) to rs.getLong(2) }
-            .single()
+    private fun cashReviews(
+        kind: PendingKind,
+        me: UUID,
+    ): PendingLine = counted(kind, CASH_REVIEW_SQL, me)
 
-    private fun noveltiesToValidate(me: UUID): Pair<Long, Long> =
+    private fun noveltiesToValidate(
+        kind: PendingKind,
+        me: UUID,
+    ): PendingLine = counted(kind, NOVELTIES_TO_VALIDATE_SQL, me)
+
+    /** A line of a statement that answers the count, the total and the oldest date of the person's, over the company's rows. */
+    private fun counted(
+        kind: PendingKind,
+        sql: String,
+        me: UUID,
+    ): PendingLine =
         jdbc
-            .sql(NOVELTIES_TO_VALIDATE_SQL)
+            .sql(sql)
             .param("tenant", TenantContext.require())
             .param("me", me)
-            .query { rs, _ -> rs.getLong(1) to rs.getLong(2) }
+            .query { rs, _ -> PendingLine(kind, rs.getLong(1), rs.getLong(2), null, rs.getObject(3, LocalDate::class.java), null) }
             .single()
 
     /**
@@ -358,17 +412,22 @@ internal class PendingService(
                 PendingKind.BUDGET_APPROVAL to (SubjectType.BUDGET to StepKind.APPROVE),
                 PendingKind.BUDGET_SEGMENT_APPROVAL to (SubjectType.BUDGET_SEGMENT to StepKind.APPROVE),
             )
+
+        /** The lines that are windows of warnings, not work to decide or do: left out of `total` (UX-4). */
+        private val WINDOWS = setOf(PendingKind.DTE_ALERTS, PendingKind.LOW_STOCK, PendingKind.SALE_FEL_REJECTED)
         private val SALE_LINES = setOf(PendingKind.SALE_FEL_PENDING, PendingKind.SALE_FEL_REJECTED, PendingKind.SALE_VOID_PENDING)
 
         /** `sale_fel_open_idx (tenant_id, sale_date) WHERE fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE')`. */
         const val SALES_OPEN_SQL =
             "SELECT count(*) FILTER (WHERE fel_status = 'PENDIENTE'), min(sale_date) FILTER (WHERE fel_status = 'PENDIENTE'), " +
-                "count(*) FILTER (WHERE fel_status = 'ANULACION_PENDIENTE') FROM sale " +
+                "count(*) FILTER (WHERE fel_status = 'ANULACION_PENDIENTE'), " +
+                "(min(void_requested_at) FILTER (WHERE fel_status = 'ANULACION_PENDIENTE') AT TIME ZONE 'America/Guatemala')::date " +
+                "FROM sale " +
                 "WHERE tenant_id = :tenant AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE')"
 
         /** `sale_date_idx (tenant_id, sale_date, number, id)` over the 30 days, the state checked on the row. */
         const val SALES_REJECTED_SQL =
-            "SELECT count(*) FROM sale WHERE tenant_id = :tenant AND sale_date >= :since AND fel_status = 'RECHAZADO'"
+            "SELECT count(*), min(sale_date) FROM sale WHERE tenant_id = :tenant AND sale_date >= :since AND fel_status = 'RECHAZADO'"
 
         /** `accounting_period_tenant_month_uq (tenant_id, year, month)`. */
         const val PREVIOUS_OPEN_SQL =
@@ -379,14 +438,17 @@ internal class PendingService(
          * (BR-PRL-023: the validator is none of the period's contributors).
          */
         const val NOVELTIES_TO_VALIDATE_SQL =
-            "SELECT count(*) FILTER (WHERE NOT (:me = ANY(p.contributors))), count(*) FROM payroll_period p " +
+            "SELECT count(*) FILTER (WHERE NOT (:me = ANY(p.contributors))), count(*), " +
+                "(min(p.created_at) FILTER (WHERE NOT (:me = ANY(p.contributors))) AT TIME ZONE 'America/Guatemala')::date " +
+                "FROM payroll_period p " +
                 "WHERE p.tenant_id = :tenant AND p.novelty_status <> 'VALIDADO' AND " +
                 "(EXISTS (SELECT 1 FROM attendance_import i WHERE i.tenant_id = p.tenant_id AND i.period_id = p.id) " +
                 "OR EXISTS (SELECT 1 FROM payroll_novelty n WHERE n.tenant_id = p.tenant_id AND n.period_id = p.id))"
 
         /** `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`. */
         const val CASH_REVIEW_SQL =
-            "SELECT count(*) FILTER (WHERE cashier_id <> :me AND closed_by <> :me), count(*) FROM cash_session " +
+            "SELECT count(*) FILTER (WHERE cashier_id <> :me AND closed_by <> :me), count(*), " +
+                "min(close_date) FILTER (WHERE cashier_id <> :me AND closed_by <> :me) FROM cash_session " +
                 "WHERE tenant_id = :tenant AND status = 'EN_REVISION'"
 
         /**

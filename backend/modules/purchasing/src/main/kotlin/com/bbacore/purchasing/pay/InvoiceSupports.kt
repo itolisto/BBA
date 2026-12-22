@@ -412,7 +412,7 @@ internal class InvoiceSupportController(
         val invoiceId = uuid(id)
         val version = IfMatch.parse(ifMatch)
         supports.review(invoiceId, version, session)
-        val invoice = invoices.get(invoiceId, session.permissions)
+        val invoice = invoices.get(invoiceId, session)
         return ResponseEntity.ok().eTag("\"${invoice.version}\"").body(invoice)
     }
 

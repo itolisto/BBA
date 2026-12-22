@@ -24,6 +24,11 @@ data class ApprovalPlan(
     val tiers: List<PlanTier>,
     val segregation: List<SegregationBar>,
     val rules: List<String>,
+    /**
+     * Set by `GET /approval-plans` (UC-APR-001, UX-29), never by the declaring module (which leaves the default): whether an active
+     * profile of the company grants one of [submitPermissions], so the company can open a round of this subject.
+     */
+    val inUse: Boolean = true,
 )
 
 /** The steps of one amount tier: a subject whose amount, in cents, is at most [upTo] (no bound when null) takes them in order. */

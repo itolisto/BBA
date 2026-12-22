@@ -1,9 +1,11 @@
 package com.bbacore.inventory.inv
 
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -422,6 +424,9 @@ internal class TransferService(
         val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.map { it.roundId })
         val people = actors.namesOf(rounds.values.flatMap { listOfNotNull(it.submittedBy, it.closedBy) }.toSet())
         val costs = InvPermissions.STOCK_COST_READ in session.permissions
+        // BR-APR-008 (UX-19): a transfer waiting for an authorisation the session may give, from which segregation bars it (BR-APR-002).
+        val open = approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
+        val mayApprove = InvPermissions.STOCK_TRANSFER_APPROVE in session.permissions
         return rows.map { row ->
             val round = checkNotNull(rounds[row.roundId])
             val requester = checkNotNull(round.submittedBy)
@@ -440,6 +445,7 @@ internal class TransferService(
                 decidedBy = round.closedBy?.let { PersonRef(it, people[it]) },
                 decidedAt = round.closedAt,
                 rejectionReason = round.reason,
+                barred = open.barredFor(row.roundId) { mayApprove },
                 version = row.version,
                 createdAt = row.createdAt,
                 updatedAt = row.updatedAt,

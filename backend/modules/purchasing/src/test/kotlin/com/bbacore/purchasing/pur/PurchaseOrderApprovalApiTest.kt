@@ -73,6 +73,43 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
         assertEquals(PurchaseOrderPending(PendingCount(0, 0), PendingCount(0, 0)), c.pendingFor(director, unlimited = true))
     }
 
+    /**
+     * BR-APR-008: the list marks an order the session holds the step's permission for and segregation bars it from, by the role of
+     * BR-APR-002; the server still refuses. The reviewer of a two-step round is barred from its authorisation (VALIDATOR).
+     */
+    @Test
+    fun `TC-PUR-001-10 barred marks what the session may not decide and the server still refuses`() {
+        val c = company()
+        val submitter = signedIn(c.tenant, READ, CREATE, REVIEW, APPROVE, UNLIMITED)
+        val reviewer = signedIn(c.tenant, READ, REVIEW, APPROVE, UNLIMITED)
+        val role = {
+            by: TestClient,
+            id: String,
+            ->
+            by.get(PATH).read<List<String?>>("$.items[?(@.id == '$id')].barred.role").singleOrNull()
+        }
+
+        val one = c.pending(10_000, submitter) // level 1: one step, the review (or the authorisation) approves it
+        assertEquals("SUBMITTER", role(submitter, one))
+        assertNull(role(reviewer, one))
+        assertNull(role(c.reviewer, one), "it holds the review's code: it may decide it")
+        assertNull(role(signedIn(c.tenant, READ), one), "no permission for the step: the permission's reason, not this field's")
+        c.review(one, submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+
+        val three = c.pending(2_500_001, submitter) // level 3: validated by the review, authorised by `approve_unlimited`
+        c.review(three, reviewer).andExpect(status().isOk)
+        assertEquals("SUBMITTER", role(submitter, three))
+        assertEquals("VALIDATOR", role(reviewer, three), "the reviewer never authorises it (BR-PUR-002)")
+        assertNull(role(c.manager, three), "the approver lacks `approve_unlimited`, so the mark is the permission's reason")
+        assertNull(role(c.director, three))
+        assertEquals("VALIDATOR", c.approve(three, reviewer).expectError(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
+        assertEquals("SUBMITTER", c.approve(three, submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
+        // The answer of one order carries the same mark.
+        assertEquals("VALIDATOR", reviewer.get("$PATH/$three").read<String>("$.barred.role"))
+        c.approve(three, c.director).andExpect(status().isOk)
+        assertNull(role(reviewer, three), "a decided order waits for nothing")
+    }
+
     // ---- UC-PUR-006 -------------------------------------------------------------------------------------------------------------
 
     @Test

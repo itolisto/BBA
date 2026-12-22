@@ -15,7 +15,7 @@
 
 **Rules:** BR-PUR-002, BR-APR-005, BR-APR-008
 
-**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; not built; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
+**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; backend built 2026-12-21 (track `api-queues`), web adoption pending; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
 
 **Prototype:** `orders()` L7313. Deliberate differences: rows of "Prototype parity".
 
@@ -89,3 +89,4 @@
 | TC-PUR-001-08 | The orders with a pending revision (slice 12c stage 4) | An approved order with a pending revision, another without | `revision=PENDIENTE` | Only the first | — | api |
 | TC-PUR-001-09 | The tray "Modificaciones por aprobar" on screen (slice 12c stage 5) | An order with a pending revision | The logistics manager opens `?bandeja=revisiones` | The order listed | — | e2e |
 | TC-PUR-001-06 | Tenant isolation and no permission | Orders in tenants A and B; a user without `purchase_order.read` | `GET /purchase-orders` as a user of B; with A's supplier as `supplierId`; as the user without the permission | Only B's; no rows; `403 AUTH_FORBIDDEN` with `params.permission` `purchase_order.read` | A's numbers do not show | api |
+| TC-PUR-001-10 | Orders the session may not decide | A level-1 and a level-3 order; a reviewer validated the level-3 one | The list as the submitter, the reviewer, an approver without `approve_unlimited` and a reader; the refused actions | `SUBMITTER` for the submitter, `VALIDATOR` for the reviewer at the authorisation, `null` without the permission of the step; `422` on the actions | R3 table decides which permission the step needs | api |

@@ -1,12 +1,22 @@
 package com.bbacore.payroll.api
 
+import java.time.LocalDate
 import java.util.UUID
 
 /** What "Por atender" shows of one payroll line: those [userId] may act on ([count]) of all that wait ([waiting]). */
 data class PayrollPendingCount(
     val count: Long,
     val waiting: Long,
-)
+) {
+    /**
+     * UC-REP-004's `oldest`: the business date the oldest counted item has waited since, null when nothing is counted. No part of the
+     * count's identity, so two counts compare by what they count.
+     */
+    var oldest: LocalDate? = null
+        private set
+
+    fun since(oldest: LocalDate?): PayrollPendingCount = also { it.oldest = oldest }
+}
 
 /**
  * UC-REP-004 "Lotes por pagar" (T-PRL-RUN RUN-1, BR-PRL-037, BR-PRL-040): the payment lots `POR_PAGAR` of approved runs and the runs built

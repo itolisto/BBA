@@ -2,8 +2,10 @@ package com.bbacore.partners.cli
 
 import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.RoundStatus
+import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -101,7 +103,7 @@ internal class CustomerService(
     fun list(
         request: ListRequest,
         filter: CustomerFilter,
-        permissions: Set<String>,
+        session: CurrentSession,
     ): CustomerListResponse {
         val conditions = mutableListOf("c.tenant_id = :tenant")
         val params = mutableMapOf<String, Any>("tenant" to TenantContext.require())
@@ -147,9 +149,9 @@ internal class CustomerService(
                 .query(Long::class.java)
                 .single()
         return CustomerListResponse(
-            responses(rows.take(request.size), permissions),
+            responses(rows.take(request.size), session),
             PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
-            receivablesTotal(permissions),
+            receivablesTotal(session.permissions),
         )
     }
 
@@ -157,12 +159,12 @@ internal class CustomerService(
     @Transactional(readOnly = true)
     fun get(
         id: UUID,
-        permissions: Set<String>,
+        session: CurrentSession,
     ): CustomerResponse {
         val row = find(id, lock = false) ?: throw notFound()
         val history = if (row.roundId == null) emptyList() else approvals.history(Subject(SubjectType.CUSTOMER, row.id))
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
-        return responses(listOf(row), permissions).single().copy(rounds = roundViews(history, names), contracts = contracts.of(row.id))
+        return responses(listOf(row), session).single().copy(rounds = roundViews(history, names), contracts = contracts.of(row.id))
     }
 
     /**
@@ -206,7 +208,7 @@ internal class CustomerService(
                         listOfNotNull(("ended" to change.ended).takeIf { change.ended.isNotEmpty() }),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     /**
@@ -349,7 +351,7 @@ internal class CustomerService(
                 ) // E3
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         val id = insert(complete, batchId = null, session)
-        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
     /**
@@ -453,7 +455,7 @@ internal class CustomerService(
         val fiscalTouched = changed.keys.any { it.fiscalDetail } && row.values[CustomerField.FISCAL_VERIFIED] == true
         if (fiscalTouched && values[CustomerField.FISCAL_VERIFIED] != true) changed[CustomerField.FISCAL_VERIFIED] = false
         val remarked = fiscalTouched && values[CustomerField.FISCAL_VERIFIED] == true
-        if (changed.isEmpty() && termErrors.isEmpty()) return responses(listOf(row), session.permissions).single() // A1
+        if (changed.isEmpty() && termErrors.isEmpty()) return responses(listOf(row), session).single() // A1
 
         // BR-CLI-002: unique per kind, so a change of either the NIT or its kind is checked; BR-CLI-013: the employee code.
         val nitTaken =
@@ -507,7 +509,7 @@ internal class CustomerService(
                         changed.entries.associate { (field, value) -> field.json to display(field, value, names) },
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
     /** UC-CLI-005. */
@@ -605,7 +607,7 @@ internal class CustomerService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
     /** UC-CLI-009: INACTIVO comes back at once, BLOQUEADO through a new round (BR-CLI-008). */
@@ -639,7 +641,7 @@ internal class CustomerService(
                 after = mapOf("code" to row.code, "status" to status.name),
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
     /** A status change after the engine's step: the customer follows the round (ADR-0017). */
@@ -663,7 +665,7 @@ internal class CustomerService(
                 severity = severity,
             ),
         )
-        return responses(listOf(checkNotNull(find(row.id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(row.id, lock = false))), session).single()
     }
 
     /** The row is locked, so the conditional update finds it; the version check stays as a second line. */
@@ -917,8 +919,9 @@ internal class CustomerService(
     /** The answers of [rows], with their accounts, dimensions and rounds read in one call each. */
     private fun responses(
         rows: List<Row>,
-        permissions: Set<String>,
+        session: CurrentSession,
     ): List<CustomerResponse> {
+        val permissions = session.permissions
         val accountIds =
             rows.flatMap { row ->
                 row.values
@@ -934,6 +937,8 @@ internal class CustomerService(
         val values = if (dimensionIds.isEmpty()) emptyMap() else dimensions.findAll(dimensionIds)
         val rounds = approvals.summaries(rows.mapNotNull { it.roundId })
         val people = actors.namesOf(rounds.values.flatMap { listOfNotNull(it.submittedBy, it.validatedBy) }.toSet())
+        // BR-APR-008 (UX-19): a row waiting for a decision the session holds the permission for, and may not take (BR-APR-002).
+        val open = approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
         val balances = receivablesBalances(rows.map { it.id }, permissions)
 
         fun account(
@@ -1004,6 +1009,13 @@ internal class CustomerService(
                         ?.let { rounds[it] }
                         ?.takeIf { it.status == RoundStatus.OPEN }
                         ?.openedAt,
+                barred =
+                    open.barredFor(row.roundId) { step ->
+                        when (step) {
+                            StepKind.VALIDATE -> CliPermissions.CUSTOMER_REVIEW in permissions
+                            else -> CliPermissions.CUSTOMER_APPROVE in permissions
+                        }
+                    },
                 receivablesBalance = balances?.get(row.id),
                 batchId = row.batchId,
                 version = row.version,

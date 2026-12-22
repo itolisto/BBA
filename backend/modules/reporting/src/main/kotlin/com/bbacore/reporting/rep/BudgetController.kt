@@ -75,13 +75,16 @@ internal class BudgetController(
         schema = Schema(type = "string", format = "uuid"),
     )
     @Parameter(name = "sort", `in` = ParameterIn.QUERY, description = "`number`, with `-` for descending", schema = Schema(type = "string"))
-    fun list(request: HttpServletRequest): BudgetVersionListResponse {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): BudgetVersionListResponse {
         val list = listSpec.parse(request.parameterMap)
         val year =
             single(list.filter(YEAR), YEAR)?.let { text -> text.takeIf { YEAR_FORMAT.matches(it) }?.toInt() ?: throw invalid(YEAR) }
                 ?: BusinessDate.today(clock).year
         val account = single(list.filter(ACCOUNT_ID), ACCOUNT_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(ACCOUNT_ID) }
-        return budgets.list(year, account, list.sort)
+        return budgets.list(year, account, list.sort, session)
     }
 
     @RequiresPermission(RepPermissions.BUDGET_READ)

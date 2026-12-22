@@ -778,6 +778,26 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
 
+    /** BR-APR-008: the list and the page of the payments to employees mark the payment the session prepared (UC-PAY-069). */
+    @Test
+    fun `TC-PAY-069-03 barred marks the payments the session prepared and still refuses them`() {
+        val a = Desk()
+        val employee = a.employee()
+        val both = a.d.person(PAY_READ, PAY_PREPARE, PAY_APPROVE, PAY_VOID, ADV_READ)
+        val payment = a.prepare(a.body(employee), by = both).andExpect(status().isCreated).read<String>("$.id")
+        val role = { by: TestClient ->
+            by.get(EMPLOYEE_PAYMENTS).read<List<String?>>("$.items[?(@.id == '$payment')].barred.role").singleOrNull()
+        }
+
+        assertEquals("SUBMITTER", role(both))
+        assertNull(role(a.approver), "another approver may decide it")
+        assertNull(role(a.treasurer), "no approving code: the permission's reason, not this field's")
+        assertEquals("SUBMITTER", both.get("$EMPLOYEE_PAYMENTS/$payment").read<String>("$.barred.role"))
+        a.approve(payment, by = both).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        a.approve(payment).andExpect(status().isOk)
+        assertNull(role(both), "an approved payment waits for nothing")
+    }
+
     @Test
     fun `TC-PAY-071-16 whoever prepared a salary advance's payment neither approves nor voids it, whatever they may do`() {
         val a = Desk()

@@ -5,6 +5,7 @@ import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -137,6 +138,7 @@ internal class SatPaymentService(
     fun list(
         request: ListRequest,
         filter: SatPaymentFilter,
+        session: CurrentSession,
     ): ListResponse<SatPaymentResponse> {
         val conditions = mutableListOf("tenant_id = :tenant")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -203,12 +205,15 @@ internal class SatPaymentService(
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> row(rs) }
                 .list()
-        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(responses(rows.take(request.size), session), PageInfo(size = request.size, hasNext = rows.size > request.size))
     }
 
     /** UC-PAY-019. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): SatPaymentResponse = detail(find(id, lock = false) ?: throw notFound())
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): SatPaymentResponse = detail(find(id, lock = false) ?: throw notFound(), session)
 
     // ---- UC-PAY-020 ---------------------------------------------------------------------------------------------------------------
 
@@ -317,7 +322,7 @@ internal class SatPaymentService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /**
@@ -399,7 +404,7 @@ internal class SatPaymentService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /**
@@ -509,7 +514,7 @@ internal class SatPaymentService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-PAY-070: the live DUCAs no pending or posted payment to SAT holds, the newest first (at most [MAX_PAYABLE_DUCAS]). */
@@ -682,7 +687,7 @@ internal class SatPaymentService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-PAY-022 ---------------------------------------------------------------------------------------------------------------
@@ -716,7 +721,7 @@ internal class SatPaymentService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-PAY-023 ---------------------------------------------------------------------------------------------------------------
@@ -766,7 +771,7 @@ internal class SatPaymentService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-PAY-024 ---------------------------------------------------------------------------------------------------------------
@@ -809,7 +814,7 @@ internal class SatPaymentService(
                 after = mapOf("number" to row.number, "reference" to reference, "setAt" to now.toString()),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
@@ -1015,7 +1020,10 @@ internal class SatPaymentService(
         )
 
     /** One payment with its lines (UC-PAY-019): a withholding's with what it names, an `IMPUESTO` line's with its account. */
-    private fun detail(row: Row): SatPaymentResponse {
+    private fun detail(
+        row: Row,
+        session: CurrentSession,
+    ): SatPaymentResponse {
         val lines =
             jdbc
                 .sql(
@@ -1036,7 +1044,7 @@ internal class SatPaymentService(
                 .list()
         val supplierMap = suppliers.find(lines.mapNotNull { it.withholding?.supplierId }.distinct())
         val accountMap = accounts.find(lines.mapNotNull { it.accountId }.distinct())
-        return responses(listOf(row)).single().copy(
+        return responses(listOf(row), session).single().copy(
             lines =
                 lines.map { line ->
                     SatPaymentLineView(
@@ -1099,11 +1107,18 @@ internal class SatPaymentService(
     }
 
     /** The answers of [rows], with what they name read in one call per kind of reference. */
-    private fun responses(rows: List<Row>): List<SatPaymentResponse> {
+    private fun responses(
+        rows: List<Row>,
+        session: CurrentSession,
+    ): List<SatPaymentResponse> {
         if (rows.isEmpty()) return emptyList()
         val banks = bankAccounts.find(rows.map { it.bankAccountId }.distinct())
         val ledger = accounts.find(rows.map { it.bankLedgerAccountId }.distinct())
         val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.map { it.roundId })
+
+        // BR-APR-008 (UX-19): a payment waiting for an approval the session may give, from which segregation bars it (BR-APR-002).
+        val open = approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
+        val mayApprove = PayPermissions.PAYMENT_APPROVE in session.permissions
         val entries = postings.states(rows.mapNotNull { it.entryId })
         val people =
             actors.namesOf(
@@ -1148,6 +1163,7 @@ internal class SatPaymentService(
                 preparedBy = InvoicePerson(row.createdBy, people[row.createdBy]),
                 decidedBy = if (decided) round.closedBy?.let { InvoicePerson(it, people[it]) } else null,
                 decidedAt = if (decided) round.closedAt else null,
+                barred = open.barredFor(row.roundId) { mayApprove },
                 entry = entry?.let { InvoiceEntryRef(it.id, it.number, it.status) },
                 reversal = entry?.reversalId?.let { InvoiceReversalRef(it, checkNotNull(entry.reversalNumber)) },
                 voidReason = row.voidReason,

@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.approval.api.Barred
 import com.bbacore.ledger.api.AccountRef
 import com.bbacore.partners.api.SupplierTerms
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -294,6 +295,12 @@ internal data class SupplierInvoiceResponse(
     val orderPendingRevision: Int? = null,
     @field:Schema(description = "Its authorisation's rounds, newest first; only in the answers about one invoice")
     val rounds: List<InvoiceRoundView>? = null,
+    @field:Schema(
+        description =
+            "BR-APR-008: while it is PENDIENTE_AUTORIZACION and the session holds `supplier_invoice.approve`, the role that keeps " +
+                "it from authorising or rejecting it (the recorder is SUBMITTER, BR-PAY-022; else the round's bar, BR-APR-002); null otherwise",
+    )
+    val barred: Barred? = null,
 )
 
 @Schema(description = "A line of the record's body")

@@ -1,5 +1,6 @@
 package com.bbacore.partners.cli
 
+import com.bbacore.approval.api.Barred
 import com.bbacore.audit.api.NamedPerson
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.partners.common.RoundView
@@ -224,6 +225,10 @@ internal data class CustomerResponse(
         description = "When the open round was submitted: how long the customer has waited for a decision; null when no round is open",
     )
     val waitingSince: Instant?,
+    @field:Schema(
+        description = "BR-APR-008: why segregation of duties keeps the session from deciding this customer; null when it does not",
+    )
+    val barred: Barred?,
     @field:Schema(description = "BR-CLI-014: the roster batch that loaded the customer, or null")
     val batchId: UUID?,
     @field:Schema(

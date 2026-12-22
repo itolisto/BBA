@@ -427,6 +427,18 @@ class SupplierCreditNoteApiTest : AbstractApiTest() {
         c.reader.get("$NOTES/${UUID.randomUUID()}").andExpect(status().isNotFound)
     }
 
+    /** BR-APR-008: a credit note posts when it is recorded and waits for no decision, so no item is ever marked (UC-PAY-051). */
+    @Test
+    fun `TC-PAY-051-04 barred is never set, a credit note waits for no decision`() {
+        val a = Desk()
+        val c = a.c
+        val invoice = a.invoice()
+        a.recorded(a.note(invoice, listOf(a.returned(1, 1_000))))
+        val listed = c.reader.get(NOTES).andExpect(status().isOk)
+        assertEquals(1, listed.read<List<Any?>>("$.items[*].id").size)
+        assertEquals(emptyList<Any?>(), listed.read<List<Any?>>("$.items[*].barred").filterNotNull())
+    }
+
     private companion object {
         const val NOTES = "/api/v1/supplier-credit-notes"
         const val DEBIT_ACCOUNT = "112040110"

@@ -1,12 +1,19 @@
 package com.bbacore.sales.api
 
+import java.time.LocalDate
 import java.util.UUID
 
 /** The pre-invoices waiting for a review: those one person may review ([count]) and every one ([waiting]). */
 data class BillsToReviewCount(
     val count: Long,
     val waiting: Long,
-)
+) {
+    /** UC-REP-004's `oldest`: the business date the oldest counted draft was generated on; no part of the count's identity. */
+    var oldest: LocalDate? = null
+        private set
+
+    fun since(oldest: LocalDate?): BillsToReviewCount = also { it.oldest = oldest }
+}
 
 /**
  * The pre-invoices `BORRADOR` (UC-BIL-013's list filtered `status=BORRADOR`) and, among them, those [userId] neither generated nor

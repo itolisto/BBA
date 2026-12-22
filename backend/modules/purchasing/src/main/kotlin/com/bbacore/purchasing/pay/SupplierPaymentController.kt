@@ -96,7 +96,10 @@ internal class SupplierPaymentController(
         description = "`paymentDate`, `number`, `total`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<SupplierPaymentResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<SupplierPaymentResponse> {
         val list = listSpec.parse(request.parameterMap)
         val supplier = single(list, SUPPLIER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(SUPPLIER_ID) }
         val statuses =
@@ -110,7 +113,7 @@ internal class SupplierPaymentController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return payments.list(list, PaymentFilter(supplier, statuses, bank, from, to, q))
+        return payments.list(list, PaymentFilter(supplier, statuses, bank, from, to, q), session)
     }
 
     @RequiresPermission(PayPermissions.PAYMENT_READ)
@@ -119,7 +122,7 @@ internal class SupplierPaymentController(
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<SupplierPaymentResponse> = answer(payments.get(uuid(id), session.permissions))
+    ): ResponseEntity<SupplierPaymentResponse> = answer(payments.get(uuid(id), session))
 
     @RequiresPermission(PayPermissions.PAYMENT_PREPARE)
     @PostMapping(PATH)

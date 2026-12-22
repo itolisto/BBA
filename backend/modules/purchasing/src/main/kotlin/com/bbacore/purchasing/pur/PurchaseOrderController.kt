@@ -108,7 +108,10 @@ internal class PurchaseOrderController(
         description = "`orderDate`, `number`, `total`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<PurchaseOrderResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<PurchaseOrderResponse> {
         val list = listSpec.parse(request.parameterMap)
         val statuses = list.filter(STATUS).map { value -> OrderStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
         val supplier = single(list, SUPPLIER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(SUPPLIER_ID) }
@@ -127,7 +130,7 @@ internal class PurchaseOrderController(
                     ?: throw invalid(AWAITING)
             }
         val revision = single(list, REVISION)?.let { if (it != REVISION_PENDING) throw invalid(REVISION) else true } ?: false
-        return orders.list(list, OrderFilter(statuses, supplier, branch, from, to, q, awaiting, revision))
+        return orders.list(list, OrderFilter(statuses, supplier, branch, from, to, q, awaiting, revision), session)
     }
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)
@@ -196,7 +199,8 @@ internal class PurchaseOrderController(
     @Operation(operationId = "getPurchaseOrder", summary = "UC-PUR-002: See a purchase order and its approval")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<PurchaseOrderResponse> = answer(orders.get(uuid(id)))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<PurchaseOrderResponse> = answer(orders.get(uuid(id), session))
 
     @RequiresPermission(PurPermissions.PURCHASE_ORDER_CREATE)
     @PostMapping

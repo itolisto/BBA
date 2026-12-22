@@ -1056,6 +1056,60 @@ class CustomerApiTest : CustomerTestBase() {
         assertEquals(PendingCount(0, 0), c.pendingFor(approver, StepKind.APPROVE))
     }
 
+    /** The list's row of [id] as [by] sees it (UC-CLI-001), `barred` and `round` included. */
+    private fun row(
+        by: TestClient,
+        id: String,
+    ): Map<String, Any?> = by.get(path, "size" to "200").read<List<Map<String, Any?>>>("$.items[?(@.id=='$id')]").single()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun Map<String, Any?>.barredRole(): String? = (this["barred"] as Map<String, Any?>?)?.get("role") as String?
+
+    /**
+     * BR-APR-008 (UX-19), UX-6: the list marks a row the session holds the permission for and segregation of duties bars it from, by
+     * the very rule that refuses the action; the refusal stays (BR-APR-002), and a row the session lacks the permission for is not
+     * marked. The round's people come with their names and the queue says since when it waits.
+     */
+    @Test
+    fun `TC-CLI-001-11 barred marks what segregation keeps the session from, the server still refuses`() {
+        val c = Company()
+        val submitter = c.admin
+        val editor = signedIn(c.tenant, READ, UPDATE, REVIEW, APPROVE)
+        val validator = signedIn(c.tenant, READ, REVIEW, APPROVE)
+        val id = c.request(by = submitter)
+        editor.patch("$path/$id", """{"phone":"1"}""", "\"${c.version(id)}\"").andExpect(status().isOk)
+
+        assertEquals("SUBMITTER", row(submitter, id).barredRole())
+        assertEquals("EDITOR", row(editor, id).barredRole())
+        assertNull(row(validator, id).barredRole())
+        assertNull(row(c.reviewer, id).barredRole())
+        assertNull(row(c.assistant, id).barredRole(), "no permission to validate: the missing action says so, not a bar")
+        assertNull(row(c.manager, id).barredRole(), "the approver cannot validate: not a bar of segregation")
+        assertNull(row(validator, c.finalConsumer).barredRole(), "the consumer final has no round")
+        val round = row(validator, id)["round"] as Map<*, *>
+        assertEquals(c.idOf(submitter), (round["submittedBy"] as Map<*, *>)["id"])
+        assertEquals("Usuario de prueba", (round["submittedBy"] as Map<*, *>)["name"])
+        assertNull(round["validatedBy"])
+        assertNotNull(round["submittedAt"], "the instant the round was opened")
+        assertEquals(round["submittedAt"], row(validator, id)["waitingSince"])
+        c.validate(id, by = submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c.validate(id, by = editor).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.validate(id, by = validator).andExpect(status().isOk)
+
+        assertEquals("SUBMITTER", row(submitter, id).barredRole())
+        assertEquals("EDITOR", row(editor, id).barredRole())
+        assertEquals("VALIDATOR", row(validator, id).barredRole())
+        assertNull(row(c.manager, id).barredRole())
+        assertNull(row(c.reviewer, id).barredRole(), "the reviewer cannot approve: no permission, no bar")
+        assertEquals(c.idOf(validator), ((row(c.manager, id)["round"] as Map<*, *>)["validatedBy"] as Map<*, *>)["id"])
+        c.approve(id, by = validator).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("VALIDATOR"))
+        c.approve(id, by = c.manager).andExpect(status().isOk)
+
+        assertNull(row(submitter, id).barredRole())
+        assertNull(row(validator, id)["waitingSince"])
+        assertNotNull((row(validator, id)["round"] as Map<*, *>)["submittedAt"])
+    }
+
     @Test
     fun `TC-CLI-006-03 three people`() {
         val c = Company()

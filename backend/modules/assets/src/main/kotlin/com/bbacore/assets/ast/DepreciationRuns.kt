@@ -67,6 +67,12 @@ internal data class DepreciationEntryRef(
     val reversalNumber: String?,
 )
 
+@Schema(description = "The latest month in which an asset of a run has a live depreciation after the run's own (UC-AST-009 E5)")
+internal data class BlockingMonth(
+    val year: Int,
+    val month: Int,
+)
+
 @Schema(description = "A month's depreciation run (UC-AST-007..009)")
 internal data class DepreciationRunResponse(
     val id: UUID,
@@ -83,6 +89,14 @@ internal data class DepreciationRunResponse(
     val voidedAt: Instant?,
     val voidedBy: UUID?,
     val voidedByName: String?,
+    @field:Schema(
+        description =
+            "Whether a void would not be refused for a later month (UC-AST-009 E5): false for a voided run and while a later month " +
+                "blocks it; the author's bar (BR-APR-007) is the session's and is not folded in",
+    )
+    val voidable: Boolean,
+    @field:Schema(description = "Why `voidable` is false, when a later month blocks the void; else null")
+    val blockingMonth: BlockingMonth?,
     val version: Long,
 )
 
@@ -380,6 +394,7 @@ internal class DepreciationRunService(
     private fun responses(rows: List<RunRow>): List<DepreciationRunResponse> {
         val entries = postings.states(rows.map { it.entryId })
         val names = actors.namesOf(rows.flatMap { listOfNotNull(it.createdBy, it.voidedBy) }.distinct())
+        val blocking = blockingMonths(rows.filter { it.status == CONTABILIZADA }.map { it.id })
         return rows.map { r ->
             val e = entries.getValue(r.entryId)
             DepreciationRunResponse(
@@ -397,9 +412,33 @@ internal class DepreciationRunService(
                 voidedAt = r.voidedAt,
                 voidedBy = r.voidedBy,
                 voidedByName = r.voidedBy?.let(names::get),
+                voidable = r.status == CONTABILIZADA && r.id !in blocking,
+                blockingMonth = blocking[r.id],
                 version = r.version,
             )
         }
+    }
+
+    /**
+     * UC-AST-008 (ASSETS-01): for each of [runIds], the latest month in which one of its assets has a live depreciation after the
+     * run's own, which is what `void` refuses (E5, [AstErrorCode.AST_RUN_NOT_LATEST]); a run nothing blocks is missing. By
+     * `depreciation_line_pk` (the run's lines) and `depreciation_line_live_uq` (each asset's live months): a page of runs and their
+     * assets, no more.
+     */
+    private fun blockingMonths(runIds: List<UUID>): Map<UUID, BlockingMonth> {
+        if (runIds.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT m.run_id, max(l.year * 100 + l.month) AS latest FROM depreciation_line m " +
+                    "JOIN depreciation_line l ON l.tenant_id = m.tenant_id AND l.asset_id = m.asset_id AND l.live " +
+                    "AND (l.year, l.month) > (m.year, m.month) WHERE m.tenant_id = :tenant AND m.run_id IN (:runs) GROUP BY m.run_id",
+            ).param("tenant", TenantContext.require())
+            .param("runs", runIds)
+            .query { rs, _ ->
+                val latest = rs.getInt("latest")
+                rs.getObject("run_id", UUID::class.java) to BlockingMonth(latest / 100, latest % 100)
+            }.list()
+            .toMap()
     }
 
     /** The company's depreciation, one writer at a time, until the end of the transaction. */

@@ -1,5 +1,6 @@
 package com.bbacore.payroll.api
 
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -16,4 +17,10 @@ interface StaffDocumentsToDecide {
 data class StaffDocumentsCount(
     val count: Long,
     val waiting: Long,
-)
+) {
+    /** UC-REP-004's `oldest`: the business date the oldest counted document was recorded on; no part of the count's identity. */
+    var oldest: LocalDate? = null
+        private set
+
+    fun since(oldest: LocalDate?): StaffDocumentsCount = also { it.oldest = oldest }
+}

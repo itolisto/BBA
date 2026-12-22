@@ -3,8 +3,10 @@ package com.bbacore.partners.sup
 import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
+import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -93,7 +95,7 @@ internal class SupplierService(
     fun list(
         request: ListRequest,
         filter: SupplierFilter,
-        permissions: Set<String>,
+        session: CurrentSession,
     ): SupplierListResponse {
         val conditions = mutableListOf("s.tenant_id = :tenant")
         val params = mutableMapOf<String, Any>("tenant" to TenantContext.require())
@@ -156,9 +158,9 @@ internal class SupplierService(
                 .single()
         val page = rows.take(request.size)
         return SupplierListResponse(
-            responses(page, permissions),
+            responses(page, session),
             PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
-            payablesTotal(permissions),
+            payablesTotal(session.permissions),
         )
     }
 
@@ -166,13 +168,13 @@ internal class SupplierService(
     @Transactional(readOnly = true)
     fun get(
         id: UUID,
-        permissions: Set<String>,
+        session: CurrentSession,
     ): SupplierResponse {
         val row = find(id, lock = false) ?: throw notFound()
         val history = approvals.history(Subject(SubjectType.SUPPLIER, row.id))
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
         val rounds = roundViews(history, names)
-        return responses(listOf(row), permissions).single().copy(rounds = rounds)
+        return responses(listOf(row), session).single().copy(rounds = rounds)
     }
 
     /** UC-SUP-003. [values] holds every field. */
@@ -235,7 +237,7 @@ internal class SupplierService(
                     ),
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
     /** UC-SUP-004. [values] holds the fields the body sent. */
@@ -262,7 +264,7 @@ internal class SupplierService(
         val remarked =
             (bankTouched && values[SupplierField.BANK_VERIFIED] == true) ||
                 (fiscalTouched && values[SupplierField.FISCAL_VERIFIED] == true)
-        if (changed.isEmpty()) return responses(listOf(row), session.permissions).single() // A1
+        if (changed.isEmpty()) return responses(listOf(row), session).single() // A1
 
         val refErrors = checkReferences(changed, row.values[SupplierField.ORIGIN])
         val identifiers = setOf(SupplierField.NIT, SupplierField.COUNTRY, SupplierField.FOREIGN_TAX_ID)
@@ -306,7 +308,7 @@ internal class SupplierService(
                         changed.entries.associate { (field, value) -> field.json to display(field, value, names) },
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
     /** UC-SUP-005. */
@@ -419,7 +421,7 @@ internal class SupplierService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
     /** UC-SUP-009: INACTIVO comes back at once, BLOQUEADO through a new round (BR-SUP-005). */
@@ -453,7 +455,7 @@ internal class SupplierService(
                 after = mapOf("code" to row.code, "status" to status.name),
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
     /** A status change after the engine's step: the supplier follows the round (ADR-0017). */
@@ -477,7 +479,7 @@ internal class SupplierService(
                 severity = severity,
             ),
         )
-        return responses(listOf(checkNotNull(find(row.id, lock = false))), session.permissions).single()
+        return responses(listOf(checkNotNull(find(row.id, lock = false))), session).single()
     }
 
     /** The row is locked, so the conditional update finds it; the version check stays as a second line. */
@@ -676,8 +678,9 @@ internal class SupplierService(
      */
     private fun responses(
         rows: List<Row>,
-        permissions: Set<String>,
+        session: CurrentSession,
     ): List<SupplierResponse> {
+        val permissions = session.permissions
         val accountIds =
             rows.flatMap { row ->
                 row.values
@@ -690,6 +693,8 @@ internal class SupplierService(
         val centers = dimensions.find(DimensionKind.COST_CENTER, centerIds)
         val rounds = approvals.summaries(rows.map { it.roundId })
         val people = actors.namesOf(rounds.values.flatMap { listOfNotNull(it.submittedBy, it.validatedBy) }.toSet())
+        // BR-APR-008 (UX-19): a row waiting for a decision the session holds the permission for, and may not take (BR-APR-002).
+        val open = approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
         val balances = payablesBalances(rows.map { it.id }, permissions)
 
         fun account(
@@ -756,6 +761,13 @@ internal class SupplierService(
                         round.openedAt,
                     ),
                 waitingSince = round.openedAt.takeIf { round.status == RoundStatus.OPEN },
+                barred =
+                    open.barredFor(row.roundId) { step ->
+                        when (step) {
+                            StepKind.VALIDATE -> SupPermissions.SUPPLIER_REVIEW in permissions
+                            else -> SupPermissions.SUPPLIER_APPROVE in permissions
+                        }
+                    },
                 payablesBalance = balances?.get(row.id),
                 version = row.version,
                 createdAt = row.createdAt,

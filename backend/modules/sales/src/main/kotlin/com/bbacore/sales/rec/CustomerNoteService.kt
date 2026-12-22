@@ -1,9 +1,11 @@
 package com.bbacore.sales.rec
 
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -42,6 +44,7 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.sales.sal.FelStatus
 import com.bbacore.sales.sal.SalErrorCode
+import com.bbacore.sales.sal.SalPermissions
 import com.bbacore.sales.sal.SaleCollections
 import com.bbacore.sales.sal.SaleCondition
 import com.bbacore.sales.sal.SaleStatus
@@ -161,6 +164,7 @@ internal class CustomerNoteService(
     fun list(
         request: ListRequest,
         filter: CustomerNoteFilter,
+        session: CurrentSession,
     ): ListResponse<CustomerNoteResponse> {
         val conditions = mutableListOf("tenant_id = :tenant")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -220,12 +224,15 @@ internal class CustomerNoteService(
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> row(rs) }
                 .list()
-        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(responses(rows.take(request.size), session), PageInfo(size = request.size, hasNext = rows.size > request.size))
     }
 
     /** UC-SAL-028. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): CustomerNoteResponse = detail(find(id, lock = false) ?: throw notFound())
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): CustomerNoteResponse = detail(find(id, lock = false) ?: throw notFound(), session)
 
     // ---- UC-SAL-029 ---------------------------------------------------------------------------------------------------------------
 
@@ -359,7 +366,7 @@ internal class CustomerNoteService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-SAL-030 ---------------------------------------------------------------------------------------------------------------
@@ -478,7 +485,7 @@ internal class CustomerNoteService(
                 severity = AuditSeverity.CRITICAL,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-SAL-031 ---------------------------------------------------------------------------------------------------------------
@@ -505,7 +512,7 @@ internal class CustomerNoteService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-SAL-032 ---------------------------------------------------------------------------------------------------------------
@@ -533,7 +540,7 @@ internal class CustomerNoteService(
                 after = mapOf("number" to row.number, "status" to CustomerNoteStatus.RETIRADA.name),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-SAL-033 ---------------------------------------------------------------------------------------------------------------
@@ -591,7 +598,7 @@ internal class CustomerNoteService(
                 severity = AuditSeverity.CRITICAL,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
@@ -991,13 +998,16 @@ internal class CustomerNoteService(
         )
 
     /** One note with its lines, each target with its balance now (UC-SAL-028). */
-    private fun detail(row: Row): CustomerNoteResponse {
+    private fun detail(
+        row: Row,
+        session: CurrentSession,
+    ): CustomerNoteResponse {
         val stored = applicationsOf(row.id)
         val sales = if (stored.any { it.saleId != null }) readSales(stored.mapNotNull { it.saleId }) else emptyMap()
         val collected = collections.collected(sales.keys)
         val notes = noteRows.find(stored.mapNotNull { it.noteId })
         val noteCollected = noteRows.collected(notes.keys + row.id)
-        return responses(listOf(row)).single().copy(
+        return responses(listOf(row), session).single().copy(
             applications =
                 stored.map { application ->
                     if (application.saleId != null) {
@@ -1062,7 +1072,10 @@ internal class CustomerNoteService(
             .associateBy { it.id }
 
     /** The answers of [rows], with what they name read in one call per kind of reference. */
-    private fun responses(rows: List<Row>): List<CustomerNoteResponse> {
+    private fun responses(
+        rows: List<Row>,
+        session: CurrentSession,
+    ): List<CustomerNoteResponse> {
         if (rows.isEmpty()) return emptyList()
         val customerMap = customers.find(rows.map { it.customerId }.distinct())
         val accountMap =
@@ -1073,6 +1086,10 @@ internal class CustomerNoteService(
         val projects = dimensions.find(DimensionKind.PROJECT, rows.mapNotNull { it.projectId }.distinct())
         val entries = postings.states(rows.mapNotNull { it.entryId })
         val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.map { it.roundId })
+
+        // BR-APR-008 (UX-19): a note waiting for an approval the session may give, from which segregation bars it (BR-APR-002).
+        val open = approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
+        val mayApprove = SalPermissions.CUSTOMER_NOTE_APPROVE in session.permissions
         val people =
             actors.namesOf(
                 (
@@ -1120,6 +1137,7 @@ internal class CustomerNoteService(
                         decidedAt = round.closedAt,
                         reason = round.reason,
                     ),
+                barred = open.barredFor(row.roundId) { mayApprove },
                 entry = entry?.let { NoteEntryRef(it.id, it.number, it.status) },
                 reversal = entry?.reversalId?.let { NoteEntryRef(it, checkNotNull(entry.reversalNumber), "POSTED") },
                 voidReason = row.voidReason,

@@ -1,8 +1,10 @@
 package com.bbacore.purchasing.pur
 
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.OpenRound
 import com.bbacore.approval.api.PendingCount
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.openedOn
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.purchasing.api.PurchaseOrderApprovals
 import com.bbacore.purchasing.api.PurchaseOrderPending
@@ -58,16 +60,12 @@ internal class PurchaseOrderPendingReader(
         val review = current.filter { (round, order) -> awaitingOf(order.status, round.stepCount, order.level) == OrderAwaiting.REVIEW }
         val authorization =
             current.filter { (round, order) -> awaitingOf(order.status, round.stepCount, order.level) == OrderAwaiting.AUTHORIZATION }
+        val reviewMine = review.filter { (round, _) -> round.barredAs == null }
+        val authorizationMine =
+            authorization.filter { (round, order) -> round.barredAs == null && (order.level != UNLIMITED_LEVEL || mayApproveUnlimited) }
         return PurchaseOrderPending(
-            review = PendingCount(count = review.count { (round, _) -> round.barredAs == null }, waiting = review.size),
-            authorization =
-                PendingCount(
-                    count =
-                        authorization.count { (round, order) ->
-                            round.barredAs == null && (order.level != UNLIMITED_LEVEL || mayApproveUnlimited)
-                        },
-                    waiting = authorization.size,
-                ),
+            review = PendingCount(reviewMine.size, review.size).since(oldestOf(reviewMine)),
+            authorization = PendingCount(authorizationMine.size, authorization.size).since(oldestOf(authorizationMine)),
         )
     }
 
@@ -110,7 +108,7 @@ internal class PurchaseOrderPendingReader(
             rounds.mapNotNull { round -> revisions[round.subject.id]?.takeIf { it.roundId == round.roundId }?.let { round to it } }
         // A revision's step follows R3's table as its order's does (PurchaseOrderRevisionService.review and approve).
         val mayTake =
-            current.count { (round, revision) ->
+            current.filter { (round, revision) ->
                 round.barredAs == null &&
                     when (awaitingOf(revision.status, round.stepCount, revision.level)) {
                         OrderAwaiting.REVIEW -> mayReview
@@ -118,6 +116,9 @@ internal class PurchaseOrderPendingReader(
                         else -> false
                     }
             }
-        return PendingCount(count = mayTake, waiting = current.size)
+        return PendingCount(count = mayTake.size, waiting = current.size).since(oldestOf(mayTake))
     }
+
+    /** The business date the oldest of these rounds opened on (UC-REP-004's `oldest`). */
+    private fun <T> oldestOf(counted: List<Pair<OpenRound, T>>) = counted.minOfOrNull { (round, _) -> round.openedAt }?.let(::openedOn)
 }
