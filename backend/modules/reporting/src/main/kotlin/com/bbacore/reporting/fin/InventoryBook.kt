@@ -102,6 +102,7 @@ internal data class InventoryBookResponse(
 @Service
 internal class InventoryBookService(
     private val jdbc: JdbcClient,
+    private val finData: FinData,
 ) {
     /**
      * The book's total value at [date] for every product and branch (no filter): the same rows and sum as [book]'s `totalValue`.
@@ -216,21 +217,20 @@ internal class InventoryBookService(
                 .query { rs, _ -> rs.getObject("account_id", UUID::class.java) to rs.getLong("value") }
                 .list()
                 .toMap()
+        // The ledger's balance of each account to the date, closing lines and voided entries included: the stored balances of the whole
+        // months plus the cut month's lines (FinData.balancesAt, the read of the dashboards' key figures, UC-REP-003), never a sum of the
+        // account's whole history. Measured in ReportPlanTest.
+        val inventory = accounts.map { it.id }.toSet()
         val balances =
-            if (accounts.isEmpty()) {
+            if (inventory.isEmpty()) {
                 emptyMap()
             } else {
-                jdbc
-                    .sql(
-                        "SELECT l.account_id, (coalesce(sum(l.debit), 0) - coalesce(sum(l.credit), 0))::bigint AS balance " +
-                            "FROM journal_entry_line l WHERE l.tenant_id = :tenant AND l.account_id IN (:accounts) " +
-                            "AND l.entry_date <= :date GROUP BY l.account_id",
-                    ).param("tenant", tenant)
-                    .param("accounts", accounts.map { it.id })
-                    .param("date", date)
-                    .query { rs, _ -> rs.getObject("account_id", UUID::class.java) to rs.getLong("balance") }
-                    .list()
-                    .toMap()
+                finData
+                    .balancesAt(date)
+                    .filter { it.account.id in inventory }
+                    .associate { balance ->
+                        balance.account.id to balance.withClosing().let { it.priorYears + it.yearBefore + it.range }.net
+                    }
             }
         val rows =
             accounts.map {
