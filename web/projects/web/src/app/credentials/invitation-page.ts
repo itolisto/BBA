@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { FormControl, FormGroup, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { InvitationResponse } from '@bba/api';
 import { AuthApi } from '@bba/api/auth';
@@ -117,6 +117,7 @@ export class InvitationPage implements OnInit {
     },
     { validators: passwordsMatch('password', 'repeat') }
   );
+  private readonly formDirective = viewChild(FormGroupDirective);
   private token: string | null = null;
 
   async ngOnInit(): Promise<void> {
@@ -149,7 +150,6 @@ export class InvitationPage implements OnInit {
         return;
       }
       await firstValueFrom(this.session.signIn({ email: answer.email, password, tenantId: answer.tenant.id }));
-      this.form.reset();
       await this.router.navigateByUrl('/');
     } catch (error) {
       this.refused(toApiError(error));
@@ -169,7 +169,10 @@ export class InvitationPage implements OnInit {
         : [Validators.required, Validators.maxLength(PASSWORD_MAX)]
     );
     this.form.controls.repeat.setValidators(step === 'new' ? [Validators.required] : []);
-    this.form.reset();
+    // A step changed after a submit (A2) starts as not submitted; on the first call the form is not rendered yet.
+    const directive = this.formDirective();
+    if (directive) directive.resetForm();
+    else this.form.reset();
     this.step.set(step);
   }
 

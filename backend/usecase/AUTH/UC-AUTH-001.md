@@ -35,7 +35,7 @@ The usual case: the person has a user in one company.
 | 8 | System | Reads the companies where the person is an active user (BR-AUTH-014). There is exactly one, so that user is the one to sign in |
 | 9 | System | Binds that tenant (ADR-0004) and, in one transaction: creates the session and its first refresh token, inserts the `audit_event` `auth.sign_in` (actor: the user; entity: the session; with `ip` and `user_agent`) |
 | 10 | System | Sets the access cookie (15 min) and the refresh cookie, both httpOnly (ADR-0006), and answers `200` with `status` `SIGNED_IN` and the current user in `me` (same object as UC-AUTH-004) |
-| 11 | Web | Keeps the user and permissions in memory, builds the menu from the permissions, and opens the route the visitor asked for, or home |
+| 11 | Web | Keeps the user and permissions in memory, builds the menu from the permissions, and opens the route the visitor asked for, or home. Until that screen opens, the form stays as typed, with the button loading |
 
 #### Error Flows
 
@@ -93,7 +93,7 @@ The usual case: the person has a user in one company.
 |---|---|---|
 | 1 | System | Finds more than one company where the person is an active user, and no `tenantId` in the request. Creates no session, sets no cookie, writes no `audit_event`, and gives back the attempt claimed in Step 5 (the password was right) |
 | 2 | System | Answers `200` with `status` `TENANT_SELECTION_REQUIRED` and those companies in `tenants` (id and name, ordered by name, then id) |
-| 3 | Web | Shows "Elija la empresa" with the list. It keeps the password in memory for this step only, never in browser storage |
+| 3 | Web | Shows "Elija la empresa" with the list. It keeps the password in the page's memory until the page is left (going back to the form clears it), never in browser storage |
 | 4 | Visitor | Picks a company |
 | 5 | Web | Repeats the request with the same email and password plus `tenantId` |
 | 6 | System | Runs the flow again from Step 3. At Step 8 it takes the person's user in that company and continues at Step 9. A company that is not in the person's list is E1 |
@@ -209,5 +209,6 @@ Fixtures: tenants A and B; a person with one active user in A; a person with act
 | TC-AUTH-001-31 | A burst of parallel attempts cannot check more passwords than the limit allows | An address with no failures | 60 wrong passwords sent at the same instant from that address | Four `401` and fifty-six `429 AUTH_ACCOUNT_LOCKED` | At most 5 passwords were checked (counted at the hasher); 4 `auth.sign_in_failed` and 1 `auth.sign_in_locked`; a correct password afterwards is refused | api |
 | TC-AUTH-001-32 | The security log never holds the email | Email not registered | One wrong password | `401 AUTH_INVALID_CREDENTIALS` | One security-log line with `auth.sign_in_failed` and the caller's address; neither the email, its local part, `emailHash` nor any prefix of its SHA-256 appears | api |
 | TC-AUTH-001-33 | The entry page's theme toggle works before signing in (ADR-0024, amendment 2026-12-21) | Not signed in, on `/ingresar` | Click the theme icon in the card's corner, reload, sign in | `<body>` swaps the theme at once and keeps it after the reload; after sign-in the app is in the same theme and the rail footer's toggle names the way back | One storage key (`bba.theme`) for the entry card and the app; no request is made by the toggle | e2e |
+| TC-AUTH-001-34 | The form stays as typed until the landing opens | Not signed in, on `/ingresar`; the answer of `GET /api/v1/reports/pending` held back | Valid credentials | Email and password keep what was typed, no field error and no banner, the button is loading; releasing the answer opens the landing | The button cannot be pressed again meanwhile | e2e |
 
 TC-AUTH-001-10 ("Success clears the counter") was retired on 2026-11-16 when the lock became per address (BR-AUTH-003); its id is not reused, and TC-AUTH-001-27 says the opposite.

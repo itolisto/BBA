@@ -90,7 +90,6 @@ export class ResetPage implements OnInit {
     this.failure.set(null);
     try {
       await firstValueFrom(this.api.confirmPasswordReset({ token: this.token, newPassword: this.form.controls.password.value }));
-      this.form.reset();
       this.toast.success('web.reset.done');
       await this.router.navigateByUrl('/ingresar');
     } catch (error) {

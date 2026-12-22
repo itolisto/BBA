@@ -14,8 +14,9 @@ type Step = 'credentials' | 'company';
 
 /**
  * Sign-in (UC-AUTH-001): email and password, starting empty; a person with several companies chooses one in "Elija la empresa"
- * (A1), and the password stays in this component's memory for that step only, never in browser storage. A refusal shows the
- * translated code, keeps the email and clears the password (E1); a lock shows the waiting time in minutes (E2, E3).
+ * (A1). The password stays in this component's memory until the page is left (going back to the form clears it), never in browser
+ * storage. A success keeps the form as typed, loading, until the landing opens. A refusal shows the translated code, keeps the
+ * email and clears the password (E1); a lock shows the waiting time in minutes (E2, E3).
  */
 @Component({
   selector: 'bba-sign-in-page',
@@ -79,20 +80,22 @@ export class SignInPage {
       this.step.set('company');
       return;
     }
-    this.form.reset();
     void this.land();
   }
 
   /**
    * Where the person lands (UX-4, amending ADR-0024 1a): a `?volver=` path wins; with none, "Por atender" when something waits for
    * them and the splash otherwise. The count is read before the first navigation, so the page never flashes the splash and then
-   * moves; a failed read lands on the splash.
+   * moves; a failed read lands on the splash. The page stays busy until the navigation ends, so no second sign-in can be sent.
    */
   private async land(): Promise<void> {
-    let target = safeReturnUrl(this.volver());
-    if (target === '/' && ((await this.pending.refresh()) ?? 0) > 0) target = '/por-atender';
-    this.sending.set(false);
-    await this.router.navigateByUrl(target);
+    try {
+      let target = safeReturnUrl(this.volver());
+      if (target === '/' && ((await this.pending.refresh()) ?? 0) > 0) target = '/por-atender';
+      await this.router.navigateByUrl(target);
+    } finally {
+      this.sending.set(false);
+    }
   }
 
   private refused(error: ApiError): void {

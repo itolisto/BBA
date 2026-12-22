@@ -3,10 +3,14 @@ import { version } from '../package.json';
 import { USERS, fillSignIn, password, signIn } from './support/session';
 import { menuIds } from './support/menu';
 
-/** Pins the answer of "Por atender" (`page.route`): the lines (kind, count) the person has, to reach a landing the seeds do not fix. */
-async function pinPending(page: Page, lines: readonly { kind: string; count: number }[]): Promise<void> {
-  await page.route('**/api/v1/reports/pending', (route) =>
-    route.fulfill({
+/**
+ * Pins the answer of "Por atender" (`page.route`): the lines (kind, count) the person has, to reach a landing the seeds do not fix.
+ * With [until], the answer is held back until it resolves.
+ */
+async function pinPending(page: Page, lines: readonly { kind: string; count: number }[], until?: Promise<void>): Promise<void> {
+  await page.route('**/api/v1/reports/pending', async (route) => {
+    await until;
+    await route.fulfill({
       json: {
         // `total` is the API's: the warnings (DTE_ALERTS, LOW_STOCK, SALE_FEL_REJECTED) are left out of it (UX-53).
         total: lines
@@ -14,8 +18,8 @@ async function pinPending(page: Page, lines: readonly { kind: string; count: num
           .reduce((sum, line) => sum + line.count, 0),
         lines: lines.map((line) => ({ ...line, waiting: null, since: null, batches: null }))
       }
-    })
-  );
+    });
+  });
 }
 
 test.describe('UX-4 The landing after sign-in', () => {
@@ -78,6 +82,29 @@ test.describe('UC-AUTH-001 Sign in', () => {
     await expect(railToggle).toHaveAccessibleName(startedDark ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro');
     await railToggle.click();
     await expect(body).toHaveClass(new RegExp(`${startedDark ? 'dark' : 'light'}-theme`));
+  });
+
+  test('TC-AUTH-001-34 the sign-in form stays as typed, loading, until the landing opens', async ({ page }) => {
+    // The count's answer is held back (`page.route`): the seeded stack answers too fast to look at the wait before the landing.
+    let release = (): void => undefined;
+    await pinPending(page, [], new Promise<void>((resolve) => (release = resolve)));
+    await page.goto('/ingresar');
+    try {
+      const asked = page.waitForRequest('**/api/v1/reports/pending');
+      await fillSignIn(page, USERS.admin);
+      await asked;
+      await expect(page.getByLabel('Correo electrónico')).toHaveValue(USERS.admin);
+      // Compared here, so that a failure never prints the password.
+      await expect.poll(async () => (await page.getByLabel('Contraseña').inputValue()) === password()).toBe(true);
+      await expect(page.locator('mat-error')).toHaveCount(0);
+      await expect(page.getByTestId('sign-in-error')).toHaveCount(0);
+      const submit = page.getByRole('button', { name: 'Ingresar', exact: true });
+      await expect(submit).toBeDisabled();
+      await expect(submit).toHaveAttribute('aria-busy', 'true');
+    } finally {
+      release();
+    }
+    await expect(page.getByTestId('splash')).toBeVisible();
   });
 
   test('TC-AUTH-001-01 sign in and land on home', async ({ page }) => {
