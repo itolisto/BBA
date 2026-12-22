@@ -2,9 +2,11 @@ import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core
 import { Router } from '@angular/router';
 import type { SupplierInvoiceRequest } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { ButtonComponent, PageHeaderComponent, ToastService } from '@bba/ui';
+import { OriginNav } from '@bba/core';
+import { PageHeaderComponent, ToastService } from '@bba/ui';
 import { InvoiceFormComponent } from '@bba/widgets';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom } from 'rxjs';
 
 /**
@@ -14,14 +16,14 @@ import { firstValueFrom } from 'rxjs';
  */
 @Component({
   selector: 'bba-invoice-form-page',
-  imports: [PageHeaderComponent, ButtonComponent, InvoiceFormComponent, TranslatePipe],
+  imports: [PageHeaderComponent, InvoiceFormComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.invoiceForm.title' | translate" [subtitle]="'purchasing.invoiceForm.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.invoiceForm.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [back]="backTo"
+      [title]="'purchasing.invoiceForm.title' | translate"
+      [subtitle]="'purchasing.invoiceForm.subtitle' | translate"
+    />
     <bba-invoice-form [supplier]="proveedor()" [order]="oc()" [submit]="record" />
   `,
   styles: `
@@ -38,6 +40,13 @@ export class InvoiceFormPage {
 
   private readonly api = inject(PayApi);
   private readonly router = inject(Router);
+  private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/facturas',
+    label: this.translate.instant('purchasing.invoices.title') as string
+  });
   private readonly toast = inject(ToastService);
 
   protected readonly record = async (body: SupplierInvoiceRequest, key: string): Promise<void> => {
@@ -48,10 +57,6 @@ export class InvoiceFormPage {
       // UC-PAY-003 A5 (slice 12c): it differs from its order and waits for an authorisation.
       this.toast.success('widgets.invoiceForm.waiting', { number: saved.number, count: saved.differences?.length ?? 0 });
     }
-    void this.router.navigate(['/compras/facturas', saved.id]);
+    void this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backTo));
   };
-
-  protected back(): void {
-    void this.router.navigate(['/compras/facturas']);
-  }
 }

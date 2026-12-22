@@ -88,7 +88,7 @@ test.describe('UC-PAY-071 Prepare an extraordinary salary advance', () => {
       await expect(page).toHaveURL(/\/compras\/pagos-empleados\/anticipo-sueldo$/);
       await expect(page.getByRole('heading', { name: 'Anticipo extraordinario de sueldo', level: 1 })).toBeVisible();
       await expect(page.getByTestId('salary-advance-note')).toContainText('vinculado a la nómina de fin de mes');
-      await expect(page.getByTestId('salary-advance-discounted-by').getByRole('textbox')).toHaveValue('Nómina de fin de mes');
+      await expect(page.getByTestId('salary-advance-discounted-by')).toContainText('Nómina de fin de mes');
 
       await page.getByTestId('salary-advance-bank').locator('mat-form-field').click();
       await page.getByRole('option').filter({ hasText: PAYING_BANK }).first().click();

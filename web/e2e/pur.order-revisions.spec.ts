@@ -190,17 +190,17 @@ test.describe('UC-PUR-011..013 The revision of an order on screen', () => {
       const purchasing = people.purchasing;
       await purchasing.goto(`/compras/ordenes/${waiting.orderId}`);
       const revisions = purchasing.getByTestId('order-revisions');
-      await expect(revisions.getByRole('heading', { name: 'Revisiones' })).toBeVisible();
+      await expect(revisions.getByRole('heading', { name: 'Modificaciones' })).toBeVisible();
       await expect(purchasing.getByTestId('order-lines').getByTestId('line-held').first()).toBeVisible();
       await revisions.getByTestId('propose-revision').click();
       const dialog = purchasing.getByRole('dialog');
-      await expect(dialog.getByRole('heading', { name: `Proponer revisión de la orden ${waiting.orderNumber}` })).toBeVisible();
+      await expect(dialog.getByRole('heading', { name: `Proponer modificación de la orden ${waiting.orderNumber}` })).toBeVisible();
       await dialog.locator('tr[data-line="1"]').getByTestId('revision-line-price').getByRole('textbox').fill('454.50');
       await dialog.getByTestId('revision-reason').getByRole('textbox').fill('El proveedor subió el precio');
       await expect(dialog.getByTestId('revision-total')).toContainText('líneas cambiadas: 1');
       await dialog.getByTestId('confirm-revision').click();
       await expect(dialog).toHaveCount(0);
-      await expect(purchasing.getByText('Se propuso la revisión 1; espera su aprobación.')).toBeVisible();
+      await expect(purchasing.getByText('Se propuso la modificación 1; espera su aprobación.')).toBeVisible();
       const revision = revisions.locator('[data-revision="1"]');
       await expect(revision.getByTestId('revision-status')).toHaveText('Pendiente de revisión');
       await expect(revisions.getByTestId('revision-held')).toBeVisible();
@@ -216,7 +216,7 @@ test.describe('UC-PUR-011..013 The revision of an order on screen', () => {
       await people.logistics.goto(`/compras/ordenes/${waiting.orderId}`);
       await people.logistics.getByTestId('order-revisions').locator('[data-revision="1"]').getByTestId('revision-approve').click();
       await confirmDialog(people.logistics, 'Autorizar');
-      await expect(people.logistics.getByText('Se autorizó la revisión 1; la orden quedó corregida.')).toBeVisible();
+      await expect(people.logistics.getByText('Se autorizó la modificación 1; la orden quedó corregida.')).toBeVisible();
       await expect(people.logistics.getByTestId('order-lines').locator('tr[data-line="1"]')).toContainText('454.50');
 
       // TC-PAY-014-08: the accountant compares the invoice again; it now matches the order and posts.
@@ -230,7 +230,7 @@ test.describe('UC-PUR-011..013 The revision of an order on screen', () => {
     }
   });
 
-  test('TC-PUR-001-09 the tray "Revisiones por aprobar"', async ({ page, browser }) => {
+  test('TC-PUR-001-09 the tray "Modificaciones por aprobar"', async ({ page, browser }) => {
     await signIn(page, USERS.contador);
     const people = await team(browser, page);
     let orderId: string | null = null;

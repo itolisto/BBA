@@ -7,7 +7,7 @@ import { IntApi } from '@bba/api/int';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -30,6 +30,7 @@ import {
 } from '@bba/ui';
 import { InvoiceFormComponent, type InvoicePrefill, loadSuppliers, supplierOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom } from 'rxjs';
 import {
   type DteExclusion,
@@ -95,11 +96,11 @@ const DTE_SIZE = 100;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.invoiceAndPay.title' | translate" [subtitle]="'purchasing.invoiceAndPay.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.invoiceAndPay.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [back]="backTo"
+      [title]="'purchasing.invoiceAndPay.title' | translate"
+      [subtitle]="'purchasing.invoiceAndPay.subtitle' | translate"
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -117,9 +118,13 @@ const DTE_SIZE = 100;
               }}
             </bba-banner>
             <div class="actions">
-              <a class="link" data-testid="recorded-invoice" [routerLink]="['/compras/facturas', done.invoice.id]">{{
-                done.invoice.number
-              }}</a>
+              <a
+                class="link"
+                data-testid="recorded-invoice"
+                [routerLink]="['/compras/facturas', done.invoice.id]"
+                [state]="origin.from()"
+                >{{ done.invoice.number }}</a
+              >
               <bba-button
                 variant="filled"
                 icon="refresh"
@@ -313,6 +318,12 @@ export class InvoiceAndPayPage implements OnInit {
   private readonly session = inject(SessionStore);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/pagos',
+    label: this.translate.instant('purchasing.payments.title') as string
+  });
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
 
@@ -467,13 +478,13 @@ export class InvoiceAndPayPage implements OnInit {
     if (!saved.entry) {
       // A waiting invoice (UC-PAY-003 A5) is not paid until its differences are authorised: its page says why.
       this.toast.success('widgets.invoiceForm.waiting', { number: saved.number, count: saved.differences?.length ?? 0 });
-      void this.router.navigate(['/compras/facturas', saved.id]);
+      void this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backTo));
       return;
     }
     if (saved.balance === 0) {
       // Slice 14c-1 (BR-PAY-032): an advance paid the whole invoice, so there is nothing left to pay; its page shows the application.
       this.toast.success('purchasing.invoiceAndPay.paidByAdvance', { number: saved.number, advance: saved.advance?.number ?? '' });
-      void this.router.navigate(['/compras/facturas', saved.id]);
+      void this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backTo));
       return;
     }
     this.payKey.renew();
@@ -502,7 +513,7 @@ export class InvoiceAndPayPage implements OnInit {
       );
       this.payKey.renew();
       this.toast.success('purchasing.invoiceAndPay.done', { invoice: invoice.number, payment: saved.number });
-      void this.router.navigate(['/compras/pagos', saved.id]);
+      void this.router.navigate(['/compras/pagos', saved.id], carryOrigin(this.backTo));
     } catch (error) {
       const refusal = toApiError(error);
       this.outcome.set({ state: 'refused', invoice, key: errorKey(refusal.code), params: { ...refusal.params } });
@@ -512,11 +523,7 @@ export class InvoiceAndPayPage implements OnInit {
   }
 
   protected paymentForm(invoice: SupplierInvoiceResponse): void {
-    void this.router.navigate(['/compras/pagos/nuevo'], { queryParams: { proveedor: invoice.supplier.id } });
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/compras/pagos']);
+    void this.origin.open(this.router.createUrlTree(['/compras/pagos/nuevo'], { queryParams: { proveedor: invoice.supplier.id } }));
   }
 
   protected date(iso: string): string {

@@ -128,6 +128,15 @@ test.describe('UC-PAY-002 See a supplier invoice', () => {
       await expect(page.getByRole('heading', { name: invoice.number, level: 1 })).toBeVisible();
       await expect(status(page)).toHaveText('Contabilizada');
       await expect(page.getByTestId('invoice-data')).toContainText(SUPPLIER);
+      // UX-2: opened from the list with its search, "Volver" names that list and brings the search back; a reload keeps it.
+      const back = page.getByTestId('page-back');
+      await expect(back).toContainText('Volver a Facturas de proveedor');
+      await page.reload();
+      await expect(page.getByTestId('page-back')).toContainText('Volver a Facturas de proveedor');
+      await page.getByTestId('page-back').click();
+      await expect(page).toHaveURL(new RegExp(`/compras/facturas\\?q=${invoice.dteNumber}`));
+      await page.getByTestId('invoices').getByTestId('invoice-link').click();
+      await expect(page.getByRole('heading', { name: invoice.number, level: 1 })).toBeVisible();
       await expect(page.getByTestId('invoice-data')).toContainText(`B-${invoice.dteNumber}`);
       const line = page.getByTestId('invoice-lines').locator('tr[data-line="1"]');
       await expect(line).toContainText(STOCK_PRODUCT_CODE);
@@ -462,7 +471,7 @@ test.describe('UC-PAY-005 See the payables aged by supplier', () => {
       await openMenuEntry(treasury, 'payables');
       await expect(treasury.getByRole('heading', { name: 'Saldos por pagar', level: 1 })).toBeVisible();
       await expect(treasury.getByTestId('tile-total')).toBeVisible();
-      await expect(treasury.getByTestId('tile-current')).toBeVisible();
+      await expect(treasury.getByTestId('tile-total')).toContainText('vencido');
       await expect(treasury.getByTestId('totals-row')).toBeVisible();
       const row = treasury.getByTestId('payables').locator('tbody tr').filter({ hasText: SUPPLIER });
       await expect(row.getByTestId('row-total')).toHaveText(money(expected.total));
@@ -549,12 +558,12 @@ test.describe('UC-PAY-005 See the payables aged by supplier', () => {
 
       await treasury.goto('/compras/cuentas-por-pagar');
       await expect(treasury.getByTestId('aging-chart').getByRole('heading', { name: 'Antigüedad', exact: true })).toBeVisible();
-      await expectAgingChart(treasury, totals);
+      await expectAgingChart(treasury, totals, { bucketTiles: false });
 
       // Filtered by one supplier (A2): the chart is that supplier's, and its title names it.
       await treasury.goto(`/compras/cuentas-por-pagar?proveedor=${second.id}`);
       await expect(treasury.getByTestId('aging-chart').getByRole('heading', { name: `Antigüedad de ${SMALL_SUPPLIER}` })).toBeVisible();
-      await expectAgingChart(treasury, await totalsOf(`?supplierId=${second.id}`));
+      await expectAgingChart(treasury, await totalsOf(`?supplierId=${second.id}`), { bucketTiles: false });
       await treasury.context().close();
     } finally {
       await voidAll(finance, ids);

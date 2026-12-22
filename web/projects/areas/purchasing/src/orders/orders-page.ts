@@ -6,25 +6,26 @@ import type { PurchaseOrderResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
 import { PurApi } from '@bba/api/pur';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
-  type ComboOption,
   ComboboxComponent,
   DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  formatDate,
+  formatMoney,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   SortHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
-  type ToggleOption,
-  formatDate,
-  formatMoney
+  type ComboOption,
+  type ToggleOption
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
@@ -76,6 +77,7 @@ const SIZE = 50;
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    InfoTipComponent,
     StatusTagComponent,
     TranslatePipe
   ],
@@ -95,22 +97,29 @@ const SIZE = 50;
       </div>
     </bba-page-header>
 
-    <bba-button-toggle-group
-      data-testid="tray-chips"
-      [label]="'purchasing.list.tray' | translate"
-      [options]="trayOptions"
-      [multiple]="false"
-      [selected]="trayFilter()"
-      (selectedChange)="pickTray($event)"
-    />
+    <div class="chip-row">
+      <span class="chip-label text-secondary">{{ 'purchasing.list.trayLabel' | translate }}</span>
+      <bba-info-tip text="purchasing.list.trayTip" [topic]="'purchasing.list.trayLabel' | translate" />
+      <bba-button-toggle-group
+        data-testid="tray-chips"
+        [label]="'purchasing.list.tray' | translate"
+        [options]="trayOptions"
+        [multiple]="false"
+        [selected]="trayFilter()"
+        (selectedChange)="pickTray($event)"
+      />
+    </div>
 
-    <bba-button-toggle-group
-      data-testid="status-chips"
-      [label]="'purchasing.list.status' | translate"
-      [options]="statusOptions"
-      [selected]="statusFilter()"
-      (selectedChange)="pickStatuses($event)"
-    />
+    <div class="chip-row">
+      <span class="chip-label text-secondary">{{ 'purchasing.list.statusLabel' | translate }}</span>
+      <bba-button-toggle-group
+        data-testid="status-chips"
+        [label]="'purchasing.list.status' | translate"
+        [options]="statusOptions"
+        [selected]="statusFilter()"
+        (selectedChange)="pickStatuses($event)"
+      />
+    </div>
 
     <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
       @for (key of [searchKey()]; track key) {
@@ -181,7 +190,10 @@ const SIZE = 50;
                 <th scope="col" class="branch-col">{{ 'purchasing.order.branch' | translate }}</th>
                 <th scope="col" class="num lines-col">{{ 'purchasing.order.lineCount' | translate }}</th>
                 <th class="num" bba-sort-header="total" [label]="'purchasing.order.total' | translate"></th>
-                <th scope="col" class="num hide-xs">{{ 'purchasing.order.level' | translate }}</th>
+                <th scope="col" class="num hide-xs">
+                  {{ 'purchasing.order.level' | translate
+                  }}<bba-info-tip text="purchasing.order.levelTip" [topic]="'purchasing.order.level' | translate" />
+                </th>
                 <th scope="col">{{ 'purchasing.order.status' | translate }}</th>
               </tr>
             </thead>
@@ -189,7 +201,9 @@ const SIZE = 50;
               @for (order of $any(load()).items; track order.id) {
                 <tr [attr.data-id]="order.id" [attr.data-number]="order.number">
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="order-link" [routerLink]="['/compras/ordenes', order.id]">{{ order.number }}</a>
+                    <a class="mono link" data-testid="order-link" [routerLink]="['/compras/ordenes', order.id]" [state]="origin.from()">{{
+                      order.number
+                    }}</a>
                     <!-- On a phone the date goes under the number, and the level is on the order's page. -->
                     <span class="caption text-secondary date-inline">{{ date(order.orderDate) }}</span>
                   </th>
@@ -215,6 +229,15 @@ const SIZE = 50;
   `,
   styles: `
     @use 'breakpoints' as bp;
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .chip-label {
+      font-weight: var(--font-weight-semibold);
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -247,10 +270,6 @@ const SIZE = 50;
     .caption {
       display: block;
       font-size: var(--font-size-caption);
-    }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
     }
     /* From sm to lg the branch goes under the supplier, so the row fits beside the menu; on a phone it is on the order's page. */
     .branch-col {
@@ -297,6 +316,7 @@ export class OrdersPage implements OnInit {
   private readonly inventory = inject(InvApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
@@ -420,7 +440,7 @@ export class OrdersPage implements OnInit {
   }
 
   protected create(): void {
-    void this.router.navigate(['/compras/ordenes/nueva']);
+    void this.origin.open(this.router.createUrlTree(['/compras/ordenes/nueva']));
   }
 
   private navigate(params: Record<string, string | number | null>): void {

@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { AdvanceRefundResponse, AdvanceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -58,24 +58,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'purchasing.advancePage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.advances.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.advancePage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.advances.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (advance(); as a) {
           <bba-page-header
+            [back]="backTo"
             [title]="a.number"
             [subtitle]="'purchasing.advancePage.subtitle' | translate: { supplier: a.supplier.legalName, date: date(a.advanceDate) }"
           >
             <div meta>
               <bba-status-tag data-testid="advance-status" [tone]="tone()" [label]="shownLabel(a)" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.advancePage.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -125,6 +119,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           <div class="sections">
             <bba-card [heading]="'purchasing.advancePage.data' | translate">
               <bba-key-value data-testid="advance-data" [items]="data()" />
+              @if (canSupplier) {
+                <p class="partner-link no-print">
+                  <a
+                    class="link"
+                    data-testid="supplier-page-link"
+                    [routerLink]="['/socios/proveedores', a.supplier.id]"
+                    [state]="origin.from()"
+                    >{{ 'purchasing.links.supplier' | translate }}</a
+                  >
+                </p>
+              }
             </bba-card>
             <bba-card [heading]="'purchasing.advancePage.figures' | translate">
               <dl class="facts">
@@ -172,9 +177,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <tr [attr.data-number]="payment.number">
                       <th scope="row" class="cell-nowrap">
                         @if (canPayments) {
-                          <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', payment.id]">{{
-                            payment.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="payment-link"
+                            [routerLink]="['/compras/pagos', payment.id]"
+                            [state]="origin.from()"
+                            >{{ payment.number }}</a
+                          >
                         } @else {
                           <span class="mono">{{ payment.number }}</span>
                         }
@@ -214,9 +223,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <tr [attr.data-number]="invoice.number">
                       <th scope="row" class="cell-nowrap">
                         @if (canInvoices) {
-                          <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
-                            invoice.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="invoice-link"
+                            [routerLink]="['/compras/facturas', invoice.id]"
+                            [state]="origin.from()"
+                            >{{ invoice.number }}</a
+                          >
                         } @else {
                           <span class="mono">{{ invoice.number }}</span>
                         }
@@ -261,9 +274,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   @for (refund of a.refunds ?? []; track refund.id) {
                     <tr [attr.data-number]="refund.number">
                       <th scope="row" class="cell-nowrap">
-                        <a class="mono link" data-testid="refund-link" [routerLink]="['/compras/anticipos/reintegros', refund.id]">{{
-                          refund.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="refund-link"
+                          [routerLink]="['/compras/anticipos/reintegros', refund.id]"
+                          [state]="origin.from()"
+                          >{{ refund.number }}</a
+                        >
                       </th>
                       <td class="cell-nowrap hide-xs">{{ date(refund.refundDate) }}</td>
                       <td class="num cell-nowrap">{{ money(refund.amount) }}</td>
@@ -288,6 +305,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
   `,
   styles: `
+    .partner-link {
+      margin: var(--space-2) 0 0;
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -320,10 +340,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-variant-numeric: tabular-nums;
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class AdvancePage {
@@ -333,8 +349,15 @@ export class AdvancePage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/anticipos',
+    label: this.translate.instant('purchasing.advances.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly canSupplier = this.session.can('supplier.read');
   private readonly dialog = inject(MatDialog);
 
   protected readonly canPayments = this.session.can('payment.read');
@@ -375,7 +398,7 @@ export class AdvancePage {
 
   protected shownLabel(advance: AdvanceResponse): string {
     const shown = advanceShownOf(advance);
-    return this.label(`advanceStatus.${shown}`, shown);
+    return shown === 'LIQUIDADO' ? this.label('advance.paidSettled', shown) : this.label(`advanceStatus.${shown}`, shown);
   }
 
   protected paymentTone(status: string) {
@@ -398,13 +421,11 @@ export class AdvancePage {
     return formatMoney(cents);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/compras/anticipos']);
-  }
-
   /** UC-PAY-008 A7: the payment form with the advance's supplier, where its `ANTICIPO` line is offered. */
   protected pay(a: AdvanceResponse): void {
-    void this.router.navigate(['/compras/pagos/nuevo'], { queryParams: { proveedor: a.supplier.id, anticipo: a.id } });
+    void this.origin.open(
+      this.router.createUrlTree(['/compras/pagos/nuevo'], { queryParams: { proveedor: a.supplier.id, anticipo: a.id } })
+    );
   }
 
   /** UC-PAY-033: the refund's dialog; the page then shows the advance as stored and the toast names the refund. */
