@@ -8,13 +8,16 @@
 //   3. Every literal translation key in the code ('ledger.card.save', "web.signIn.title") exists. Keys built at run time
 //      (`ledger.family.${family}`) are not literals and are not checked here.
 //   4. Every language has the same keys (Spanish only for now).
-// Exit code 1 lists every problem. The one cross-directory input is backend/ERROR_CODES.md (ADR-0013).
+//   5. Every permission code in ../backend/PERMISSIONS.md has a label: its resource in auth.resources.<resource> and its action in
+//      auth.actions.<action> (the profile screens write "Resource: Action"; without them they show the raw code).
+// Exit code 1 lists every problem. The cross-directory inputs are backend/ERROR_CODES.md and backend/PERMISSIONS.md (ADR-0013).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = join(ROOT, '..', 'backend', 'ERROR_CODES.md');
+const PERMISSIONS = join(ROOT, '..', 'backend', 'PERMISSIONS.md');
 const problems = [];
 
 function namespaceDirs() {
@@ -79,6 +82,20 @@ for (const code of [...errorCodes, ...clientCodes])
 for (const code of fieldCodes)
   if (!spanish.has(`core.fieldErrors.${code}`)) problems.push(`no translation for field error code ${code} (core.fieldErrors.${code})`);
 
+// 5: the permission codes of the registry have their labels.
+const permissionsText = readFileSync(PERMISSIONS, 'utf8');
+const codesStart = permissionsText.indexOf('\n## Codes');
+const codesEnd = permissionsText.indexOf('\n## Seeded profiles');
+const permissionCodes = [...permissionsText.slice(codesStart, codesEnd).matchAll(/^\| `([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)` \|/gm)];
+if (codesStart < 0 || codesEnd < 0 || permissionCodes.length === 0)
+  problems.push('no permission codes read from backend/PERMISSIONS.md: has its layout changed?');
+for (const [, resource, action] of permissionCodes) {
+  if (!spanish.has(`auth.resources.${resource}`))
+    problems.push(`no label for the resource of permission ${resource}.${action} (auth.resources.${resource})`);
+  if (!spanish.has(`auth.actions.${action}`))
+    problems.push(`no label for the action of permission ${resource}.${action} (auth.actions.${action})`);
+}
+
 // 3: literal keys used in the code.
 const namespaces = new Set(namespaceDirs().map(({ name }) => name));
 function sources(dir, found = []) {
@@ -109,4 +126,6 @@ if (problems.length > 0) {
   console.error(problems.map((problem) => `i18n: ${problem}`).join('\n'));
   process.exit(1);
 }
-console.log(`i18n ok: ${spanish.size} keys, ${errorCodes.length} error codes, ${fieldCodes.length} field error codes`);
+console.log(
+  `i18n ok: ${spanish.size} keys, ${errorCodes.length} error codes, ${fieldCodes.length} field error codes, ${permissionCodes.length} permission codes`
+);
