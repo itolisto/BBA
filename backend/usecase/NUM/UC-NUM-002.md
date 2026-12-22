@@ -11,6 +11,8 @@
 
 **Preconditions:** Permission `company.update` (the company's configuration, `ADMIN` in the seeds; reading the list stays `numbering.read`, UC-NUM-001).
 
+**Blocked on open conflict #64** (BR-NUM-002, Confirmed, says every series restarts at 1 each year with the type as its prefix; the rule is not edited): this use case is not to be built until the user confirms BR-NUM-003 as the winner. Recommendation noted in the conflict row: BR-NUM-003.
+
 **Postconditions (Success):** The setting of the type and year holds the prefix and the start number; the next number the series gives is `PREFIX-YYYY-` with the start number's six digits; an `audit_event` `number_series.configure` (entity type `number_series`, entity id the type and year, `INFO`) holds `type`, `year`, and `prefix` and `startNumber` before and after.
 
 **Rules:** BR-NUM-003, BR-NUM-001, BR-NUM-002, BR-APR-005

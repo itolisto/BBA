@@ -71,8 +71,8 @@ Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearParti
 
 | UC | Status |
 |---|---|
-| UC-NUM-001 | Implemented (backend and web); revision UX-15 and UX-17 (the prefix, start number, next number and `settable` per item, the type `AEM`): designed 2026-12-21, not built |
-| UC-NUM-002 | Designed, not built (2026-12-21, UX-15) |
+| UC-NUM-001 | Implemented (backend and web); revision UX-15 and UX-17 (the prefix, start number, next number and `settable` per item, the type `AEM`): designed 2026-12-21, not built, blocked on open conflicts #63 and #64 (BR-NUM-002 Confirmed) |
+| UC-NUM-002 | Designed, **blocked on open conflict #64** (BR-NUM-002 Confirmed): not to be built until the user confirms BR-NUM-003 (2026-12-21, UX-15) |
 
 ## Error Codes Used
 
