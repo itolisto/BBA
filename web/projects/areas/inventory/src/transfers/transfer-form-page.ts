@@ -136,7 +136,7 @@ type Line = ReturnType<typeof newLine>;
                   <th scope="col" class="col-item">{{ 'inventory.transfer.product' | translate }}</th>
                   <th scope="col" class="num col-available">{{ 'inventory.transferForm.available' | translate }}</th>
                   <th scope="col" class="num col-quantity">{{ 'inventory.transfer.quantity' | translate }}</th>
-                  <th scope="col" class="actions col-actions">
+                  <th scope="col" class="actions col-actions cell-nowrap">
                     <span class="sr-only">{{ 'inventory.transferForm.lineActions' | translate }}</span>
                   </th>
                 </tr>
@@ -219,8 +219,11 @@ type Line = ReturnType<typeof newLine>;
     .form-row {
       flex-wrap: wrap;
     }
+    // Wide enough for the longest branch name, as on the price batch's selects (INVENTORY-10); they wrap to the next row when it is full.
     .branch {
-      flex: 1 1 16rem;
+      flex: 1 1 20rem;
+      min-width: 16rem;
+      max-width: 28rem;
     }
     .lines td {
       vertical-align: top;
