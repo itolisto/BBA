@@ -15,13 +15,16 @@ import {
   FieldComponent,
   InfoTipComponent,
   PageHeaderComponent,
+  ReasonComponent,
+  type SelectOption,
+  SelectComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
   ToastService,
   dialogSize
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ADDRESS_LENGTH, EMAIL_LENGTH, NAME_LENGTH, nextEstablishmentCode } from './company-rules';
 import { EstablishmentDialog, type EstablishmentDialogData } from './establishment-dialog';
@@ -31,6 +34,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 type ProfileField = 'legalName' | 'tradeName' | 'nit' | 'fiscalAddress' | 'dteEmail';
 const FIELDS: readonly ProfileField[] = ['legalName', 'tradeName', 'nit', 'fiscalAddress', 'dteEmail'];
+const VAT_REGIMES = ['GENERAL_12', 'PEQUENO', 'EXENTO'] as const;
+const ISR_REGIMES = ['UTILIDADES', 'OPCIONAL_SIMPLIFICADO', 'EXENTO'] as const;
 
 /**
  * "Empresa" (UC-ORG-001..004, `company.update`): the company's legal name, trade name, NIT, fiscal address and DTE email, and its
@@ -48,6 +53,8 @@ const FIELDS: readonly ProfileField[] = ['legalName', 'tradeName', 'nit', 'fisca
     PageHeaderComponent,
     CardComponent,
     FieldComponent,
+    SelectComponent,
+    ReasonComponent,
     ButtonComponent,
     TableComponent,
     StatusTagComponent,
@@ -127,6 +134,51 @@ const FIELDS: readonly ProfileField[] = ['legalName', 'tradeName', 'nit', 'fisca
                 data-testid="save-profile"
                 [label]="'org.company.save' | translate"
                 [loading]="saving()"
+              />
+            </div>
+          </form>
+        </bba-card>
+
+        <bba-card [heading]="'org.company.regimes.heading' | translate" data-testid="company-regimes">
+          <div meta class="block-head">
+            <p class="text-secondary note">
+              {{ 'org.company.regimes.note' | translate }}
+              <bba-info-tip text="org.company.regimes.tip" [topic]="'org.company.regimes.heading' | translate" />
+            </p>
+          </div>
+          <form [formGroup]="regimes" (ngSubmit)="saveRegimes()" novalidate class="profile-form">
+            <bba-select
+              data-testid="regime-vat"
+              [label]="'org.company.regimes.vat' | translate"
+              [control]="regimes.controls.vatRegime"
+              [options]="vatOptions()"
+              [emptyLabel]="company()?.vatRegime ? null : ('org.company.regimes.unset' | translate)"
+            />
+            <bba-select
+              data-testid="regime-isr"
+              [label]="'org.company.regimes.isr' | translate"
+              [control]="regimes.controls.isrRegime"
+              [options]="isrOptions()"
+              [emptyLabel]="company()?.isrRegime ? null : ('org.company.regimes.unset' | translate)"
+            />
+            @if (regimesFailure(); as failed) {
+              <div class="form-error wide" role="alert" data-testid="regimes-failure">
+                <mat-icon aria-hidden="true">error</mat-icon>
+                <span>{{ failed.key | translate: failed.params }}</span>
+              </div>
+            }
+            <div class="form-actions wide">
+              @if (version() === 0) {
+                <bba-reason text="org.company.regimes.saveProfileFirst" />
+              }
+              <bba-button
+                type="submit"
+                variant="filled"
+                icon="check"
+                data-testid="save-regimes"
+                [label]="'org.company.save' | translate"
+                [loading]="savingRegimes()"
+                [disabled]="version() === 0"
               />
             </div>
           </form>
@@ -284,6 +336,7 @@ export class CompanyPage {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
 
   protected readonly nameLength = NAME_LENGTH;
   protected readonly addressLength = ADDRESS_LENGTH;
@@ -297,8 +350,22 @@ export class CompanyPage {
   protected readonly version = computed(() => this.company()?.version ?? 0);
   protected readonly establishments = computed(() => this.company()?.establishments ?? []);
   protected readonly saving = signal(false);
+  protected readonly savingRegimes = signal(false);
+  protected readonly regimesFailure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+  protected readonly vatOptions = computed<SelectOption[]>(() =>
+    VAT_REGIMES.map((value) => ({ value, label: this.translate.instant(`org.company.regimes.vatValue.${value}`) as string }))
+  );
+  protected readonly isrOptions = computed<SelectOption[]>(() =>
+    ISR_REGIMES.map((value) => ({ value, label: this.translate.instant(`org.company.regimes.isrValue.${value}`) as string }))
+  );
   protected readonly busy = signal<string | null>(null);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+
+  /** UX-27, BR-ORG-006: the company's declared regimes. Once one is set it changes to another value but is never cleared. */
+  protected readonly regimes = new FormGroup({
+    vatRegime: new FormControl<string | null>(null),
+    isrRegime: new FormControl<string | null>(null)
+  });
 
   protected readonly form = new FormGroup({
     legalName: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(NAME_LENGTH)] }),
@@ -369,6 +436,41 @@ export class CompanyPage {
     }
   }
 
+  /** The regimes' own save, through the same endpoint: only what changed, with the version read (UC-ORG-002, revision UX-28). */
+  protected async saveRegimes(): Promise<void> {
+    const current = this.company();
+    if (this.savingRegimes() || !current || this.version() === 0) return;
+    const body: Record<string, string> = {};
+    const vat = this.regimes.controls.vatRegime.value;
+    const isr = this.regimes.controls.isrRegime.value;
+    if (vat && vat !== (current.vatRegime ?? null)) body['vatRegime'] = vat;
+    if (isr && isr !== (current.isrRegime ?? null)) body['isrRegime'] = isr;
+    if (Object.keys(body).length === 0) {
+      this.toast.success('org.company.profile.unchanged');
+      return;
+    }
+    this.savingRegimes.set(true);
+    this.regimesFailure.set(null);
+    try {
+      this.show(await firstValueFrom(this.api.updateCompany({ header: { 'If-Match': `"${this.version()}"` } }, body)));
+      this.toast.success('org.company.regimes.saved');
+    } catch (error) {
+      const failure = toApiError(error);
+      if (failure.code === 'VERSION_CONFLICT') {
+        try {
+          this.load.set({ state: 'ready', company: await firstValueFrom(this.api.getCompany()) });
+        } catch {
+          // The next save answers again.
+        }
+        this.regimesFailure.set({ key: 'org.company.profile.conflict', params: {} });
+      } else {
+        this.regimesFailure.set({ key: errorKey(failure.code), params: failure.params });
+      }
+    } finally {
+      this.savingRegimes.set(false);
+    }
+  }
+
   protected async create(): Promise<void> {
     await this.openDialog({ establishment: null, proposedCode: nextEstablishmentCode(this.establishments()) }, 'created');
   }
@@ -432,5 +534,6 @@ export class CompanyPage {
       fiscalAddress: company.fiscalAddress ?? '',
       dteEmail: company.dteEmail ?? ''
     });
+    this.regimes.reset({ vatRegime: company.vatRegime ?? null, isrRegime: company.isrRegime ?? null });
   }
 }

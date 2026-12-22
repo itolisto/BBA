@@ -197,6 +197,14 @@ describe('the depreciation helpers (slice 19a stages 2 and 4)', () => {
     expect(runVoidState({ status: 'ANULADA', createdBy: 'u1' }, true, 'u2')).toBe('hidden');
   });
 
+  it("says why a posted run's void is off, in the server's order: the generator, a disposed asset, a later month (UC-AST-008)", () => {
+    const base = { status: 'CONTABILIZADA', createdBy: 'u1', voidable: false };
+    expect(runVoidState({ ...base, blockingMonth: { year: 2026, month: 6 }, disposedAsset: 'AF-1' }, true, 'u1')).toBe('author');
+    expect(runVoidState({ ...base, blockingMonth: { year: 2026, month: 6 }, disposedAsset: 'AF-1' }, true, 'u2')).toBe('disposed');
+    expect(runVoidState({ ...base, blockingMonth: { year: 2026, month: 6 } }, true, 'u2')).toBe('later');
+    expect(runVoidState({ ...base, voidable: true }, true, 'u2')).toBe('allowed');
+  });
+
   it("offers an opening asset's void to another person, never its loader (UC-AST-005 E13)", () => {
     const asset = { status: 'ACTIVO', origin: 'CARGA_INICIAL', createdBy: 'u1', depreciation: [] };
     expect(assetVoidState(asset, true, 'u2')).toBe('allowed');

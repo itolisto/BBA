@@ -86,6 +86,7 @@ const SIZE = 50;
         [emptyLabel]="'inventory.common.allBranches' | translate"
       />
       <bba-switch class="low" data-testid="low-filter" [label]="'inventory.stock.onlyLow' | translate" [control]="low" />
+      <bba-switch class="low" data-testid="with-stock-filter" [label]="'inventory.stock.withStock' | translate" [control]="withStock" />
     </bba-filters-bar>
 
     @switch (load().state) {
@@ -267,6 +268,8 @@ export class StockPage implements OnInit {
   readonly q = input<string | undefined>();
   readonly sucursal = input<string | undefined>();
   readonly bajo = input<string | undefined>();
+  /** `?todos=1`: the zero-stock rows too (INVENTORY-02: the list opens on the products that hold stock). */
+  readonly todos = input<string | undefined>();
   readonly pagina = input<string | undefined>();
 
   private readonly api = inject(InvApi);
@@ -291,6 +294,7 @@ export class StockPage implements OnInit {
   );
   protected readonly branch = new FormControl<string | null>(null);
   protected readonly low = new FormControl(false, { nonNullable: true });
+  protected readonly withStock = new FormControl(true, { nonNullable: true });
   protected readonly formatCount = formatCount;
   protected readonly prepare = (): Promise<boolean> => this.loadAll();
   private generation = 0;
@@ -298,14 +302,16 @@ export class StockPage implements OnInit {
   protected readonly page = computed(() => Math.max(1, Number(this.pagina()) || 1));
   private readonly branchFilter = computed(() => (/^[0-9a-f-]{36}$/i.test(this.sucursal() ?? '') ? this.sucursal()! : null));
   private readonly lowFilter = computed(() => this.bajo() === '1');
-  protected readonly filtered = computed(() => !!(this.q() || this.branchFilter() || this.lowFilter()));
+  private readonly withStockFilter = computed(() => this.todos() !== '1');
+  protected readonly filtered = computed(() => !!(this.q() || this.branchFilter() || this.lowFilter() || !this.withStockFilter()));
   /** The printed heading: the branch and the filters in words. */
   protected readonly cut = computed(() => {
     const branch = this.allBranches().find((item) => item.id === this.branchFilter());
     const parts = [
       branch ? `${branch.code} ${branch.name}` : (this.translate.instant('inventory.common.allBranches') as string),
       ...(this.q() ? [this.translate.instant('inventory.stock.printSearch', { q: this.q() }) as string] : []),
-      ...(this.lowFilter() ? [this.translate.instant('inventory.stock.onlyLow') as string] : [])
+      ...(this.lowFilter() ? [this.translate.instant('inventory.stock.onlyLow') as string] : []),
+      ...(this.withStockFilter() ? [this.translate.instant('inventory.stock.withStock') as string] : [])
     ];
     return parts.join(' · ');
   });
@@ -315,6 +321,7 @@ export class StockPage implements OnInit {
       this.q();
       this.branchFilter();
       this.lowFilter();
+      this.withStockFilter();
       this.page();
       untracked(() => void this.reload());
     });
@@ -323,10 +330,14 @@ export class StockPage implements OnInit {
   ngOnInit(): void {
     this.branch.setValue(this.branchFilter(), { emitEvent: false });
     this.low.setValue(this.lowFilter(), { emitEvent: false });
+    this.withStock.setValue(this.withStockFilter(), { emitEvent: false });
     this.branch.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ sucursal: value, pagina: null }));
     this.low.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe((value) => this.navigate({ bajo: value ? '1' : null, pagina: null }));
+    this.withStock.valueChanges
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe((value) => this.navigate({ todos: value ? null : '1', pagina: null }));
     // Opened on one branch: the filter still offers every branch.
     if (this.branchFilter()) void this.loadBranches();
   }
@@ -350,7 +361,8 @@ export class StockPage implements OnInit {
   protected clearFilters(): void {
     this.branch.setValue(null, { emitEvent: false });
     this.low.setValue(false, { emitEvent: false });
-    this.navigate({ q: null, sucursal: null, bajo: null, pagina: null });
+    this.withStock.setValue(true, { emitEvent: false });
+    this.navigate({ q: null, sucursal: null, bajo: null, todos: null, pagina: null });
   }
 
   private navigate(params: Record<string, string | number | null>): void {
@@ -364,6 +376,7 @@ export class StockPage implements OnInit {
           ...(this.q() ? { q: this.q()!.slice(0, 50) } : {}),
           ...(this.branchFilter() ? { branchId: this.branchFilter()! } : {}),
           ...(this.lowFilter() ? { low: true } : {}),
+          ...(this.withStockFilter() ? { withStock: true } : {}),
           page,
           size
         }

@@ -267,7 +267,17 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
                         }
                       </td>
                       <td class="mono cell-nowrap hide-xs">
-                        {{ line.withholding.paymentNumber ?? ('purchasing.isr.atApplication' | translate) }}
+                        @if (line.withholding.paymentNumber && line.withholding.paymentId) {
+                          <a
+                            class="link"
+                            data-testid="payment-link"
+                            [routerLink]="['/compras/pagos', line.withholding.paymentId]"
+                            [state]="origin.from()"
+                            >{{ line.withholding.paymentNumber }}</a
+                          >
+                        } @else {
+                          {{ line.withholding.paymentNumber ?? ('purchasing.isr.atApplication' | translate) }}
+                        }
                       </td>
                       <td class="cell-nowrap hide-xs">{{ date(line.withholding.withholdingDate) }}</td>
                       <td class="num cell-nowrap hide-xs">{{ money(line.withholding.base) }}</td>

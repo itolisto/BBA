@@ -361,6 +361,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                   <tr>
                     <th scope="col">{{ 'association.requests.history.at' | translate }}</th>
                     <th scope="col">{{ 'association.requests.history.event' | translate }}</th>
+                    <th scope="col" class="hide-sm">{{ 'association.requests.history.actor' | translate }}</th>
                     <th scope="col" class="hide-sm">{{ 'association.requests.history.detail' | translate }}</th>
                   </tr>
                 </thead>
@@ -374,6 +375,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                           <bba-status-tag tone="warning" [label]="'association.requests.history.flagged' | translate" />
                         }
                       </td>
+                      <td class="hide-sm" data-testid="history-actor">{{ row.actor?.name ?? '—' }}</td>
                       <td class="hide-sm text-secondary">{{ detail(row.detail) }}</td>
                     </tr>
                   }
@@ -618,11 +620,14 @@ export class RequestPage {
     return items;
   }
 
-  protected roundSteps(kind: 'credit' | 'release', steps: readonly { kind: string; at: string }[]): StepperStep[] {
+  protected roundSteps(
+    kind: 'credit' | 'release',
+    steps: readonly { kind: string; at: string; actor?: { name?: string | null } }[]
+  ): StepperStep[] {
     return steps.map((step) => ({
       label: this.t(`${kind}.step.${step.kind}`),
       state: step.kind === 'REJECT' ? 'rejected' : 'done',
-      detail: formatInstant(step.at)
+      detail: step.actor?.name ? `${step.actor.name} · ${formatInstant(step.at)}` : formatInstant(step.at)
     }));
   }
 

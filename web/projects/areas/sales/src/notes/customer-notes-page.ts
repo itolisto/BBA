@@ -7,6 +7,7 @@ import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
 import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   type ComboOption,
   ComboboxComponent,
@@ -58,6 +59,7 @@ const SIZE = 50;
   selector: 'bba-customer-notes-page',
   host: { class: 'navy-workspace' },
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -209,6 +211,9 @@ const SIZE = 50;
                       [tone]="tone(note.status)"
                       [label]="label('customerNoteStatus.' + note.status, note.status)"
                     />
+                    @if (note.barred; as bar) {
+                      <bba-reason class="barred" data-testid="barred" [text]="'sales.barred.' + bar.role" />
+                    }
                   </td>
                   <td class="cell-nowrap hide-sm">
                     @if (note.entry) {

@@ -115,6 +115,33 @@ interface RevisionRow {
                 }
               </tbody>
             </bba-table>
+            @if (change.rounds.length > 0) {
+              <h3 class="heading">{{ 'payroll.fileChange.detail.rounds' | translate }}</h3>
+              <bba-table data-testid="fc-rounds" [label]="'payroll.fileChange.detail.rounds' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'payroll.fileChange.detail.round' | translate }}</th>
+                    <th scope="col">{{ 'payroll.fileChange.detail.step' | translate }}</th>
+                    <th scope="col">{{ 'payroll.fileChange.detail.person' | translate }}</th>
+                    <th scope="col">{{ 'payroll.fileChange.detail.when' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (round of change.rounds; track round.id) {
+                    @for (step of round.steps; track $index) {
+                      <tr data-testid="fc-step" [attr.data-round]="round.number" [attr.data-kind]="step.kind">
+                        <td>{{ round.number }}</td>
+                        <td>{{ stepLabel(step.kind) }}</td>
+                        <td data-testid="fc-step-actor">
+                          {{ step.actor.name ?? ('payroll.fileChange.detail.unknownPerson' | translate) }}
+                        </td>
+                        <td class="cell-nowrap">{{ instant(step.occurredAt) }}</td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </bba-table>
+            }
           }
         }
       }
@@ -175,6 +202,13 @@ export class FileChangeDetail implements OnInit {
     return formatInstant(iso);
   }
 
+  /** A round's step as the person reads it; a kind the list does not name keeps its code. */
+  protected stepLabel(kind: string): string {
+    const key = `payroll.fileChange.detail.stepKind.${kind}`;
+    const text = this.translate.instant(key) as string;
+    return text === key ? kind : text;
+  }
+
   protected names(change: FileChangeResponse): string[] {
     return SCOPE_FIELDS[change.scope as keyof typeof SCOPE_FIELDS].map((spec) => spec.name).filter((name) => name in change.after);
   }
@@ -191,7 +225,16 @@ export class FileChangeDetail implements OnInit {
       },
       { label: t('payroll.fileChange.detail.revision'), value: String(change.revision) },
       { label: t('payroll.fileChange.support'), value: change.support ?? '—' },
-      { label: t('payroll.fileChange.detail.proposedAt'), value: formatInstant(change.proposedAt) }
+      { label: t('payroll.fileChange.detail.proposedBy'), value: change.proposer.name ?? t('payroll.fileChange.detail.unknownPerson') },
+      { label: t('payroll.fileChange.detail.proposedAt'), value: formatInstant(change.proposedAt) },
+      ...(change.decider
+        ? [
+            {
+              label: t('payroll.fileChange.detail.decidedBy'),
+              value: `${change.decider.name ?? t('payroll.fileChange.detail.unknownPerson')}${change.decidedAt ? ` · ${formatInstant(change.decidedAt)}` : ''}`
+            }
+          ]
+        : [])
     ];
   }
 

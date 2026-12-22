@@ -16,6 +16,8 @@ interface EstablishmentJson {
 
 interface CompanyJson {
   tradeName: string | null;
+  vatRegime?: string | null;
+  isrRegime?: string | null;
   version: number;
   establishments: EstablishmentJson[];
 }
@@ -84,6 +86,31 @@ test.describe('UC-ORG-002 Change the company profile', () => {
         });
       }
     }
+  });
+});
+
+test.describe('UC-ORG-002 the regimes (revision UX-28)', () => {
+  test('TC-ORG-002-12 the "Régimen fiscal" card on screen', async ({ page }) => {
+    // The second demo company; a regime once set is never cleared, so the first company stays as seeded.
+    await signIn(page, USERS.admin2);
+    await page.goto(BASE);
+    const card = page.getByTestId('company-regimes');
+    await expect(card.getByRole('heading', { name: 'Régimen fiscal' })).toBeVisible();
+    await card.getByTestId('regime-vat').getByRole('combobox').click();
+    await page.getByRole('option', { name: 'General, 12 %' }).click();
+    await card.getByTestId('regime-isr').getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Sobre las utilidades de actividades lucrativas' }).click();
+    await card.getByTestId('save-regimes').getByRole('button').click();
+    await expect(page.getByText('Régimen fiscal guardado')).toBeVisible();
+    const saved = await company(page);
+    expect(saved.vatRegime).toBe('GENERAL_12');
+    expect(saved.isrRegime).toBe('UTILIDADES');
+
+    // Set, a regime is changed to another value but never cleared: the select no longer offers "Sin declarar".
+    await page.reload();
+    await page.getByTestId('company-regimes').getByTestId('regime-vat').getByRole('combobox').click();
+    await expect(page.getByRole('option', { name: 'Sin declarar' })).toHaveCount(0);
+    await expect(page.getByRole('option', { name: 'Pequeño contribuyente' })).toBeVisible();
   });
 });
 

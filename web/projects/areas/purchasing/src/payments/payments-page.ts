@@ -9,6 +9,7 @@ import { SupApi } from '@bba/api/sup';
 import { TreApi } from '@bba/api/tre';
 import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   ButtonToggleGroupComponent,
   type ComboOption,
@@ -64,6 +65,7 @@ const PAGE_SIZE = 200;
 @Component({
   selector: 'bba-payments-page',
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -224,6 +226,9 @@ const PAGE_SIZE = 200;
                   <td class="num cell-nowrap hide-xs" data-testid="payment-bank-amount">{{ money(payment.bankAmount) }}</td>
                   <td>
                     <bba-status-tag data-testid="payment-status" [tone]="tone(payment.status)" [label]="statusLabel(payment.status)" />
+                    @if (payment.barred; as bar) {
+                      <bba-reason class="barred" data-testid="barred" [text]="'purchasing.barred.' + bar.role" />
+                    }
                   </td>
                   <td class="cell-nowrap hide-xs">
                     @if (payment.entry; as entry) {

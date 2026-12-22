@@ -7,6 +7,7 @@ import type { CustomerResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
@@ -64,6 +65,7 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
   // V231's navy workspace (ADR-0024, 1i): the Cuentas por cobrar workspace, as the suppliers'.
   host: { class: 'navy-workspace' },
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -242,6 +244,9 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                       [tone]="tone(customer.status)"
                       [label]="'partners.status.' + customer.status | translate"
                     />
+                    @if (customer.barred; as bar) {
+                      <bba-reason class="barred" data-testid="barred" [text]="'partners.barred.' + bar.role" />
+                    }
                     @if (customer.tradeName) {
                       <span class="sub text-secondary">{{ customer.tradeName }}</span>
                     }

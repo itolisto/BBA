@@ -33,6 +33,11 @@ import { Loader } from '../shared/loader';
           @if (lines().length === 0) {
             <p class="nothing" data-testid="pending-nothing">{{ 'reporting.pending.nothing' | translate }}</p>
           } @else {
+            @if (total() > 0) {
+              <p class="note total" data-testid="pending-total">
+                {{ 'reporting.pending.total.' + plural(total()) | translate: { count: count(total()) } }}
+              </p>
+            }
             <ul class="lines">
               @for (line of lines(); track line.kind) {
                 @let target = link(line);
@@ -48,6 +53,9 @@ import { Loader } from '../shared/loader';
                     >
                     <span class="count mono" data-testid="pending-count">{{ count(line.count) }}</span>
                   </div>
+                  @if (line.oldest; as oldest) {
+                    <p class="note" data-testid="pending-oldest">{{ 'reporting.pending.oldest' | translate: { date: date(oldest) } }}</p>
+                  }
                   @if (others(line); as others) {
                     <p class="note" data-testid="pending-others">
                       {{ 'reporting.pending.othersWaiting.' + plural(others) | translate: { count: count(others) } }}
@@ -136,6 +144,9 @@ import { Loader } from '../shared/loader';
     .note {
       font-size: var(--font-size-caption);
     }
+    .total {
+      margin-bottom: var(--space-3);
+    }
   `
 })
 export class PendingCardComponent {
@@ -145,6 +156,8 @@ export class PendingCardComponent {
 
   protected readonly loader = new Loader<PendingResponse>();
   protected readonly lines = computed(() => shownLines(this.loader.data?.lines ?? []));
+  /** UC-REP-004 `total`: the lines that wait for a decision, without the warnings (UX-53). */
+  protected readonly total = computed(() => this.loader.data?.total ?? 0);
   protected readonly link = pendingLink;
   protected readonly batchLink = batchLink;
   protected readonly olderBatchesLink = olderBatchesLink;

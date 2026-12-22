@@ -1,5 +1,10 @@
 {
   "purchasing": {
+    "barred": {
+      "SUBMITTER": "Usted lo registró: debe decidirlo otra persona",
+      "EDITOR": "Usted lo modificó: debe decidirlo otra persona",
+      "VALIDATOR": "Usted lo revisó: debe decidirlo otra persona"
+    },
     "menu": {
       "purchaseOrders": "Operaciones de compra",
       "importFiles": "Importaciones",

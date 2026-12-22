@@ -1,5 +1,10 @@
 {
   "inventory": {
+    "barred": {
+      "SUBMITTER": "Usted lo registró: debe decidirlo otra persona",
+      "EDITOR": "Usted lo modificó: debe decidirlo otra persona",
+      "VALIDATOR": "Usted lo revisó: debe decidirlo otra persona"
+    },
     "menu": {
       "products": "Artículos / Productos",
       "stock": "Existencias",
@@ -232,6 +237,7 @@
       "subtitle": "Existencias por sucursal, valorizadas al costo promedio",
       "search": "Buscar producto",
       "onlyLow": "Solo bajo mínimo",
+      "withStock": "Con existencia",
       "printSearch": "Búsqueda: {{q}}",
       "loading": "Cargando existencias…",
       "emptyTitle": "Sin existencias",

@@ -39,7 +39,6 @@ import {
   type AdjustmentReason,
   type AdjustmentStatus,
   type AdjustmentTile,
-  adjustmentBarred,
   oneOf,
   tileOf,
   tileParams,
@@ -260,30 +259,31 @@ const DEFAULT_SORT = '-number';
                   @if (canDecide) {
                     <td class="actions">
                       @if (adjustment.status === 'PENDIENTE') {
-                        <span class="row-actions">
-                          <bba-button
-                            variant="outlined"
-                            size="sm"
-                            icon="check"
-                            data-testid="approve"
-                            [label]="'inventory.adjustments.approve' | translate"
-                            [disabled]="!!barred(adjustment) || (decisions.acting() !== null && decisions.acting() !== adjustment.id)"
-                            [loading]="decisions.acting() === adjustment.id"
-                            (clicked)="approve(adjustment)"
-                          />
-                          <bba-button
-                            variant="outlined"
-                            tone="warn"
-                            size="sm"
-                            icon="close"
-                            data-testid="reject"
-                            [label]="'inventory.adjustments.reject' | translate"
-                            [disabled]="!!barred(adjustment) || decisions.acting() !== null"
-                            (clicked)="reject(adjustment)"
-                          />
-                        </span>
-                        @if (barred(adjustment)) {
-                          <bba-reason data-testid="barred" text="inventory.adjustments.barred" />
+                        @if (adjustment.barred; as bar) {
+                          <bba-reason class="barred" data-testid="barred" [text]="'inventory.barred.' + bar.role" />
+                        } @else {
+                          <span class="row-actions">
+                            <bba-button
+                              variant="outlined"
+                              size="sm"
+                              icon="check"
+                              data-testid="approve"
+                              [label]="'inventory.adjustments.approve' | translate"
+                              [disabled]="decisions.acting() !== null && decisions.acting() !== adjustment.id"
+                              [loading]="decisions.acting() === adjustment.id"
+                              (clicked)="approve(adjustment)"
+                            />
+                            <bba-button
+                              variant="outlined"
+                              tone="warn"
+                              size="sm"
+                              icon="close"
+                              data-testid="reject"
+                              [label]="'inventory.adjustments.reject' | translate"
+                              [disabled]="decisions.acting() !== null"
+                              (clicked)="reject(adjustment)"
+                            />
+                          </span>
                         }
                       }
                     </td>
@@ -405,7 +405,6 @@ export class AdjustmentsPage implements OnInit {
     this.branches().map((branch) => ({ value: branch.id, label: `${branch.code} ${branch.name}` }))
   );
   protected readonly formatCount = formatCount;
-  private readonly me = computed(() => this.session.me()?.user.id ?? null);
   private generation = 0;
 
   protected readonly sort = computed(() => ((SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : DEFAULT_SORT));
@@ -464,10 +463,6 @@ export class AdjustmentsPage implements OnInit {
 
   protected tone(status: AdjustmentStatus) {
     return ADJUSTMENT_TONE[status] ?? 'neutral';
-  }
-
-  protected barred(adjustment: StockAdjustmentSummary): string | null {
-    return adjustmentBarred(adjustment, this.me());
   }
 
   protected date(iso: string): string {

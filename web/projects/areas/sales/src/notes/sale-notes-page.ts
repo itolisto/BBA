@@ -8,6 +8,7 @@ import { DimApi } from '@bba/api/dim';
 import { SalApi } from '@bba/api/sal';
 import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   BannerComponent,
   ButtonComponent,
   type ComboOption,
@@ -62,6 +63,7 @@ const SIZE = 50;
   selector: 'bba-sale-notes-page',
   host: { class: 'navy-workspace' },
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -237,6 +239,9 @@ const SIZE = 50;
                   <td class="num cell-nowrap" data-testid="note-total">{{ money(note.total) }}</td>
                   <td>
                     <bba-status-tag data-testid="note-status" [tone]="tone(note.status)" [label]="statusLabel(note.status)" />
+                    @if (note.barred; as bar) {
+                      <bba-reason class="barred" data-testid="barred" [text]="'sales.barred.' + bar.role" />
+                    }
                     @if (note.status === 'AUTORIZADA' && note.fel.status && note.fel.status !== 'CERTIFICADO') {
                       <bba-status-tag
                         data-testid="note-fel"

@@ -8,6 +8,7 @@ import { PurApi } from '@bba/api/pur';
 import { SupApi } from '@bba/api/sup';
 import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   ButtonToggleGroupComponent,
   ComboboxComponent,
@@ -64,6 +65,7 @@ const SIZE = 50;
 @Component({
   selector: 'bba-orders-page',
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -218,6 +220,9 @@ const SIZE = 50;
                   <td class="num hide-xs" data-testid="order-level">{{ order.approvalLevel }}</td>
                   <td>
                     <bba-status-tag data-testid="order-status" [tone]="tone(order.status)" [label]="statusLabel(order.status)" />
+                    @if (order.barred; as bar) {
+                      <bba-reason class="barred" data-testid="barred" [text]="'purchasing.barred.' + bar.role" />
+                    }
                   </td>
                 </tr>
               }

@@ -4,6 +4,7 @@ import type { CustomerResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
@@ -68,6 +69,7 @@ const SIZE = 200;
   // V231's navy workspace (ADR-0024, 1i): the Cuentas por cobrar workspace, as the suppliers'.
   host: { class: 'navy-workspace' },
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -129,6 +131,9 @@ const SIZE = 200;
                         [state]="origin.from()"
                         >{{ customer.legalName }}</a
                       >
+                      @if (customer.barred; as bar) {
+                        <bba-reason class="barred" data-testid="barred" [text]="'partners.barred.' + bar.role" />
+                      }
                     </th>
                     <td class="mono">{{ customer.nit }}</td>
                     <td class="mono secondary">{{ customer.round?.number ?? '—' }}</td>
