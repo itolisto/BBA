@@ -44,6 +44,8 @@ export class AdjustmentDecisions {
     }
     // Free while the dialog is open: its backdrop covers the page, and the button takes the focus back on "Cancelar".
     this.acting.set(null);
+    // Not an ActionLock, which would hold the trigger while the dialog is open and lose the focus given back on "Cancelar".
+    // write-lock-ignore: `acting` is set as the dialog starts to close with a result and held until `refresh` ends; "Cancelar" reads nothing.
     const ref = this.dialog.open<AdjustmentApproveDialog, ApproveDialogData, ApproveResult>(AdjustmentApproveDialog, {
       ...dialogSize('lg'),
       data: { adjustment },

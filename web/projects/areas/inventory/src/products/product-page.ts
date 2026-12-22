@@ -29,6 +29,7 @@ import {
   formatMoney,
   formatQuantity
 } from '@bba/ui';
+import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { linkExpired } from './photo';
@@ -107,6 +108,7 @@ const PURCHASES_SIZE = 20;
                   variant="outlined"
                   icon="edit"
                   data-testid="edit"
+                  [disabled]="busy()"
                   [label]="'inventory.product.edit' | translate"
                   (clicked)="edit()"
                 />
@@ -116,6 +118,7 @@ const PURCHASES_SIZE = 20;
                     tone="warn"
                     icon="block"
                     data-testid="deactivate"
+                    [disabled]="busy()"
                     [label]="'inventory.product.deactivate' | translate"
                     (clicked)="setActive(false)"
                   />
@@ -124,6 +127,7 @@ const PURCHASES_SIZE = 20;
                     variant="outlined"
                     icon="restart_alt"
                     data-testid="activate"
+                    [disabled]="busy()"
                     [label]="'inventory.product.activate' | translate"
                     (clicked)="setActive(true)"
                   />
@@ -142,6 +146,7 @@ const PURCHASES_SIZE = 20;
                   variant="text"
                   icon="task_alt"
                   data-testid="review-note-clear"
+                  [disabled]="acting.running()"
                   [label]="'inventory.product.reviewNoteClear' | translate"
                   [loading]="reviewLock.running()"
                   (clicked)="clearReviewNote()"
@@ -169,6 +174,7 @@ const PURCHASES_SIZE = 20;
                       icon="image"
                       data-testid="photo-change"
                       [label]="(p.photo ? 'inventory.photo.change' : 'inventory.photo.add') | translate"
+                      [disabled]="busy()"
                       (clicked)="changePhoto()"
                     />
                     @if (p.photo) {
@@ -179,6 +185,7 @@ const PURCHASES_SIZE = 20;
                         icon="hide_image"
                         data-testid="photo-remove"
                         [label]="'inventory.photo.remove' | translate"
+                        [disabled]="busy()"
                         (clicked)="removePhoto()"
                       />
                     }
@@ -596,6 +603,10 @@ export class ProductPage implements OnInit {
   });
   /** "Marcar como revisado" in flight (slice 12g). */
   protected readonly reviewLock = new ActionLock();
+  /** The product's data or photo being edited, until the page shows it. */
+  protected readonly acting = new ActionLock();
+  /** Either of the two: the other actions would send the version on screen. */
+  protected readonly busy = computed(() => this.acting.running() || this.reviewLock.running());
 
   /** A movement's kind in words; an opening load's entry reads "Carga inicial" (slice 12f), a seeded opening "Apertura". */
   protected kindKey(move: { kind: string; documentType?: string | null }): string {
@@ -780,20 +791,22 @@ export class ProductPage implements OnInit {
   }
 
   /** UC-INV-005. */
-  protected async edit(): Promise<void> {
-    const product = this.product()!;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<ProductDialog, ProductDialogData, ProductResponse>(ProductDialog, {
-          ...dialogSize('lg'),
-          data: { product },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved && saved.version !== product.version) this.toast.success('inventory.dialog.saved');
-    // A refused save may have reloaded the product inside the dialog (412): the page shows what is stored now.
-    await this.reload();
+  protected edit(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const product = this.product()!;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<ProductDialog, ProductDialogData, ProductResponse>(ProductDialog, {
+            ...dialogSize('lg'),
+            data: { product },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved && saved.version !== product.version) this.toast.success('inventory.dialog.saved');
+      // A refused save may have reloaded the product inside the dialog (412): the page shows what is stored now.
+      await this.reload();
+    });
   }
 
   /** UC-INV-005 A6 (slice 12g): "Marcar como revisado" clears the import's review note, with the version on screen. */
@@ -844,16 +857,18 @@ export class ProductPage implements OnInit {
   }
 
   /** UC-INV-016 and UC-INV-017: "Agregar foto" / "Cambiar foto". */
-  protected async changePhoto(): Promise<void> {
-    const product = this.product()!;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<PhotoDialog, PhotoDialogData, PhotoDialogResult>(PhotoDialog, { ...dialogSize('md'), data: { product } })
-        .afterClosed()
-    );
-    if (result === 'conflict') this.toast.error('inventory.photo.conflict');
-    else if (result) this.toast.success('inventory.photo.saved');
-    await this.reload();
+  protected changePhoto(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const product = this.product()!;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<PhotoDialog, PhotoDialogData, PhotoDialogResult>(PhotoDialog, { ...dialogSize('md'), data: { product } })
+          .afterClosed()
+      );
+      if (result === 'conflict') this.toast.error('inventory.photo.conflict');
+      else if (result) this.toast.success('inventory.photo.saved');
+      await this.reload();
+    });
   }
 
   /** UC-INV-018: "Quitar foto", after a confirmation. */

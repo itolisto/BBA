@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { DteBatchResponse, DteIssue, DteRowResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -32,6 +32,7 @@ import {
   formatInstant,
   formatMoney
 } from '@bba/ui';
+import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -113,6 +114,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 ? ('integrations.batchPage.recordPicked' | translate: { count: selected().size })
                 : ('integrations.batchPage.recordReady' | translate: { count: bulkCount() })
             "
+            [disabled]="recording.running()"
             (clicked)="recordReady()"
           />
         }
@@ -392,6 +394,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               variant="text"
                               icon="list_alt"
                               data-testid="row-lines-open"
+                              [disabled]="recording.running()"
                               [label]="'integrations.row.lines' | translate"
                               [ariaLabel]="'integrations.row.linesAria' | translate: { dte: dte(row) }"
                               (clicked)="openLines(row)"
@@ -403,6 +406,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               variant="outlined"
                               icon="task_alt"
                               data-testid="row-record"
+                              [disabled]="recording.running()"
                               [label]="'integrations.row.record' | translate"
                               [ariaLabel]="'integrations.row.recordAria' | translate: { dte: dte(row) }"
                               (clicked)="record(row)"
@@ -415,6 +419,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               tone="warn"
                               icon="playlist_remove"
                               data-testid="row-discard"
+                              [disabled]="recording.running()"
                               [label]="'integrations.row.discard' | translate"
                               [ariaLabel]="'integrations.row.discardAria' | translate: { dte: dte(row) }"
                               (clicked)="discard(row)"
@@ -586,6 +591,8 @@ export class BatchPage implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  /** Locked from "Registrar listas" until the batch shows what it recorded. */
+  protected readonly recording = new ActionLock();
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
@@ -840,25 +847,27 @@ export class BatchPage implements OnInit {
   }
 
   /** UC-INT-005: the dialog of the ready rows; the batch is read again whatever it did. */
-  protected async recordReady(): Promise<void> {
-    const batch = this.batch();
-    if (!batch) return;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<BulkDialog, BulkDialogData, BulkDialogResult>(BulkDialog, {
-          ...dialogSize('lg'),
-          data: { batchId: batch.id, version: batch.version, selected: [...this.selected()] },
-          // The title first: the branch's list would open over the rows and the sums.
-          autoFocus: 'first-heading'
-        })
-        .afterClosed()
-    );
-    if (result && result.recorded > 0) {
-      this.toast.success(result.stopped ? 'integrations.bulk.donePartial' : 'integrations.bulk.done', { count: result.recorded });
-      // What was picked is recorded, or was refused and said: the next "Registrar listas" starts from the ready rows again.
-      this.selected.set(new Set());
-    }
-    await this.reload();
+  protected recordReady(): Promise<void> {
+    return runFromTrigger(this.recording, async () => {
+      const batch = this.batch();
+      if (!batch) return;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<BulkDialog, BulkDialogData, BulkDialogResult>(BulkDialog, {
+            ...dialogSize('lg'),
+            data: { batchId: batch.id, version: batch.version, selected: [...this.selected()] },
+            // The title first: the branch's list would open over the rows and the sums.
+            autoFocus: 'first-heading'
+          })
+          .afterClosed()
+      );
+      if (result && result.recorded > 0) {
+        this.toast.success(result.stopped ? 'integrations.bulk.donePartial' : 'integrations.bulk.done', { count: result.recorded });
+        // What was picked is recorded, or was refused and said: the next "Registrar listas" starts from the ready rows again.
+        this.selected.set(new Set());
+      }
+      await this.reload();
+    });
   }
 
   private navigate(params: Record<string, string | number | null>): void {
