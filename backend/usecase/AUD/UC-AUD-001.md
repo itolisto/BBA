@@ -26,7 +26,7 @@
 | 3 | System | Validates the parameters and reads the company's events under RLS, newest first (time, then id, both descending), one more than the page |
 | 4 | System | Asks `ActorDirectory` for the names of the users among the actors |
 | 5 | System | Answers `200` with the items, `hasNext` and `nextCursor` |
-| 6 | Web | Shows a table: Fecha y hora (`DD/MM/YYYY HH:mm:ss`, Guatemala time), Usuario, Evento, Descripción, Severidad (tags "Información", "Alerta", "Crítico"); "Cargar más" asks for the next page |
+| 6 | Web | Shows a table: Fecha y hora (`DD/MM/YYYY HH:mm:ss`, Guatemala time), Usuario, Evento, Descripción, Severidad (tags "Información", "Alerta", "Crítico"; a "Crítico" row names under its tag why that kind of event is critical, by its action, BR-AUD-002: the list's summary does not carry the amounts, so a deposit's difference is not said, UX audit AUD-02); "Cargar más" asks for the next page |
 
 #### Error Flows
 

@@ -16,7 +16,7 @@ import {
 import { type ChangeRow, EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { hasHistory, recordRoute, recordText, severityTone, summariseAgent } from './describe';
+import { hasHistory, recordRoute, recordText, severityReasonKey, severityTone, summariseAgent } from './describe';
 
 /** What the dialog answers: nothing, or the record whose history the auditor asked to see. */
 export interface RecordFilter {
@@ -59,6 +59,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           @let event = $any(load()).event;
           <div class="head">
             <bba-status-tag [tone]="tone(event.severity)" [label]="'audit.severity.' + event.severity | translate" />
+            @if (reasonKey(event); as reason) {
+              <span class="text-secondary" data-testid="severity-reason">{{ reason | translate }}</span>
+            }
           </div>
           <bba-key-value [items]="facts()" />
           @if (recordLink(); as link) {
@@ -131,6 +134,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   `,
   styles: `
     .head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-3);
       margin-bottom: var(--space-3);
     }
     .open-record {
@@ -163,6 +170,8 @@ export class EventDialog implements OnInit {
   protected readonly showTechnical = signal(false);
   protected readonly origin = inject(OriginNav);
   protected readonly tone = severityTone;
+  protected readonly reasonKey = (event: { severity: string; action: string }): string | null =>
+    severityReasonKey(event.severity, event.action);
 
   ngOnInit(): void {
     void this.reload();

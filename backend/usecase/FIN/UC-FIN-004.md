@@ -28,7 +28,7 @@
 | 3 | System | Sums the stored balances of the range for families 4, 5 and 6 into the sections of BR-FIN-004 |
 | 4 | System | With a comparative, in the same snapshot: whether the compared months hold any journal line (`line_count`), and their stored balances summed into the same sections (BR-FIN-010); each row present in either column shows in both |
 | 5 | System | Answers `200` with each section's amount, its detail rows and the result, each with its comparison when one was asked |
-| 6 | Web | Shows the statement with a "Preliminar" tag and the columns Actual, Comparativo, Variación and Var. %; without data the comparative's head reads "Sin datos" and its cells "—" |
+| 6 | Web | Shows the statement with a "Preliminar" tag and the columns Actual, Comparativo, Variación and Var. %; without data the comparative has one column, its head reading "Sin datos" with the compared period and its cells "—", and the Variación and Var. % columns are not drawn (UX audit REP-05) |
 
 #### Error Flows
 
@@ -103,7 +103,7 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-FIN-004-01 | Income statement on screen | Sales and expenses this year | Open the statement; then compare with months of this year; then remove the comparative | The sections with their amounts and the result; the comparative a year earlier reads "Sin datos" with "—"; then the columns Comparativo, Variación and Var. % with figures; then one column | A "Preliminar" tag; the comparative is in the URL | e2e |
+| TC-FIN-004-01 | Income statement on screen | Sales and expenses this year | Open the statement; then compare with months of this year; then remove the comparative | The sections with their amounts and the result; the comparative a year earlier reads "Sin datos" with "—" and no Variación or Var. % column; then the columns Comparativo, Variación and Var. % with figures; then one column | A "Preliminar" tag; the comparative is in the URL | e2e |
 | TC-FIN-004-02 | Sections | A sale, a discount, a cost, an expense, other income and a financial expense | The range of all | Each section's amount | `NET_SALES`, `GROSS_PROFIT`, `OPERATING_RESULT` and `result` follow BR-FIN-004; an account under 6130102 is financial income, not a negative expense | api |
 | TC-FIN-004-03 | The result is income less costs and expenses | The same | The range | `result` equals credits less debits of families 4, 5 and 6 | The same figure as UC-FIN-005's `yearResult` for the year to date | api |
 | TC-FIN-004-04 | Only the range | Sales in February and May | `from=2026-03&to=2026-05` | May only | | api |

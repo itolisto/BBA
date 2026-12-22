@@ -109,6 +109,7 @@
       "code": "Código",
       "product": "Producto",
       "category": "Categoría",
+      "categoryTip": "Agrupación libre para reportes; las cuentas salen de la Clase. Es «—» cuando el artículo no se agrupó.",
       "stock": "Existencia",
       "minimum": "Mínimo",
       "averageCost": "Costo promedio",
@@ -290,12 +291,13 @@
       "confirm": {
         "approve": {
           "title": "¿Autorizar el traslado {{number}}?",
-          "message": "Se moverá {{product}}, cantidad {{quantity}} ({{unit}}), de {{origin}} a {{destination}}, al costo promedio de la sucursal de origen.",
-          "confirm": "Autorizar"
+          "message": "Se moverá {{lines}}, de {{origin}} a {{destination}}, al costo promedio de la sucursal de origen.",
+          "confirm": "Autorizar",
+          "more": "{{count}} más"
         },
         "reject": {
           "title": "¿Rechazar el traslado {{number}}?",
-          "message": "La existencia no se moverá. Quien lo solicitó verá el motivo y podrá pedirlo de nuevo.",
+          "message": "La existencia no se moverá en ninguna línea. Quien lo solicitó verá el motivo y podrá pedirlo de nuevo.",
           "reason": "Motivo del rechazo",
           "confirm": "Rechazar"
         }
@@ -304,11 +306,12 @@
         "created": "Se solicitó el traslado {{number}}.",
         "approved": "Se autorizó el traslado {{number}}.",
         "rejected": "Se rechazó el traslado {{number}}."
-      }
+      },
+      "moreLines": "y {{count}} más"
     },
     "transfer": {
       "title": "Nuevo traslado",
-      "note": "La existencia se mueve cuando otra persona autoriza el traslado.",
+      "note": "La existencia se mueve cuando otra persona autoriza el traslado, todas las líneas juntas.",
       "origin": "Sucursal de origen",
       "destination": "Sucursal de destino",
       "product": "Producto",
@@ -1139,6 +1142,35 @@
       "valueTip": "Costo total de las unidades que entran, sin IVA. Lo indica quien aprueba el ajuste; las salidas se valoran al costo promedio.",
       "directionPending": "Según el motivo",
       "linesNote": "El valor de las entradas lo indica quien aprueba; las salidas se valoran al costo promedio al aprobar."
+    },
+    "transferForm": {
+      "back": "Volver a Traslados",
+      "loading": "Cargando…",
+      "available": "Existencia en el origen",
+      "lineActions": "Acciones de la línea",
+      "removeLine": "Quitar la línea {{line}}",
+      "addLine": "Agregar línea",
+      "repeated": "Este producto ya está en otra línea.",
+      "invalid": "Revise los campos marcados.",
+      "insufficient": "La existencia en el origen cambió: de {{product}} hay {{available}} disponibles."
+    },
+    "transferPage": {
+      "loading": "Cargando el traslado…",
+      "back": "Volver a Traslados",
+      "title": "Traslado {{number}}",
+      "subtitle": "De {{origin}} a {{destination}}, solicitado el {{date}}",
+      "data": "Datos del traslado",
+      "round": "Autorización",
+      "lines": "Líneas del traslado",
+      "lineCount": "Líneas",
+      "requestedBy": "Solicitado por",
+      "completedOn": "Trasladado el",
+      "by": "{{name}}, {{at}}",
+      "stepRequested": "Solicitud",
+      "stepApproval": "Autorización",
+      "waiting": "Esperando a quien autoriza",
+      "rejected": "Rechazado por {{name}} el {{at}}. Motivo: {{reason}}",
+      "total": "Valor trasladado"
     }
   }
 }

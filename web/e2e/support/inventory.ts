@@ -16,7 +16,7 @@ export interface TransferJson {
   number: string;
   status: 'PENDIENTE' | 'COMPLETADO' | 'RECHAZADO';
   version: number;
-  quantity: number;
+  lineCount: number;
 }
 
 /**
@@ -72,8 +72,7 @@ export async function requestTransfer(page: Page, code: string, origin: string, 
     data: {
       originBranchId: await branchId(page, origin),
       destinationBranchId: await branchId(page, destination),
-      productId: product.id,
-      quantity: units * 1000
+      lines: [{ productId: product.id, quantity: units * 1000 }]
     },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });

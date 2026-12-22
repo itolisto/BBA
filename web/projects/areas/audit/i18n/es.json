@@ -51,6 +51,16 @@
       "user": "Usuario"
     },
     "system": "Sistema",
+    "reason": {
+      "period": "Cambia el estado de un período contable",
+      "void": "Anula un documento ya emitido",
+      "note": "Cambia lo cobrado o lo adeudado con una nota",
+      "refund": "Devuelve dinero de la empresa",
+      "cash": "Movimiento de efectivo: puede traer diferencia o no estar acreditado",
+      "access": "Cambia lo que un perfil permite hacer",
+      "account": "Cambia el estado de una cuenta contable",
+      "export": "Saca información de la empresa"
+    },
     "tips": {
       "severity": "Información es un hecho de rutina. Alerta marca lo que conviene revisar: notas de crédito, solicitudes de anulación, traslados autorizados. Crítico marca lo que mueve dinero o cierra la contabilidad: cierres y reaperturas de período, anulaciones de venta y diferencias o depósitos no acreditados en caja."
     },

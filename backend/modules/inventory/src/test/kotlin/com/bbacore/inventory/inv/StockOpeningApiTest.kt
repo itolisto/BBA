@@ -242,7 +242,7 @@ class StockOpeningApiTest : AbstractApiTest() {
             c.admin
                 .post(
                     "/api/v1/stock-transfers",
-                    """{"originBranchId":"${c.b2}","destinationBranchId":"${c.b1}","productId":"$moved","quantity":1000}""",
+                    """{"originBranchId":"${c.b2}","destinationBranchId":"${c.b1}","lines":[{"productId":"$moved","quantity":1000}]}""",
                     key(),
                 ).andExpect(status().isCreated)
                 .read<String>("$.id")

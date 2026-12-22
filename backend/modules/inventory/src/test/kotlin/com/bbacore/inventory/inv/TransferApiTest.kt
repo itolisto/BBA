@@ -88,8 +88,21 @@ class TransferApiTest : AbstractApiTest() {
             from: UUID = c.b1,
             to: UUID = c.b2,
             by: TestClient = requester,
+        ): ResultActions = requestLines(listOf(product to quantity), from, to, by)
+
+        /** A request of several lines, each a product and a quantity (UC-INV-009, revision UX-31). */
+        fun requestLines(
+            lines: List<Pair<String, Long>>,
+            from: UUID = c.b1,
+            to: UUID = c.b2,
+            by: TestClient = requester,
         ): ResultActions =
-            by.post(path, """{"originBranchId":"$from","destinationBranchId":"$to","productId":"$product","quantity":$quantity}""", key())
+            by.post(
+                path,
+                """{"originBranchId":"$from","destinationBranchId":"$to","lines":[""" +
+                    lines.joinToString(",") { (product, quantity) -> """{"productId":"$product","quantity":$quantity}""" } + "]}",
+                key(),
+            )
 
         fun pending(
             product: String,
@@ -236,7 +249,7 @@ class TransferApiTest : AbstractApiTest() {
         assertEquals(listOf("REFERENCE_NOT_FOUND", "REFERENCE_NOT_FOUND"), unknown.fieldCodes())
         co.request(p, 0).expectError(400, "VALIDATION_FAILED")
         co.requester
-            .post(path, """{"originBranchId":"x","productId":"$p","quantity":1.5}""", key())
+            .post(path, """{"originBranchId":"x","lines":[{"productId":"$p","quantity":1.5}]}""", key())
             .expectError(400, "VALIDATION_FAILED")
     }
 
@@ -255,7 +268,7 @@ class TransferApiTest : AbstractApiTest() {
     fun `TC-INV-009-05 idempotent replay, TC-INV-009-06 no permission`() {
         val co = Company()
         val p = co.stocked()
-        val body = """{"originBranchId":"${co.c.b1}","destinationBranchId":"${co.c.b2}","productId":"$p","quantity":1000}"""
+        val body = """{"originBranchId":"${co.c.b1}","destinationBranchId":"${co.c.b2}","lines":[{"productId":"$p","quantity":1000}]}"""
         val k = key()
         val first = co.requester.post(path, body, k).andExpect(status().isCreated)
         val again = co.requester.post(path, body, k).andExpect(status().isCreated)
@@ -640,5 +653,373 @@ class TransferApiTest : AbstractApiTest() {
         co.reject(id).expectError(409, "INV_TRANSFER_STATUS_INVALID")
         co.approve(id).expectError(409, "INV_TRANSFER_STATUS_INVALID")
         co.requester.post("$path/$id/reject", """{"reason":"x"}""", ifMatch(2)).expectError(403, "AUTH_FORBIDDEN")
+    }
+
+    // ---- UC-INV-008..011 and UC-INV-044, revision UX-31: several lines ---------------------------------------------------------
+
+    /** The detail of a transfer (UC-INV-044) as [by] reads it. */
+    private fun Company.detail(
+        id: String,
+        by: TestClient = manager,
+    ): ResultActions = by.get("$path/$id")
+
+    @Test
+    fun `TC-INV-009-07 several lines`() {
+        val co = Company()
+        val p1 = co.stocked()
+        val p2 = co.stocked(units = 10)
+        val created = co.requestLines(listOf(p1 to 6000L, p2 to 2500L)).andExpect(status().isCreated)
+        assertEquals("TRA-$year-000001", created.read<String>("$.number"))
+        assertEquals(2, created.read<Int>("$.lineCount"))
+        assertEquals(6000, created.read<Int>("$.firstLine.quantity"))
+        assertEquals(p1, created.read<String>("$.firstLine.product.id"))
+        assertNull(created.read<Any?>("$.value"))
+        assertEquals("OPEN", created.read<String>("$.round.status"))
+        assertEquals(1, created.read<Int>("$.round.number"))
+        val id = created.read<String>("$.id")
+        val detail = co.detail(id).andExpect(status().isOk)
+        assertEquals(listOf(1, 2), detail.read<List<Int>>("$.lines[*].lineNo"))
+        assertEquals(listOf(p1, p2), detail.read<List<String>>("$.lines[*].product.id"))
+        assertEquals(listOf(6000, 2500), detail.read<List<Int>>("$.lines[*].quantity"))
+        val event = auditEvents(co.tenant, "stock_transfer.create").single()
+        assertTrue(event.after!!.contains("6000") && event.after!!.contains("2500"), "one event holds both lines")
+        assertEquals(0, TestTenants.query(co.tenant, "SELECT 1 FROM stock_movement WHERE document_type = 'STOCK_TRANSFER'").size)
+        assertEquals(30000, co.quantityAt(p1, co.c.b1), "a request moves nothing")
+        // One request one number.
+        assertEquals("TRA-$year-000002", co.requestLines(listOf(p1 to 1000L)).andExpect(status().isCreated).read<String>("$.number"))
+    }
+
+    @Test
+    fun `TC-INV-009-08 the lines' limits`() {
+        val co = Company()
+        val p = co.stocked()
+        val service = co.c.product(""""kind":"SERVICIO"""")
+        val line = """{"productId":"$p","quantity":1000}"""
+
+        fun post(lines: String) =
+            co.requester.post(path, """{"originBranchId":"${co.c.b1}","destinationBranchId":"${co.c.b2}",$lines}""", key())
+
+        fun errors(lines: String) = post(lines).expectError(400, "VALIDATION_FAILED").let { it.fieldNames().zip(it.fieldCodes()) }
+        assertEquals(listOf("lines" to "OUT_OF_RANGE"), errors(""""lines":[]"""))
+        assertEquals(listOf("lines" to "OUT_OF_RANGE"), errors(""""lines":[${(1..101).joinToString(",") { line }}]"""))
+        assertEquals(listOf("lines[1].productId" to "NOT_UNIQUE"), errors(""""lines":[$line,$line]"""))
+        assertEquals(listOf("productId" to "UNKNOWN_FIELD"), errors(""""productId":"$p","lines":[$line]"""))
+        assertEquals(listOf("lines[0].quantity" to "OUT_OF_RANGE"), errors(""""lines":[{"productId":"$p","quantity":0}]"""))
+        assertEquals(
+            listOf("lines[1].productId" to "REFERENCE_NOT_ALLOWED"),
+            errors(""""lines":[$line,{"productId":"$service","quantity":1000}]"""),
+        )
+        assertEquals(listOf("lines" to "REQUIRED"), errors(""""x":null""").filter { it.first == "lines" })
+        // Nothing above took a number: this is the first; and exactly 100 lines is the most a transfer takes.
+        assertEquals("TRA-$year-000001", co.detail(co.pending(p, 1000)).andExpect(status().isOk).read<String>("$.number"))
+        val hundred = (1..100).map { co.stocked(units = 1) }
+        val full = co.requestLines(hundred.map { it to 1000L }).andExpect(status().isCreated)
+        assertEquals(100, full.read<Int>("$.lineCount"))
+        assertEquals(100, co.detail(full.read("$.id")).read<List<Any>>("$.lines").size)
+    }
+
+    @Test
+    fun `TC-INV-009-09 one short line refuses all`() {
+        val co = Company()
+        val p1 = co.stocked()
+        val p2 = co.stocked(units = 2)
+        val refused = co.requestLines(listOf(p1 to 6000L, p2 to 2500L)).expectError(422, "INV_INSUFFICIENT_STOCK")
+        assertEquals(2000, JsonPath.read<Number>(refused.body(), "$.params.available").toInt())
+        assertEquals(2500, JsonPath.read<Number>(refused.body(), "$.params.requested").toInt())
+        assertEquals(0, co.manager.get(path).read<Int>("$.page.total"))
+        assertEquals(
+            "TRA-$year-000001",
+            co.requestLines(listOf(p1 to 6000L, p2 to 2000L)).andExpect(status().isCreated).read<String>("$.number"),
+        )
+    }
+
+    @Test
+    fun `TC-INV-010-09 several lines move together`() {
+        val co = Company()
+        val p1 = co.c.product()
+        co.c.opening(p1, co.c.b1, 6, 100)
+        val p2 = co.c.product()
+        co.c.opening(p2, co.c.b1, 5, 200)
+        val id = co.requestLines(listOf(p1 to 3000L, p2 to 2000L)).andExpect(status().isCreated).read<String>("$.id")
+        val done = co.approve(id).andExpect(status().isOk)
+        assertEquals("COMPLETADO", done.read<String>("$.status"))
+        assertEquals(300 + 400, done.read<Int>("$.value"), "the sum of the lines")
+        assertEquals("APPROVED", done.read<String>("$.round.status"))
+        assertEquals(3000, co.quantityAt(p1, co.c.b1))
+        assertEquals(3000, co.quantityAt(p1, co.c.b2))
+        assertEquals(3000, co.quantityAt(p2, co.c.b1))
+        assertEquals(2000, co.quantityAt(p2, co.c.b2))
+        val movements =
+            TestTenants.query(
+                co.tenant,
+                "SELECT kind, document_number FROM stock_movement WHERE document_type = 'STOCK_TRANSFER'",
+            )
+        assertEquals(4, movements.size)
+        assertEquals(setOf("TRA-$year-000001"), movements.map { it["document_number"] }.toSet())
+        val detail = co.detail(id).andExpect(status().isOk)
+        assertEquals(listOf(300, 400), detail.read<List<Int>>("$.lines[*].value"))
+        assertEquals(700, detail.read<Int>("$.value"))
+        assertEquals(listOf("SUBMIT", "APPROVE"), detail.read<List<String>>("$.round.steps[*].kind"))
+        val event = auditEvents(co.tenant, "stock_transfer.approve").single()
+        assertTrue(event.after!!.contains("300") && event.after!!.contains("400") && event.after!!.contains("700"))
+        assertEquals(emptyList<Any>(), TestTenants.query(co.tenant, "SELECT * FROM stock_balance_drift()"))
+    }
+
+    @Test
+    fun `TC-INV-010-10 one short line stops all`() {
+        val co = Company()
+        val p1 = co.stocked()
+        val p2 = co.stocked(units = 5)
+        val first = co.requestLines(listOf(p1 to 1000L, p2 to 4000L)).andExpect(status().isCreated).read<String>("$.id")
+        val second = co.requestLines(listOf(p1 to 1000L, p2 to 4000L)).andExpect(status().isCreated).read<String>("$.id")
+        co.approve(first).andExpect(status().isOk)
+        val refused = co.approve(second).expectError(422, "INV_INSUFFICIENT_STOCK")
+        assertEquals(1000, JsonPath.read<Number>(refused.body(), "$.params.available").toInt())
+        assertEquals(29000, co.quantityAt(p1, co.c.b1), "the first line of the refused transfer did not move")
+        assertEquals(4, TestTenants.query(co.tenant, "SELECT 1 FROM stock_movement WHERE document_type = 'STOCK_TRANSFER'").size)
+        assertEquals("PENDIENTE", co.detail(second).read<String>("$.status"))
+        assertEquals("OPEN", co.detail(second).read<String>("$.round.status"))
+    }
+
+    @Test
+    fun `TC-INV-010-12 a transfer approved twice moves its stock once`() {
+        val co = Company()
+        val p1 = co.stocked(units = 30)
+        val p2 = co.stocked(units = 30)
+        val lines = listOf(p1 to 6000L, p2 to 2500L)
+
+        fun movements(id: String) =
+            TestTenants.query(co.tenant, "SELECT kind FROM stock_movement WHERE document_id = ?::uuid ORDER BY kind, product_id", id).size
+
+        // Repeated: the second approval finds it decided and writes nothing.
+        val repeated = co.requestLines(lines).andExpect(status().isCreated).read<String>("$.id")
+        val version = co.version(repeated)
+        co.manager.post("$path/$repeated/approve", null, ifMatch(version)).andExpect(status().isOk)
+        co.manager.post("$path/$repeated/approve", null, ifMatch(version)).expectError(412, "VERSION_CONFLICT")
+        co.approve(repeated).expectError(409, "INV_TRANSFER_STATUS_INVALID")
+        assertEquals(24000, co.quantityAt(p1, co.c.b1))
+        assertEquals(6000, co.quantityAt(p1, co.c.b2))
+        assertEquals(4, movements(repeated))
+
+        // At once: one of the two answers 200, the other is refused; the stock moves once.
+        repeat(3) {
+            val id = co.requestLines(listOf(p1 to 1000L, p2 to 1000L)).andExpect(status().isCreated).read<String>("$.id")
+            val current = co.version(id)
+            val start = CountDownLatch(1)
+            val pool = Executors.newFixedThreadPool(2)
+            val results =
+                (1..2).map {
+                    pool.submit<Int> {
+                        start.await()
+                        co.manager
+                            .post("$path/$id/approve", null, ifMatch(current))
+                            .andReturn()
+                            .response.status
+                    }
+                }
+            start.countDown()
+            val statuses = results.map { it.get(30, TimeUnit.SECONDS) }.sorted()
+            pool.shutdown()
+            assertEquals(200, statuses[0], "one approval wins: $statuses")
+            assertTrue(statuses[1] in listOf(409, 412), "the other is refused with a code, never a 500: $statuses")
+            assertEquals(4, movements(id))
+        }
+        assertEquals(21000, co.quantityAt(p1, co.c.b1))
+        assertEquals(9000, co.quantityAt(p1, co.c.b2))
+        assertEquals(24500, co.quantityAt(p2, co.c.b1))
+    }
+
+    @Test
+    fun `TC-INV-010-13 the database stops a second movement of one transfer line`() {
+        val co = Company()
+        val p = co.stocked(units = 30)
+        val id = co.pending(p, 6000)
+        co.approve(id).andExpect(status().isOk)
+        // `stock_movement_transfer_uq` (one movement per transfer, product and kind) holds even for the owner.
+        val duplicate =
+            runCatching {
+                TestTenants.asOwner(co.tenant) {
+                    it.createStatement().executeUpdate(
+                        "INSERT INTO stock_movement (tenant_id, product_id, branch_id, movement_date, kind, quantity_out, document_type, " +
+                            "document_id, document_number) SELECT tenant_id, product_id, branch_id, movement_date, kind, 1000, " +
+                            "document_type, document_id, document_number FROM stock_movement " +
+                            "WHERE document_id = '$id'::uuid AND kind = 'TRASPASO_SALIDA'",
+                    )
+                }
+            }.exceptionOrNull()
+        assertEquals("23505", (duplicate as SQLException?)?.sqlState, duplicate?.message)
+        assertTrue(duplicate!!.message!!.contains("stock_movement_transfer_uq"), duplicate.message)
+        assertEquals(24000, co.quantityAt(p, co.c.b1))
+    }
+
+    @Test
+    fun `TC-INV-009-11 a product twice in one request is refused with a code, never a 500`() {
+        val co = Company()
+        val p = co.stocked()
+        val twice = co.requestLines(listOf(p to 1000L, p to 2000L)).expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("lines[1].productId"), twice.fieldNames())
+        assertEquals(listOf("NOT_UNIQUE"), twice.fieldCodes())
+        // The refusal wrote nothing and took no number; the table's own unique key is the second line of defence.
+        assertEquals(0, TestTenants.query(co.tenant, "SELECT 1 FROM stock_transfer_line").size)
+        val q = co.stocked()
+        val id = co.requestLines(listOf(p to 1000L, q to 1000L)).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals("TRA-$year-000001", co.detail(id).andExpect(status().isOk).read<String>("$.number"))
+        val duplicate =
+            runCatching {
+                TestTenants.asOwner(co.tenant) {
+                    it.createStatement().executeUpdate(
+                        "INSERT INTO stock_transfer_line (tenant_id, transfer_id, line_no, product_id, quantity) " +
+                            "SELECT tenant_id, transfer_id, 2, product_id, 1000 FROM stock_transfer_line " +
+                            "WHERE transfer_id = '$id'::uuid AND line_no = 1",
+                    )
+                }
+            }.exceptionOrNull()
+        assertEquals("23505", (duplicate as SQLException?)?.sqlState, duplicate?.message)
+    }
+
+    @Test
+    fun `TC-INV-010-11 opposite transfers with shared products`() {
+        val co = Company()
+        val p1 = co.stocked(units = 10, units2 = 10)
+        val p2 = co.stocked(units = 10, units2 = 10)
+        repeat(3) {
+            val there =
+                co
+                    .requestLines(
+                        listOf(p1 to 1000L, p2 to 1000L),
+                        co.c.b1,
+                        co.c.b2,
+                    ).andExpect(status().isCreated)
+                    .read<String>("$.id")
+            val back =
+                co
+                    .requestLines(
+                        listOf(p2 to 1000L, p1 to 1000L),
+                        co.c.b2,
+                        co.c.b1,
+                    ).andExpect(status().isCreated)
+                    .read<String>("$.id")
+            val versions = listOf(there to co.version(there), back to co.version(back))
+            val start = CountDownLatch(1)
+            val pool = Executors.newFixedThreadPool(2)
+            val results =
+                versions.map { (id, version) ->
+                    pool.submit<Int> {
+                        start.await()
+                        co.manager
+                            .post("$path/$id/approve", null, ifMatch(version))
+                            .andReturn()
+                            .response.status
+                    }
+                }
+            start.countDown()
+            assertEquals(listOf(200, 200), results.map { it.get(30, TimeUnit.SECONDS) })
+            pool.shutdown()
+        }
+        assertEquals(10000, co.quantityAt(p1, co.c.b1))
+        assertEquals(10000, co.quantityAt(p2, co.c.b2))
+    }
+
+    @Test
+    fun `TC-INV-008-04 the list shows the line count and the first line, and searches every line`() {
+        val co = Company()
+        val p1 = co.stocked()
+        val p2 = co.stocked()
+        co.requestLines(listOf(p1 to 1000L, p2 to 2000L)).andExpect(status().isCreated)
+        val list = co.manager.get(path).andExpect(status().isOk)
+        assertEquals(2, list.read<List<Int>>("$.items[*].lineCount").single())
+        assertEquals(p1, list.read<List<String>>("$.items[*].firstLine.product.id").single())
+        assertEquals(1000, list.read<List<Int>>("$.items[*].firstLine.quantity").single())
+        // The second line's product is found too.
+        val name = co.manager.get("/api/v1/products/$p2").read<String>("$.code")
+        assertEquals(
+            1,
+            co.manager
+                .get(path, "q" to name)
+                .read<List<Any>>("$.items")
+                .size,
+        )
+        assertEquals(
+            0,
+            co.manager
+                .get(path, "q" to "no-such-product")
+                .read<List<Any>>("$.items")
+                .size,
+        )
+    }
+
+    @Test
+    fun `TC-INV-044-02 the transfer's page`() {
+        val co = Company()
+        val p1 = co.stocked()
+        val p2 = co.stocked()
+        val id = co.requestLines(listOf(p1 to 1000L, p2 to 2000L)).andExpect(status().isCreated).read<String>("$.id")
+        val pending = co.detail(id).andExpect(status().isOk)
+        assertEquals("\"1\"", pending.andReturn().response.getHeader("ETag"))
+        assertEquals(listOf(null, null), pending.read<List<Any?>>("$.lines[*].value"))
+        assertNull(pending.read<Any?>("$.value"))
+        assertEquals(listOf("SUBMIT"), pending.read<List<String>>("$.round.steps[*].kind"))
+        co.approve(id).andExpect(status().isOk)
+        val done = co.detail(id).andExpect(status().isOk)
+        assertEquals(listOf(100, 200), done.read<List<Int>>("$.lines[*].value"))
+        assertEquals(300, done.read<Int>("$.value"))
+        // Without stock_cost.read no value shows, and the round's steps still do.
+        val blind = co.detail(id, by = co.requester).andExpect(status().isOk)
+        assertEquals(listOf(null, null), blind.read<List<Any?>>("$.lines[*].value"))
+        assertNull(blind.read<Any?>("$.value"))
+        assertEquals(2, blind.read<List<String>>("$.round.steps[*].kind").size)
+    }
+
+    @Test
+    fun `TC-INV-044-04 not found, parameter, no permission, TC-INV-044-05 tenant isolation`() {
+        val a = Company()
+        val b = Company()
+        val id = a.pending(a.stocked(), 1000)
+        a.detail(UUID.randomUUID().toString()).expectError(404, "RESOURCE_NOT_FOUND")
+        a.detail("abc").expectError(404, "RESOURCE_NOT_FOUND")
+        a.manager.get("$path/$id", "x" to "1").expectError(400, "QUERY_PARAM_INVALID")
+        val refused = signedIn(a.tenant, PRODUCT_READ).get("$path/$id").expectError(403, "AUTH_FORBIDDEN")
+        assertEquals("stock_transfer.read", JsonPath.read<String>(refused.body(), "$.params.permission"))
+        b.detail(id).expectError(404, "RESOURCE_NOT_FOUND")
+    }
+
+    @Test
+    fun `TC-INV-043-01 the database keeps the lines`() {
+        val co = Company()
+        val p1 = co.stocked()
+        val p2 = co.stocked()
+        val id = co.requestLines(listOf(p1 to 1000L, p2 to 1000L)).andExpect(status().isCreated).read<String>("$.id")
+        val t = co.tenant
+
+        fun owner(sql: String): String? =
+            runCatching {
+                TestTenants.asOwner(
+                    t,
+                ) { it.createStatement().executeUpdate(sql) }
+            }.exceptionOrNull()?.let { (it as SQLException).sqlState }
+        assertEquals("23514", owner("DELETE FROM stock_transfer_line WHERE transfer_id = '$id'"), "a line is never deleted")
+        assertEquals("42501", asApp(t, "UPDATE stock_transfer_line SET quantity = 5 WHERE transfer_id = '$id'"), "only a value is written")
+        assertEquals(
+            "23505",
+            asApp(
+                t,
+                "INSERT INTO stock_transfer_line (tenant_id, transfer_id, line_no, product_id, quantity) VALUES ('$t', '$id', 2, '$p1', 1)",
+            ),
+            "a slot is taken once",
+        )
+        assertEquals(
+            "23514",
+            asApp(
+                t,
+                "INSERT INTO stock_transfer_line (tenant_id, transfer_id, line_no, product_id, quantity) VALUES ('$t', '$id', 3, '$p1', 1)",
+            ),
+            "no slot beyond line_count",
+        )
+        assertNull(
+            owner("UPDATE stock_transfer_line SET value = 7 WHERE transfer_id = '$id' AND line_no = 1"),
+            "a pending line is valued once",
+        )
+        assertEquals("23514", owner("UPDATE stock_transfer_line SET value = 8 WHERE transfer_id = '$id' AND line_no = 1"))
+        assertEquals("23514", owner("UPDATE stock_transfer_line SET quantity = 8 WHERE transfer_id = '$id' AND line_no = 2"))
     }
 }

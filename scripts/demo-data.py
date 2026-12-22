@@ -707,7 +707,7 @@ def main():
     print("order revision: %s revision %s pending, its invoice %s rejected" % made["revision"][:3])
 
     t = compras.post("/stock-transfers", {"originBranchId": branches["0101"], "destinationBranchId": branches["0301"],
-                                         "productId": products["AB-003"], "quantity": 30000})
+                                         "lines": [{"productId": products["AB-003"], "quantity": 30000}]})
     logistica.act("/stock-transfers/%s/approve" % t["id"], version=t["version"])  # no read-by-id for transfers
     print("purchase orders: %s; story invoices: %s, %s; transfer: 1 completed" % (", ".join(made["orders"]), inv_o1["number"], inv_direct["number"]))
 

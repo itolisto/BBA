@@ -316,7 +316,7 @@ class ProductApiTest : AbstractApiTest() {
             c.admin
                 .post(
                     "/api/v1/stock-transfers",
-                    """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","productId":"$p","quantity":1000}""",
+                    """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","lines":[{"productId":"$p","quantity":1000}]}""",
                     key(),
                 ).expectError(400, "VALIDATION_FAILED")
         assertEquals(listOf("REFERENCE_INACTIVE"), transfer.fieldCodes())

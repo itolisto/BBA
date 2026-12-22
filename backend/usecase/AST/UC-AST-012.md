@@ -25,7 +25,7 @@
 | 2 | Web | Sends `GET /api/v1/fixed-asset-movements?status=PENDIENTE` |
 | 3 | System | Reads the page of the tenant's movements matching the filters, in the sort asked, with the total count, each with its asset's code and description, the dimension values' codes and names and the people's names |
 | 4 | System | Answers `200` with the page; `mayDecide` and `barredReason` from the session |
-| 5 | Web | Rows "Código", "Activo", "Tipo", "Origen", "Destino" (a write-off's cause, day, reference and, once approved, its book value and entry), "Solicitado por" (with the request's date and time), "Estado" (with who decided and when, and a rejection's or a void's reason), with "Aprobar" and "Rechazar" when `mayDecide`, else disabled with the reason ("Usted solicitó este movimiento"); in "Historial", "Anular baja" on an approved write-off when `mayVoid`, else disabled with the reason; an empty state "No hay movimientos por autorizar." |
+| 5 | Web | Rows "Código", "Activo" (the asset's code opens it, its description under it), "Tipo", "Origen", "Detalle" (the destination of a transfer with its custodian; a write-off's cause, day, reference and, once approved, its book value and entry), "Solicitado por" (with the request's date and time), "Estado" (with who decided and when, and a rejection's or a void's reason), with "Aprobar" and "Rechazar" when `mayDecide`, else disabled with the reason ("Usted solicitó este movimiento"); in "Historial", "Anular baja" on an approved write-off when `mayVoid`, else disabled with the reason; an empty state "No hay movimientos por autorizar." |
 
 #### Error Flows
 

@@ -909,6 +909,7 @@
       "loading": "Cargando la rentabilidad por línea de negocio…",
       "unassigned": "Sin asignar",
       "total": "Total",
+      "lineName": "{{name}}",
       "lineFilter": "Línea de negocio",
       "allLines": "Todas las líneas",
       "line": "Línea",
@@ -1248,6 +1249,8 @@
       "editing": "Gerentes de {{code}} · {{name}}",
       "loadingUsers": "Cargando los usuarios…",
       "noUsers": "No hay usuarios activos para elegir.",
+      "showAll": "Ver todos los usuarios",
+      "notEligible": "su perfil no prepara segmentos",
       "save": "Guardar gerentes",
       "cancel": "Cancelar",
       "saved": "Se guardaron los gerentes de la línea."

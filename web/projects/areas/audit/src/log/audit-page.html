@@ -121,7 +121,12 @@
                   {{ recordLabel(event) }}
                 }
               </td>
-              <td><bba-status-tag [tone]="tone(event.severity)" [label]="'audit.severity.' + event.severity | translate" /></td>
+              <td>
+                <bba-status-tag [tone]="tone(event.severity)" [label]="'audit.severity.' + event.severity | translate" />
+                @if (reasonKey(event); as reason) {
+                  <div class="text-caption text-secondary" data-testid="severity-reason">{{ reason | translate }}</div>
+                }
+              </td>
             </tr>
           }
         </tbody>

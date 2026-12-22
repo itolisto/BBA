@@ -281,6 +281,34 @@ export function severityTone(severity: string): StatusTone {
   return severity === 'CRITICAL' ? 'danger' : severity === 'WARNING' ? 'warning' : 'neutral';
 }
 
+/**
+ * Why an event is "Crítico" (AUD-02, BR-AUD-002), by its action: the group of reasons the row names under its tag. The list answer
+ * does not carry the amounts (a deposit's difference), so a reason names what makes the kind of event critical. An action not listed
+ * names none.
+ */
+const CRITICAL_REASON_ACTIONS: Readonly<Record<string, string>> = {
+  period:
+    'period.open period.close period.reopen period.reopen_request year_close.request year_close.approve year_close.reject year_close.void',
+  void: 'sale.void sale_note.void customer_note.void supplier_credit_note.void advance_refund.void cash_shortage_repayment.void cash_deposit.confirm_void cash_deposit_correction.void',
+  note: 'sale_note.authorize customer_note.approve supplier_credit_note.record',
+  refund: 'advance_refund.record',
+  cash: 'cash_deposit.confirm cash_deposit_correction.record cash_session.close cash_session.review cash_shortage_repayment.record',
+  access: 'profile.create profile.update profile.deactivate profile.reactivate',
+  account: 'account.deactivate account.reactivate',
+  export: 'company_export.request company_export.download audit.export'
+};
+const CRITICAL_REASONS: ReadonlyMap<string, string> = new Map(
+  Object.entries(CRITICAL_REASON_ACTIONS).flatMap(([group, actions]) =>
+    actions.split(' ').map((action): [string, string] => [action, group])
+  )
+);
+
+/** The translation key of the reason a critical event is critical, or null for another severity or an action with none listed. */
+export function severityReasonKey(severity: string, action: string): string | null {
+  const group = severity === 'CRITICAL' ? CRITICAL_REASONS.get(action) : undefined;
+  return group ? `audit.reason.${group}` : null;
+}
+
 /** The page of each kind of record an event may name, by the route prefix its list uses; a kind not listed has no page to open. */
 const RECORD_PAGES: Readonly<Record<string, string>> = {
   journal_entry: '/contabilidad/partidas',

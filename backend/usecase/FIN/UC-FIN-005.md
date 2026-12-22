@@ -26,7 +26,7 @@
 | 3 | System | Sums the stored balances up to that month: all years for families 1 to 3, the year to date for the result, the years before for the prior results |
 | 4 | System | With a comparative, in the same snapshot: whether any journal line exists up to `compareAsOf` (`line_count`), and the same sums at its end, inside its own fiscal year (BR-FIN-010); each row present in either column shows in both |
 | 5 | System | Answers `200` with the groups, the two result lines, the totals, the difference and `balanced`, each with its comparison when one was asked |
-| 6 | Web | Shows assets on one side and liabilities and equity on the other, a "Preliminar" tag, a warning when it does not balance, and the columns Actual, Comparativo, Variación and Var. % ("Sin datos" and "—" without data) |
+| 6 | Web | Shows assets on one side and liabilities and equity on the other, a "Preliminar" tag, a warning when it does not balance, and the columns Actual, Comparativo, Variación and Var. % (without data one comparative column reads "Sin datos" with "—" and the variation columns are not drawn; the amount columns of both tables share one width, UX audit REP-05) |
 
 #### Error Flows
 
@@ -73,7 +73,7 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-FIN-005-01 | Balance sheet on screen | Entries this year | Open the balance sheet; then choose level 6; then compare with a month of this year; then remove the comparative | Groups, the result lines, totals; then the posting accounts as rows; the comparative at December of the year before reads "Sin datos"; then figures and variations; then one column | No warning when it balances; the level and the comparative are in the URL and the totals do not change | e2e |
+| TC-FIN-005-01 | Balance sheet on screen | Entries this year | Open the balance sheet; then choose level 6; then compare with a month of this year; then remove the comparative | Groups, the result lines, totals; then the posting accounts as rows; the comparative at December of the year before reads "Sin datos" with no variation columns; then figures and variations; then one column | No warning when it balances; the level and the comparative are in the URL and the totals do not change | e2e |
 | TC-FIN-005-02 | Groups and balance | A capital contribution, a purchase on credit, a sale | The month of the last | Each group's amount | `totalAssets` equals `totalLiabilitiesAndEquity`; `yearResult` is the sale less its cost | api |
 | TC-FIN-005-03 | Prior years | A profit in 2025, entries in 2026 | `asOf=2026-03` | `priorYearsResult` is 2025's result; `yearResult` only 2026's | Still balanced, with no closing entry | api |
 | TC-FIN-005-04 | As of a month | Entries in March and May | `asOf=2026-04` | March only | | api |
