@@ -216,7 +216,7 @@ type AdvanceRow = ReturnType<typeof newAdvanceRow>;
  * cash; "Crédito" disabled without it), "Recibido en" for cash ("Caja", or an active bank account only for `bank.read`), the cost
  * centre, business line and project (the customer's defaults, else the sales account's), and the lines: product, description, quantity, unit price with IVA
  * (the tier price of the quantity, editable), amount, discount, base and IVA; the header discount, the notes, the totals and the
- * preview of the sale entry. "Emitir factura" asks first, then issues with one `Idempotency-Key` (kept on a refusal, renewed after a
+ * preview of the sale entry. "Emitir factura" asks first, then issues with one `Idempotency-Key` (kept after a failure, renewed after a
  * sale); the API's field errors go under their fields and lines, its refusals are said above the button with their figures. The
  * answer's FEL state chooses the notice: certified, pending (the worker retries) or rejected (the system voided it). Since slice 14f
  * stage 4: "Tipo de factura" "Anticipo" issues a customer's advance with its own invoice (A18: a description and an amount, IVA
@@ -1207,7 +1207,7 @@ export class SaleFormPage implements OnInit {
       this.key.renew();
       this.forgetProofs();
       this.announce(sale);
-      void this.router.navigate(['/ventas', sale.id]);
+      await this.router.navigate(['/ventas', sale.id]);
     } catch (error) {
       this.refused(toApiError(error));
     } finally {

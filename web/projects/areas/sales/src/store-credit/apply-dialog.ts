@@ -39,7 +39,8 @@ const REFERENCE_MAX = 40;
  * "Aplicar pago" (UC-SAL-056): the batch's loaded return is applied as one receipt per associate once RR.HH.'s transfer is in the
  * bank: its reference, the pay date (today by default, not before the batch's month nor after today), the bank account (active, in
  * quetzales, for who holds `bank.read`) and the amount received, which must equal the return's total. It shows the file's total and
- * the shortfall. One `Idempotency-Key` per body, kept on a retry. The emitter is refused by the server whatever this dialog shows.
+ * the shortfall. One `Idempotency-Key` for the dialog, kept after a failure. The emitter is refused by the server whatever this
+ * dialog shows.
  */
 @Component({
   selector: 'bba-store-credit-apply-dialog',
@@ -175,7 +176,6 @@ export class ApplyDialog implements OnInit {
   private readonly session = inject(SessionStore);
   private readonly translate = inject(TranslateService);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly batch = this.data.batch;
   protected readonly returned = this.batch.returnTotal ?? 0;
@@ -263,9 +263,6 @@ export class ApplyDialog implements OnInit {
       bankAccountId: value.bankAccountId!,
       received: value.received!
     };
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;

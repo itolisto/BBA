@@ -28,7 +28,7 @@ export type ReturnDialogResult = { readonly saved: ReceiptResponse } | { readonl
  *   `bank.read`, the bank account; lists the sales it reopens with their balance after the return and their due dates; says the
  *   return posts today and that the customer will owe it again (and, A3, that a stopped customer shows a balance again), with a link
  *   to "Bloquear cliente" for who holds `customer.block`; asks for the reason. Sends the receipt's version on screen as `If-Match`
- *   and one `Idempotency-Key` per body.
+ *   and one `Idempotency-Key` for the dialog.
  * - "Anular devolución" (UC-SAL-012 step 1): names the return and its entry, lists the sales the receipt pays again with their
  *   balance after the void, and asks for the reason; `If-Match` the receipt's version, no key (the version guards it).
  *
@@ -226,7 +226,6 @@ export class ReturnDialog {
   private readonly translate = inject(TranslateService);
   private readonly store = inject(SessionStore);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly mode = this.data.mode;
   protected readonly receipt = this.data.receipt;
@@ -273,12 +272,11 @@ export class ReturnDialog {
     try {
       let saved: ReceiptResponse;
       if (this.mode === 'record') {
-        const body = { reason };
-        const text = JSON.stringify(body);
-        if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-        this.sentBody = text;
         saved = await firstValueFrom(
-          this.api.returnReceipt({ path: { id: this.receipt.id }, header: { ...version, 'Idempotency-Key': this.key.current() } }, body)
+          this.api.returnReceipt(
+            { path: { id: this.receipt.id }, header: { ...version, 'Idempotency-Key': this.key.current() } },
+            { reason }
+          )
         );
       } else {
         saved = await firstValueFrom(this.api.voidReceiptReturn({ path: { id: this.receipt.id }, header: version }, { reason }));

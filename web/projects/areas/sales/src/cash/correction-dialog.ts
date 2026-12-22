@@ -58,7 +58,7 @@ export type CorrectionDialogResult = { readonly saved: CashSessionResponse } | {
  * nada") or with more ("Se acreditó más"). It names the deposit (date, bank account for `bank.read`, slip, amount) and what it still
  * credits its own account ("Acreditado en su cuenta"), asks for the amount (bounded as E8 says, the server decides again), the reason
  * on one line (E3) and, for a shortage or an overage, the cost centre, business line and project of "Diferencias de caja" as the
- * close proposes them. It says the entry posts today and the session's close does not change. One `Idempotency-Key` per body.
+ * close proposes them. It says the entry posts today and the session's close does not change. One `Idempotency-Key` for the dialog.
  */
 @Component({
   selector: 'bba-correction-dialog',
@@ -251,7 +251,6 @@ export class CorrectionDialog implements OnInit {
   private readonly store = inject(SessionStore);
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly session = this.data.session;
   protected readonly deposit = this.data.deposit;
@@ -446,9 +445,6 @@ export class CorrectionDialog implements OnInit {
       businessLineId: value.businessLineId,
       projectId: value.projectId
     });
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;

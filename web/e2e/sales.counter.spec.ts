@@ -328,6 +328,59 @@ test.describe('UC-SAL-003 Issue a sale at the counter', () => {
       await voidSales(finance, ids);
     }
   });
+
+  test('TC-SAL-003-96 "Emitir" pressed twice while the account is looked up issues one sale', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const admin = await personPage(browser, USERS.admin);
+    const finance = await personPage(browser, USERS.finance);
+    const ids: string[] = [];
+    await closeOpenSessions(page);
+    // A state the seeds do not have, made with `page.route` (web/CLAUDE.md, "Tests"): every customer names an account of its own,
+    // which no role names, so the issue has to look it up, and the lookup is slow.
+    const accounts = (await (await admin.request.get('/api/v1/accounts?size=200&page=1')).json()) as {
+      items: { id: string; code: string; name: string }[];
+    };
+    const own = accounts.items[accounts.items.length - 1];
+    await page.route('**/api/v1/customers?*', async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { items: Record<string, unknown>[] };
+      for (const item of body.items) item['receivablesAccount'] = { id: own.id, code: own.code, name: own.name };
+      await route.fulfill({ response: answer, json: body });
+    });
+    let lookups = 0;
+    await page.route(`**/api/v1/account-lookup?*${own.id}*`, async (route) => {
+      lookups += 1;
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await route.continue();
+    });
+    let posts = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/sales') posts += 1;
+    });
+    try {
+      await openSession(page);
+      await page.goto('/ventas/punto-de-venta');
+      await addProduct(page, 'AB-002');
+      await page.getByTestId('counter-pay').getByRole('button').click();
+      await page.getByRole('combobox', { name: '¿Cómo paga el cliente?' }).click();
+      await page.getByRole('option', { name: 'Efectivo' }).click();
+      await page.getByTestId('counter-tendered').locator('input').fill('10.00');
+      const issued = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
+      await page.getByTestId('counter-issue').getByRole('button').dblclick();
+      const created = await issued;
+      expect(created.status()).toBe(201);
+      const sale = (await created.json()) as { id: string; number: string };
+      ids.push(sale.id);
+      await expect(page.getByTestId('counter-issued')).toContainText(`Se emitió la factura ${sale.number}`);
+      await expect(page.getByTestId('counter-error')).toHaveCount(0);
+      expect(lookups).toBe(1);
+      expect(posts).toBe(1);
+    } finally {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await closeOpenSessions(page);
+      await voidSales(finance, ids);
+    }
+  });
 });
 
 test.describe('UC-SAL-003 Review a price from the counter (G-43)', () => {

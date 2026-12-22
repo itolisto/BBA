@@ -1,10 +1,10 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { CashDepositCorrectionResponse, CashSessionDeposit, CashSessionResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -94,6 +94,7 @@ export class CashSessionView {
   readonly changed = output<CashSessionResponse>();
 
   private readonly api = inject(PosApi);
+  private readonly document = inject(DOCUMENT);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -112,6 +113,10 @@ export class CashSessionView {
   protected readonly notFoundRoute = this.store.can('cash.read') ? '/ventas/caja/sesiones' : '/ventas/caja';
   protected readonly notFoundLabel = this.store.can('cash.read') ? 'sales.cash.notFound.listLink' : 'sales.cash.notFound.link';
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** One review dialog at a time, from the press to its answer on screen. */
+  private readonly reviewAskLock = new ActionLock();
+  /** "Revisar" while the page waits (the limit's read, the reload): released before the dialog opens. */
+  protected readonly reviewLock = new ActionLock();
   /** The advice of the last refused void (a closed period), said once under the header. */
   protected readonly advice = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 
@@ -331,17 +336,19 @@ export class CashSessionView {
 
   /** UC-POS-007: confirm (the difference posts on the count's date) or reject (the session opens again to be counted anew). */
   protected async review(session: CashSessionResponse): Promise<void> {
-    let limit = 0;
-    try {
-      limit = (await firstValueFrom(this.api.getCashSettings())).differenceLimit;
-    } catch {
-      // The dialog shows the count; the limit it was above is only for reference.
-    }
+    await this.reviewAskLock.run(() => this.openReview(session));
+  }
+
+  private async openReview(session: CashSessionResponse): Promise<void> {
+    // Kept now: a button that locks loses the focus, and "Cancelar" gives it back.
+    const trigger = this.document.activeElement as HTMLElement | null;
+    const limit = (await this.reviewLock.run(() => this.differenceLimit())) ?? 0;
     const result = await firstValueFrom(
       this.dialog
         .open<ReviewCloseDialog, ReviewDialogData, ReviewDialogResult>(ReviewCloseDialog, {
           ...dialogSize('md'),
-          data: { session, limit }
+          data: { session, limit },
+          restoreFocus: trigger ?? true
         })
         .afterClosed()
     );
@@ -356,7 +363,16 @@ export class CashSessionView {
       this.show(saved);
       return;
     }
-    await this.reload();
+    await this.reviewLock.run(() => this.reload());
+  }
+
+  private async differenceLimit(): Promise<number> {
+    try {
+      return (await firstValueFrom(this.api.getCashSettings())).differenceLimit;
+    } catch {
+      // The dialog shows the count; the limit it was above is only for reference.
+      return 0;
+    }
   }
 
   /**
@@ -431,6 +447,7 @@ export class CashSessionView {
   ): Promise<void> {
     const answer: { saved: CashSessionResponse | null; refused: ApiError | null } = { saved: null, refused: null };
     this.advice.set(null);
+    // write-lock-ignore: the request answers the saved session, shown as the dialog closes; there is no read to wait for
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'sales.cash.voidCorrection.title',
@@ -491,6 +508,7 @@ export class CashSessionView {
   protected async voidDeposit(session: CashSessionResponse, deposit: CashSessionDeposit): Promise<void> {
     const answer: { saved: CashSessionResponse | null; refused: ApiError | null } = { saved: null, refused: null };
     this.advice.set(null);
+    // write-lock-ignore: the request answers the saved session, shown as the dialog closes; there is no read to wait for
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'sales.cash.voidDeposit.title',

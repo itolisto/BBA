@@ -22,7 +22,7 @@ export interface TerminalDialogData {
 /**
  * "Nueva caja" (UC-POS-013) and "Cambiar nombre" (UC-POS-014) of "Cajas", `cash.configure`: a new terminal's branch, code (1 to 20
  * of A-Z, 0-9 and dashes, unique at its branch, never changed) and name; a rename sends the name alone with the version read. A new
- * one keeps one `Idempotency-Key` for the dialog's life (a refusal stores nothing, so a new try takes a new key). Closes with the
+ * one keeps one `Idempotency-Key` for the dialog's life, after a failure too. Closes with the
  * terminal as saved.
  */
 @Component({
@@ -164,7 +164,6 @@ export class TerminalDialog {
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }
-      this.key.renew();
       this.saving.set(false);
       this.dialogRef.disableClose = false;
     }

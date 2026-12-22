@@ -16,7 +16,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BatchResponse, BillResponse, BillResult, GenerateResponse } from '@bba/api';
 import { BilApi } from '@bba/api/bil';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -424,8 +424,13 @@ export class BillsTab implements OnInit {
   protected readonly fromControl = new FormControl('', { nonNullable: true });
   protected readonly toControl = new FormControl('', { nonNullable: true });
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
-  protected readonly reviewing = signal(false);
-  protected readonly emitting = signal(false);
+  /** One press at a time from the question on; the button locks from the request on, so "Cancelar" gives it the focus back. */
+  private readonly reviewAskLock = new ActionLock();
+  private readonly emitAskLock = new ActionLock();
+  private readonly reviewLock = new ActionLock();
+  private readonly emitLock = new ActionLock();
+  protected readonly reviewing = this.reviewLock.running;
+  protected readonly emitting = this.emitLock.running;
   protected readonly emitRefusals = signal<Refusal[]>([]);
   /** The last emission's answer: how many pre-invoices became sales and the numbers of those sales (UC-BIL-010). */
   protected readonly emission = signal<{ emitted: number; numbers: string[] } | null>(null);
@@ -554,47 +559,46 @@ export class BillsTab implements OnInit {
 
   /** UC-BIL-009: the ticked drafts with the versions on screen, each reviewed on its own; the refused ones listed with their reason. */
   protected async reviewSelected(): Promise<void> {
-    if (this.reviewing()) return;
-    const items = this.ticked().filter((bill) => reviewable(bill, this.me()));
-    if (items.length === 0) return;
-    const total = items.reduce((sum, bill) => sum + bill.total, 0);
-    const confirmed = await firstValueFrom(
-      this.confirm.confirm({
-        title: 'sales.billing.bills.reviewTitle',
-        message: 'sales.billing.bills.reviewMessage',
-        params: { count: items.length, total: formatMoney(total) },
-        confirmLabel: 'sales.billing.bills.reviewConfirm',
-        icon: 'task_alt'
-      })
-    );
-    if (!confirmed) return;
-    this.reviewing.set(true);
-    this.refusals.set([]);
-    try {
-      const answer = await firstValueFrom(
-        this.api.reviewBillingBills({ bills: items.map((bill) => ({ id: bill.id, version: bill.version })) })
+    await this.reviewAskLock.run(async () => {
+      const items = this.ticked().filter((bill) => reviewable(bill, this.me()));
+      if (items.length === 0) return;
+      const total = items.reduce((sum, bill) => sum + bill.total, 0);
+      const confirmed = await firstValueFrom(
+        this.confirm.confirm({
+          title: 'sales.billing.bills.reviewTitle',
+          message: 'sales.billing.bills.reviewMessage',
+          params: { count: items.length, total: formatMoney(total) },
+          confirmLabel: 'sales.billing.bills.reviewConfirm',
+          icon: 'task_alt'
+        })
       );
-      const byId = new Map(items.map((bill) => [bill.id, bill]));
-      const refused = answer.results.filter((result: BillResult) => result.error);
-      const done = answer.results.length - refused.length;
-      this.refusals.set(
-        refused.map((result) => ({
-          id: result.id,
-          label: byId.get(result.id)?.contract.reference ?? result.id,
-          key: errorKey(result.error!.code),
-          params: result.error!.params
-        }))
-      );
-      if (done > 0) this.toast.success('sales.billing.bills.reviewed', { count: done });
-      this.selected.set(new Set());
-    } catch (error) {
-      const failure = toApiError(error);
-      this.toast.error(errorKey(failure.code), failure.params);
-    } finally {
-      this.reviewing.set(false);
-      void this.reload();
-      void this.loadBatches();
-    }
+      if (!confirmed) return;
+      await this.reviewLock.run(async () => {
+        this.refusals.set([]);
+        try {
+          const answer = await firstValueFrom(
+            this.api.reviewBillingBills({ bills: items.map((bill) => ({ id: bill.id, version: bill.version })) })
+          );
+          const byId = new Map(items.map((bill) => [bill.id, bill]));
+          const refused = answer.results.filter((result: BillResult) => result.error);
+          const done = answer.results.length - refused.length;
+          this.refusals.set(
+            refused.map((result) => ({
+              id: result.id,
+              label: byId.get(result.id)?.contract.reference ?? result.id,
+              key: errorKey(result.error!.code),
+              params: result.error!.params
+            }))
+          );
+          if (done > 0) this.toast.success('sales.billing.bills.reviewed', { count: done });
+          this.selected.set(new Set());
+        } catch (error) {
+          const failure = toApiError(error);
+          this.toast.error(errorKey(failure.code), failure.params);
+        }
+        await Promise.all([this.reload(), this.loadBatches()]);
+      });
+    });
   }
 
   /**
@@ -602,57 +606,57 @@ export class BillsTab implements OnInit {
    * transaction; the sales' numbers are listed and each one not emitted with its reason.
    */
   protected async emitSelected(): Promise<void> {
-    if (this.emitting()) return;
-    const items = this.ticked().filter((bill) => emittable(bill));
-    if (items.length === 0) return;
-    const total = items.reduce((sum, bill) => sum + bill.total, 0);
-    const confirmed = await firstValueFrom(
-      this.confirm.confirm({
-        title: 'sales.billing.bills.emitTitle',
-        message: 'sales.billing.bills.emitMessage',
-        params: { count: items.length, total: formatMoney(total) },
-        confirmLabel: 'sales.billing.bills.emitConfirm',
-        icon: 'receipt_long'
-      })
-    );
-    if (!confirmed) return;
-    this.emitting.set(true);
-    this.emitRefusals.set([]);
-    this.emission.set(null);
-    const byId = new Map(items.map((bill) => [bill.id, bill]));
-    const refused: Refusal[] = [];
-    const numbers: string[] = [];
-    let emitted = 0;
-    try {
-      for (const piece of chunks(items, EMIT_CHUNK)) {
-        const answer = await firstValueFrom(
-          this.api.emitBillingBills({ bills: piece.map((bill) => ({ id: bill.id, version: bill.version })) })
-        );
-        for (const result of answer.results) {
-          if (result.error) {
-            refused.push({
-              id: result.id,
-              label: byId.get(result.id)?.contract.reference ?? result.id,
-              key: errorKey(result.error.code),
-              params: result.error.params
-            });
-          } else {
-            emitted += 1;
-            if (result.sale) numbers.push(result.sale.number);
+    await this.emitAskLock.run(async () => {
+      const items = this.ticked().filter((bill) => emittable(bill));
+      if (items.length === 0) return;
+      const total = items.reduce((sum, bill) => sum + bill.total, 0);
+      const confirmed = await firstValueFrom(
+        this.confirm.confirm({
+          title: 'sales.billing.bills.emitTitle',
+          message: 'sales.billing.bills.emitMessage',
+          params: { count: items.length, total: formatMoney(total) },
+          confirmLabel: 'sales.billing.bills.emitConfirm',
+          icon: 'receipt_long'
+        })
+      );
+      if (!confirmed) return;
+      await this.emitLock.run(async () => {
+        this.emitRefusals.set([]);
+        this.emission.set(null);
+        const byId = new Map(items.map((bill) => [bill.id, bill]));
+        const refused: Refusal[] = [];
+        const numbers: string[] = [];
+        let emitted = 0;
+        try {
+          for (const piece of chunks(items, EMIT_CHUNK)) {
+            const answer = await firstValueFrom(
+              this.api.emitBillingBills({ bills: piece.map((bill) => ({ id: bill.id, version: bill.version })) })
+            );
+            for (const result of answer.results) {
+              if (result.error) {
+                refused.push({
+                  id: result.id,
+                  label: byId.get(result.id)?.contract.reference ?? result.id,
+                  key: errorKey(result.error.code),
+                  params: result.error.params
+                });
+              } else {
+                emitted += 1;
+                if (result.sale) numbers.push(result.sale.number);
+              }
+            }
           }
+        } catch (error) {
+          const failure = toApiError(error);
+          this.toast.error(errorKey(failure.code), failure.params);
+        } finally {
+          this.emitRefusals.set(refused);
+          if (emitted > 0) this.emission.set({ emitted, numbers });
+          this.selected.set(new Set());
+          await Promise.all([this.reload(), this.loadBatches()]);
         }
-      }
-    } catch (error) {
-      const failure = toApiError(error);
-      this.toast.error(errorKey(failure.code), failure.params);
-    } finally {
-      this.emitRefusals.set(refused);
-      if (emitted > 0) this.emission.set({ emitted, numbers });
-      this.selected.set(new Set());
-      this.emitting.set(false);
-      void this.reload();
-      void this.loadBatches();
-    }
+      });
+    });
   }
 
   /** A date reaches the URL only when complete and real, or when the box is emptied. */

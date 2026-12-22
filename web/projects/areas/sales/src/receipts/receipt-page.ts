@@ -717,7 +717,8 @@ export class ReceiptPage {
             answer.refused = toApiError(error);
             throw error;
           }
-        }
+        },
+        refresh: () => this.reload()
       })
     );
     if (done && answer.saved) {
@@ -727,7 +728,7 @@ export class ReceiptPage {
       this.advice.set({ key: 'sales.receiptPage.periodClosed', params: this.refusalParams(answer.refused) });
     }
     // After a 412 or a 409 the receipt changed elsewhere: the page shows what is stored now.
-    await this.reload();
+    if (!done) await this.reload();
   }
 
   /** A refusal's params as its text shows them: a status in words, a period as MM/YYYY. */

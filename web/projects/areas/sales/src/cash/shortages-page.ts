@@ -425,11 +425,11 @@ export class ShortagesPage implements OnInit {
           this.api.voidCashShortageRepayment(
             { path: { id: repayment.id }, header: { 'If-Match': `"${repayment.version}"` } },
             { reason: reason.trim() }
-          )
+          ),
+        refresh: () => Promise.all([this.loadBalances(), this.loadRepayments()])
       })
     );
     if (!confirmed) return;
     this.toast.success('sales.shortages.void.done', { number: repayment.number });
-    await Promise.all([this.loadBalances(), this.loadRepayments()]);
   }
 }

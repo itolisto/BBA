@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { BillLineView, BillResponse } from '@bba/api';
 import { BilApi } from '@bba/api/bil';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -375,8 +375,12 @@ export class BillPage {
   protected readonly canReadSales = this.session.can('sale.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly pageError = signal<{ key: string; params: Record<string, unknown> } | null>(null);
-  protected readonly reviewing = signal(false);
-  protected readonly emitting = signal(false);
+  /** One press at a time from the question on; the button locks from the request on, so "Cancelar" gives it the focus back. */
+  private readonly askLock = new ActionLock();
+  private readonly reviewLock = new ActionLock();
+  private readonly emitLock = new ActionLock();
+  protected readonly reviewing = this.reviewLock.running;
+  protected readonly emitting = this.emitLock.running;
   private generation = 0;
 
   protected readonly bill = computed(() => {
@@ -503,14 +507,14 @@ export class BillPage {
         params: { contract: bill.contract.reference },
         confirmLabel: 'sales.billing.bill.rebuildConfirm',
         icon: 'restart_alt',
-        action: () => this.api.rebuildBillingBill({ path: { id: bill.id }, header: { 'If-Match': `"${bill.version}"` } })
+        action: () => this.api.rebuildBillingBill({ path: { id: bill.id }, header: { 'If-Match': `"${bill.version}"` } }),
+        refresh: () => this.reload()
       })
     );
     if (done) {
       this.pageError.set(null);
       this.toast.success('sales.billing.bill.rebuilt');
-    }
-    await this.reload();
+    } else await this.reload();
   }
 
   /** UC-BIL-011: a reason of 5 to 200 characters; its extras go back to pending and the period may be billed again. */
@@ -526,72 +530,72 @@ export class BillPage {
         icon: 'block',
         reason: { label: 'sales.billing.reason', maxLength: BILLING_REASON.max, singleLine: true },
         action: (reason) =>
-          this.api.discardBillingBill({ path: { id: bill.id }, header: { 'If-Match': `"${bill.version}"` } }, { reason: reason.trim() })
+          this.api.discardBillingBill({ path: { id: bill.id }, header: { 'If-Match': `"${bill.version}"` } }, { reason: reason.trim() }),
+        refresh: () => this.reload()
       })
     );
     if (done) {
       this.pageError.set(null);
       this.toast.success('sales.billing.bill.discarded');
-    }
-    await this.reload();
+    } else await this.reload();
   }
 
   /** UC-BIL-009 A1: this pre-invoice alone, with the version on screen; a refused result is the page's error, not a toast. */
   protected async review(bill: BillResponse): Promise<void> {
-    if (this.reviewing()) return;
-    const confirmed = await firstValueFrom(
-      this.confirm.confirm({
-        title: 'sales.billing.bill.reviewTitle',
-        message: 'sales.billing.bill.reviewMessage',
-        params: { contract: bill.contract.reference, total: formatMoney(bill.total) },
-        confirmLabel: 'sales.billing.bill.reviewConfirm',
-        icon: 'task_alt'
-      })
-    );
-    if (!confirmed) return;
-    this.reviewing.set(true);
-    this.pageError.set(null);
-    try {
-      const answer = await firstValueFrom(this.api.reviewBillingBills({ bills: [{ id: bill.id, version: bill.version }] }));
-      const result = answer.results.find((item) => item.id === bill.id);
-      if (result?.error) this.pageError.set({ key: errorKey(result.error.code), params: result.error.params });
-      else this.toast.success('sales.billing.bill.reviewed');
-    } catch (error) {
-      const failure = toApiError(error);
-      this.pageError.set({ key: errorKey(failure.code), params: failure.params });
-    } finally {
-      this.reviewing.set(false);
-      await this.reload();
-    }
+    await this.askLock.run(async () => {
+      const confirmed = await firstValueFrom(
+        this.confirm.confirm({
+          title: 'sales.billing.bill.reviewTitle',
+          message: 'sales.billing.bill.reviewMessage',
+          params: { contract: bill.contract.reference, total: formatMoney(bill.total) },
+          confirmLabel: 'sales.billing.bill.reviewConfirm',
+          icon: 'task_alt'
+        })
+      );
+      if (!confirmed) return;
+      await this.reviewLock.run(async () => {
+        this.pageError.set(null);
+        try {
+          const answer = await firstValueFrom(this.api.reviewBillingBills({ bills: [{ id: bill.id, version: bill.version }] }));
+          const result = answer.results.find((item) => item.id === bill.id);
+          if (result?.error) this.pageError.set({ key: errorKey(result.error.code), params: result.error.params });
+          else this.toast.success('sales.billing.bill.reviewed');
+        } catch (error) {
+          const failure = toApiError(error);
+          this.pageError.set({ key: errorKey(failure.code), params: failure.params });
+        }
+        await this.reload();
+      });
+    });
   }
 
   /** UC-BIL-010: this pre-invoice alone, with the version on screen; a refused result is the page's error, not a toast. */
   protected async emit(bill: BillResponse): Promise<void> {
-    if (this.emitting()) return;
-    const confirmed = await firstValueFrom(
-      this.confirm.confirm({
-        title: 'sales.billing.bill.emitTitle',
-        message: 'sales.billing.bill.emitMessage',
-        params: { contract: bill.contract.reference, total: formatMoney(bill.total) },
-        confirmLabel: 'sales.billing.bill.emitConfirm',
-        icon: 'receipt_long'
-      })
-    );
-    if (!confirmed) return;
-    this.emitting.set(true);
-    this.pageError.set(null);
-    try {
-      const answer = await firstValueFrom(this.api.emitBillingBills({ bills: [{ id: bill.id, version: bill.version }] }));
-      const result = answer.results.find((item) => item.id === bill.id);
-      if (result?.error) this.pageError.set({ key: errorKey(result.error.code), params: result.error.params });
-      else this.toast.success('sales.billing.bill.emitted', { number: result?.sale?.number ?? '' });
-    } catch (error) {
-      const failure = toApiError(error);
-      this.pageError.set({ key: errorKey(failure.code), params: failure.params });
-    } finally {
-      this.emitting.set(false);
-      await this.reload();
-    }
+    await this.askLock.run(async () => {
+      const confirmed = await firstValueFrom(
+        this.confirm.confirm({
+          title: 'sales.billing.bill.emitTitle',
+          message: 'sales.billing.bill.emitMessage',
+          params: { contract: bill.contract.reference, total: formatMoney(bill.total) },
+          confirmLabel: 'sales.billing.bill.emitConfirm',
+          icon: 'receipt_long'
+        })
+      );
+      if (!confirmed) return;
+      await this.emitLock.run(async () => {
+        this.pageError.set(null);
+        try {
+          const answer = await firstValueFrom(this.api.emitBillingBills({ bills: [{ id: bill.id, version: bill.version }] }));
+          const result = answer.results.find((item) => item.id === bill.id);
+          if (result?.error) this.pageError.set({ key: errorKey(result.error.code), params: result.error.params });
+          else this.toast.success('sales.billing.bill.emitted', { number: result?.sale?.number ?? '' });
+        } catch (error) {
+          const failure = toApiError(error);
+          this.pageError.set({ key: errorKey(failure.code), params: failure.params });
+        }
+        await this.reload();
+      });
+    });
   }
 
   /** A label of the billing texts, or the raw code when it has none. */

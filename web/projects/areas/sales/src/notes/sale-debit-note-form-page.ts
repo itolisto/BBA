@@ -71,7 +71,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
  * adjustment), the date (not before the sale, at most 60 days after it, BR-TAX-003), the reason's text and an amount, IVA included,
  * on each of the sale's lines that carries a credit. A debit note has no cap against the sale (it raises what is owed, BR-SAL-044
  * as revised) and no refund form; another person authorises it (UC-SAL-038 A1) and it is then collected by receipts. The note is
- * requested with one `Idempotency-Key` per body. The navy workspace of ADR-0024.
+ * requested with one `Idempotency-Key`, kept after a failure. The navy workspace of ADR-0024.
  */
 @Component({
   selector: 'bba-sale-debit-note-form-page',
@@ -128,8 +128,6 @@ export class SaleDebitNoteFormPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
-  /** The body the key was last sent with: another body is another intention, with a new key. */
-  private sentBody: string | null = null;
   /** Each sent line's row on the page, for the API's `lines[n]`. */
   private sentRows: number[] = [];
   private generation = 0;
@@ -326,16 +324,12 @@ export class SaleDebitNoteFormPage implements OnInit {
       this.saving.set(false);
       return;
     }
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.sentRows = rows;
     try {
       const saved = await firstValueFrom(this.api.requestSaleDebitNote({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.key.renew();
-      this.sentBody = null;
       this.toast.success('sales.noteForm.debitDone', { number: saved.number, total: formatMoney(saved.total) });
-      void this.router.navigate(['/ventas/notas-de-credito-y-debito', saved.id]);
+      await this.router.navigate(['/ventas/notas-de-credito-y-debito', saved.id]);
     } catch (error) {
       this.refused(toApiError(error));
     } finally {

@@ -362,13 +362,13 @@ export class BatchTab implements OnInit {
             outcome.saved = await firstValueFrom(
               this.api.emitStoreCreditBatch({ header: { 'Idempotency-Key': this.emitKey.current() } }, { month })
             );
-          }
+          },
+          refresh: () => this.reloadAll()
         })
       );
       if (!confirmed || !outcome.saved) return;
       this.emitKey.renew();
       this.toast.success('sales.storeCredit.batch.done.emitted', { month: monthText(month), total: formatMoney(outcome.saved.total) });
-      await this.reloadAll();
       await this.download(outcome.saved);
     } finally {
       this.emitting.set(false);

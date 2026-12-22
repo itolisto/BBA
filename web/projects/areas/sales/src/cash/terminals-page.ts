@@ -283,12 +283,12 @@ export class TerminalsPage implements OnInit {
           this.api.updateCashTerminal(
             { path: { id: terminal.id }, header: { 'If-Match': `"${terminal.version}"` } },
             { status: deactivate ? 'INACTIVA' : 'ACTIVA' }
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
     if (!confirmed) return;
     this.toast.success(deactivate ? 'sales.terminals.deactivated' : 'sales.terminals.activated', { code: terminal.code });
-    await this.reload();
   }
 
   private openDialog(data: TerminalDialogData): Promise<CashTerminalResponse | undefined> {

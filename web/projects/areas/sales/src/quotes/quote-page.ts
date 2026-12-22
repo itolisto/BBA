@@ -439,11 +439,12 @@ export class QuotePage {
         icon: 'block',
         reason: { label: 'sales.quotePage.confirm.reason', maxLength: CANCEL_REASON_LENGTH },
         action: (reason) =>
-          firstValueFrom(this.api.cancelQuote({ path: { id: q.id }, header: { 'If-Match': `"${q.version}"` } }, { reason }))
+          firstValueFrom(this.api.cancelQuote({ path: { id: q.id }, header: { 'If-Match': `"${q.version}"` } }, { reason })),
+        refresh: () => this.reload()
       })
     );
-    await this.reload();
     if (done) this.toast.success('sales.quotePage.cancelledToast', { number: q.number });
+    else await this.reload();
   }
 
   /** A label of the area, or the raw code when it has none. */

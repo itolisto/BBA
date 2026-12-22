@@ -599,6 +599,7 @@
             data-testid="review-close"
             [label]="'sales.cash.review.action' | translate"
             [disabled]="reviewBarred() !== null"
+            [loading]="reviewLock.running()"
             (clicked)="review(s)"
           />
           @if (reviewBarred(); as barred) {
