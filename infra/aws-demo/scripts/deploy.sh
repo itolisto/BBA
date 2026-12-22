@@ -80,6 +80,7 @@ cp -R db/bootstrap db/migrations "$STAGE/db/"
 rsync -a --exclude README.md --exclude 000_guard.sql db/seeds/ "$STAGE/db/seeds/"
 cp infra/aws-demo/seeds/000_guard.sql "$STAGE/db/seeds/000_guard.sql"
 cp infra/aws-demo/scripts/box-install.sh "$STAGE/box-install.sh"
+cp infra/aws-demo/nginx.conf "$STAGE/nginx.conf"
 # COPYFILE_DISABLE: macOS tar would add a "._name" metadata file beside every file, and Flyway rejects "._V...sql".
 COPYFILE_DISABLE=1 tar --exclude='._*' -czf "infra/aws-demo/build/$RELEASE.tgz" -C "$STAGE" .
 aws s3 cp "infra/aws-demo/build/$RELEASE.tgz" "s3://$ARTIFACTS/releases/$RELEASE.tgz" --only-show-errors

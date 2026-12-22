@@ -29,7 +29,7 @@ resource "aws_instance" "box" {
     encrypted   = true
   }
 
-  user_data = templatefile("${path.module}/user-data.sh.tftpl", {})
+  user_data = templatefile("${path.module}/user-data.sh.tftpl", { nginx_conf = chomp(file("${path.module}/nginx.conf")) })
 
   tags = {
     Name = "bba-demo"

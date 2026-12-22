@@ -159,7 +159,20 @@ YAML
 chown root:bba /etc/bba/api.env /etc/bba/application-awsdemo.yml
 chmod 640 /etc/bba/api.env /etc/bba/application-awsdemo.yml
 
-echo "== 5. switch the release and restart the API"
+echo "== 5. nginx configuration (infra/aws-demo/nginx.conf)"
+# Checked before it replaces the running one, so a bad file stops the deploy with the previous release still served.
+install -m 644 "$REL/nginx.conf" /etc/nginx/nginx.conf.next
+if cmp -s /etc/nginx/nginx.conf.next /etc/nginx/nginx.conf; then
+  rm /etc/nginx/nginx.conf.next
+  echo "unchanged"
+else
+  nginx -t -c /etc/nginx/nginx.conf.next
+  mv /etc/nginx/nginx.conf.next /etc/nginx/nginx.conf
+  systemctl reload nginx
+  echo "updated and reloaded"
+fi
+
+echo "== 6. switch the release and restart the API"
 ln -sfn "$REL" /opt/bba/current
 systemctl restart bba-api
 

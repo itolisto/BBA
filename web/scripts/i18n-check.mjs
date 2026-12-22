@@ -6,7 +6,8 @@
 //   2. Every error code and field error code in ../backend/ERROR_CODES.md has a translation (core.errors.<CODE>,
 //      core.fieldErrors.<CODE>), and so do the web's own codes (CLIENT_ERROR_CODES in core). A code without one is a bug.
 //   3. Every literal translation key in the code ('ledger.card.save', "web.signIn.title") exists. Keys built at run time
-//      (`ledger.family.${family}`) are not literals and are not checked here.
+//      ('auth.tabs.title.' + x, `ledger.family.${family}`) cannot be checked whole; their prefix (without the last dot) must be an
+//      object in the catalogue (a typo in the prefix would show raw keys for every value).
 //   4. Every language has the same keys (Spanish only for now).
 //   5. Every permission code in ../backend/PERMISSIONS.md has a label: its resource in auth.resources.<resource> and its action in
 //      auth.actions.<action> (the profile screens write "Resource: Action"; without them they show the raw code).
@@ -56,6 +57,20 @@ for (const { name, dir } of namespaceDirs()) {
   }
 }
 const spanish = byLanguage.get('es') ?? new Set();
+// The merged Spanish catalogue as a tree, to resolve the prefixes of keys built at run time (check 3).
+const spanishTree = {};
+for (const { name, dir } of namespaceDirs()) {
+  const file = join(dir, 'es.json');
+  if (existsSync(file)) Object.assign(spanishTree, JSON.parse(readFileSync(file, 'utf8')));
+}
+const isObjectAt = (path) => {
+  let node = spanishTree;
+  for (const part of path.split('.')) {
+    if (node === null || typeof node !== 'object' || !Object.hasOwn(node, part)) return false;
+    node = node[part];
+  }
+  return node !== null && typeof node === 'object';
+};
 for (const [lang, keys] of byLanguage) {
   for (const key of spanish) if (!keys.has(key)) problems.push(`${lang}: missing ${key}`);
   for (const key of keys) if (!spanish.has(key)) problems.push(`es: missing ${key} (present in ${lang})`);
@@ -111,8 +126,19 @@ const literal = /['"]((?:[a-z][A-Za-z0-9]*)(?:\.[A-Za-z0-9_]+)+)['"]/g;
 // A list of codes (`requireAnyPermission('a.b', 'c.d')`, `anyOf: ['a.b']`, slice 20c) is read from its opening.
 const permissionContext =
   /(?:requirePermission\(|requireAnyPermission\([^)]*|anyOf:\s*\[[^\]]*|alsoRequires:\s*\[[^\]]*|permissions:\s*\[[^\]]*|\.can\(|permission:\s*|bbaCan=)$/;
+// A key built at run time: `'x.y.' + value` or a template literal `x.y.${value}`. Spec files are not read.
+const builtPrefix = /['"`]([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9_]+)+)\.['"`]?\s*(?:\+|\$\{)/g;
+const builtInTemplate = /`([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9_]+)+)\.\$\{/g;
+const builtPrefixes = new Set();
 for (const file of sources(join(ROOT, 'projects'))) {
   const text = readFileSync(file, 'utf8');
+  if (file.endsWith('.ts'))
+    for (const match of [...text.matchAll(builtPrefix), ...text.matchAll(builtInTemplate)]) {
+      const prefix = match[1];
+      if (!namespaces.has(prefix.split('.')[0])) continue;
+      builtPrefixes.add(prefix);
+      if (!isObjectAt(prefix)) problems.push(`${relative(ROOT, file)}: key prefix ${prefix}. has no object in the catalogue`);
+    }
   for (const match of text.matchAll(literal)) {
     const key = match[1];
     if (!namespaces.has(key.split('.')[0])) continue;
@@ -127,5 +153,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(
-  `i18n ok: ${spanish.size} keys, ${errorCodes.length} error codes, ${fieldCodes.length} field error codes, ${permissionCodes.length} permission codes`
+  `i18n ok: ${spanish.size} keys, ${errorCodes.length} error codes, ${fieldCodes.length} field error codes, ${permissionCodes.length} permission codes, ${builtPrefixes.size} built-key prefixes`
 );

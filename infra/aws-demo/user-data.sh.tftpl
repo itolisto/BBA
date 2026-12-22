@@ -29,52 +29,9 @@ docker run -d --name mailpit --restart unless-stopped \
   -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 \
   axllent/mailpit:v1.27
 
-# nginx: the Angular build, and /api/ to the API. X-Forwarded-For carries the real client address (set, never appended, so a
-# client cannot name its own): the API trusts 127.0.0.1 for it (BR-AUTH-003).
+# nginx: the file infra/aws-demo/nginx.conf, passed in by ec2.tf (every deploy installs it again, scripts/box-install.sh).
 cat > /etc/nginx/nginx.conf <<'NGINX'
-user nginx;
-worker_processes 1;
-error_log /var/log/nginx/error.log;
-pid /run/nginx.pid;
-
-events {
-  worker_connections 512;
-}
-
-http {
-  include /etc/nginx/mime.types;
-  default_type application/octet-stream;
-  access_log /var/log/nginx/access.log;
-  sendfile on;
-  server_tokens off;
-  client_max_body_size 20m;
-  gzip on;
-  gzip_types text/css application/javascript application/json image/svg+xml;
-
-  server {
-    listen 80 default_server;
-    listen [::]:80 default_server;
-    server_name _;
-    root /opt/bba/current/web;
-
-    location /api/ {
-      proxy_pass http://127.0.0.1:8080;
-      proxy_http_version 1.1;
-      proxy_set_header Host $host;
-      proxy_set_header X-Forwarded-For $remote_addr;
-      proxy_set_header X-Forwarded-Proto $scheme;
-      proxy_read_timeout 120s;
-    }
-
-    location / {
-      try_files $uri $uri/ /index.html;
-    }
-
-    location = /index.html {
-      add_header Cache-Control "no-cache";
-    }
-  }
-}
+${nginx_conf}
 NGINX
 systemctl enable --now nginx
 

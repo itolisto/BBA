@@ -10,6 +10,7 @@ import {
   provideTranslateService
 } from '@ngx-translate/core';
 import { Observable, firstValueFrom, forkJoin, map } from 'rxjs';
+import { APP_VERSION } from '../app-version';
 
 /** The language of the UI. Spanish only for now (root CLAUDE.md, "Language"). */
 export const LANGUAGE = 'es';
@@ -18,10 +19,13 @@ export const LANGUAGE = 'es';
  * Translations are split into namespace files that each project owns (web/CLAUDE.md, i18n): `core`, `ui`, `widgets` and `web` load at start;
  * an area loads its own with its routes (`withNamespace`). A file holds its keys under its own name (`{ "ledger": { ... } }`).
  * Namespace `areas/<area>` is served from `/i18n/areas/<area>/i18n/<lang>.json` (angular.json assets).
+ * The files have fixed, unhashed URLs, so a browser may serve an old copy after a deploy and new screens would show raw keys: every
+ * request carries the release (`?v=<APP_VERSION>`), which changes the URL with each release.
  */
 @Injectable({ providedIn: 'root' })
 export class NamespaceLoader extends TranslateLoader {
   private readonly http = inject(HttpClient);
+  private readonly version = inject(APP_VERSION, { optional: true });
   private readonly namespaces = new Set<string>(['core', 'ui', 'widgets', 'web']);
 
   has(namespace: string): boolean {
@@ -34,7 +38,8 @@ export class NamespaceLoader extends TranslateLoader {
 
   fetch(lang: string, namespace: string): Observable<TranslationObject> {
     const path = namespace.startsWith('areas/') ? `${namespace}/i18n` : namespace;
-    return this.http.get<TranslationObject>(`/i18n/${path}/${lang}.json`);
+    const query = this.version ? `?v=${encodeURIComponent(this.version)}` : '';
+    return this.http.get<TranslationObject>(`/i18n/${path}/${lang}.json${query}`);
   }
 
   getTranslation(lang: string): Observable<TranslationObject> {
