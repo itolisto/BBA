@@ -1,0 +1,170 @@
+[
+ {
+  "id": "sale-invoices",
+  "href": "/ventas",
+  "user": "cajero",
+  "area": "sales",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "counter",
+  "href": "/ventas/punto-de-venta",
+  "user": "cajero",
+  "area": "sales",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "quotes",
+  "href": "/ventas/cotizaciones",
+  "user": "cajero",
+  "area": "sales",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "credit-debit-notes",
+  "href": "/ventas/notas-de-credito-y-debito",
+  "user": "cajero",
+  "area": "sales",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "cash-desk",
+  "href": "/ventas/caja",
+  "user": "cajero",
+  "area": "sales",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "customers",
+  "href": "/socios/clientes",
+  "user": "cajero",
+  "area": "partners",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "receivables",
+  "href": "/ventas/cuentas-por-cobrar",
+  "user": "cajero",
+  "area": "sales",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "segment-discounts",
+  "href": "/inventario/descuentos",
+  "user": "cajero",
+  "area": "inventory",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "receipts",
+  "href": "/ventas/cobros",
+  "user": "cajero",
+  "area": "sales",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "customer-notes",
+  "href": "/ventas/notas-de-cargo-y-abono",
+  "user": "cajero",
+  "area": "sales",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "treasury-tray",
+  "href": "/tesoreria/bandeja",
+  "user": "cajero",
+  "area": "treasury",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "products",
+  "href": "/inventario/articulos",
+  "user": "cajero",
+  "area": "inventory",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "stock",
+  "href": "/inventario/existencias",
+  "user": "cajero",
+  "area": "inventory",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "stock-adjustments",
+  "href": "/inventario/ajustes",
+  "user": "cajero",
+  "area": "inventory",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "catalogue",
+  "href": "/inventario/clases",
+  "user": "cajero",
+  "area": "inventory",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "fel-queue",
+  "href": "/integraciones/cola-fel",
+  "user": "cajero",
+  "area": "integrations",
+  "suffix": "@cajero"
+ },
+ {
+  "id": "sale-invoices",
+  "href": "/ventas",
+  "user": "supervisor",
+  "area": "sales",
+  "suffix": "@supervisor"
+ },
+ {
+  "id": "cash-desk",
+  "href": "/ventas/caja",
+  "user": "supervisor",
+  "area": "sales",
+  "suffix": "@supervisor"
+ },
+ {
+  "id": "cash-sessions",
+  "href": "/ventas/caja/sesiones",
+  "user": "supervisor",
+  "area": "sales",
+  "suffix": "@supervisor"
+ },
+ {
+  "id": "cash-shortages",
+  "href": "/ventas/caja/faltantes",
+  "user": "supervisor",
+  "area": "sales",
+  "suffix": "@supervisor"
+ },
+ {
+  "id": "price-changes",
+  "href": "/ventas/cambios-de-precio",
+  "user": "supervisor",
+  "area": "sales",
+  "suffix": "@supervisor"
+ },
+ {
+  "id": "deposits-in-transit",
+  "href": "/tesoreria/depositos-en-transito",
+  "user": "supervisor",
+  "area": "treasury",
+  "suffix": "@supervisor"
+ },
+ {
+  "id": "receipts",
+  "href": "/ventas/cobros",
+  "user": "supervisor",
+  "area": "sales",
+  "suffix": "@supervisor"
+ },
+ {
+  "id": "treasury-tray",
+  "href": "/tesoreria/bandeja",
+  "user": "supervisor",
+  "area": "treasury",
+  "suffix": "@supervisor"
+ }
+]

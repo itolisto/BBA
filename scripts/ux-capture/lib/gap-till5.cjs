@@ -1,0 +1,23 @@
+const G = require('./gaplib.cjs');
+const { C } = G;
+const A = 'sales';
+(async () => {
+  const b = await C.launch();
+  const { page } = await G.session(b, 'cajero');
+  const step = async (name, fn) => { try { await fn(); } catch (e) { G.note(`${name}: ${String(e.message).split('\n')[0]}`); await C.closeDialogs(page).catch(() => {}); } };
+  await G.go(page, '/ventas/punto-de-venta');
+  const prod = page.locator('[data-testid="counter-product"] input');
+  await prod.click(); await prod.fill('AB-001'); await page.waitForTimeout(1000);
+  await page.getByRole('option').first().click(); await C.settle(page, 2500); await page.mouse.click(5, 5);
+  await page.getByTestId('counter-pay').click();
+  await C.settle(page, 1500);
+  await G.capPage(page, { area: A, entry: 'counter', user: 'cajero', tag: 'payment-step' });
+  await page.locator('[data-testid="counter-tendered"] input').fill('5');
+  await page.waitForTimeout(400);
+  await page.getByTestId('counter-issue').click();
+  await C.settle(page, 5000);
+  console.log('issued?', await page.getByTestId('counter-issued').count(), G.diag().http);
+  await G.capPage(page, { area: A, entry: 'counter', user: 'cajero', tag: 'sale-issued' });
+  console.log((await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 400));
+  await b.close();
+})();

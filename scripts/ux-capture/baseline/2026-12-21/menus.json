@@ -1,0 +1,6318 @@
+{
+ "admin": {
+  "groups": 16,
+  "listed": 124,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "control-panel": {
+    "id": "control-panel",
+    "href": "/tableros/panel-de-control",
+    "text": "monitor_heartPanel de control",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "board": {
+    "id": "board",
+    "href": "/tableros/junta-directiva",
+    "text": "groupsJunta directiva",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "management": {
+    "id": "management",
+    "href": "/tableros/gerencia",
+    "text": "bar_chartGerencia",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "business-line-profitability": {
+    "id": "business-line-profitability",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "trending_upRentabilidad por línea de negocio",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "received-dtes": {
+    "id": "received-dtes",
+    "href": "/integraciones/dte-recibidos",
+    "text": "inboxBase única SAT/FEL",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dte-item-map": {
+    "id": "dte-item-map",
+    "href": "/integraciones/equivalencias",
+    "text": "linkEquivalencias de proveedor",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "vat-withheld": {
+    "id": "vat-withheld",
+    "href": "/reportes/retenciones-iva-recibidas",
+    "text": "receipt_longRetenciones de IVA recibidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "new-entry": {
+    "id": "new-entry",
+    "href": "/contabilidad/nueva-partida",
+    "text": "addPartida de diario",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-book": {
+    "id": "journal-book",
+    "href": "/reportes/libro-diario",
+    "text": "menu_bookLibro diario",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "general-ledger": {
+    "id": "general-ledger",
+    "href": "/reportes/libro-mayor",
+    "text": "list_altMayor general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "balance-sheet": {
+    "id": "balance-sheet",
+    "href": "/reportes/balance-general",
+    "text": "data_tableBalance general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "income-statement": {
+    "id": "income-statement",
+    "href": "/reportes/estado-de-resultados",
+    "text": "trending_upEstado de resultados",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "trial-balance": {
+    "id": "trial-balance",
+    "href": "/reportes/balanza",
+    "text": "balanceBalance de comprobación",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "equity-changes": {
+    "id": "equity-changes",
+    "href": "/reportes/cambios-en-el-patrimonio",
+    "text": "savingsCambios en el patrimonio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "chart-of-accounts": {
+    "id": "chart-of-accounts",
+    "href": "/contabilidad/plan-de-cuentas",
+    "text": "account_treePlan de cuentas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dimensions": {
+    "id": "dimensions",
+    "href": "/organizacion/dimensiones",
+    "text": "account_treeDimensiones y centros de costo",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "periods": {
+    "id": "periods",
+    "href": "/contabilidad/periodos",
+    "text": "eventPeríodos contables",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-register": {
+    "id": "journal-register",
+    "href": "/contabilidad/partidas",
+    "text": "receipt_longPartidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "year-close": {
+    "id": "year-close",
+    "href": "/contabilidad/cierre-del-ejercicio",
+    "text": "eventCierre del ejercicio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "budgets": {
+    "id": "budgets",
+    "href": "/reportes/presupuestos",
+    "text": "savingsPresupuestos",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-simulation": {
+    "id": "budget-simulation",
+    "href": "/reportes/simulacion-presupuestaria",
+    "text": "trending_upSimulación",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-approvals": {
+    "id": "budget-approvals",
+    "href": "/reportes/aprobacion-presupuestaria",
+    "text": "task_altAprobación",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-maintenance": {
+    "id": "budget-maintenance",
+    "href": "/reportes/mantenimiento-presupuestario",
+    "text": "editMantenimiento",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-revisions": {
+    "id": "budget-revisions",
+    "href": "/reportes/ampliaciones-presupuestarias",
+    "text": "swap_horizAmpliaciones o disminuciones",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-control": {
+    "id": "budget-control",
+    "href": "/reportes/control-presupuestario",
+    "text": "ruleControl presupuestario",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-reservations": {
+    "id": "budget-reservations",
+    "href": "/reportes/reservas-y-compromisos",
+    "text": "lockReservas y compromisos",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-execution": {
+    "id": "budget-execution",
+    "href": "/reportes/ejecucion-y-alertas",
+    "text": "trending_upEjecución y alertas",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "suppliers": {
+    "id": "suppliers",
+    "href": "/socios/proveedores",
+    "text": "local_shippingMaestro de proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "payables": {
+    "id": "payables",
+    "href": "/compras/cuentas-por-pagar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-approvals": {
+    "id": "supplier-approvals",
+    "href": "/socios/proveedores/aprobaciones",
+    "text": "fact_checkSolicitudes y autorizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "isr-withholdings": {
+    "id": "isr-withholdings",
+    "href": "/compras/retenciones-isr",
+    "text": "receiptRetenciones ISR",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-payments": {
+    "id": "supplier-payments",
+    "href": "/compras/pagos",
+    "text": "paidPagos a proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "sat-payments": {
+    "id": "sat-payments",
+    "href": "/compras/pagos-sat",
+    "text": "account_balancePagos a SAT",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "advances": {
+    "id": "advances",
+    "href": "/compras/anticipos",
+    "text": "savingsAnticipos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-regularisations": {
+    "id": "supplier-regularisations",
+    "href": "/compras/regularizaciones",
+    "text": "balanceRegularizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-credit-notes": {
+    "id": "supplier-credit-notes",
+    "href": "/compras/notas-de-credito",
+    "text": "undoNotas de crédito",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "employee-advances": {
+    "id": "employee-advances",
+    "href": "/compras/anticipos-empleados",
+    "text": "badgeAnticipos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "expense-reports": {
+    "id": "expense-reports",
+    "href": "/compras/liquidaciones",
+    "text": "receipt_longLiquidaciones de gastos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "employee-payments": {
+    "id": "employee-payments",
+    "href": "/compras/pagos-empleados",
+    "text": "paidPagos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "petty-cash-vouchers": {
+    "id": "petty-cash-vouchers",
+    "href": "/compras/comprobantes-caja-chica",
+    "text": "receiptComprobantes de caja chica",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "purchase-orders": {
+    "id": "purchase-orders",
+    "href": "/compras/ordenes",
+    "text": "shopping_cartOperaciones de compra",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "imports": {
+    "id": "imports",
+    "href": "/compras/importaciones",
+    "text": "local_shippingImportaciones",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "purchase-history": {
+    "id": "purchase-history",
+    "href": "/reportes/compras/historial",
+    "text": "historyHistorial de compras",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "supplier-invoices": {
+    "id": "supplier-invoices",
+    "href": "/compras/facturas",
+    "text": "receiptFacturas de proveedor",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "replenishment": {
+    "id": "replenishment",
+    "href": "/reportes/compras/reabastecimiento",
+    "text": "inventory_2Reabastecimiento",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "purchases-by-supplier": {
+    "id": "purchases-by-supplier",
+    "href": "/reportes/compras/por-proveedor",
+    "text": "bar_chartCompras por proveedor",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "sale-invoices": {
+    "id": "sale-invoices",
+    "href": "/ventas",
+    "text": "sellFacturación y ventas",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "counter": {
+    "id": "counter",
+    "href": "/ventas/punto-de-venta",
+    "text": "shopping_basketFacturación tienda · POS",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "quotes": {
+    "id": "quotes",
+    "href": "/ventas/cotizaciones",
+    "text": "descriptionCotizaciones",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "credit-debit-notes": {
+    "id": "credit-debit-notes",
+    "href": "/ventas/notas-de-credito-y-debito",
+    "text": "swap_horizNotas de crédito y débito",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-desk": {
+    "id": "cash-desk",
+    "href": "/ventas/caja",
+    "text": "point_of_saleCaja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-sessions": {
+    "id": "cash-sessions",
+    "href": "/ventas/caja/sesiones",
+    "text": "work_historySesiones de caja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-terminals": {
+    "id": "cash-terminals",
+    "href": "/ventas/caja/terminales",
+    "text": "point_of_saleCajas",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-shortages": {
+    "id": "cash-shortages",
+    "href": "/ventas/caja/faltantes",
+    "text": "savingsFaltantes de cajeros",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "price-changes": {
+    "id": "price-changes",
+    "href": "/ventas/cambios-de-precio",
+    "text": "historyCambios de precio",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "batch-billing": {
+    "id": "batch-billing",
+    "href": "/ventas/facturacion-masiva",
+    "text": "receiptFacturación masiva",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "receivables": {
+    "id": "receivables",
+    "href": "/ventas/cuentas-por-cobrar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "payroll-deductions": {
+    "id": "payroll-deductions",
+    "href": "/ventas/descuentos-por-planilla",
+    "text": "paymentsDescuentos por planilla",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "customer-approvals": {
+    "id": "customer-approvals",
+    "href": "/socios/clientes/aprobaciones",
+    "text": "fact_checkSolicitudes y autorizaciones",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "segment-discounts": {
+    "id": "segment-discounts",
+    "href": "/inventario/descuentos",
+    "text": "savingsDescuentos por segmento",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "receipts": {
+    "id": "receipts",
+    "href": "/ventas/cobros",
+    "text": "paidCobros",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "customer-notes": {
+    "id": "customer-notes",
+    "href": "/ventas/notas-de-cargo-y-abono",
+    "text": "request_quoteNotas de cargo y abono",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "bank-accounts": {
+    "id": "bank-accounts",
+    "href": "/tesoreria/cuentas-bancarias",
+    "text": "account_balanceTesorería · Posición bancaria",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "payroll-batches": {
+    "id": "payroll-batches",
+    "href": "/nomina/lotes",
+    "text": "paymentsLotes de nómina",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "bank-reconciliation": {
+    "id": "bank-reconciliation",
+    "href": "/tesoreria/conciliacion",
+    "text": "ruleConciliación diaria / semanal",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "deposits-in-transit": {
+    "id": "deposits-in-transit",
+    "href": "/tesoreria/depositos-en-transito",
+    "text": "local_shippingDepósitos en tránsito",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "cash-flow": {
+    "id": "cash-flow",
+    "href": "/tesoreria/flujo-de-caja",
+    "text": "trending_upFlujo de caja histórico y proyectado",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "bank-movements": {
+    "id": "bank-movements",
+    "href": "/tesoreria/movimientos",
+    "text": "paymentsMovimientos bancarios",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "card-settlements": {
+    "id": "card-settlements",
+    "href": "/tesoreria/liquidaciones",
+    "text": "credit_cardLiquidaciones de tarjetas",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "cash-flow-rubros": {
+    "id": "cash-flow-rubros",
+    "href": "/tesoreria/rubros-de-flujo",
+    "text": "account_treeRubros de flujo de caja",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "treasury-tray": {
+    "id": "treasury-tray",
+    "href": "/tesoreria/bandeja",
+    "text": "inboxBandeja de Tesorería",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "petty-cash-funds": {
+    "id": "petty-cash-funds",
+    "href": "/tesoreria/cajas-chicas",
+    "text": "savingsFondos de caja chica",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "products": {
+    "id": "products",
+    "href": "/inventario/articulos",
+    "text": "inventory_2Artículos / Productos",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "stock": {
+    "id": "stock",
+    "href": "/inventario/existencias",
+    "text": "warehouseExistencias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "stock-adjustments": {
+    "id": "stock-adjustments",
+    "href": "/inventario/ajustes",
+    "text": "inventoryAjustes de inventario",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "inventory-book": {
+    "id": "inventory-book",
+    "href": "/inventario/libro",
+    "text": "inventoryLibro de Inventarios",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "transfers": {
+    "id": "transfers",
+    "href": "/inventario/traslados",
+    "text": "swap_horizTraslados de mercadería",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "catalogue": {
+    "id": "catalogue",
+    "href": "/inventario/clases",
+    "text": "account_treeClases y familias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "opening-loads": {
+    "id": "opening-loads",
+    "href": "/inventario/carga-inicial",
+    "text": "uploadCarga inicial",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "price-batch": {
+    "id": "price-batch",
+    "href": "/inventario/precios?vista=modificar",
+    "text": "editModificar precios",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-integration": {
+    "id": "price-integration",
+    "href": "/inventario/precios?vista=cedula",
+    "text": "data_tableIntegración de precios",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-history": {
+    "id": "price-history",
+    "href": "/inventario/precios?vista=historial",
+    "text": "historyBitácora de precios",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-lists": {
+    "id": "price-lists",
+    "href": "/inventario/precios?vista=listas",
+    "text": "sellLista de venta",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-margins": {
+    "id": "price-margins",
+    "href": "/inventario/precios?vista=abc",
+    "text": "savingsRentabilidad ABC",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "fixed-assets": {
+    "id": "fixed-assets",
+    "href": "/activos-fijos/maestro",
+    "text": "domainMaestro de activos fijos",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "assets-by-location": {
+    "id": "assets-by-location",
+    "href": "/activos-fijos/ubicacion",
+    "text": "warehouseExistencias por ubicación",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "assets-book": {
+    "id": "assets-book",
+    "href": "/activos-fijos/libro",
+    "text": "menu_bookLibro de activos fijos",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "depreciation": {
+    "id": "depreciation",
+    "href": "/activos-fijos/depreciacion",
+    "text": "eventDepreciación",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "asset-movements": {
+    "id": "asset-movements",
+    "href": "/activos-fijos/movimientos",
+    "text": "swap_horizTraslados y bajas",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "labour-files": {
+    "id": "labour-files",
+    "href": "/nomina/expedientes",
+    "text": "badgeExpedientes y sueldos",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-changes": {
+    "id": "payroll-changes",
+    "href": "/nomina/cambios",
+    "text": "swap_horizCambios de sueldo y prestaciones",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-approvals": {
+    "id": "payroll-approvals",
+    "href": "/nomina/autorizaciones",
+    "text": "inboxAutorizaciones",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-reports": {
+    "id": "payroll-reports",
+    "href": "/nomina/reportes",
+    "text": "descriptionReportes e impresión",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-entries": {
+    "id": "payroll-entries",
+    "href": "/contabilidad/partidas?q=PL-",
+    "text": "receipt_longPartidas contables",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "salary-book": {
+    "id": "salary-book",
+    "href": "/nomina/libro-de-salarios",
+    "text": "menu_bookLibro de salarios",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-settlements": {
+    "id": "payroll-settlements",
+    "href": "/nomina/liquidaciones",
+    "text": "request_quoteLiquidaciones y finiquitos",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "legal-rules": {
+    "id": "legal-rules",
+    "href": "/nomina/reglas",
+    "text": "balanceRubros y tablas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "employees": {
+    "id": "employees",
+    "href": "/socios/empleados",
+    "text": "groupsEmpleados",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "attendance": {
+    "id": "attendance",
+    "href": "/nomina/asistencia",
+    "text": "eventAsistencia y novedades",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-contributions": {
+    "id": "payroll-contributions",
+    "href": "/nomina/cuotas",
+    "text": "paymentsPagos de cuotas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-hires": {
+    "id": "payroll-hires",
+    "href": "/nomina/personal/altas",
+    "text": "person_addAltas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-terminations": {
+    "id": "payroll-terminations",
+    "href": "/nomina/personal/bajas",
+    "text": "person_offBajas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-suspensions": {
+    "id": "payroll-suspensions",
+    "href": "/nomina/personal/suspensiones",
+    "text": "blockSuspensiones del IGSS",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-staff-control": {
+    "id": "payroll-staff-control",
+    "href": "/nomina/personal/control",
+    "text": "fact_checkControl de personal",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll": {
+    "id": "payroll",
+    "href": "/nomina/planillas",
+    "text": "badgeGrabación de nóminas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "fel-queue": {
+    "id": "fel-queue",
+    "href": "/integraciones/cola-fel",
+    "text": "receipt_longSAT / FEL / DTE",
+    "group": "",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "purchase-book": {
+    "id": "purchase-book",
+    "href": "/reportes/libro-de-compras",
+    "text": "descriptionLibro de compras",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "sales-book": {
+    "id": "sales-book",
+    "href": "/reportes/libro-de-ventas",
+    "text": "library_booksLibro de ventas",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "result-by-region": {
+    "id": "result-by-region",
+    "href": "/reportes/resultado-por-dimension?tipo=regions",
+    "text": "domainResultado por región",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "result-by-business-line": {
+    "id": "result-by-business-line",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "folderResultado por línea de negocio",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "cash-flow-statement": {
+    "id": "cash-flow-statement",
+    "href": "/reportes/flujo-de-efectivo",
+    "text": "swap_horizFlujo de efectivo",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "control-centre": {
+    "id": "control-centre",
+    "href": "/reportes/centro-de-control",
+    "text": "monitor_heartCentro de control",
+    "group": "verifiedAuditoría y ",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "audit-log": {
+    "id": "audit-log",
+    "href": "/bitacora",
+    "text": "historyBitácora de auditoría",
+    "group": "verifiedAuditoría y ",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "users": {
+    "id": "users",
+    "href": "/usuarios",
+    "text": "groupUsuarios y perfiles",
+    "group": "settingsConfiguració",
+    "groupIndex": 15,
+    "submenu": null
+   },
+   "approval-plans": {
+    "id": "approval-plans",
+    "href": "/usuarios/planes",
+    "text": "rulePlanes de autorización",
+    "group": "settingsConfiguració",
+    "groupIndex": 15,
+    "submenu": null
+   },
+   "settings-backups": {
+    "id": "settings-backups",
+    "href": "/organizacion/respaldos",
+    "text": "folderConfiguración y respaldos",
+    "group": "settingsConfiguració",
+    "groupIndex": 15,
+    "submenu": null
+   },
+   "number-series": {
+    "id": "number-series",
+    "href": "/organizacion/series",
+    "text": "tagSeries de numeración",
+    "group": "settingsConfiguració",
+    "groupIndex": 15,
+    "submenu": null
+   },
+   "company": {
+    "id": "company",
+    "href": "/organizacion/empresa",
+    "text": "domainEmpresa",
+    "group": "settingsConfiguració",
+    "groupIndex": 15,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 15,
+    "submenu": null
+   }
+  }
+ },
+ "cajero": {
+  "groups": 8,
+  "listed": 21,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "sale-invoices": {
+    "id": "sale-invoices",
+    "href": "/ventas",
+    "text": "sellFacturación y ventas",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "counter": {
+    "id": "counter",
+    "href": "/ventas/punto-de-venta",
+    "text": "shopping_basketFacturación tienda · POS",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "quotes": {
+    "id": "quotes",
+    "href": "/ventas/cotizaciones",
+    "text": "descriptionCotizaciones",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "credit-debit-notes": {
+    "id": "credit-debit-notes",
+    "href": "/ventas/notas-de-credito-y-debito",
+    "text": "swap_horizNotas de crédito y débito",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "cash-desk": {
+    "id": "cash-desk",
+    "href": "/ventas/caja",
+    "text": "point_of_saleCaja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "receivables": {
+    "id": "receivables",
+    "href": "/ventas/cuentas-por-cobrar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "segment-discounts": {
+    "id": "segment-discounts",
+    "href": "/inventario/descuentos",
+    "text": "savingsDescuentos por segmento",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "receipts": {
+    "id": "receipts",
+    "href": "/ventas/cobros",
+    "text": "paidCobros",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "customer-notes": {
+    "id": "customer-notes",
+    "href": "/ventas/notas-de-cargo-y-abono",
+    "text": "request_quoteNotas de cargo y abono",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "treasury-tray": {
+    "id": "treasury-tray",
+    "href": "/tesoreria/bandeja",
+    "text": "inboxBandeja de Tesorería",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "products": {
+    "id": "products",
+    "href": "/inventario/articulos",
+    "text": "inventory_2Artículos / Productos",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "stock": {
+    "id": "stock",
+    "href": "/inventario/existencias",
+    "text": "warehouseExistencias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "stock-adjustments": {
+    "id": "stock-adjustments",
+    "href": "/inventario/ajustes",
+    "text": "inventoryAjustes de inventario",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "catalogue": {
+    "id": "catalogue",
+    "href": "/inventario/clases",
+    "text": "account_treeClases y familias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "fel-queue": {
+    "id": "fel-queue",
+    "href": "/integraciones/cola-fel",
+    "text": "receipt_longSAT / FEL / DTE",
+    "group": "",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 7,
+    "submenu": null
+   }
+  }
+ },
+ "supervisor": {
+  "groups": 8,
+  "listed": 23,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "sale-invoices": {
+    "id": "sale-invoices",
+    "href": "/ventas",
+    "text": "sellFacturación y ventas",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "quotes": {
+    "id": "quotes",
+    "href": "/ventas/cotizaciones",
+    "text": "descriptionCotizaciones",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "credit-debit-notes": {
+    "id": "credit-debit-notes",
+    "href": "/ventas/notas-de-credito-y-debito",
+    "text": "swap_horizNotas de crédito y débito",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "cash-desk": {
+    "id": "cash-desk",
+    "href": "/ventas/caja",
+    "text": "point_of_saleCaja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "cash-sessions": {
+    "id": "cash-sessions",
+    "href": "/ventas/caja/sesiones",
+    "text": "work_historySesiones de caja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "cash-shortages": {
+    "id": "cash-shortages",
+    "href": "/ventas/caja/faltantes",
+    "text": "savingsFaltantes de cajeros",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "price-changes": {
+    "id": "price-changes",
+    "href": "/ventas/cambios-de-precio",
+    "text": "historyCambios de precio",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "receivables": {
+    "id": "receivables",
+    "href": "/ventas/cuentas-por-cobrar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "segment-discounts": {
+    "id": "segment-discounts",
+    "href": "/inventario/descuentos",
+    "text": "savingsDescuentos por segmento",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "receipts": {
+    "id": "receipts",
+    "href": "/ventas/cobros",
+    "text": "paidCobros",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "customer-notes": {
+    "id": "customer-notes",
+    "href": "/ventas/notas-de-cargo-y-abono",
+    "text": "request_quoteNotas de cargo y abono",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "deposits-in-transit": {
+    "id": "deposits-in-transit",
+    "href": "/tesoreria/depositos-en-transito",
+    "text": "local_shippingDepósitos en tránsito",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "treasury-tray": {
+    "id": "treasury-tray",
+    "href": "/tesoreria/bandeja",
+    "text": "inboxBandeja de Tesorería",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "products": {
+    "id": "products",
+    "href": "/inventario/articulos",
+    "text": "inventory_2Artículos / Productos",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "stock": {
+    "id": "stock",
+    "href": "/inventario/existencias",
+    "text": "warehouseExistencias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "catalogue": {
+    "id": "catalogue",
+    "href": "/inventario/clases",
+    "text": "account_treeClases y familias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "fel-queue": {
+    "id": "fel-queue",
+    "href": "/integraciones/cola-fel",
+    "text": "receipt_longSAT / FEL / DTE",
+    "group": "",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 7,
+    "submenu": null
+   }
+  }
+ },
+ "rrhh": {
+  "groups": 7,
+  "listed": 24,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dimensions": {
+    "id": "dimensions",
+    "href": "/organizacion/dimensiones",
+    "text": "account_treeDimensiones y centros de costo",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "payroll-deductions": {
+    "id": "payroll-deductions",
+    "href": "/ventas/descuentos-por-planilla",
+    "text": "paymentsDescuentos por planilla",
+    "group": "paidCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "payroll-batches": {
+    "id": "payroll-batches",
+    "href": "/nomina/lotes",
+    "text": "paymentsLotes de nómina",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "labour-files": {
+    "id": "labour-files",
+    "href": "/nomina/expedientes",
+    "text": "badgeExpedientes y sueldos",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "payroll-changes": {
+    "id": "payroll-changes",
+    "href": "/nomina/cambios",
+    "text": "swap_horizCambios de sueldo y prestaciones",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "payroll-approvals": {
+    "id": "payroll-approvals",
+    "href": "/nomina/autorizaciones",
+    "text": "inboxAutorizaciones",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "payroll-reports": {
+    "id": "payroll-reports",
+    "href": "/nomina/reportes",
+    "text": "descriptionReportes e impresión",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "salary-book": {
+    "id": "salary-book",
+    "href": "/nomina/libro-de-salarios",
+    "text": "menu_bookLibro de salarios",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "payroll-settlements": {
+    "id": "payroll-settlements",
+    "href": "/nomina/liquidaciones",
+    "text": "request_quoteLiquidaciones y finiquitos",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "legal-rules": {
+    "id": "legal-rules",
+    "href": "/nomina/reglas",
+    "text": "balanceRubros y tablas",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "employees": {
+    "id": "employees",
+    "href": "/socios/empleados",
+    "text": "groupsEmpleados",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "attendance": {
+    "id": "attendance",
+    "href": "/nomina/asistencia",
+    "text": "eventAsistencia y novedades",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "payroll-contributions": {
+    "id": "payroll-contributions",
+    "href": "/nomina/cuotas",
+    "text": "paymentsPagos de cuotas",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "payroll-hires": {
+    "id": "payroll-hires",
+    "href": "/nomina/personal/altas",
+    "text": "person_addAltas",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-terminations": {
+    "id": "payroll-terminations",
+    "href": "/nomina/personal/bajas",
+    "text": "person_offBajas",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-suspensions": {
+    "id": "payroll-suspensions",
+    "href": "/nomina/personal/suspensiones",
+    "text": "blockSuspensiones del IGSS",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-staff-control": {
+    "id": "payroll-staff-control",
+    "href": "/nomina/personal/control",
+    "text": "fact_checkControl de personal",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll": {
+    "id": "payroll",
+    "href": "/nomina/planillas",
+    "text": "badgeGrabación de nóminas",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 6,
+    "submenu": null
+   }
+  }
+ },
+ "operaciones": {
+  "groups": 7,
+  "listed": 8,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "batch-billing": {
+    "id": "batch-billing",
+    "href": "/ventas/facturacion-masiva",
+    "text": "receiptFacturación masiva",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "attendance": {
+    "id": "attendance",
+    "href": "/nomina/asistencia",
+    "text": "eventAsistencia y novedades",
+    "group": "badgeNó",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 6,
+    "submenu": null
+   }
+  }
+ },
+ "operaciones3": {
+  "groups": 5,
+  "listed": 16,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "asoc-members": {
+    "id": "asoc-members",
+    "href": "/asociacion/socios",
+    "text": "diversity_3Maestro de socios",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-rates": {
+    "id": "asoc-rates",
+    "href": "/asociacion/tasas",
+    "text": "paymentsTabla de tasas",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-matrix": {
+    "id": "asoc-matrix",
+    "href": "/asociacion/matriz",
+    "text": "ruleMatriz de autorización",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-savings": {
+    "id": "asoc-savings",
+    "href": "/asociacion/ahorro",
+    "text": "savingsAhorro por planilla",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-movements": {
+    "id": "asoc-movements",
+    "href": "/asociacion/movimientos",
+    "text": "swap_horizOtros aportes y retiros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-simulator": {
+    "id": "asoc-simulator",
+    "href": "/asociacion/simulador",
+    "text": "request_quoteSimulador de préstamos",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-loans": {
+    "id": "asoc-loans",
+    "href": "/asociacion/solicitudes",
+    "text": "descriptionSolicitudes y cobros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-lots": {
+    "id": "asoc-lots",
+    "href": "/asociacion/descuentos",
+    "text": "receipt_longDescuentos para RR. HH.",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-exceptions": {
+    "id": "asoc-exceptions",
+    "href": "/asociacion/excepciones",
+    "text": "ruleExcepciones",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-statement": {
+    "id": "asoc-statement",
+    "href": "/asociacion/estado-de-cuenta",
+    "text": "descriptionEstado de cuenta",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-mobile": {
+    "id": "asoc-mobile",
+    "href": "/asociacion/consulta-movil",
+    "text": "badgeConsulta móvil del socio",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 4,
+    "submenu": null
+   }
+  }
+ },
+ "gerencia3": {
+  "groups": 5,
+  "listed": 18,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "asoc-members": {
+    "id": "asoc-members",
+    "href": "/asociacion/socios",
+    "text": "diversity_3Maestro de socios",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-rates": {
+    "id": "asoc-rates",
+    "href": "/asociacion/tasas",
+    "text": "paymentsTabla de tasas",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-matrix": {
+    "id": "asoc-matrix",
+    "href": "/asociacion/matriz",
+    "text": "ruleMatriz de autorización",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-savings": {
+    "id": "asoc-savings",
+    "href": "/asociacion/ahorro",
+    "text": "savingsAhorro por planilla",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-movements": {
+    "id": "asoc-movements",
+    "href": "/asociacion/movimientos",
+    "text": "swap_horizOtros aportes y retiros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-simulator": {
+    "id": "asoc-simulator",
+    "href": "/asociacion/simulador",
+    "text": "request_quoteSimulador de préstamos",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-loans": {
+    "id": "asoc-loans",
+    "href": "/asociacion/solicitudes",
+    "text": "descriptionSolicitudes y cobros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-approvals": {
+    "id": "asoc-approvals",
+    "href": "/asociacion/autorizaciones",
+    "text": "inboxAutorizaciones de crédito",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-lots": {
+    "id": "asoc-lots",
+    "href": "/asociacion/descuentos",
+    "text": "receipt_longDescuentos para RR. HH.",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-exceptions": {
+    "id": "asoc-exceptions",
+    "href": "/asociacion/excepciones",
+    "text": "ruleExcepciones",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-statement": {
+    "id": "asoc-statement",
+    "href": "/asociacion/estado-de-cuenta",
+    "text": "descriptionEstado de cuenta",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-board": {
+    "id": "asoc-board",
+    "href": "/asociacion/junta-directiva",
+    "text": "groupsJunta Directiva",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-mobile": {
+    "id": "asoc-mobile",
+    "href": "/asociacion/consulta-movil",
+    "text": "badgeConsulta móvil del socio",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 4,
+    "submenu": null
+   }
+  }
+ },
+ "junta3": {
+  "groups": 5,
+  "listed": 18,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "asoc-members": {
+    "id": "asoc-members",
+    "href": "/asociacion/socios",
+    "text": "diversity_3Maestro de socios",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-rates": {
+    "id": "asoc-rates",
+    "href": "/asociacion/tasas",
+    "text": "paymentsTabla de tasas",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-matrix": {
+    "id": "asoc-matrix",
+    "href": "/asociacion/matriz",
+    "text": "ruleMatriz de autorización",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-savings": {
+    "id": "asoc-savings",
+    "href": "/asociacion/ahorro",
+    "text": "savingsAhorro por planilla",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-movements": {
+    "id": "asoc-movements",
+    "href": "/asociacion/movimientos",
+    "text": "swap_horizOtros aportes y retiros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-simulator": {
+    "id": "asoc-simulator",
+    "href": "/asociacion/simulador",
+    "text": "request_quoteSimulador de préstamos",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-loans": {
+    "id": "asoc-loans",
+    "href": "/asociacion/solicitudes",
+    "text": "descriptionSolicitudes y cobros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-approvals": {
+    "id": "asoc-approvals",
+    "href": "/asociacion/autorizaciones",
+    "text": "inboxAutorizaciones de crédito",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-lots": {
+    "id": "asoc-lots",
+    "href": "/asociacion/descuentos",
+    "text": "receipt_longDescuentos para RR. HH.",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-exceptions": {
+    "id": "asoc-exceptions",
+    "href": "/asociacion/excepciones",
+    "text": "ruleExcepciones",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-statement": {
+    "id": "asoc-statement",
+    "href": "/asociacion/estado-de-cuenta",
+    "text": "descriptionEstado de cuenta",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-board": {
+    "id": "asoc-board",
+    "href": "/asociacion/junta-directiva",
+    "text": "groupsJunta Directiva",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "asoc-mobile": {
+    "id": "asoc-mobile",
+    "href": "/asociacion/consulta-movil",
+    "text": "badgeConsulta móvil del socio",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 4,
+    "submenu": null
+   }
+  }
+ },
+ "contador3": {
+  "groups": 17,
+  "listed": 124,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "control-panel": {
+    "id": "control-panel",
+    "href": "/tableros/panel-de-control",
+    "text": "monitor_heartPanel de control",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "board": {
+    "id": "board",
+    "href": "/tableros/junta-directiva",
+    "text": "groupsJunta directiva",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "management": {
+    "id": "management",
+    "href": "/tableros/gerencia",
+    "text": "bar_chartGerencia",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "business-line-profitability": {
+    "id": "business-line-profitability",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "trending_upRentabilidad por línea de negocio",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "received-dtes": {
+    "id": "received-dtes",
+    "href": "/integraciones/dte-recibidos",
+    "text": "inboxBase única SAT/FEL",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dte-item-map": {
+    "id": "dte-item-map",
+    "href": "/integraciones/equivalencias",
+    "text": "linkEquivalencias de proveedor",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "vat-withheld": {
+    "id": "vat-withheld",
+    "href": "/reportes/retenciones-iva-recibidas",
+    "text": "receipt_longRetenciones de IVA recibidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "new-entry": {
+    "id": "new-entry",
+    "href": "/contabilidad/nueva-partida",
+    "text": "addPartida de diario",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-book": {
+    "id": "journal-book",
+    "href": "/reportes/libro-diario",
+    "text": "menu_bookLibro diario",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "general-ledger": {
+    "id": "general-ledger",
+    "href": "/reportes/libro-mayor",
+    "text": "list_altMayor general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "balance-sheet": {
+    "id": "balance-sheet",
+    "href": "/reportes/balance-general",
+    "text": "data_tableBalance general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "income-statement": {
+    "id": "income-statement",
+    "href": "/reportes/estado-de-resultados",
+    "text": "trending_upEstado de resultados",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "trial-balance": {
+    "id": "trial-balance",
+    "href": "/reportes/balanza",
+    "text": "balanceBalance de comprobación",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "equity-changes": {
+    "id": "equity-changes",
+    "href": "/reportes/cambios-en-el-patrimonio",
+    "text": "savingsCambios en el patrimonio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "chart-of-accounts": {
+    "id": "chart-of-accounts",
+    "href": "/contabilidad/plan-de-cuentas",
+    "text": "account_treePlan de cuentas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dimensions": {
+    "id": "dimensions",
+    "href": "/organizacion/dimensiones",
+    "text": "account_treeDimensiones y centros de costo",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "periods": {
+    "id": "periods",
+    "href": "/contabilidad/periodos",
+    "text": "eventPeríodos contables",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-register": {
+    "id": "journal-register",
+    "href": "/contabilidad/partidas",
+    "text": "receipt_longPartidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "year-close": {
+    "id": "year-close",
+    "href": "/contabilidad/cierre-del-ejercicio",
+    "text": "eventCierre del ejercicio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "budgets": {
+    "id": "budgets",
+    "href": "/reportes/presupuestos",
+    "text": "savingsPresupuestos",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-simulation": {
+    "id": "budget-simulation",
+    "href": "/reportes/simulacion-presupuestaria",
+    "text": "trending_upSimulación",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-approvals": {
+    "id": "budget-approvals",
+    "href": "/reportes/aprobacion-presupuestaria",
+    "text": "task_altAprobación",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-maintenance": {
+    "id": "budget-maintenance",
+    "href": "/reportes/mantenimiento-presupuestario",
+    "text": "editMantenimiento",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-revisions": {
+    "id": "budget-revisions",
+    "href": "/reportes/ampliaciones-presupuestarias",
+    "text": "swap_horizAmpliaciones o disminuciones",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-control": {
+    "id": "budget-control",
+    "href": "/reportes/control-presupuestario",
+    "text": "ruleControl presupuestario",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-reservations": {
+    "id": "budget-reservations",
+    "href": "/reportes/reservas-y-compromisos",
+    "text": "lockReservas y compromisos",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-execution": {
+    "id": "budget-execution",
+    "href": "/reportes/ejecucion-y-alertas",
+    "text": "trending_upEjecución y alertas",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "suppliers": {
+    "id": "suppliers",
+    "href": "/socios/proveedores",
+    "text": "local_shippingMaestro de proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "payables": {
+    "id": "payables",
+    "href": "/compras/cuentas-por-pagar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-approvals": {
+    "id": "supplier-approvals",
+    "href": "/socios/proveedores/aprobaciones",
+    "text": "fact_checkSolicitudes y autorizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "isr-withholdings": {
+    "id": "isr-withholdings",
+    "href": "/compras/retenciones-isr",
+    "text": "receiptRetenciones ISR",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-payments": {
+    "id": "supplier-payments",
+    "href": "/compras/pagos",
+    "text": "paidPagos a proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "sat-payments": {
+    "id": "sat-payments",
+    "href": "/compras/pagos-sat",
+    "text": "account_balancePagos a SAT",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "advances": {
+    "id": "advances",
+    "href": "/compras/anticipos",
+    "text": "savingsAnticipos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-regularisations": {
+    "id": "supplier-regularisations",
+    "href": "/compras/regularizaciones",
+    "text": "balanceRegularizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-credit-notes": {
+    "id": "supplier-credit-notes",
+    "href": "/compras/notas-de-credito",
+    "text": "undoNotas de crédito",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "employee-advances": {
+    "id": "employee-advances",
+    "href": "/compras/anticipos-empleados",
+    "text": "badgeAnticipos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "expense-reports": {
+    "id": "expense-reports",
+    "href": "/compras/liquidaciones",
+    "text": "receipt_longLiquidaciones de gastos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "employee-payments": {
+    "id": "employee-payments",
+    "href": "/compras/pagos-empleados",
+    "text": "paidPagos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "petty-cash-vouchers": {
+    "id": "petty-cash-vouchers",
+    "href": "/compras/comprobantes-caja-chica",
+    "text": "receiptComprobantes de caja chica",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "purchase-orders": {
+    "id": "purchase-orders",
+    "href": "/compras/ordenes",
+    "text": "shopping_cartOperaciones de compra",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "imports": {
+    "id": "imports",
+    "href": "/compras/importaciones",
+    "text": "local_shippingImportaciones",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "purchase-history": {
+    "id": "purchase-history",
+    "href": "/reportes/compras/historial",
+    "text": "historyHistorial de compras",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "supplier-invoices": {
+    "id": "supplier-invoices",
+    "href": "/compras/facturas",
+    "text": "receiptFacturas de proveedor",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "replenishment": {
+    "id": "replenishment",
+    "href": "/reportes/compras/reabastecimiento",
+    "text": "inventory_2Reabastecimiento",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "purchases-by-supplier": {
+    "id": "purchases-by-supplier",
+    "href": "/reportes/compras/por-proveedor",
+    "text": "bar_chartCompras por proveedor",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "sale-invoices": {
+    "id": "sale-invoices",
+    "href": "/ventas",
+    "text": "sellFacturación y ventas",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "counter": {
+    "id": "counter",
+    "href": "/ventas/punto-de-venta",
+    "text": "shopping_basketFacturación tienda · POS",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "quotes": {
+    "id": "quotes",
+    "href": "/ventas/cotizaciones",
+    "text": "descriptionCotizaciones",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "credit-debit-notes": {
+    "id": "credit-debit-notes",
+    "href": "/ventas/notas-de-credito-y-debito",
+    "text": "swap_horizNotas de crédito y débito",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-desk": {
+    "id": "cash-desk",
+    "href": "/ventas/caja",
+    "text": "point_of_saleCaja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-sessions": {
+    "id": "cash-sessions",
+    "href": "/ventas/caja/sesiones",
+    "text": "work_historySesiones de caja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-shortages": {
+    "id": "cash-shortages",
+    "href": "/ventas/caja/faltantes",
+    "text": "savingsFaltantes de cajeros",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "batch-billing": {
+    "id": "batch-billing",
+    "href": "/ventas/facturacion-masiva",
+    "text": "receiptFacturación masiva",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "receivables": {
+    "id": "receivables",
+    "href": "/ventas/cuentas-por-cobrar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "payroll-deductions": {
+    "id": "payroll-deductions",
+    "href": "/ventas/descuentos-por-planilla",
+    "text": "paymentsDescuentos por planilla",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "segment-discounts": {
+    "id": "segment-discounts",
+    "href": "/inventario/descuentos",
+    "text": "savingsDescuentos por segmento",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "receipts": {
+    "id": "receipts",
+    "href": "/ventas/cobros",
+    "text": "paidCobros",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "customer-notes": {
+    "id": "customer-notes",
+    "href": "/ventas/notas-de-cargo-y-abono",
+    "text": "request_quoteNotas de cargo y abono",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "payroll-batches": {
+    "id": "payroll-batches",
+    "href": "/nomina/lotes",
+    "text": "paymentsLotes de nómina",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "deposits-in-transit": {
+    "id": "deposits-in-transit",
+    "href": "/tesoreria/depositos-en-transito",
+    "text": "local_shippingDepósitos en tránsito",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "cash-flow": {
+    "id": "cash-flow",
+    "href": "/tesoreria/flujo-de-caja",
+    "text": "trending_upFlujo de caja histórico y proyectado",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "cash-flow-rubros": {
+    "id": "cash-flow-rubros",
+    "href": "/tesoreria/rubros-de-flujo",
+    "text": "account_treeRubros de flujo de caja",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "treasury-tray": {
+    "id": "treasury-tray",
+    "href": "/tesoreria/bandeja",
+    "text": "inboxBandeja de Tesorería",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "petty-cash-funds": {
+    "id": "petty-cash-funds",
+    "href": "/tesoreria/cajas-chicas",
+    "text": "savingsFondos de caja chica",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "asoc-disbursements": {
+    "id": "asoc-disbursements",
+    "href": "/asociacion/desembolsos",
+    "text": "paymentsDesembolso de préstamos",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "products": {
+    "id": "products",
+    "href": "/inventario/articulos",
+    "text": "inventory_2Artículos / Productos",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "stock": {
+    "id": "stock",
+    "href": "/inventario/existencias",
+    "text": "warehouseExistencias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "stock-adjustments": {
+    "id": "stock-adjustments",
+    "href": "/inventario/ajustes",
+    "text": "inventoryAjustes de inventario",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "inventory-book": {
+    "id": "inventory-book",
+    "href": "/inventario/libro",
+    "text": "inventoryLibro de Inventarios",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "transfers": {
+    "id": "transfers",
+    "href": "/inventario/traslados",
+    "text": "swap_horizTraslados de mercadería",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "catalogue": {
+    "id": "catalogue",
+    "href": "/inventario/clases",
+    "text": "account_treeClases y familias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "opening-loads": {
+    "id": "opening-loads",
+    "href": "/inventario/carga-inicial",
+    "text": "uploadCarga inicial",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "price-integration": {
+    "id": "price-integration",
+    "href": "/inventario/precios?vista=cedula",
+    "text": "data_tableIntegración de precios",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-history": {
+    "id": "price-history",
+    "href": "/inventario/precios?vista=historial",
+    "text": "historyBitácora de precios",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-lists": {
+    "id": "price-lists",
+    "href": "/inventario/precios?vista=listas",
+    "text": "sellLista de venta",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-margins": {
+    "id": "price-margins",
+    "href": "/inventario/precios?vista=abc",
+    "text": "savingsRentabilidad ABC",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "fixed-assets": {
+    "id": "fixed-assets",
+    "href": "/activos-fijos/maestro",
+    "text": "domainMaestro de activos fijos",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "assets-by-location": {
+    "id": "assets-by-location",
+    "href": "/activos-fijos/ubicacion",
+    "text": "warehouseExistencias por ubicación",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "assets-book": {
+    "id": "assets-book",
+    "href": "/activos-fijos/libro",
+    "text": "menu_bookLibro de activos fijos",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "depreciation": {
+    "id": "depreciation",
+    "href": "/activos-fijos/depreciacion",
+    "text": "eventDepreciación",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "asset-movements": {
+    "id": "asset-movements",
+    "href": "/activos-fijos/movimientos",
+    "text": "swap_horizTraslados y bajas",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "labour-files": {
+    "id": "labour-files",
+    "href": "/nomina/expedientes",
+    "text": "badgeExpedientes y sueldos",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-changes": {
+    "id": "payroll-changes",
+    "href": "/nomina/cambios",
+    "text": "swap_horizCambios de sueldo y prestaciones",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-approvals": {
+    "id": "payroll-approvals",
+    "href": "/nomina/autorizaciones",
+    "text": "inboxAutorizaciones",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-reports": {
+    "id": "payroll-reports",
+    "href": "/nomina/reportes",
+    "text": "descriptionReportes e impresión",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-entries": {
+    "id": "payroll-entries",
+    "href": "/contabilidad/partidas?q=PL-",
+    "text": "receipt_longPartidas contables",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "salary-book": {
+    "id": "salary-book",
+    "href": "/nomina/libro-de-salarios",
+    "text": "menu_bookLibro de salarios",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-settlements": {
+    "id": "payroll-settlements",
+    "href": "/nomina/liquidaciones",
+    "text": "request_quoteLiquidaciones y finiquitos",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "legal-rules": {
+    "id": "legal-rules",
+    "href": "/nomina/reglas",
+    "text": "balanceRubros y tablas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "employees": {
+    "id": "employees",
+    "href": "/socios/empleados",
+    "text": "groupsEmpleados",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-contributions": {
+    "id": "payroll-contributions",
+    "href": "/nomina/cuotas",
+    "text": "paymentsPagos de cuotas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-hires": {
+    "id": "payroll-hires",
+    "href": "/nomina/personal/altas",
+    "text": "person_addAltas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-terminations": {
+    "id": "payroll-terminations",
+    "href": "/nomina/personal/bajas",
+    "text": "person_offBajas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-suspensions": {
+    "id": "payroll-suspensions",
+    "href": "/nomina/personal/suspensiones",
+    "text": "blockSuspensiones del IGSS",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-staff-control": {
+    "id": "payroll-staff-control",
+    "href": "/nomina/personal/control",
+    "text": "fact_checkControl de personal",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll": {
+    "id": "payroll",
+    "href": "/nomina/planillas",
+    "text": "badgeGrabación de nóminas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "asoc-members": {
+    "id": "asoc-members",
+    "href": "/asociacion/socios",
+    "text": "diversity_3Maestro de socios",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-rates": {
+    "id": "asoc-rates",
+    "href": "/asociacion/tasas",
+    "text": "paymentsTabla de tasas",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-matrix": {
+    "id": "asoc-matrix",
+    "href": "/asociacion/matriz",
+    "text": "ruleMatriz de autorización",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-savings": {
+    "id": "asoc-savings",
+    "href": "/asociacion/ahorro",
+    "text": "savingsAhorro por planilla",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-movements": {
+    "id": "asoc-movements",
+    "href": "/asociacion/movimientos",
+    "text": "swap_horizOtros aportes y retiros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-simulator": {
+    "id": "asoc-simulator",
+    "href": "/asociacion/simulador",
+    "text": "request_quoteSimulador de préstamos",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-loans": {
+    "id": "asoc-loans",
+    "href": "/asociacion/solicitudes",
+    "text": "descriptionSolicitudes y cobros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-lots": {
+    "id": "asoc-lots",
+    "href": "/asociacion/descuentos",
+    "text": "receipt_longDescuentos para RR. HH.",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-exceptions": {
+    "id": "asoc-exceptions",
+    "href": "/asociacion/excepciones",
+    "text": "ruleExcepciones",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-statement": {
+    "id": "asoc-statement",
+    "href": "/asociacion/estado-de-cuenta",
+    "text": "descriptionEstado de cuenta",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-board": {
+    "id": "asoc-board",
+    "href": "/asociacion/junta-directiva",
+    "text": "groupsJunta Directiva",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-ledger": {
+    "id": "asoc-ledger",
+    "href": "/asociacion/integracion-contable",
+    "text": "library_booksIntegración contable",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-mobile": {
+    "id": "asoc-mobile",
+    "href": "/asociacion/consulta-movil",
+    "text": "badgeConsulta móvil del socio",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "fel-queue": {
+    "id": "fel-queue",
+    "href": "/integraciones/cola-fel",
+    "text": "receipt_longSAT / FEL / DTE",
+    "group": "",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "purchase-book": {
+    "id": "purchase-book",
+    "href": "/reportes/libro-de-compras",
+    "text": "descriptionLibro de compras",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "sales-book": {
+    "id": "sales-book",
+    "href": "/reportes/libro-de-ventas",
+    "text": "library_booksLibro de ventas",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "result-by-region": {
+    "id": "result-by-region",
+    "href": "/reportes/resultado-por-dimension?tipo=regions",
+    "text": "domainResultado por región",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "result-by-business-line": {
+    "id": "result-by-business-line",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "folderResultado por línea de negocio",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "cash-flow-statement": {
+    "id": "cash-flow-statement",
+    "href": "/reportes/flujo-de-efectivo",
+    "text": "swap_horizFlujo de efectivo",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "control-centre": {
+    "id": "control-centre",
+    "href": "/reportes/centro-de-control",
+    "text": "monitor_heartCentro de control",
+    "group": "verifiedAuditoría y ",
+    "groupIndex": 15,
+    "submenu": null
+   },
+   "number-series": {
+    "id": "number-series",
+    "href": "/organizacion/series",
+    "text": "tagSeries de numeración",
+    "group": "settingsConfiguració",
+    "groupIndex": 16,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 16,
+    "submenu": null
+   }
+  }
+ },
+ "tesoreria3": {
+  "groups": 14,
+  "listed": 77,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "control-panel": {
+    "id": "control-panel",
+    "href": "/tableros/panel-de-control",
+    "text": "monitor_heartPanel de control",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "board": {
+    "id": "board",
+    "href": "/tableros/junta-directiva",
+    "text": "groupsJunta directiva",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "management": {
+    "id": "management",
+    "href": "/tableros/gerencia",
+    "text": "bar_chartGerencia",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "business-line-profitability": {
+    "id": "business-line-profitability",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "trending_upRentabilidad por línea de negocio",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "received-dtes": {
+    "id": "received-dtes",
+    "href": "/integraciones/dte-recibidos",
+    "text": "inboxBase única SAT/FEL",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "vat-withheld": {
+    "id": "vat-withheld",
+    "href": "/reportes/retenciones-iva-recibidas",
+    "text": "receipt_longRetenciones de IVA recibidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-book": {
+    "id": "journal-book",
+    "href": "/reportes/libro-diario",
+    "text": "menu_bookLibro diario",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "general-ledger": {
+    "id": "general-ledger",
+    "href": "/reportes/libro-mayor",
+    "text": "list_altMayor general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "balance-sheet": {
+    "id": "balance-sheet",
+    "href": "/reportes/balance-general",
+    "text": "data_tableBalance general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "income-statement": {
+    "id": "income-statement",
+    "href": "/reportes/estado-de-resultados",
+    "text": "trending_upEstado de resultados",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "trial-balance": {
+    "id": "trial-balance",
+    "href": "/reportes/balanza",
+    "text": "balanceBalance de comprobación",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "equity-changes": {
+    "id": "equity-changes",
+    "href": "/reportes/cambios-en-el-patrimonio",
+    "text": "savingsCambios en el patrimonio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "chart-of-accounts": {
+    "id": "chart-of-accounts",
+    "href": "/contabilidad/plan-de-cuentas",
+    "text": "account_treePlan de cuentas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dimensions": {
+    "id": "dimensions",
+    "href": "/organizacion/dimensiones",
+    "text": "account_treeDimensiones y centros de costo",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "suppliers": {
+    "id": "suppliers",
+    "href": "/socios/proveedores",
+    "text": "local_shippingMaestro de proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "payables": {
+    "id": "payables",
+    "href": "/compras/cuentas-por-pagar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-approvals": {
+    "id": "supplier-approvals",
+    "href": "/socios/proveedores/aprobaciones",
+    "text": "fact_checkSolicitudes y autorizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "isr-withholdings": {
+    "id": "isr-withholdings",
+    "href": "/compras/retenciones-isr",
+    "text": "receiptRetenciones ISR",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-payments": {
+    "id": "supplier-payments",
+    "href": "/compras/pagos",
+    "text": "paidPagos a proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "sat-payments": {
+    "id": "sat-payments",
+    "href": "/compras/pagos-sat",
+    "text": "account_balancePagos a SAT",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "advances": {
+    "id": "advances",
+    "href": "/compras/anticipos",
+    "text": "savingsAnticipos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-regularisations": {
+    "id": "supplier-regularisations",
+    "href": "/compras/regularizaciones",
+    "text": "balanceRegularizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-credit-notes": {
+    "id": "supplier-credit-notes",
+    "href": "/compras/notas-de-credito",
+    "text": "undoNotas de crédito",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "employee-advances": {
+    "id": "employee-advances",
+    "href": "/compras/anticipos-empleados",
+    "text": "badgeAnticipos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "expense-reports": {
+    "id": "expense-reports",
+    "href": "/compras/liquidaciones",
+    "text": "receipt_longLiquidaciones de gastos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "employee-payments": {
+    "id": "employee-payments",
+    "href": "/compras/pagos-empleados",
+    "text": "paidPagos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "petty-cash-vouchers": {
+    "id": "petty-cash-vouchers",
+    "href": "/compras/comprobantes-caja-chica",
+    "text": "receiptComprobantes de caja chica",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-invoices": {
+    "id": "supplier-invoices",
+    "href": "/compras/facturas",
+    "text": "receiptFacturas de proveedor",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "purchases-by-supplier": {
+    "id": "purchases-by-supplier",
+    "href": "/reportes/compras/por-proveedor",
+    "text": "bar_chartCompras por proveedor",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "sale-invoices": {
+    "id": "sale-invoices",
+    "href": "/ventas",
+    "text": "sellFacturación y ventas",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "quotes": {
+    "id": "quotes",
+    "href": "/ventas/cotizaciones",
+    "text": "descriptionCotizaciones",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "credit-debit-notes": {
+    "id": "credit-debit-notes",
+    "href": "/ventas/notas-de-credito-y-debito",
+    "text": "swap_horizNotas de crédito y débito",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "cash-desk": {
+    "id": "cash-desk",
+    "href": "/ventas/caja",
+    "text": "point_of_saleCaja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "cash-sessions": {
+    "id": "cash-sessions",
+    "href": "/ventas/caja/sesiones",
+    "text": "work_historySesiones de caja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "cash-shortages": {
+    "id": "cash-shortages",
+    "href": "/ventas/caja/faltantes",
+    "text": "savingsFaltantes de cajeros",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "receivables": {
+    "id": "receivables",
+    "href": "/ventas/cuentas-por-cobrar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "payroll-deductions": {
+    "id": "payroll-deductions",
+    "href": "/ventas/descuentos-por-planilla",
+    "text": "paymentsDescuentos por planilla",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "receipts": {
+    "id": "receipts",
+    "href": "/ventas/cobros",
+    "text": "paidCobros",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "customer-notes": {
+    "id": "customer-notes",
+    "href": "/ventas/notas-de-cargo-y-abono",
+    "text": "request_quoteNotas de cargo y abono",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "bank-accounts": {
+    "id": "bank-accounts",
+    "href": "/tesoreria/cuentas-bancarias",
+    "text": "account_balanceTesorería · Posición bancaria",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "payroll-batches": {
+    "id": "payroll-batches",
+    "href": "/nomina/lotes",
+    "text": "paymentsLotes de nómina",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "bank-reconciliation": {
+    "id": "bank-reconciliation",
+    "href": "/tesoreria/conciliacion",
+    "text": "ruleConciliación diaria / semanal",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "deposits-in-transit": {
+    "id": "deposits-in-transit",
+    "href": "/tesoreria/depositos-en-transito",
+    "text": "local_shippingDepósitos en tránsito",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "cash-flow": {
+    "id": "cash-flow",
+    "href": "/tesoreria/flujo-de-caja",
+    "text": "trending_upFlujo de caja histórico y proyectado",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "bank-movements": {
+    "id": "bank-movements",
+    "href": "/tesoreria/movimientos",
+    "text": "paymentsMovimientos bancarios",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "card-settlements": {
+    "id": "card-settlements",
+    "href": "/tesoreria/liquidaciones",
+    "text": "credit_cardLiquidaciones de tarjetas",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "cash-flow-rubros": {
+    "id": "cash-flow-rubros",
+    "href": "/tesoreria/rubros-de-flujo",
+    "text": "account_treeRubros de flujo de caja",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "treasury-tray": {
+    "id": "treasury-tray",
+    "href": "/tesoreria/bandeja",
+    "text": "inboxBandeja de Tesorería",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "petty-cash-funds": {
+    "id": "petty-cash-funds",
+    "href": "/tesoreria/cajas-chicas",
+    "text": "savingsFondos de caja chica",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "asoc-disbursements": {
+    "id": "asoc-disbursements",
+    "href": "/asociacion/desembolsos",
+    "text": "paymentsDesembolso de préstamos",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "inventory-book": {
+    "id": "inventory-book",
+    "href": "/inventario/libro",
+    "text": "inventoryLibro de Inventarios",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "employees": {
+    "id": "employees",
+    "href": "/socios/empleados",
+    "text": "groupsEmpleados",
+    "group": "badgeNó",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "payroll-contributions": {
+    "id": "payroll-contributions",
+    "href": "/nomina/cuotas",
+    "text": "paymentsPagos de cuotas",
+    "group": "badgeNó",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "asoc-members": {
+    "id": "asoc-members",
+    "href": "/asociacion/socios",
+    "text": "diversity_3Maestro de socios",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-rates": {
+    "id": "asoc-rates",
+    "href": "/asociacion/tasas",
+    "text": "paymentsTabla de tasas",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-matrix": {
+    "id": "asoc-matrix",
+    "href": "/asociacion/matriz",
+    "text": "ruleMatriz de autorización",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-savings": {
+    "id": "asoc-savings",
+    "href": "/asociacion/ahorro",
+    "text": "savingsAhorro por planilla",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-movements": {
+    "id": "asoc-movements",
+    "href": "/asociacion/movimientos",
+    "text": "swap_horizOtros aportes y retiros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-simulator": {
+    "id": "asoc-simulator",
+    "href": "/asociacion/simulador",
+    "text": "request_quoteSimulador de préstamos",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-loans": {
+    "id": "asoc-loans",
+    "href": "/asociacion/solicitudes",
+    "text": "descriptionSolicitudes y cobros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-lots": {
+    "id": "asoc-lots",
+    "href": "/asociacion/descuentos",
+    "text": "receipt_longDescuentos para RR. HH.",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-exceptions": {
+    "id": "asoc-exceptions",
+    "href": "/asociacion/excepciones",
+    "text": "ruleExcepciones",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-statement": {
+    "id": "asoc-statement",
+    "href": "/asociacion/estado-de-cuenta",
+    "text": "descriptionEstado de cuenta",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "asoc-mobile": {
+    "id": "asoc-mobile",
+    "href": "/asociacion/consulta-movil",
+    "text": "badgeConsulta móvil del socio",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "fel-queue": {
+    "id": "fel-queue",
+    "href": "/integraciones/cola-fel",
+    "text": "receipt_longSAT / FEL / DTE",
+    "group": "",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "purchase-book": {
+    "id": "purchase-book",
+    "href": "/reportes/libro-de-compras",
+    "text": "descriptionLibro de compras",
+    "group": "descriptionReporterí",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "sales-book": {
+    "id": "sales-book",
+    "href": "/reportes/libro-de-ventas",
+    "text": "library_booksLibro de ventas",
+    "group": "descriptionReporterí",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "result-by-region": {
+    "id": "result-by-region",
+    "href": "/reportes/resultado-por-dimension?tipo=regions",
+    "text": "domainResultado por región",
+    "group": "descriptionReporterí",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "result-by-business-line": {
+    "id": "result-by-business-line",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "folderResultado por línea de negocio",
+    "group": "descriptionReporterí",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "cash-flow-statement": {
+    "id": "cash-flow-statement",
+    "href": "/reportes/flujo-de-efectivo",
+    "text": "swap_horizFlujo de efectivo",
+    "group": "descriptionReporterí",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "control-centre": {
+    "id": "control-centre",
+    "href": "/reportes/centro-de-control",
+    "text": "monitor_heartCentro de control",
+    "group": "verifiedAuditoría y ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 13,
+    "submenu": null
+   }
+  }
+ },
+ "auditor3": {
+  "groups": 17,
+  "listed": 125,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "control-panel": {
+    "id": "control-panel",
+    "href": "/tableros/panel-de-control",
+    "text": "monitor_heartPanel de control",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "board": {
+    "id": "board",
+    "href": "/tableros/junta-directiva",
+    "text": "groupsJunta directiva",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "management": {
+    "id": "management",
+    "href": "/tableros/gerencia",
+    "text": "bar_chartGerencia",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "business-line-profitability": {
+    "id": "business-line-profitability",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "trending_upRentabilidad por línea de negocio",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "received-dtes": {
+    "id": "received-dtes",
+    "href": "/integraciones/dte-recibidos",
+    "text": "inboxBase única SAT/FEL",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dte-item-map": {
+    "id": "dte-item-map",
+    "href": "/integraciones/equivalencias",
+    "text": "linkEquivalencias de proveedor",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "vat-withheld": {
+    "id": "vat-withheld",
+    "href": "/reportes/retenciones-iva-recibidas",
+    "text": "receipt_longRetenciones de IVA recibidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-book": {
+    "id": "journal-book",
+    "href": "/reportes/libro-diario",
+    "text": "menu_bookLibro diario",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "general-ledger": {
+    "id": "general-ledger",
+    "href": "/reportes/libro-mayor",
+    "text": "list_altMayor general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "balance-sheet": {
+    "id": "balance-sheet",
+    "href": "/reportes/balance-general",
+    "text": "data_tableBalance general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "income-statement": {
+    "id": "income-statement",
+    "href": "/reportes/estado-de-resultados",
+    "text": "trending_upEstado de resultados",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "trial-balance": {
+    "id": "trial-balance",
+    "href": "/reportes/balanza",
+    "text": "balanceBalance de comprobación",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "equity-changes": {
+    "id": "equity-changes",
+    "href": "/reportes/cambios-en-el-patrimonio",
+    "text": "savingsCambios en el patrimonio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "chart-of-accounts": {
+    "id": "chart-of-accounts",
+    "href": "/contabilidad/plan-de-cuentas",
+    "text": "account_treePlan de cuentas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dimensions": {
+    "id": "dimensions",
+    "href": "/organizacion/dimensiones",
+    "text": "account_treeDimensiones y centros de costo",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "periods": {
+    "id": "periods",
+    "href": "/contabilidad/periodos",
+    "text": "eventPeríodos contables",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-register": {
+    "id": "journal-register",
+    "href": "/contabilidad/partidas",
+    "text": "receipt_longPartidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "year-close": {
+    "id": "year-close",
+    "href": "/contabilidad/cierre-del-ejercicio",
+    "text": "eventCierre del ejercicio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "budgets": {
+    "id": "budgets",
+    "href": "/reportes/presupuestos",
+    "text": "savingsPresupuestos",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-approvals": {
+    "id": "budget-approvals",
+    "href": "/reportes/aprobacion-presupuestaria",
+    "text": "task_altAprobación",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-maintenance": {
+    "id": "budget-maintenance",
+    "href": "/reportes/mantenimiento-presupuestario",
+    "text": "editMantenimiento",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-control": {
+    "id": "budget-control",
+    "href": "/reportes/control-presupuestario",
+    "text": "ruleControl presupuestario",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-reservations": {
+    "id": "budget-reservations",
+    "href": "/reportes/reservas-y-compromisos",
+    "text": "lockReservas y compromisos",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-execution": {
+    "id": "budget-execution",
+    "href": "/reportes/ejecucion-y-alertas",
+    "text": "trending_upEjecución y alertas",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "suppliers": {
+    "id": "suppliers",
+    "href": "/socios/proveedores",
+    "text": "local_shippingMaestro de proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "payables": {
+    "id": "payables",
+    "href": "/compras/cuentas-por-pagar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-approvals": {
+    "id": "supplier-approvals",
+    "href": "/socios/proveedores/aprobaciones",
+    "text": "fact_checkSolicitudes y autorizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "isr-withholdings": {
+    "id": "isr-withholdings",
+    "href": "/compras/retenciones-isr",
+    "text": "receiptRetenciones ISR",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-payments": {
+    "id": "supplier-payments",
+    "href": "/compras/pagos",
+    "text": "paidPagos a proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "sat-payments": {
+    "id": "sat-payments",
+    "href": "/compras/pagos-sat",
+    "text": "account_balancePagos a SAT",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "advances": {
+    "id": "advances",
+    "href": "/compras/anticipos",
+    "text": "savingsAnticipos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-regularisations": {
+    "id": "supplier-regularisations",
+    "href": "/compras/regularizaciones",
+    "text": "balanceRegularizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-credit-notes": {
+    "id": "supplier-credit-notes",
+    "href": "/compras/notas-de-credito",
+    "text": "undoNotas de crédito",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "employee-advances": {
+    "id": "employee-advances",
+    "href": "/compras/anticipos-empleados",
+    "text": "badgeAnticipos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "expense-reports": {
+    "id": "expense-reports",
+    "href": "/compras/liquidaciones",
+    "text": "receipt_longLiquidaciones de gastos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "employee-payments": {
+    "id": "employee-payments",
+    "href": "/compras/pagos-empleados",
+    "text": "paidPagos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "petty-cash-vouchers": {
+    "id": "petty-cash-vouchers",
+    "href": "/compras/comprobantes-caja-chica",
+    "text": "receiptComprobantes de caja chica",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "purchase-orders": {
+    "id": "purchase-orders",
+    "href": "/compras/ordenes",
+    "text": "shopping_cartOperaciones de compra",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "imports": {
+    "id": "imports",
+    "href": "/compras/importaciones",
+    "text": "local_shippingImportaciones",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "purchase-history": {
+    "id": "purchase-history",
+    "href": "/reportes/compras/historial",
+    "text": "historyHistorial de compras",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "supplier-invoices": {
+    "id": "supplier-invoices",
+    "href": "/compras/facturas",
+    "text": "receiptFacturas de proveedor",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "replenishment": {
+    "id": "replenishment",
+    "href": "/reportes/compras/reabastecimiento",
+    "text": "inventory_2Reabastecimiento",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "purchases-by-supplier": {
+    "id": "purchases-by-supplier",
+    "href": "/reportes/compras/por-proveedor",
+    "text": "bar_chartCompras por proveedor",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "sale-invoices": {
+    "id": "sale-invoices",
+    "href": "/ventas",
+    "text": "sellFacturación y ventas",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "quotes": {
+    "id": "quotes",
+    "href": "/ventas/cotizaciones",
+    "text": "descriptionCotizaciones",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "credit-debit-notes": {
+    "id": "credit-debit-notes",
+    "href": "/ventas/notas-de-credito-y-debito",
+    "text": "swap_horizNotas de crédito y débito",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-sessions": {
+    "id": "cash-sessions",
+    "href": "/ventas/caja/sesiones",
+    "text": "work_historySesiones de caja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-shortages": {
+    "id": "cash-shortages",
+    "href": "/ventas/caja/faltantes",
+    "text": "savingsFaltantes de cajeros",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "price-changes": {
+    "id": "price-changes",
+    "href": "/ventas/cambios-de-precio",
+    "text": "historyCambios de precio",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "batch-billing": {
+    "id": "batch-billing",
+    "href": "/ventas/facturacion-masiva",
+    "text": "receiptFacturación masiva",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "receivables": {
+    "id": "receivables",
+    "href": "/ventas/cuentas-por-cobrar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "payroll-deductions": {
+    "id": "payroll-deductions",
+    "href": "/ventas/descuentos-por-planilla",
+    "text": "paymentsDescuentos por planilla",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "segment-discounts": {
+    "id": "segment-discounts",
+    "href": "/inventario/descuentos",
+    "text": "savingsDescuentos por segmento",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "receipts": {
+    "id": "receipts",
+    "href": "/ventas/cobros",
+    "text": "paidCobros",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "customer-notes": {
+    "id": "customer-notes",
+    "href": "/ventas/notas-de-cargo-y-abono",
+    "text": "request_quoteNotas de cargo y abono",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "bank-accounts": {
+    "id": "bank-accounts",
+    "href": "/tesoreria/cuentas-bancarias",
+    "text": "account_balanceTesorería · Posición bancaria",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "payroll-batches": {
+    "id": "payroll-batches",
+    "href": "/nomina/lotes",
+    "text": "paymentsLotes de nómina",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "bank-reconciliation": {
+    "id": "bank-reconciliation",
+    "href": "/tesoreria/conciliacion",
+    "text": "ruleConciliación diaria / semanal",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "deposits-in-transit": {
+    "id": "deposits-in-transit",
+    "href": "/tesoreria/depositos-en-transito",
+    "text": "local_shippingDepósitos en tránsito",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "bank-movements": {
+    "id": "bank-movements",
+    "href": "/tesoreria/movimientos",
+    "text": "paymentsMovimientos bancarios",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "card-settlements": {
+    "id": "card-settlements",
+    "href": "/tesoreria/liquidaciones",
+    "text": "credit_cardLiquidaciones de tarjetas",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "cash-flow-rubros": {
+    "id": "cash-flow-rubros",
+    "href": "/tesoreria/rubros-de-flujo",
+    "text": "account_treeRubros de flujo de caja",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "treasury-tray": {
+    "id": "treasury-tray",
+    "href": "/tesoreria/bandeja",
+    "text": "inboxBandeja de Tesorería",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "petty-cash-funds": {
+    "id": "petty-cash-funds",
+    "href": "/tesoreria/cajas-chicas",
+    "text": "savingsFondos de caja chica",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "asoc-disbursements": {
+    "id": "asoc-disbursements",
+    "href": "/asociacion/desembolsos",
+    "text": "paymentsDesembolso de préstamos",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "products": {
+    "id": "products",
+    "href": "/inventario/articulos",
+    "text": "inventory_2Artículos / Productos",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "stock": {
+    "id": "stock",
+    "href": "/inventario/existencias",
+    "text": "warehouseExistencias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "stock-adjustments": {
+    "id": "stock-adjustments",
+    "href": "/inventario/ajustes",
+    "text": "inventoryAjustes de inventario",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "inventory-book": {
+    "id": "inventory-book",
+    "href": "/inventario/libro",
+    "text": "inventoryLibro de Inventarios",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "transfers": {
+    "id": "transfers",
+    "href": "/inventario/traslados",
+    "text": "swap_horizTraslados de mercadería",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "catalogue": {
+    "id": "catalogue",
+    "href": "/inventario/clases",
+    "text": "account_treeClases y familias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "opening-loads": {
+    "id": "opening-loads",
+    "href": "/inventario/carga-inicial",
+    "text": "uploadCarga inicial",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "price-integration": {
+    "id": "price-integration",
+    "href": "/inventario/precios?vista=cedula",
+    "text": "data_tableIntegración de precios",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-history": {
+    "id": "price-history",
+    "href": "/inventario/precios?vista=historial",
+    "text": "historyBitácora de precios",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-lists": {
+    "id": "price-lists",
+    "href": "/inventario/precios?vista=listas",
+    "text": "sellLista de venta",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-margins": {
+    "id": "price-margins",
+    "href": "/inventario/precios?vista=abc",
+    "text": "savingsRentabilidad ABC",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "fixed-assets": {
+    "id": "fixed-assets",
+    "href": "/activos-fijos/maestro",
+    "text": "domainMaestro de activos fijos",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "assets-by-location": {
+    "id": "assets-by-location",
+    "href": "/activos-fijos/ubicacion",
+    "text": "warehouseExistencias por ubicación",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "assets-book": {
+    "id": "assets-book",
+    "href": "/activos-fijos/libro",
+    "text": "menu_bookLibro de activos fijos",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "depreciation": {
+    "id": "depreciation",
+    "href": "/activos-fijos/depreciacion",
+    "text": "eventDepreciación",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "asset-movements": {
+    "id": "asset-movements",
+    "href": "/activos-fijos/movimientos",
+    "text": "swap_horizTraslados y bajas",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "labour-files": {
+    "id": "labour-files",
+    "href": "/nomina/expedientes",
+    "text": "badgeExpedientes y sueldos",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-changes": {
+    "id": "payroll-changes",
+    "href": "/nomina/cambios",
+    "text": "swap_horizCambios de sueldo y prestaciones",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-approvals": {
+    "id": "payroll-approvals",
+    "href": "/nomina/autorizaciones",
+    "text": "inboxAutorizaciones",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-reports": {
+    "id": "payroll-reports",
+    "href": "/nomina/reportes",
+    "text": "descriptionReportes e impresión",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-entries": {
+    "id": "payroll-entries",
+    "href": "/contabilidad/partidas?q=PL-",
+    "text": "receipt_longPartidas contables",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "salary-book": {
+    "id": "salary-book",
+    "href": "/nomina/libro-de-salarios",
+    "text": "menu_bookLibro de salarios",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-settlements": {
+    "id": "payroll-settlements",
+    "href": "/nomina/liquidaciones",
+    "text": "request_quoteLiquidaciones y finiquitos",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "legal-rules": {
+    "id": "legal-rules",
+    "href": "/nomina/reglas",
+    "text": "balanceRubros y tablas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "employees": {
+    "id": "employees",
+    "href": "/socios/empleados",
+    "text": "groupsEmpleados",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-contributions": {
+    "id": "payroll-contributions",
+    "href": "/nomina/cuotas",
+    "text": "paymentsPagos de cuotas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-hires": {
+    "id": "payroll-hires",
+    "href": "/nomina/personal/altas",
+    "text": "person_addAltas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-terminations": {
+    "id": "payroll-terminations",
+    "href": "/nomina/personal/bajas",
+    "text": "person_offBajas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-suspensions": {
+    "id": "payroll-suspensions",
+    "href": "/nomina/personal/suspensiones",
+    "text": "blockSuspensiones del IGSS",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-staff-control": {
+    "id": "payroll-staff-control",
+    "href": "/nomina/personal/control",
+    "text": "fact_checkControl de personal",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll": {
+    "id": "payroll",
+    "href": "/nomina/planillas",
+    "text": "badgeGrabación de nóminas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "asoc-members": {
+    "id": "asoc-members",
+    "href": "/asociacion/socios",
+    "text": "diversity_3Maestro de socios",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-rates": {
+    "id": "asoc-rates",
+    "href": "/asociacion/tasas",
+    "text": "paymentsTabla de tasas",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-matrix": {
+    "id": "asoc-matrix",
+    "href": "/asociacion/matriz",
+    "text": "ruleMatriz de autorización",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-savings": {
+    "id": "asoc-savings",
+    "href": "/asociacion/ahorro",
+    "text": "savingsAhorro por planilla",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-movements": {
+    "id": "asoc-movements",
+    "href": "/asociacion/movimientos",
+    "text": "swap_horizOtros aportes y retiros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-simulator": {
+    "id": "asoc-simulator",
+    "href": "/asociacion/simulador",
+    "text": "request_quoteSimulador de préstamos",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-loans": {
+    "id": "asoc-loans",
+    "href": "/asociacion/solicitudes",
+    "text": "descriptionSolicitudes y cobros",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-lots": {
+    "id": "asoc-lots",
+    "href": "/asociacion/descuentos",
+    "text": "receipt_longDescuentos para RR. HH.",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-exceptions": {
+    "id": "asoc-exceptions",
+    "href": "/asociacion/excepciones",
+    "text": "ruleExcepciones",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-statement": {
+    "id": "asoc-statement",
+    "href": "/asociacion/estado-de-cuenta",
+    "text": "descriptionEstado de cuenta",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-board": {
+    "id": "asoc-board",
+    "href": "/asociacion/junta-directiva",
+    "text": "groupsJunta Directiva",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-ledger": {
+    "id": "asoc-ledger",
+    "href": "/asociacion/integracion-contable",
+    "text": "library_booksIntegración contable",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "asoc-mobile": {
+    "id": "asoc-mobile",
+    "href": "/asociacion/consulta-movil",
+    "text": "badgeConsulta móvil del socio",
+    "group": "diversity_3Atención al ",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "fel-queue": {
+    "id": "fel-queue",
+    "href": "/integraciones/cola-fel",
+    "text": "receipt_longSAT / FEL / DTE",
+    "group": "",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "purchase-book": {
+    "id": "purchase-book",
+    "href": "/reportes/libro-de-compras",
+    "text": "descriptionLibro de compras",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "sales-book": {
+    "id": "sales-book",
+    "href": "/reportes/libro-de-ventas",
+    "text": "library_booksLibro de ventas",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "result-by-region": {
+    "id": "result-by-region",
+    "href": "/reportes/resultado-por-dimension?tipo=regions",
+    "text": "domainResultado por región",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "result-by-business-line": {
+    "id": "result-by-business-line",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "folderResultado por línea de negocio",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "cash-flow-statement": {
+    "id": "cash-flow-statement",
+    "href": "/reportes/flujo-de-efectivo",
+    "text": "swap_horizFlujo de efectivo",
+    "group": "descriptionReporterí",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "control-centre": {
+    "id": "control-centre",
+    "href": "/reportes/centro-de-control",
+    "text": "monitor_heartCentro de control",
+    "group": "verifiedAuditoría y ",
+    "groupIndex": 15,
+    "submenu": null
+   },
+   "audit-log": {
+    "id": "audit-log",
+    "href": "/bitacora",
+    "text": "historyBitácora de auditoría",
+    "group": "verifiedAuditoría y ",
+    "groupIndex": 15,
+    "submenu": null
+   },
+   "approval-plans": {
+    "id": "approval-plans",
+    "href": "/usuarios/planes",
+    "text": "rulePlanes de autorización",
+    "group": "settingsConfiguració",
+    "groupIndex": 16,
+    "submenu": null
+   },
+   "number-series": {
+    "id": "number-series",
+    "href": "/organizacion/series",
+    "text": "tagSeries de numeración",
+    "group": "settingsConfiguració",
+    "groupIndex": 16,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 16,
+    "submenu": null
+   }
+  }
+ },
+ "contador": {
+  "groups": 16,
+  "listed": 110,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "control-panel": {
+    "id": "control-panel",
+    "href": "/tableros/panel-de-control",
+    "text": "monitor_heartPanel de control",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "board": {
+    "id": "board",
+    "href": "/tableros/junta-directiva",
+    "text": "groupsJunta directiva",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "management": {
+    "id": "management",
+    "href": "/tableros/gerencia",
+    "text": "bar_chartGerencia",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "business-line-profitability": {
+    "id": "business-line-profitability",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "trending_upRentabilidad por línea de negocio",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "received-dtes": {
+    "id": "received-dtes",
+    "href": "/integraciones/dte-recibidos",
+    "text": "inboxBase única SAT/FEL",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dte-item-map": {
+    "id": "dte-item-map",
+    "href": "/integraciones/equivalencias",
+    "text": "linkEquivalencias de proveedor",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "vat-withheld": {
+    "id": "vat-withheld",
+    "href": "/reportes/retenciones-iva-recibidas",
+    "text": "receipt_longRetenciones de IVA recibidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "new-entry": {
+    "id": "new-entry",
+    "href": "/contabilidad/nueva-partida",
+    "text": "addPartida de diario",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-book": {
+    "id": "journal-book",
+    "href": "/reportes/libro-diario",
+    "text": "menu_bookLibro diario",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "general-ledger": {
+    "id": "general-ledger",
+    "href": "/reportes/libro-mayor",
+    "text": "list_altMayor general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "balance-sheet": {
+    "id": "balance-sheet",
+    "href": "/reportes/balance-general",
+    "text": "data_tableBalance general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "income-statement": {
+    "id": "income-statement",
+    "href": "/reportes/estado-de-resultados",
+    "text": "trending_upEstado de resultados",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "trial-balance": {
+    "id": "trial-balance",
+    "href": "/reportes/balanza",
+    "text": "balanceBalance de comprobación",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "equity-changes": {
+    "id": "equity-changes",
+    "href": "/reportes/cambios-en-el-patrimonio",
+    "text": "savingsCambios en el patrimonio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "chart-of-accounts": {
+    "id": "chart-of-accounts",
+    "href": "/contabilidad/plan-de-cuentas",
+    "text": "account_treePlan de cuentas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dimensions": {
+    "id": "dimensions",
+    "href": "/organizacion/dimensiones",
+    "text": "account_treeDimensiones y centros de costo",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "periods": {
+    "id": "periods",
+    "href": "/contabilidad/periodos",
+    "text": "eventPeríodos contables",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-register": {
+    "id": "journal-register",
+    "href": "/contabilidad/partidas",
+    "text": "receipt_longPartidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "year-close": {
+    "id": "year-close",
+    "href": "/contabilidad/cierre-del-ejercicio",
+    "text": "eventCierre del ejercicio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "budgets": {
+    "id": "budgets",
+    "href": "/reportes/presupuestos",
+    "text": "savingsPresupuestos",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-simulation": {
+    "id": "budget-simulation",
+    "href": "/reportes/simulacion-presupuestaria",
+    "text": "trending_upSimulación",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-approvals": {
+    "id": "budget-approvals",
+    "href": "/reportes/aprobacion-presupuestaria",
+    "text": "task_altAprobación",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-maintenance": {
+    "id": "budget-maintenance",
+    "href": "/reportes/mantenimiento-presupuestario",
+    "text": "editMantenimiento",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-revisions": {
+    "id": "budget-revisions",
+    "href": "/reportes/ampliaciones-presupuestarias",
+    "text": "swap_horizAmpliaciones o disminuciones",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-control": {
+    "id": "budget-control",
+    "href": "/reportes/control-presupuestario",
+    "text": "ruleControl presupuestario",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-reservations": {
+    "id": "budget-reservations",
+    "href": "/reportes/reservas-y-compromisos",
+    "text": "lockReservas y compromisos",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "budget-execution": {
+    "id": "budget-execution",
+    "href": "/reportes/ejecucion-y-alertas",
+    "text": "trending_upEjecución y alertas",
+    "group": "",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "suppliers": {
+    "id": "suppliers",
+    "href": "/socios/proveedores",
+    "text": "local_shippingMaestro de proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "payables": {
+    "id": "payables",
+    "href": "/compras/cuentas-por-pagar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-approvals": {
+    "id": "supplier-approvals",
+    "href": "/socios/proveedores/aprobaciones",
+    "text": "fact_checkSolicitudes y autorizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "isr-withholdings": {
+    "id": "isr-withholdings",
+    "href": "/compras/retenciones-isr",
+    "text": "receiptRetenciones ISR",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-payments": {
+    "id": "supplier-payments",
+    "href": "/compras/pagos",
+    "text": "paidPagos a proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "sat-payments": {
+    "id": "sat-payments",
+    "href": "/compras/pagos-sat",
+    "text": "account_balancePagos a SAT",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "advances": {
+    "id": "advances",
+    "href": "/compras/anticipos",
+    "text": "savingsAnticipos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-regularisations": {
+    "id": "supplier-regularisations",
+    "href": "/compras/regularizaciones",
+    "text": "balanceRegularizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-credit-notes": {
+    "id": "supplier-credit-notes",
+    "href": "/compras/notas-de-credito",
+    "text": "undoNotas de crédito",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "employee-advances": {
+    "id": "employee-advances",
+    "href": "/compras/anticipos-empleados",
+    "text": "badgeAnticipos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "expense-reports": {
+    "id": "expense-reports",
+    "href": "/compras/liquidaciones",
+    "text": "receipt_longLiquidaciones de gastos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "employee-payments": {
+    "id": "employee-payments",
+    "href": "/compras/pagos-empleados",
+    "text": "paidPagos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "petty-cash-vouchers": {
+    "id": "petty-cash-vouchers",
+    "href": "/compras/comprobantes-caja-chica",
+    "text": "receiptComprobantes de caja chica",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "purchase-orders": {
+    "id": "purchase-orders",
+    "href": "/compras/ordenes",
+    "text": "shopping_cartOperaciones de compra",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "imports": {
+    "id": "imports",
+    "href": "/compras/importaciones",
+    "text": "local_shippingImportaciones",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "purchase-history": {
+    "id": "purchase-history",
+    "href": "/reportes/compras/historial",
+    "text": "historyHistorial de compras",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "supplier-invoices": {
+    "id": "supplier-invoices",
+    "href": "/compras/facturas",
+    "text": "receiptFacturas de proveedor",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "replenishment": {
+    "id": "replenishment",
+    "href": "/reportes/compras/reabastecimiento",
+    "text": "inventory_2Reabastecimiento",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "purchases-by-supplier": {
+    "id": "purchases-by-supplier",
+    "href": "/reportes/compras/por-proveedor",
+    "text": "bar_chartCompras por proveedor",
+    "group": "",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "sale-invoices": {
+    "id": "sale-invoices",
+    "href": "/ventas",
+    "text": "sellFacturación y ventas",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "counter": {
+    "id": "counter",
+    "href": "/ventas/punto-de-venta",
+    "text": "shopping_basketFacturación tienda · POS",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "quotes": {
+    "id": "quotes",
+    "href": "/ventas/cotizaciones",
+    "text": "descriptionCotizaciones",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "credit-debit-notes": {
+    "id": "credit-debit-notes",
+    "href": "/ventas/notas-de-credito-y-debito",
+    "text": "swap_horizNotas de crédito y débito",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-desk": {
+    "id": "cash-desk",
+    "href": "/ventas/caja",
+    "text": "point_of_saleCaja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-sessions": {
+    "id": "cash-sessions",
+    "href": "/ventas/caja/sesiones",
+    "text": "work_historySesiones de caja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "cash-shortages": {
+    "id": "cash-shortages",
+    "href": "/ventas/caja/faltantes",
+    "text": "savingsFaltantes de cajeros",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "batch-billing": {
+    "id": "batch-billing",
+    "href": "/ventas/facturacion-masiva",
+    "text": "receiptFacturación masiva",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "receivables": {
+    "id": "receivables",
+    "href": "/ventas/cuentas-por-cobrar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "payroll-deductions": {
+    "id": "payroll-deductions",
+    "href": "/ventas/descuentos-por-planilla",
+    "text": "paymentsDescuentos por planilla",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "segment-discounts": {
+    "id": "segment-discounts",
+    "href": "/inventario/descuentos",
+    "text": "savingsDescuentos por segmento",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "receipts": {
+    "id": "receipts",
+    "href": "/ventas/cobros",
+    "text": "paidCobros",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "customer-notes": {
+    "id": "customer-notes",
+    "href": "/ventas/notas-de-cargo-y-abono",
+    "text": "request_quoteNotas de cargo y abono",
+    "group": "paidCuentas por ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "payroll-batches": {
+    "id": "payroll-batches",
+    "href": "/nomina/lotes",
+    "text": "paymentsLotes de nómina",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "deposits-in-transit": {
+    "id": "deposits-in-transit",
+    "href": "/tesoreria/depositos-en-transito",
+    "text": "local_shippingDepósitos en tránsito",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "cash-flow": {
+    "id": "cash-flow",
+    "href": "/tesoreria/flujo-de-caja",
+    "text": "trending_upFlujo de caja histórico y proyectado",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "cash-flow-rubros": {
+    "id": "cash-flow-rubros",
+    "href": "/tesoreria/rubros-de-flujo",
+    "text": "account_treeRubros de flujo de caja",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "treasury-tray": {
+    "id": "treasury-tray",
+    "href": "/tesoreria/bandeja",
+    "text": "inboxBandeja de Tesorería",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "petty-cash-funds": {
+    "id": "petty-cash-funds",
+    "href": "/tesoreria/cajas-chicas",
+    "text": "savingsFondos de caja chica",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "products": {
+    "id": "products",
+    "href": "/inventario/articulos",
+    "text": "inventory_2Artículos / Productos",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "stock": {
+    "id": "stock",
+    "href": "/inventario/existencias",
+    "text": "warehouseExistencias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "stock-adjustments": {
+    "id": "stock-adjustments",
+    "href": "/inventario/ajustes",
+    "text": "inventoryAjustes de inventario",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "inventory-book": {
+    "id": "inventory-book",
+    "href": "/inventario/libro",
+    "text": "inventoryLibro de Inventarios",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "transfers": {
+    "id": "transfers",
+    "href": "/inventario/traslados",
+    "text": "swap_horizTraslados de mercadería",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "catalogue": {
+    "id": "catalogue",
+    "href": "/inventario/clases",
+    "text": "account_treeClases y familias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "opening-loads": {
+    "id": "opening-loads",
+    "href": "/inventario/carga-inicial",
+    "text": "uploadCarga inicial",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "price-integration": {
+    "id": "price-integration",
+    "href": "/inventario/precios?vista=cedula",
+    "text": "data_tableIntegración de precios",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-history": {
+    "id": "price-history",
+    "href": "/inventario/precios?vista=historial",
+    "text": "historyBitácora de precios",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-lists": {
+    "id": "price-lists",
+    "href": "/inventario/precios?vista=listas",
+    "text": "sellLista de venta",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "price-margins": {
+    "id": "price-margins",
+    "href": "/inventario/precios?vista=abc",
+    "text": "savingsRentabilidad ABC",
+    "group": "sellFijación de ",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "fixed-assets": {
+    "id": "fixed-assets",
+    "href": "/activos-fijos/maestro",
+    "text": "domainMaestro de activos fijos",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "assets-by-location": {
+    "id": "assets-by-location",
+    "href": "/activos-fijos/ubicacion",
+    "text": "warehouseExistencias por ubicación",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "assets-book": {
+    "id": "assets-book",
+    "href": "/activos-fijos/libro",
+    "text": "menu_bookLibro de activos fijos",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "depreciation": {
+    "id": "depreciation",
+    "href": "/activos-fijos/depreciacion",
+    "text": "eventDepreciación",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "asset-movements": {
+    "id": "asset-movements",
+    "href": "/activos-fijos/movimientos",
+    "text": "swap_horizTraslados y bajas",
+    "group": "domainActivos ",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "labour-files": {
+    "id": "labour-files",
+    "href": "/nomina/expedientes",
+    "text": "badgeExpedientes y sueldos",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-changes": {
+    "id": "payroll-changes",
+    "href": "/nomina/cambios",
+    "text": "swap_horizCambios de sueldo y prestaciones",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-approvals": {
+    "id": "payroll-approvals",
+    "href": "/nomina/autorizaciones",
+    "text": "inboxAutorizaciones",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-reports": {
+    "id": "payroll-reports",
+    "href": "/nomina/reportes",
+    "text": "descriptionReportes e impresión",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-entries": {
+    "id": "payroll-entries",
+    "href": "/contabilidad/partidas?q=PL-",
+    "text": "receipt_longPartidas contables",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "salary-book": {
+    "id": "salary-book",
+    "href": "/nomina/libro-de-salarios",
+    "text": "menu_bookLibro de salarios",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-settlements": {
+    "id": "payroll-settlements",
+    "href": "/nomina/liquidaciones",
+    "text": "request_quoteLiquidaciones y finiquitos",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "legal-rules": {
+    "id": "legal-rules",
+    "href": "/nomina/reglas",
+    "text": "balanceRubros y tablas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "employees": {
+    "id": "employees",
+    "href": "/socios/empleados",
+    "text": "groupsEmpleados",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-contributions": {
+    "id": "payroll-contributions",
+    "href": "/nomina/cuotas",
+    "text": "paymentsPagos de cuotas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "payroll-hires": {
+    "id": "payroll-hires",
+    "href": "/nomina/personal/altas",
+    "text": "person_addAltas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-terminations": {
+    "id": "payroll-terminations",
+    "href": "/nomina/personal/bajas",
+    "text": "person_offBajas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-suspensions": {
+    "id": "payroll-suspensions",
+    "href": "/nomina/personal/suspensiones",
+    "text": "blockSuspensiones del IGSS",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll-staff-control": {
+    "id": "payroll-staff-control",
+    "href": "/nomina/personal/control",
+    "text": "fact_checkControl de personal",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "payroll": {
+    "id": "payroll",
+    "href": "/nomina/planillas",
+    "text": "badgeGrabación de nóminas",
+    "group": "badgeNó",
+    "groupIndex": 11,
+    "submenu": "work_historyProceso de grabación de nómi"
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "fel-queue": {
+    "id": "fel-queue",
+    "href": "/integraciones/cola-fel",
+    "text": "receipt_longSAT / FEL / DTE",
+    "group": "",
+    "groupIndex": 12,
+    "submenu": null
+   },
+   "purchase-book": {
+    "id": "purchase-book",
+    "href": "/reportes/libro-de-compras",
+    "text": "descriptionLibro de compras",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "sales-book": {
+    "id": "sales-book",
+    "href": "/reportes/libro-de-ventas",
+    "text": "library_booksLibro de ventas",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "result-by-region": {
+    "id": "result-by-region",
+    "href": "/reportes/resultado-por-dimension?tipo=regions",
+    "text": "domainResultado por región",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "result-by-business-line": {
+    "id": "result-by-business-line",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "folderResultado por línea de negocio",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "cash-flow-statement": {
+    "id": "cash-flow-statement",
+    "href": "/reportes/flujo-de-efectivo",
+    "text": "swap_horizFlujo de efectivo",
+    "group": "descriptionReporterí",
+    "groupIndex": 13,
+    "submenu": null
+   },
+   "control-centre": {
+    "id": "control-centre",
+    "href": "/reportes/centro-de-control",
+    "text": "monitor_heartCentro de control",
+    "group": "verifiedAuditoría y ",
+    "groupIndex": 14,
+    "submenu": null
+   },
+   "number-series": {
+    "id": "number-series",
+    "href": "/organizacion/series",
+    "text": "tagSeries de numeración",
+    "group": "settingsConfiguració",
+    "groupIndex": 15,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 15,
+    "submenu": null
+   }
+  }
+ },
+ "tesoreria": {
+  "groups": 13,
+  "listed": 65,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "control-panel": {
+    "id": "control-panel",
+    "href": "/tableros/panel-de-control",
+    "text": "monitor_heartPanel de control",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "board": {
+    "id": "board",
+    "href": "/tableros/junta-directiva",
+    "text": "groupsJunta directiva",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "management": {
+    "id": "management",
+    "href": "/tableros/gerencia",
+    "text": "bar_chartGerencia",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "business-line-profitability": {
+    "id": "business-line-profitability",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "trending_upRentabilidad por línea de negocio",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "received-dtes": {
+    "id": "received-dtes",
+    "href": "/integraciones/dte-recibidos",
+    "text": "inboxBase única SAT/FEL",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "vat-withheld": {
+    "id": "vat-withheld",
+    "href": "/reportes/retenciones-iva-recibidas",
+    "text": "receipt_longRetenciones de IVA recibidas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "journal-book": {
+    "id": "journal-book",
+    "href": "/reportes/libro-diario",
+    "text": "menu_bookLibro diario",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "general-ledger": {
+    "id": "general-ledger",
+    "href": "/reportes/libro-mayor",
+    "text": "list_altMayor general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "balance-sheet": {
+    "id": "balance-sheet",
+    "href": "/reportes/balance-general",
+    "text": "data_tableBalance general",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "income-statement": {
+    "id": "income-statement",
+    "href": "/reportes/estado-de-resultados",
+    "text": "trending_upEstado de resultados",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "trial-balance": {
+    "id": "trial-balance",
+    "href": "/reportes/balanza",
+    "text": "balanceBalance de comprobación",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "equity-changes": {
+    "id": "equity-changes",
+    "href": "/reportes/cambios-en-el-patrimonio",
+    "text": "savingsCambios en el patrimonio",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "chart-of-accounts": {
+    "id": "chart-of-accounts",
+    "href": "/contabilidad/plan-de-cuentas",
+    "text": "account_treePlan de cuentas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "dimensions": {
+    "id": "dimensions",
+    "href": "/organizacion/dimensiones",
+    "text": "account_treeDimensiones y centros de costo",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "suppliers": {
+    "id": "suppliers",
+    "href": "/socios/proveedores",
+    "text": "local_shippingMaestro de proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "payables": {
+    "id": "payables",
+    "href": "/compras/cuentas-por-pagar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-approvals": {
+    "id": "supplier-approvals",
+    "href": "/socios/proveedores/aprobaciones",
+    "text": "fact_checkSolicitudes y autorizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "isr-withholdings": {
+    "id": "isr-withholdings",
+    "href": "/compras/retenciones-isr",
+    "text": "receiptRetenciones ISR",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-payments": {
+    "id": "supplier-payments",
+    "href": "/compras/pagos",
+    "text": "paidPagos a proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "sat-payments": {
+    "id": "sat-payments",
+    "href": "/compras/pagos-sat",
+    "text": "account_balancePagos a SAT",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "advances": {
+    "id": "advances",
+    "href": "/compras/anticipos",
+    "text": "savingsAnticipos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-regularisations": {
+    "id": "supplier-regularisations",
+    "href": "/compras/regularizaciones",
+    "text": "balanceRegularizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-credit-notes": {
+    "id": "supplier-credit-notes",
+    "href": "/compras/notas-de-credito",
+    "text": "undoNotas de crédito",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "employee-advances": {
+    "id": "employee-advances",
+    "href": "/compras/anticipos-empleados",
+    "text": "badgeAnticipos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "expense-reports": {
+    "id": "expense-reports",
+    "href": "/compras/liquidaciones",
+    "text": "receipt_longLiquidaciones de gastos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "employee-payments": {
+    "id": "employee-payments",
+    "href": "/compras/pagos-empleados",
+    "text": "paidPagos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "petty-cash-vouchers": {
+    "id": "petty-cash-vouchers",
+    "href": "/compras/comprobantes-caja-chica",
+    "text": "receiptComprobantes de caja chica",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-invoices": {
+    "id": "supplier-invoices",
+    "href": "/compras/facturas",
+    "text": "receiptFacturas de proveedor",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "purchases-by-supplier": {
+    "id": "purchases-by-supplier",
+    "href": "/reportes/compras/por-proveedor",
+    "text": "bar_chartCompras por proveedor",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "sale-invoices": {
+    "id": "sale-invoices",
+    "href": "/ventas",
+    "text": "sellFacturación y ventas",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "quotes": {
+    "id": "quotes",
+    "href": "/ventas/cotizaciones",
+    "text": "descriptionCotizaciones",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "credit-debit-notes": {
+    "id": "credit-debit-notes",
+    "href": "/ventas/notas-de-credito-y-debito",
+    "text": "swap_horizNotas de crédito y débito",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "cash-desk": {
+    "id": "cash-desk",
+    "href": "/ventas/caja",
+    "text": "point_of_saleCaja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "cash-sessions": {
+    "id": "cash-sessions",
+    "href": "/ventas/caja/sesiones",
+    "text": "work_historySesiones de caja",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "cash-shortages": {
+    "id": "cash-shortages",
+    "href": "/ventas/caja/faltantes",
+    "text": "savingsFaltantes de cajeros",
+    "group": "receipt_longVentas y Facturació",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "customers": {
+    "id": "customers",
+    "href": "/socios/clientes",
+    "text": "badgeMaestro de clientes",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "receivables": {
+    "id": "receivables",
+    "href": "/ventas/cuentas-por-cobrar",
+    "text": "request_quoteSaldos y vencimientos",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "payroll-deductions": {
+    "id": "payroll-deductions",
+    "href": "/ventas/descuentos-por-planilla",
+    "text": "paymentsDescuentos por planilla",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "receipts": {
+    "id": "receipts",
+    "href": "/ventas/cobros",
+    "text": "paidCobros",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "customer-notes": {
+    "id": "customer-notes",
+    "href": "/ventas/notas-de-cargo-y-abono",
+    "text": "request_quoteNotas de cargo y abono",
+    "group": "paidCuentas por ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "bank-accounts": {
+    "id": "bank-accounts",
+    "href": "/tesoreria/cuentas-bancarias",
+    "text": "account_balanceTesorería · Posición bancaria",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "payroll-batches": {
+    "id": "payroll-batches",
+    "href": "/nomina/lotes",
+    "text": "paymentsLotes de nómina",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "bank-reconciliation": {
+    "id": "bank-reconciliation",
+    "href": "/tesoreria/conciliacion",
+    "text": "ruleConciliación diaria / semanal",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "deposits-in-transit": {
+    "id": "deposits-in-transit",
+    "href": "/tesoreria/depositos-en-transito",
+    "text": "local_shippingDepósitos en tránsito",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "cash-flow": {
+    "id": "cash-flow",
+    "href": "/tesoreria/flujo-de-caja",
+    "text": "trending_upFlujo de caja histórico y proyectado",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "bank-movements": {
+    "id": "bank-movements",
+    "href": "/tesoreria/movimientos",
+    "text": "paymentsMovimientos bancarios",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "card-settlements": {
+    "id": "card-settlements",
+    "href": "/tesoreria/liquidaciones",
+    "text": "credit_cardLiquidaciones de tarjetas",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "cash-flow-rubros": {
+    "id": "cash-flow-rubros",
+    "href": "/tesoreria/rubros-de-flujo",
+    "text": "account_treeRubros de flujo de caja",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "treasury-tray": {
+    "id": "treasury-tray",
+    "href": "/tesoreria/bandeja",
+    "text": "inboxBandeja de Tesorería",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "petty-cash-funds": {
+    "id": "petty-cash-funds",
+    "href": "/tesoreria/cajas-chicas",
+    "text": "savingsFondos de caja chica",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "inventory-book": {
+    "id": "inventory-book",
+    "href": "/inventario/libro",
+    "text": "inventoryLibro de Inventarios",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "employees": {
+    "id": "employees",
+    "href": "/socios/empleados",
+    "text": "groupsEmpleados",
+    "group": "badgeNó",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "payroll-contributions": {
+    "id": "payroll-contributions",
+    "href": "/nomina/cuotas",
+    "text": "paymentsPagos de cuotas",
+    "group": "badgeNó",
+    "groupIndex": 8,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "fel-queue": {
+    "id": "fel-queue",
+    "href": "/integraciones/cola-fel",
+    "text": "receipt_longSAT / FEL / DTE",
+    "group": "",
+    "groupIndex": 9,
+    "submenu": null
+   },
+   "purchase-book": {
+    "id": "purchase-book",
+    "href": "/reportes/libro-de-compras",
+    "text": "descriptionLibro de compras",
+    "group": "descriptionReporterí",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "sales-book": {
+    "id": "sales-book",
+    "href": "/reportes/libro-de-ventas",
+    "text": "library_booksLibro de ventas",
+    "group": "descriptionReporterí",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "result-by-region": {
+    "id": "result-by-region",
+    "href": "/reportes/resultado-por-dimension?tipo=regions",
+    "text": "domainResultado por región",
+    "group": "descriptionReporterí",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "result-by-business-line": {
+    "id": "result-by-business-line",
+    "href": "/tableros/lineas-de-negocio",
+    "text": "folderResultado por línea de negocio",
+    "group": "descriptionReporterí",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "cash-flow-statement": {
+    "id": "cash-flow-statement",
+    "href": "/reportes/flujo-de-efectivo",
+    "text": "swap_horizFlujo de efectivo",
+    "group": "descriptionReporterí",
+    "groupIndex": 10,
+    "submenu": null
+   },
+   "control-centre": {
+    "id": "control-centre",
+    "href": "/reportes/centro-de-control",
+    "text": "monitor_heartCentro de control",
+    "group": "verifiedAuditoría y ",
+    "groupIndex": 11,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 12,
+    "submenu": null
+   }
+  }
+ },
+ "compras": {
+  "groups": 9,
+  "listed": 26,
+  "entries": {
+   "pending": {
+    "id": "pending",
+    "href": "/por-atender",
+    "text": "inboxPor atender",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "executive-home": {
+    "id": "executive-home",
+    "href": "/tableros/inicio-ejecutivo",
+    "text": "homeInicio ejecutivo",
+    "group": "",
+    "groupIndex": 0,
+    "submenu": null
+   },
+   "fx-rates": {
+    "id": "fx-rates",
+    "href": "/contabilidad/tipos-de-cambio",
+    "text": "paymentsTipo de cambio · Banguat",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "chart-of-accounts": {
+    "id": "chart-of-accounts",
+    "href": "/contabilidad/plan-de-cuentas",
+    "text": "account_treePlan de cuentas",
+    "group": "bar_chartFinanzas y ",
+    "groupIndex": 1,
+    "submenu": null
+   },
+   "suppliers": {
+    "id": "suppliers",
+    "href": "/socios/proveedores",
+    "text": "local_shippingMaestro de proveedores",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-approvals": {
+    "id": "supplier-approvals",
+    "href": "/socios/proveedores/aprobaciones",
+    "text": "fact_checkSolicitudes y autorizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "advances": {
+    "id": "advances",
+    "href": "/compras/anticipos",
+    "text": "savingsAnticipos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-regularisations": {
+    "id": "supplier-regularisations",
+    "href": "/compras/regularizaciones",
+    "text": "balanceRegularizaciones",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "supplier-credit-notes": {
+    "id": "supplier-credit-notes",
+    "href": "/compras/notas-de-credito",
+    "text": "undoNotas de crédito",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "employee-advances": {
+    "id": "employee-advances",
+    "href": "/compras/anticipos-empleados",
+    "text": "badgeAnticipos a empleados",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "expense-reports": {
+    "id": "expense-reports",
+    "href": "/compras/liquidaciones",
+    "text": "receipt_longLiquidaciones de gastos",
+    "group": "request_quoteCuentas por ",
+    "groupIndex": 2,
+    "submenu": null
+   },
+   "purchase-orders": {
+    "id": "purchase-orders",
+    "href": "/compras/ordenes",
+    "text": "shopping_cartOperaciones de compra",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "imports": {
+    "id": "imports",
+    "href": "/compras/importaciones",
+    "text": "local_shippingImportaciones",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "purchase-history": {
+    "id": "purchase-history",
+    "href": "/reportes/compras/historial",
+    "text": "historyHistorial de compras",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "supplier-invoices": {
+    "id": "supplier-invoices",
+    "href": "/compras/facturas",
+    "text": "receiptFacturas de proveedor",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "replenishment": {
+    "id": "replenishment",
+    "href": "/reportes/compras/reabastecimiento",
+    "text": "inventory_2Reabastecimiento",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "purchases-by-supplier": {
+    "id": "purchases-by-supplier",
+    "href": "/reportes/compras/por-proveedor",
+    "text": "bar_chartCompras por proveedor",
+    "group": "",
+    "groupIndex": 3,
+    "submenu": null
+   },
+   "segment-discounts": {
+    "id": "segment-discounts",
+    "href": "/inventario/descuentos",
+    "text": "savingsDescuentos por segmento",
+    "group": "paidCuentas por ",
+    "groupIndex": 4,
+    "submenu": null
+   },
+   "treasury-tray": {
+    "id": "treasury-tray",
+    "href": "/tesoreria/bandeja",
+    "text": "inboxBandeja de Tesorería",
+    "group": "account_balanceTesorería y ",
+    "groupIndex": 5,
+    "submenu": null
+   },
+   "products": {
+    "id": "products",
+    "href": "/inventario/articulos",
+    "text": "inventory_2Artículos / Productos",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "stock": {
+    "id": "stock",
+    "href": "/inventario/existencias",
+    "text": "warehouseExistencias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "stock-adjustments": {
+    "id": "stock-adjustments",
+    "href": "/inventario/ajustes",
+    "text": "inventoryAjustes de inventario",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "transfers": {
+    "id": "transfers",
+    "href": "/inventario/traslados",
+    "text": "swap_horizTraslados de mercadería",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "catalogue": {
+    "id": "catalogue",
+    "href": "/inventario/clases",
+    "text": "account_treeClases y familias",
+    "group": "inventory_2Inventarios de mercaderí",
+    "groupIndex": 6,
+    "submenu": null
+   },
+   "integrations-centre": {
+    "id": "integrations-centre",
+    "href": "/integraciones/centro",
+    "text": "linkCentro de integraciones",
+    "group": "",
+    "groupIndex": 7,
+    "submenu": null
+   },
+   "my-account": {
+    "id": "my-account",
+    "href": "/mi-cuenta",
+    "text": "keyMi cuenta",
+    "group": "settingsConfiguració",
+    "groupIndex": 8,
+    "submenu": null
+   }
+  }
+ }
+}
