@@ -75,7 +75,7 @@
       "month": "Mes",
       "employee": "Empleado",
       "download": "Descargar CSV",
-      "downloadReason": "Elija un reporte para descargarlo.",
+      "downloadReason": "Primero elija qué reporte descargar.",
       "loading": "Cargando el reporte",
       "pickTitle": "Elija un reporte",
       "pickBody": "Elija el reporte, el periodo y, para la constancia, el empleado.",

@@ -302,9 +302,12 @@ export class ChangeDialog {
   private async openOnValidDate(): Promise<void> {
     const control = this.form.controls.effectiveFrom;
     if (this.editing || this.form.controls.kind.value !== 'SUELDO') return void this.checkMinimum();
-    if (await this.minimumMissing(control.value)) {
+    const proposed = control.value;
+    if (await this.minimumMissing(proposed)) {
       const fallback = previousEffectiveDate(todayInGuatemala());
-      if (control.pristine && fallback >= this.file.hireDate && !(await this.minimumMissing(fallback))) {
+      const missing = fallback >= this.file.hireDate ? await this.minimumMissing(fallback) : true;
+      // Only while the person has not typed another date in the meantime.
+      if (!missing && control.value === proposed && control.pristine && !control.touched) {
         control.setValue(fallback);
         return;
       }
