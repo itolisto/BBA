@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { StockOpeningResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -10,6 +10,7 @@ import {
   ConfirmDialogService,
   ErrorStateComponent,
   KeyValueComponent,
+  ReasonComponent,
   type KeyValueItem,
   PageHeaderComponent,
   SpinnerComponent,
@@ -44,6 +45,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     BannerComponent,
     CardComponent,
     KeyValueComponent,
+    ReasonComponent,
     TableComponent,
     StatusTagComponent,
     SpinnerComponent,
@@ -57,11 +59,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'inventory.openingPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'inventory.openings.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'inventory.openingPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'inventory.openings.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
@@ -71,12 +69,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             [subtitle]="
               'inventory.openingPage.subtitle' | translate: { branch: o.branch.code + ' ' + o.branch.name, date: date(o.cutDate) }
             "
+            [back]="back"
           >
             <div meta>
               <bba-status-tag data-testid="opening-status" [tone]="tone()" [label]="'inventory.openingStatus.' + o.status | translate" />
             </div>
             <div actions class="header-actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'inventory.openingPage.back' | translate" (clicked)="back()" />
               @if (canVoid && o.status === 'CONTABILIZADA') {
                 <bba-button
                   variant="outlined"
@@ -93,7 +91,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
           @if (canVoid && o.status === 'CONTABILIZADA' && recordedByMe()) {
             <!-- UC-INV-022 E3 (BR-APR-007): whoever recorded the load cannot void it; said in words, never only in a tooltip. -->
-            <p class="text-secondary note" data-testid="void-barred">{{ 'inventory.openingPage.voidBarred' | translate }}</p>
+            <bba-reason data-testid="void-barred" text="inventory.openingPage.voidBarred" />
           }
           @if (o.status === 'ANULADA') {
             <bba-banner tone="info" data-testid="voided-note">{{
@@ -113,9 +111,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'inventory.openingPage.entry' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                          entry.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', entry.id]"
+                          [state]="origin.from()"
+                          >{{ entry.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                       }
@@ -126,9 +128,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <dt class="text-caption">{{ 'inventory.openingPage.reversal' | translate }}</dt>
                       <dd>
                         @if (canJournal) {
-                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', entry.reversalId]">{{
-                            entry.reversalNumber
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="reversal-link"
+                            [routerLink]="['/contabilidad/partidas', entry.reversalId]"
+                            [state]="origin.from()"
+                            >{{ entry.reversalNumber }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="reversal-number">{{ entry.reversalNumber }}</span>
                         }
@@ -159,7 +165,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <tr data-testid="opening-line" [attr.data-product]="line.product.code">
                   <td class="num">{{ line.lineNo }}</td>
                   <th scope="row" class="item">
-                    <span class="mono">{{ line.product.code }}</span> {{ line.product.name }}
+                    @if (canProducts) {
+                      <a class="link" [routerLink]="['/inventario/articulos', line.product.id]" [state]="origin.from()"
+                        ><span class="mono">{{ line.product.code }}</span> {{ line.product.name }}</a
+                      >
+                    } @else {
+                      <span class="mono">{{ line.product.code }}</span> {{ line.product.name }}
+                    }
                   </th>
                   <td class="num cell-nowrap">
                     {{ quantity(line.quantity) }} <span class="unit">{{ line.product.unit }}</span>
@@ -212,10 +224,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-variant-numeric: tabular-nums;
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .item {
       font-weight: var(--font-weight-regular);
       min-width: 14rem;
@@ -229,11 +237,16 @@ export class OpeningPage {
   readonly id = input.required<string>();
 
   private readonly api = inject(InvApi);
-  private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  protected readonly back = this.origin.back({
+    url: '/inventario/carga-inicial',
+    label: this.translate.instant('inventory.openings.title') as string
+  });
+  protected readonly canProducts = this.session.can('product.read');
 
   protected readonly canVoid = this.session.can('stock_opening.void');
   protected readonly canJournal = this.session.can('journal.read');
@@ -291,10 +304,6 @@ export class OpeningPage {
 
   protected quantity(thousandths: number): string {
     return formatQuantity(thousandths);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/inventario/carga-inicial']);
   }
 
   protected async reload(): Promise<void> {

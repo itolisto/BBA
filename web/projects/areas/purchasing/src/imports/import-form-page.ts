@@ -15,7 +15,7 @@ import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { PurApi } from '@bba/api/pur';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -32,6 +32,7 @@ import {
 } from '@bba/ui';
 import { loadProducts, productOptions, supplierOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
   FIRST_IMPORT_DATE,
@@ -104,11 +105,7 @@ type Line = ReturnType<typeof newLine>;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="title()" [subtitle]="'purchasing.imports.form.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.imports.form.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header [back]="backLink()" [title]="title()" [subtitle]="'purchasing.imports.form.subtitle' | translate" />
 
     @switch (choices().state) {
       @case ('loading') {
@@ -385,6 +382,19 @@ export class ImportFormPage implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/importaciones',
+    label: this.translate.instant('purchasing.imports.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.existing()?.id;
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/compras/importaciones/' + id, label: this.translate.instant('purchasing.origin.importFile') as string };
+  });
 
   protected readonly today = todayInGuatemala();
   protected readonly firstDate = FIRST_IMPORT_DATE;
@@ -491,9 +501,9 @@ export class ImportFormPage implements OnInit {
     return formatMoney(cents);
   }
 
+  /** Cancelar: back to where the form was opened from (UX-2), as the header's link does. */
   protected back(): void {
-    const file = this.existing();
-    void this.router.navigate(file ? ['/compras/importaciones', file.id] : ['/compras/importaciones']);
+    void this.router.navigateByUrl(this.backLink().url);
   }
 
   private draftLines() {
@@ -547,7 +557,7 @@ export class ImportFormPage implements OnInit {
           this.api.updateImportFile({ path: { id: file.id }, header: { 'If-Match': `"${file.version}"` } }, patch)
         );
         this.toast.success('purchasing.imports.done.updated', { number: saved.number });
-        void this.router.navigate(['/compras/importaciones', saved.id]);
+        void this.router.navigate(['/compras/importaciones', saved.id], carryOrigin(this.backLink()));
         return;
       }
       const saved = await firstValueFrom(
@@ -565,7 +575,7 @@ export class ImportFormPage implements OnInit {
       );
       this.key.renew();
       this.toast.success('purchasing.imports.done.created', { number: saved.number });
-      void this.router.navigate(['/compras/importaciones', saved.id]);
+      void this.router.navigate(['/compras/importaciones', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       await this.refused(toApiError(error));
     } finally {

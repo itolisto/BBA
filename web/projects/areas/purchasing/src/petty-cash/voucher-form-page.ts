@@ -1,14 +1,14 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { PettyCashFundResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -29,6 +29,7 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { BudgetHintComponent, type HintInput, budgetHints } from '@bba/widgets';
 import { firstValueFrom, startWith } from 'rxjs';
 import { type DimensionChoices, loadDimensionChoices, loadPostingAccountChoices } from '../account-choices';
@@ -59,6 +60,7 @@ const FUNDS_PAGE = 200;
 @Component({
   selector: 'bba-petty-cash-voucher-form-page',
   imports: [
+    RouterLink,
     ReactiveFormsModule,
     PageHeaderComponent,
     ButtonComponent,
@@ -77,11 +79,11 @@ const FUNDS_PAGE = 200;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.voucherForm.title' | translate" [subtitle]="'purchasing.voucherForm.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.voucherForm.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [back]="backLink()"
+      [title]="'purchasing.voucherForm.title' | translate"
+      [subtitle]="'purchasing.voucherForm.subtitle' | translate"
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -97,7 +99,13 @@ const FUNDS_PAGE = 200;
             data-testid="no-fund"
             [title]="'purchasing.voucherForm.noFundTitle' | translate"
             [body]="'purchasing.voucherForm.noFundBody' | translate"
-          />
+          >
+            @if (canFunds) {
+              <a class="link" data-testid="missing-link" [routerLink]="['/tesoreria/cajas-chicas']" [state]="origin.from()">{{
+                'purchasing.missing.toFunds' | translate
+              }}</a>
+            }
+          </bba-empty-state>
         } @else {
           <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
             <bba-card [heading]="'purchasing.voucherForm.fund' | translate">
@@ -275,7 +283,7 @@ const FUNDS_PAGE = 200;
       }
     }
     .trio {
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       @include bp.down(sm) {
         grid-template-columns: 1fr;
       }
@@ -298,6 +306,20 @@ export class PettyCashVoucherFormPage implements OnInit {
   private readonly dimensionsApi = inject(DimApi);
   private readonly session = inject(SessionStore);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  protected readonly canFunds = inject(SessionStore).can('petty_cash.read');
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/comprobantes-caja-chica',
+    label: this.translate.instant('purchasing.vouchers.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.fondo();
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/compras/comprobantes-caja-chica?fondo=' + id, label: this.translate.instant('purchasing.vouchers.title') as string };
+  });
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly key = new IdempotencyKey();
@@ -409,9 +431,9 @@ export class PettyCashVoucherFormPage implements OnInit {
     return formatMoney(cents);
   }
 
+  /** Cancelar: back to where the form was opened from (UX-2), as the header's link does. */
   protected back(): void {
-    const id = this.fondo();
-    void this.router.navigate(['/compras/comprobantes-caja-chica'], { queryParams: id ? { fondo: id } : {} });
+    void this.router.navigateByUrl(this.backLink().url);
   }
 
   protected async save(): Promise<void> {
@@ -428,7 +450,7 @@ export class PettyCashVoucherFormPage implements OnInit {
         this.api.createPettyCashVoucher({ header: { 'Idempotency-Key': this.key.current() } }, voucherBody(v.fundId!, draft))
       );
       this.toast.success('purchasing.voucherForm.done', { number: saved.voucherNo });
-      void this.router.navigate(['/compras/comprobantes-caja-chica', saved.id]);
+      void this.router.navigate(['/compras/comprobantes-caja-chica', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       const failure = toApiError(error);
       if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();

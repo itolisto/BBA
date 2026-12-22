@@ -1,28 +1,30 @@
-import { Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { BudgetCellView, PurchaseOrderResponse } from '@bba/api';
 import { PurApi } from '@bba/api/pur';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
   ErrorStateComponent,
-  type KeyValueItem,
+  formatDate,
+  formatInstant,
+  formatMoney,
+  formatQuantity,
+  InfoTipComponent,
   KeyValueComponent,
+  type KeyValueItem,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   StepperComponent,
   type StepperStep,
   TableComponent,
-  ToastService,
-  formatDate,
-  formatInstant,
-  formatMoney,
-  formatQuantity
+  ToastService
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { BudgetHintComponent, type HintInput, baseOf, budgetHints, cellLabel, cellOf, vatRateOn } from '@bba/widgets';
@@ -71,6 +73,7 @@ export interface SubmitRefusal {
     CardComponent,
     KeyValueComponent,
     BannerComponent,
+    InfoTipComponent,
     StatusTagComponent,
     StepperComponent,
     TableComponent,
@@ -78,7 +81,8 @@ export interface SubmitRefusal {
     ErrorStateComponent,
     OrderRevisions,
     BudgetHintComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -87,24 +91,18 @@ export interface SubmitRefusal {
         <bba-spinner [label]="'purchasing.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.list.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.page.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.list.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (order(); as o) {
           <bba-page-header
+            [back]="backTo"
             [title]="o.number"
             [subtitle]="'purchasing.page.subtitle' | translate: { supplier: o.supplier.legalName, date: date(o.orderDate) }"
           >
             <div meta>
               <bba-status-tag data-testid="order-status" [tone]="tone()" [label]="statusLabel(o.status)" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.page.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -117,6 +115,17 @@ export interface SubmitRefusal {
             <bba-banner tone="danger" data-testid="rejection">{{
               'purchasing.page.rejected' | translate: { reason: o.round.rejectionReason }
             }}</bba-banner>
+          }
+          @if (o.pendingRevision != null) {
+            <bba-banner tone="info" data-testid="pending-revision">
+              {{ 'purchasing.page.pendingRevision' | translate: { number: o.pendingRevision } }}
+              <bba-button
+                variant="text"
+                data-testid="to-revision"
+                [label]="'purchasing.page.toRevision' | translate"
+                (clicked)="toRevisions()"
+              />
+            </bba-banner>
           }
           @if (o.status === 'CANCELADA') {
             <bba-banner tone="info" data-testid="cancellation">{{
@@ -200,7 +209,7 @@ export interface SubmitRefusal {
               }
             </div>
             @if (barredNote(); as key) {
-              <p class="text-secondary barred" data-testid="barred">{{ key | translate }}</p>
+              <bba-reason data-testid="barred" [text]="key" />
             }
           }
 
@@ -216,6 +225,17 @@ export interface SubmitRefusal {
             </bba-card>
             <bba-card [heading]="'purchasing.page.data' | translate">
               <bba-key-value data-testid="order-data" [items]="data()" />
+              @if (canSupplier) {
+                <p class="partner-link no-print">
+                  <a
+                    class="link"
+                    data-testid="supplier-page-link"
+                    [routerLink]="['/socios/proveedores', o.supplier.id]"
+                    [state]="origin.from()"
+                    >{{ 'purchasing.links.supplier' | translate }}</a
+                  >
+                </p>
+              }
             </bba-card>
           </div>
 
@@ -233,7 +253,10 @@ export interface SubmitRefusal {
                     <th scope="col" class="num">{{ 'purchasing.line.invoiced' | translate }}</th>
                   }
                   @if (held()) {
-                    <th scope="col" class="num">{{ 'purchasing.line.held' | translate }}</th>
+                    <th scope="col" class="num">
+                      {{ 'purchasing.line.held' | translate
+                      }}<bba-info-tip text="purchasing.line.heldTip" [topic]="'purchasing.line.held' | translate" />
+                    </th>
                   }
                 </tr>
               </thead>
@@ -305,9 +328,13 @@ export interface SubmitRefusal {
                     <tr [attr.data-number]="invoice.number">
                       <th scope="row" class="cell-nowrap">
                         @if (canInvoices) {
-                          <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
-                            invoice.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="invoice-link"
+                            [routerLink]="['/compras/facturas', invoice.id]"
+                            [state]="origin.from()"
+                            >{{ invoice.number }}</a
+                          >
                         } @else {
                           <span class="mono">{{ invoice.number }}</span>
                         }
@@ -337,6 +364,9 @@ export interface SubmitRefusal {
     }
   `,
   styles: `
+    .partner-link {
+      margin: var(--space-2) 0 0;
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -377,10 +407,6 @@ export interface SubmitRefusal {
     .description {
       display: block;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .totals th,
     .totals td {
       font-weight: var(--font-weight-semibold);
@@ -395,8 +421,16 @@ export class OrderPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/ordenes',
+    label: this.translate.instant('purchasing.list.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  private readonly document = inject(DOCUMENT);
+  protected readonly canSupplier = this.session.can('supplier.read');
 
   protected readonly load = signal<Load>({ state: 'loading' });
   /** UC-PUR-003 A1: the reason a submission right after the save was refused, said once on arrival. */
@@ -442,6 +476,11 @@ export class OrderPage {
     return !!o && (INVOICEABLE.includes(o.status) || o.status === 'FACTURADA' || (o.invoices?.length ?? 0) > 0);
   });
   /** "Retenido" per line while a waiting invoice holds part of the order (BR-PAY-021; slice 12c stage 5). */
+  /** The banner's link: scrolls to the modification card (PURCHASING-10). */
+  protected toRevisions(): void {
+    this.document.querySelector('[data-testid="order-revisions"]')?.scrollIntoView({ block: 'start' });
+  }
+
   protected readonly held = computed(() => (this.order()?.lines ?? []).some((line) => line.heldQuantity > 0));
   /** "Revisiones" on a revisable order, or one that has had revisions (BR-PUR-010). */
   protected readonly revisable = computed(() => {
@@ -538,10 +577,6 @@ export class OrderPage {
     return packQuantity(line, line.product?.unit ?? '', (key, params) => this.translate.instant(key, params) as string);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/compras/ordenes']);
-  }
-
   protected invoiceTone(status: keyof typeof INVOICE_TONE) {
     return INVOICE_TONE[status] ?? 'neutral';
   }
@@ -552,11 +587,11 @@ export class OrderPage {
 
   /** Opens the record page with the order chosen (UC-PAY-003 A1). */
   protected recordInvoice(o: PurchaseOrderResponse): void {
-    void this.router.navigate(['/compras/facturas/nueva'], { queryParams: { proveedor: o.supplier.id, oc: o.id } });
+    void this.origin.open(this.router.createUrlTree(['/compras/facturas/nueva'], { queryParams: { proveedor: o.supplier.id, oc: o.id } }));
   }
 
   protected edit(o: PurchaseOrderResponse): void {
-    void this.router.navigate(['/compras/ordenes', o.id, 'editar']);
+    void this.origin.open(this.router.createUrlTree(['/compras/ordenes', o.id, 'editar']));
   }
 
   /** A revision's action answered the order, or was refused: show what it answered, then what is stored now. */

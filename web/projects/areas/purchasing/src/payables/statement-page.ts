@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { SupplierStatementResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -208,7 +208,9 @@ type Load =
                   <td class="cell-nowrap">{{ date(movement.date) }}</td>
                   <td>{{ kindLabel(movement.kind) }}</td>
                   <td class="cell-nowrap">
-                    <a class="mono link" data-testid="document-link" [routerLink]="route(movement)">{{ movement.number }}</a>
+                    <a class="mono link" data-testid="document-link" [routerLink]="route(movement)" [state]="origin.from()">{{
+                      movement.number
+                    }}</a>
                   </td>
                   <td class="mono hide-xs">{{ movement.reference ?? '' }}</td>
                   <td class="cell-nowrap hide-xs">{{ movement.dueDate ? date(movement.dueDate) : '' }}</td>
@@ -255,7 +257,9 @@ type Load =
                 @for (document of a.openDocuments; track document.id) {
                   <tr [attr.data-number]="document.number">
                     <th scope="row" class="cell-nowrap">
-                      <a class="mono link" [routerLink]="['/compras/facturas', document.id]">{{ document.number }}</a>
+                      <a class="mono link" [routerLink]="['/compras/facturas', document.id]" [state]="origin.from()">{{
+                        document.number
+                      }}</a>
                     </th>
                     <td class="mono cell-nowrap hide-xs" data-testid="open-dte">{{ document.dte }}</td>
                     <td class="cell-nowrap hide-xs">{{ date(document.date) }}</td>
@@ -319,10 +323,6 @@ type Load =
     h2 {
       margin: 0;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     /* The opening and the closing are computed, not documents: set apart as the books' rows are. */
     .computed th,
     .computed td,
@@ -351,6 +351,7 @@ export class SupplierStatementPage implements OnInit {
   private readonly suppliers = inject(SupApi);
   private readonly files = inject(FileDownload);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
   private readonly toast = inject(ToastService);

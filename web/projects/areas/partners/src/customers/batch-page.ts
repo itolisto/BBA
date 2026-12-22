@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { BatchDecisionResponse, CustomerBatchResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -55,44 +55,46 @@ type Step = 'VALIDATION' | 'APPROVAL';
         <bba-spinner [label]="'partners.batches.loadingOne' | translate" />
       }
       @case ('error') {
+        <bba-page-header [title]="'partners.batches.title' | translate" [back]="backTo" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         <bba-page-header
           [title]="batch()!.sourceLabel"
           [subtitle]="'partners.batches.subtitle' | translate: { at: instant(batch()!.createdAt), by: batch()!.createdByName ?? '—' }"
-        >
-          <div actions>
-            @if (canValidate()) {
-              <bba-button
-                data-testid="validate-batch"
-                variant="filled"
-                icon="fact_check"
-                [label]="'partners.batches.validate' | translate"
-                (clicked)="decide('VALIDATION')"
-              />
-            }
-            @if (canApprove()) {
-              <bba-button
-                data-testid="approve-batch"
-                variant="filled"
-                icon="verified"
-                [label]="'partners.batches.approve' | translate"
-                (clicked)="decide('APPROVAL')"
-              />
-            }
-            @if (rejectStep()) {
-              <bba-button
-                data-testid="reject-batch"
-                tone="warn"
-                icon="close"
-                [label]="'partners.batches.reject' | translate"
-                (clicked)="reject()"
-              />
-            }
-            <bba-button variant="text" icon="arrow_back" [label]="'partners.batches.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+          [back]="backTo"
+        />
+        <!-- PARTNERS-10: the decisions sit on the page, not in the navy header, where an outlined red button had no contrast. -->
+        <div class="actions" data-testid="batch-actions">
+          @if (canValidate()) {
+            <bba-button
+              data-testid="validate-batch"
+              variant="filled"
+              icon="fact_check"
+              [label]="'partners.batches.validate' | translate"
+              (clicked)="decide('VALIDATION')"
+            />
+          }
+          @if (canApprove()) {
+            <bba-button
+              data-testid="approve-batch"
+              variant="filled"
+              icon="verified"
+              [label]="'partners.batches.approve' | translate"
+              (clicked)="decide('APPROVAL')"
+            />
+          }
+          @if (rejectStep()) {
+            <bba-button
+              data-testid="reject-batch"
+              variant="outlined"
+              tone="warn"
+              icon="close"
+              [label]="'partners.batches.reject' | translate"
+              (clicked)="reject()"
+            />
+          }
+        </div>
         <div class="tiles">
           <bba-kpi-tile [label]="'partners.batches.rows' | translate" [value]="count(batch()!.rowCount)" />
           <bba-kpi-tile
@@ -146,7 +148,7 @@ type Step = 'VALIDATION' | 'APPROVAL';
                   <td class="mono cell-nowrap">{{ member.code }}</td>
                   <td class="mono">{{ member.employeeCode ?? '—' }}</td>
                   <th scope="row">
-                    <a class="name" [routerLink]="['/socios/clientes', member.id]">{{ member.legalName }}</a>
+                    <a class="link name" [routerLink]="['/socios/clientes', member.id]" [state]="origin.from()">{{ member.legalName }}</a>
                   </th>
                   <td class="mono">{{ member.idKind }} {{ member.nit }}</td>
                   <td>
@@ -182,8 +184,12 @@ type Step = 'VALIDATION' | 'APPROVAL';
       grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
       gap: var(--space-3);
     }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
     .name {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .left-out {
@@ -196,11 +202,16 @@ export class CustomerBatchPage {
   readonly id = input.required<string>();
 
   private readonly api = inject(CliApi);
-  private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
+  /** UX-2: back to the page the batch was opened from, else the tray's tab of batches. */
+  protected readonly backTo = this.origin.back({
+    url: '/socios/clientes/aprobaciones/lotes',
+    label: this.translate.instant('partners.customers.tray.title') as string
+  });
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly leftOut = signal<BatchDecisionResponse['leftOut']>([]);
@@ -236,10 +247,6 @@ export class CustomerBatchPage {
 
   protected count(value: number): string {
     return formatCount(value);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/socios/clientes/aprobaciones/lotes']);
   }
 
   /** UC-CLI-012, UC-CLI-017: "Validar lote" or "Aprobar lote", confirmed with the count it acts on. */

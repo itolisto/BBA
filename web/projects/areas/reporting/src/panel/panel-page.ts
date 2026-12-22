@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, un
 import { RouterLink } from '@angular/router';
 import type { PanelMonth, PanelResponse } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
-import { SessionStore } from '@bba/core';
+import { SessionStore, OriginNav } from '@bba/core';
 import {
   CardComponent,
   ColumnChartComponent,
@@ -13,7 +13,8 @@ import {
   TableComponent,
   formatDate,
   formatMoney,
-  todayInGuatemala
+  todayInGuatemala,
+  InfoTipComponent
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -33,6 +34,7 @@ import { ReportHeaderComponent } from '../shared/report-header';
 @Component({
   selector: 'bba-panel-page',
   imports: [
+    InfoTipComponent,
     ReportHeaderComponent,
     BoardFilterComponent,
     BusinessLineTableComponent,
@@ -52,6 +54,7 @@ import { ReportHeaderComponent } from '../shared/report-header';
   styleUrl: './panel-page.scss'
 })
 export class PanelPage {
+  protected readonly origin = inject(OriginNav);
   readonly anio = input<string | undefined>();
   readonly mes = input<string | undefined>();
 

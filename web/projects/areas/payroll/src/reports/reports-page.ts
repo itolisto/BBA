@@ -11,6 +11,7 @@ import {
   ErrorStateComponent,
   FiltersBarComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -46,6 +47,7 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
   selector: 'bba-payroll-reports-page',
   imports: [
     PageHeaderComponent,
+    ReasonComponent,
     ButtonComponent,
     FiltersBarComponent,
     SelectComponent,
@@ -72,8 +74,12 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
             data-testid="download-csv"
             [label]="'payroll.reports.download' | translate"
             [loading]="downloading()"
+            [disabled]="kindControl.value === null"
             (clicked)="download()"
           />
+          @if (kindControl.value === null) {
+            <bba-reason data-testid="download-reason" text="payroll.reports.downloadReason" />
+          }
         }
       </div>
     </bba-page-header>
@@ -158,7 +164,7 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
                   [body]="'payroll.reports.emptyBody' | translate"
                 />
               } @else {
-                <bba-table data-testid="salary-book" [label]="'payroll.reports.kind.SALARY_BOOK' | translate">
+                <bba-table data-testid="salary-book" [stickyFirstColumn]="true" [label]="'payroll.reports.kind.SALARY_BOOK' | translate">
                   <thead>
                     <tr>
                       <th scope="col">{{ 'payroll.reports.columns.employee' | translate }}</th>
@@ -203,7 +209,7 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
                   [body]="'payroll.reports.emptyBody' | translate"
                 />
               } @else {
-                <bba-table data-testid="igss-report" [label]="'payroll.reports.kind.IGSS' | translate">
+                <bba-table data-testid="igss-report" [stickyFirstColumn]="true" [label]="'payroll.reports.kind.IGSS' | translate">
                   <thead>
                     <tr>
                       <th scope="col">{{ 'payroll.reports.columns.employee' | translate }}</th>
@@ -251,7 +257,7 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
                   [body]="'payroll.reports.emptyBody' | translate"
                 />
               } @else {
-                <bba-table data-testid="isr-report" [label]="'payroll.reports.kind.ISR' | translate">
+                <bba-table data-testid="isr-report" [stickyFirstColumn]="true" [label]="'payroll.reports.kind.ISR' | translate">
                   <thead>
                     <tr>
                       <th scope="col">{{ 'payroll.reports.columns.employee' | translate }}</th>

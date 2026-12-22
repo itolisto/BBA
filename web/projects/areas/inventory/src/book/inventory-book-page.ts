@@ -113,6 +113,7 @@ const BOOK_PATH = '/api/v1/inventory-book';
             </dl>
             <bba-table
               data-testid="inventory-book"
+              [stickyFirstColumn]="true"
               [label]="('inventory.book.title' | translate) + ', ' + cut()"
               [paged]="!data.whole"
               [page]="page()"

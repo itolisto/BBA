@@ -84,18 +84,25 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
     await openMenuEntry(page, 'customers');
     // T-AR (BR-CLI-013), the seeds: the hotel, the foundation and the builder INSTITUCIONAL; two SOCIO (one awaiting approval);
     // one EMPLEADO; the consumer final PUBLICO; Comercial San Andrés, Panadería La Espiga and Ferretería El Clavo from before the segments.
-    const tiles = page.getByTestId('segment-tiles');
-    await expect(tiles.locator('[data-tile="INSTITUCIONAL"] .figure')).toHaveText('3');
-    await expect(tiles.locator('[data-tile="SOCIO"] .figure')).toHaveText('2');
-    await expect(tiles.locator('[data-tile="EMPLEADO"] .figure')).toHaveText('1');
-    await expect(tiles.locator('[data-tile="PUBLICO"] .figure')).toHaveText('1');
-    await expect(tiles.locator('[data-tile="ANTERIOR"] .figure')).toHaveText('3');
+    // PARTNERS-12: the segment counts are in the filter's options, not in four more tiles.
+    await expect(page.getByTestId('segment-tiles')).toHaveCount(0);
+    const filter = page.locator('[data-field="segment"]');
+    await filter.getByRole('combobox').click();
+    for (const [name, count] of [
+      ['Institucional', 3],
+      ['Empleado asociado', 2],
+      ['Empleado no asociado', 1],
+      ['Público general', 1],
+      ['Pendiente de clasificar', 3]
+    ] as const) {
+      await expect(page.getByRole('option', { name: `${name} (${count})`, exact: true })).toBeVisible();
+    }
     const rows = page.getByTestId('customers').locator('tbody tr');
-    await tiles.locator('[data-tile="ANTERIOR"] button').click();
+    await page.getByRole('option', { name: 'Pendiente de clasificar (3)', exact: true }).click();
     await expect(page).toHaveURL(/segmento=ANTERIOR/);
     await expect(rows).toHaveCount(3);
     await expect(rows.getByTestId('customer-segment').first()).toHaveText('Pendiente de clasificar');
-    await tiles.locator('[data-tile="ANTERIOR"] button').click();
+    await page.getByRole('button', { name: 'Limpiar filtros' }).click();
     await expect(rows).toHaveCount(10);
     // The search finds the employee code (its digits also match NITs, as any search does: UC-CLI-001).
     await page.getByLabel('Buscar cliente').fill('demo-0001');
@@ -231,11 +238,11 @@ test.describe('UC-CLI-003..009 Request, change and approve customers', () => {
     await page.getByTestId('validate').click();
     const confirm = page.locator('mat-dialog-container');
     // The confirmation lists the credit terms, the exemption and the accounts the customer will use (UC-CLI-005 step 1).
-    await expect(confirm).toContainText('Crédito: Contado');
+    await expect(confirm.getByTestId('validate-terms')).toContainText('Contado');
     // The reviewer cannot read the chart (VENTAS_REV), so an empty account reads "Cuenta del sistema" without naming it (UC-CLI-002 A1).
-    await expect(confirm).toContainText(
-      'Cuentas: por cobrar Cuenta del sistema; ventas Cuenta del sistema; IVA débito Cuenta del sistema.'
-    );
+    for (const account of ['Cuenta por cobrar', 'Ventas', 'IVA débito']) {
+      await expect(confirm.getByTestId('validate-terms')).toContainText(`${account} Cuenta del sistema`);
+    }
     await confirm.getByRole('button', { name: 'Validar' }).click();
     await expect(page.getByText('Se validó el cliente.')).toBeVisible();
     await expect(page.getByTestId('customer-status')).toHaveText('Pendiente de aprobación');

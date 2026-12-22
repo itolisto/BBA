@@ -1,11 +1,11 @@
 import type { AccountResponse, CustomerResponse, RoundView, SystemAccountResponse } from '@bba/api';
-import type { ComboOption, StatusTone, StepState } from '@bba/ui';
+import type { ComboOption, StatusTone } from '@bba/ui';
 import { roleSiblingOptions } from '../common/role-siblings';
 import type { MarkRule } from '../common/verification-marks';
 
 export type CustomerStatus = CustomerResponse['status'];
 export type CustomerType = CustomerResponse['customerType'];
-export type StepKind = RoundView['steps'][number]['kind'];
+export type { StepKind } from '../common/round-timeline';
 
 /** The tone of each status (components.md, "Status tone table"), as the supplier's: the same statuses and approval (BR-CLI-001). */
 export const STATUS_TONE: Readonly<Record<CustomerStatus, StatusTone>> = {
@@ -158,35 +158,7 @@ export function rejectionOf(customer: CustomerResponse): string | null {
   return currentRound(customer)?.steps.find((step) => step.kind === 'REJECT')?.reason ?? null;
 }
 
-/** One line of a round's `bba-stepper`: a step that happened, or the stage an open round waits for. */
-export interface TimelineItem {
-  /** A step's kind, or the stage still ahead (`VALIDATE`, `APPROVE`) of an open round. */
-  readonly kind: StepKind;
-  readonly state: StepState;
-  readonly actor: string | null;
-  readonly occurredAt: string | null;
-  readonly reason: string | null;
-}
-
-/**
- * A round as its stepper shows it: its steps in the order they happened (a rejection `rejected`, the others `done`), and for an
- * open round the stages it still waits for: review (`current`) and approval (`pending`), or approval (`current`) once validated.
- * A closed round shows only what happened, so an approved one shows its three steps.
- */
-export function timelineOf(round: RoundView): TimelineItem[] {
-  const happened: TimelineItem[] = round.steps.map((step) => ({
-    kind: step.kind,
-    state: step.kind === 'REJECT' ? 'rejected' : 'done',
-    actor: step.actor.name ?? null,
-    occurredAt: step.occurredAt,
-    reason: step.reason ?? null
-  }));
-  if (round.status !== 'OPEN') return happened;
-  const waiting = (kind: StepKind, state: StepState): TimelineItem => ({ kind, state, actor: null, occurredAt: null, reason: null });
-  return round.steps.some((step) => step.kind === 'VALIDATE')
-    ? [...happened, waiting('APPROVE', 'current')]
-    : [...happened, waiting('VALIDATE', 'current'), waiting('APPROVE', 'pending')];
-}
+export { timelineOf, type TimelineItem } from '../common/round-timeline';
 
 /** The three customer accounts BR-CLI-012 constrains, by the system role each stands beside. */
 export const ACCOUNT_ROLES = [

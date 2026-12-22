@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { InstructionListResponse, InstructionResponse, MemberResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -13,6 +13,7 @@ import {
   KeyValueComponent,
   KpiTileComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -28,6 +29,7 @@ import { BankDialog, type BankDialogData } from './bank-dialog';
 import { InstructionDialog, type InstructionDialogData } from './instruction-dialog';
 import { MemberDialog, type MemberDialogData } from './member-dialog';
 import { SavingsCard } from '../savings/savings-card';
+import { MemberLoans } from './member-loans';
 import {
   BANK_STATE_TONE,
   INSTRUCTION_STATE_TONE,
@@ -57,6 +59,8 @@ type Load =
     CardComponent,
     KeyValueComponent,
     KpiTileComponent,
+    MemberLoans,
+    ReasonComponent,
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -71,16 +75,12 @@ type Load =
         <bba-spinner [label]="'association.members.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'association.members.list.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'association.members.page.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'association.members.list.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (member(); as m) {
-          <bba-page-header [title]="m.name" [subtitle]="m.number">
+          <bba-page-header [title]="m.name" [subtitle]="m.number" [back]="back">
             <div meta>
               <bba-status-tag
                 data-testid="member-status"
@@ -94,7 +94,6 @@ type Load =
               />
             </div>
             <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'association.members.page.back' | translate" (clicked)="back()" />
               <bba-button
                 variant="outlined"
                 icon="description"
@@ -142,7 +141,7 @@ type Load =
                 }
               </div>
               @if (session.can('association_member.verify') && bank() === 'POR_VERIFICAR' && settByMe()) {
-                <p class="text-secondary barred" data-testid="verify-barred">{{ 'association.members.page.barred' | translate }}</p>
+                <bba-reason data-testid="verify-barred" text="association.members.page.barred" />
               }
             </bba-card>
           </div>
@@ -197,7 +196,7 @@ type Load =
                 />
               </div>
               @if (m.status !== 'ACTIVO') {
-                <p class="text-secondary barred">{{ 'association.instruction.needsActive' | translate }}</p>
+                <bba-reason data-testid="instruction-reason" text="association.instruction.needsActive" />
               }
             }
             @if (history().length > 0) {
@@ -233,6 +232,8 @@ type Load =
             }
           </bba-card>
 
+          <bba-member-loans [memberId]="m.id" />
+
           <bba-savings-card [member]="m" />
         }
       }
@@ -250,7 +251,6 @@ type Load =
       gap: var(--space-2);
       margin-top: var(--space-3);
     }
-    .barred,
     .since {
       margin: var(--space-2) 0 0;
     }
@@ -279,6 +279,12 @@ export class MemberPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <the list or request the member was opened from>", else the members' list (UX-2). */
+  protected readonly back = this.origin.back({
+    url: '/asociacion/socios',
+    label: this.translate.instant('association.members.list.title') as string
+  });
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -378,11 +384,7 @@ export class MemberPage {
 
   /** UC-ASO-083: the member's statement as at today (the date is chosen there). */
   protected statement(): void {
-    void this.router.navigate(['/asociacion/estado-de-cuenta', this.id()]);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/asociacion/socios']);
+    void this.origin.open(`/asociacion/estado-de-cuenta/${this.id()}`);
   }
 
   protected async reload(): Promise<void> {

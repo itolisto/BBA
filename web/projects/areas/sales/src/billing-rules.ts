@@ -1,5 +1,5 @@
 import type { BillLineView, BillPatchRequest, BillResponse } from '@bba/api';
-import type { StatusTone } from '@bba/ui';
+import { type StatusTone, formatQuantity } from '@bba/ui';
 
 /** The pre-invoice's states (BR-BIL-004), in the order the list's filter offers them. */
 export const BILL_STATUSES = ['BORRADOR', 'REVISADA', 'EMITIDA', 'DESCARTADA', 'ANULADA'] as const;
@@ -106,6 +106,16 @@ export function coverageText(basisPoints: number | null | undefined): string {
   const sign = basisPoints < 0 ? '-' : '';
   const absolute = Math.abs(basisPoints);
   return `${sign}${Math.floor(absolute / 100)}.${String(absolute % 100).padStart(2, '0')} %`;
+}
+
+/**
+ * Hours in thousandths for reading, not for typing (UX audit SALES-19): at most one decimal and the unit, `360 h`, `12.5 h`,
+ * `1,248.3 h`. Rounded half up to the tenth with integer arithmetic; a figure to edit keeps its thousandths (`formatQuantity`).
+ */
+export function hoursText(thousandths: number): string {
+  const sign = thousandths < 0 ? '-' : '';
+  const tenths = Math.floor((Math.abs(thousandths) + 50) / 100);
+  return `${sign}${formatQuantity(tenths * 100)} h`;
 }
 
 /** A coverage below the contract (UC-BIL-012 A2: shown in the warning tone); null when nothing is contracted. */

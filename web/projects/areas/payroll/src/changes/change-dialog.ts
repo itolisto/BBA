@@ -12,15 +12,15 @@ import {
   DateInputComponent,
   FieldComponent,
   MoneyInputComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SwitchComponent,
-  formatDate,
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom, startWith } from 'rxjs';
+import { firstValueFrom, merge, startWith } from 'rxjs';
 import {
   CHANGE_KINDS,
   CHANGE_LIMITS,
@@ -30,8 +30,10 @@ import {
   isEffectiveDay,
   loanBounds,
   nextEffectiveDate,
+  previousEffectiveDate,
   proposalBody
 } from './changes-rules';
+import { missingParameterParams } from '../payroll-rules';
 
 export interface ChangeDialogData {
   readonly file: LabourFileResponse;
@@ -67,6 +69,7 @@ function failing(key: string): ValidationErrors {
     DateInputComponent,
     FieldComponent,
     MoneyInputComponent,
+    ReasonComponent,
     SelectComponent,
     SwitchComponent,
     TranslatePipe
@@ -143,6 +146,11 @@ function failing(key: string): ValidationErrors {
             [control]="form.controls.effectiveFrom"
             [min]="file.hireDate"
           />
+          @if (minimumGapYear(); as year) {
+            <div data-testid="minimum-gap">
+              <bba-reason tone="warning" text="payroll.changes.dialog.minimumGap" [params]="{ year: year }" />
+            </div>
+          }
           <bba-field
             name="support"
             data-testid="change-support"
@@ -245,6 +253,10 @@ export class ChangeDialog {
   });
   protected readonly amountHint = computed(() => {
     const kind = this.kind();
+    // "Vigente: Q …" above the new salary (PAY-13).
+    if (kind === 'SUELDO' && this.file.salaryInForce !== null && this.file.salaryInForce !== undefined) {
+      return this.translate.instant('payroll.changes.dialog.currentSalary', { amount: formatMoney(this.file.salaryInForce) }) as string;
+    }
     return ['COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'CUOTA_ASOCIACION'].includes(kind)
       ? (this.translate.instant('payroll.changes.dialog.endHint') as string)
       : null;
@@ -254,8 +266,53 @@ export class ChangeDialog {
     this.form.controls.kind.valueChanges
       .pipe(startWith(this.form.controls.kind.value))
       .subscribe((kind) => this.applyKind(kind ?? 'SUELDO'));
+    merge(this.form.controls.kind.valueChanges, this.form.controls.effectiveFrom.valueChanges).subscribe(() => void this.checkMinimum());
+    void this.openOnValidDate();
     // A change keeps its kind (UC-PRL-121).
     if (this.editing) this.form.controls.kind.disable({ emitEvent: false });
+  }
+
+  /** The year whose minimum wage is not loaded, for the date chosen, while a salary is proposed (GAP-PAY-01); null when it is loaded. */
+  protected readonly minimumGapYear = signal<string | null>(null);
+  private checks = 0;
+
+  /** Whether the legal parameters of [date] hold no minimum wage (the API lists the keys with no value that day). */
+  private async minimumMissing(date: string): Promise<boolean> {
+    if (!isEffectiveDay(date)) return false;
+    try {
+      const parameters = await firstValueFrom(this.api.listLegalParameters({ query: { date } }));
+      return parameters.missing.some((key) => key.startsWith('SALARIO_MINIMO'));
+    } catch {
+      return false;
+    }
+  }
+
+  private async checkMinimum(): Promise<void> {
+    const check = ++this.checks;
+    const { kind, effectiveFrom } = this.form.getRawValue();
+    const missing = kind === 'SUELDO' && (await this.minimumMissing(effectiveFrom));
+    if (check === this.checks) this.minimumGapYear.set(missing ? effectiveFrom.slice(0, 4) : null);
+  }
+
+  /**
+   * A new salary proposal opens on a date whose minimum wage exists (GAP-PAY-01): the next 1st or 16th, or, when that day falls in a year
+   * the law's values are not loaded for yet (late December), the latest 1st or 16th up to today. A date the person typed is never changed;
+   * the warning under the field covers any date chosen by hand.
+   */
+  private async openOnValidDate(): Promise<void> {
+    const control = this.form.controls.effectiveFrom;
+    if (this.editing || this.form.controls.kind.value !== 'SUELDO') return void this.checkMinimum();
+    const proposed = control.value;
+    if (await this.minimumMissing(proposed)) {
+      const fallback = previousEffectiveDate(todayInGuatemala());
+      const missing = fallback >= this.file.hireDate ? await this.minimumMissing(fallback) : true;
+      // Only while the person has not typed another date in the meantime.
+      if (!missing && control.value === proposed && control.pristine && !control.touched) {
+        control.setValue(fallback);
+        return;
+      }
+    }
+    void this.checkMinimum();
   }
 
   protected money(cents: number): string {
@@ -348,7 +405,7 @@ export class ChangeDialog {
       case 'PRL_LEGAL_PARAMETER_MISSING':
         return {
           key: 'payroll.errors.missingParameter',
-          params: { key: failure.params['key'], date: formatDate(String(failure.params['date'] ?? '')) }
+          params: missingParameterParams(this.translate, failure.params)
         };
       case 'PRL_LOAN_INSTALMENT_INVALID':
         return {

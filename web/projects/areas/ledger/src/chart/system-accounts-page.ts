@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -10,8 +10,11 @@ import {
   ButtonComponent,
   type ComboOption,
   ComboboxComponent,
+  EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   PageHeaderComponent,
+  SearchComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -20,6 +23,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { groupSystemRoles, toConfirm } from './system-groups';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; roles: SystemAccountResponse[] };
 
@@ -55,6 +59,15 @@ const PAGE_SIZE = 200;
       <mat-dialog-content>
         <div class="form-stack">
           <p class="text-secondary">{{ 'ledger.system.roles.' + data.role.role + '.use' | translate }}</p>
+          <p data-testid="current-account">
+            {{ 'ledger.system.current' | translate }}:
+            @if (data.role.account; as account) {
+              <span class="mono">{{ account.code }}</span> {{ account.name }}
+            } @else {
+              {{ 'ledger.system.none' | translate }}
+            }
+          </p>
+          <p class="text-secondary" data-testid="consequence">{{ 'ledger.system.consequence' | translate }}</p>
           <bba-combobox
             [label]="'ledger.system.account' | translate"
             [control]="form.controls.accountId"
@@ -81,6 +94,10 @@ const PAGE_SIZE = 200;
     }
     .form-error {
       margin-top: var(--space-4);
+    }
+    // The combobox's open panel would otherwise cover Cancelar and Guardar (GAP-LED-02): the content keeps room under it.
+    mat-dialog-content {
+      min-height: 22rem;
     }
   `
 })
@@ -128,7 +145,18 @@ export class SystemAccountDialog {
  */
 @Component({
   selector: 'bba-system-accounts-page',
-  imports: [PageHeaderComponent, TableComponent, StatusTagComponent, ButtonComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
+  imports: [
+    PageHeaderComponent,
+    TableComponent,
+    StatusTagComponent,
+    ButtonComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    EmptyStateComponent,
+    InfoTipComponent,
+    SearchComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header [title]="'ledger.system.title' | translate" [subtitle]="'ledger.system.subtitle' | translate">
@@ -144,49 +172,63 @@ export class SystemAccountDialog {
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
-        <bba-table data-testid="system-accounts" [label]="'ledger.system.title' | translate">
-          <thead>
-            <tr>
-              <th scope="col">{{ 'ledger.system.role' | translate }}</th>
-              <th scope="col">{{ 'ledger.system.account' | translate }}</th>
-              <th scope="col" class="actions-col">
-                <span class="sr-only">{{ 'ledger.system.actions' | translate }}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (item of $any(load()).roles; track item.role) {
-              <tr [attr.data-role]="item.role">
-                <th scope="row">
-                  <span class="name">{{ 'ledger.system.roles.' + item.role + '.name' | translate }}</span>
-                  <span class="use text-secondary">{{ 'ledger.system.roles.' + item.role + '.use' | translate }}</span>
+        <bba-search class="search" [label]="'ledger.system.search' | translate" [value]="query()" (valueChange)="query.set($event)" />
+        @if (groups().length === 0) {
+          <bba-empty-state variant="filtered" (clearFilters)="query.set('')" />
+        } @else {
+          <bba-table data-testid="system-accounts" [label]="'ledger.system.title' | translate" [stickyFirstColumn]="true">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'ledger.system.role' | translate }}</th>
+                <th scope="col">{{ 'ledger.system.account' | translate }}</th>
+                <th scope="col" class="actions-col">
+                  <span class="sr-only">{{ 'ledger.system.actions' | translate }}</span>
                 </th>
-                <td data-testid="role-account">
-                  @if (item.account; as account) {
-                    <span class="mono">{{ account.code }}</span> {{ account.name }}
-                    @if (account.status !== 'ACTIVE') {
-                      <bba-status-tag tone="neutral" [label]="'ledger.card.inactive' | translate" />
-                    }
-                  } @else {
-                    <span class="text-secondary">{{ 'ledger.system.none' | translate }}</span>
-                  }
-                </td>
-                <td class="actions-col">
-                  @if (canUpdate) {
-                    <bba-button
-                      size="sm"
-                      variant="text"
-                      icon="edit"
-                      data-testid="change"
-                      [label]="'ledger.system.change' | translate"
-                      (clicked)="change(item)"
-                    />
-                  }
-                </td>
               </tr>
+            </thead>
+            @for (group of groups(); track group.key) {
+              <tbody [attr.data-group]="group.key">
+                <tr class="group-row">
+                  <th scope="colgroup" colspan="3">{{ 'ledger.system.groups.' + group.key | translate }}</th>
+                </tr>
+                @for (item of group.items; track item.role) {
+                  <tr [attr.data-role]="item.role">
+                    <th scope="row">
+                      <span class="name">{{ 'ledger.system.roles.' + item.role + '.name' | translate }}</span>
+                      <span class="use text-secondary">{{ 'ledger.system.roles.' + item.role + '.use' | translate }}</span>
+                    </th>
+                    <td data-testid="role-account">
+                      @if (item.account; as account) {
+                        <span class="mono">{{ account.code }}</span> {{ account.name }}
+                        @if (account.status !== 'ACTIVE') {
+                          <bba-status-tag tone="neutral" [label]="'ledger.card.inactive' | translate" />
+                        }
+                      } @else {
+                        <span class="text-secondary">{{ 'ledger.system.none' | translate }}</span>
+                      }
+                      @if (confirmable(item)) {
+                        <bba-status-tag data-testid="to-confirm" tone="warning" [label]="'ledger.system.toConfirm' | translate" />
+                        <bba-info-tip text="ledger.system.tips.toConfirm" [topic]="'ledger.system.toConfirm' | translate" />
+                      }
+                    </td>
+                    <td class="actions-col">
+                      @if (canUpdate) {
+                        <bba-button
+                          size="sm"
+                          variant="text"
+                          icon="edit"
+                          data-testid="change"
+                          [label]="'ledger.system.change' | translate"
+                          (clicked)="change(item)"
+                        />
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
             }
-          </tbody>
-        </bba-table>
+          </bba-table>
+        }
       }
     }
   `,
@@ -200,6 +242,10 @@ export class SystemAccountDialog {
     .use {
       display: block;
     }
+    .group-row th {
+      background: var(--bg-sunken);
+      font-weight: var(--font-weight-semibold);
+    }
   `
 })
 export class SystemAccountsPage {
@@ -209,6 +255,14 @@ export class SystemAccountsPage {
   private readonly router = inject(Router);
   protected readonly canUpdate = inject(SessionStore).can('account.update');
   protected readonly load = signal<Load>({ state: 'loading' });
+  private readonly translate = inject(TranslateService);
+  protected readonly query = signal('');
+  protected readonly confirmable = toConfirm;
+  protected readonly groups = computed(() => {
+    const state = this.load();
+    if (state.state !== 'ready') return [];
+    return groupSystemRoles(state.roles, this.query(), (role) => this.translate.instant(`ledger.system.roles.${role}.name`) as string);
+  });
   private options: ComboOption[] | null = null;
 
   constructor() {

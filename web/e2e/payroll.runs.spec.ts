@@ -461,6 +461,8 @@ test.describe.serial('UC-PRL-091..093 The operator cards and report on the run p
       await expect(panel.getByTestId('report-state')).toHaveText('Vigente');
       await expect(panel.getByTestId('report-generated')).toContainText('Generado por');
       await expect(panel.getByTestId('report-checked')).toContainText('Sin revisar');
+      // The detail (employees, totals, dimensions) is folded until asked for.
+      await panel.getByTestId('toggle-report').click();
       const reported = panel.locator(`tr[data-testid="report-employee"][data-code="${code}"]`);
       await expect(reported.getByTestId('report-card')).toHaveAttribute('data-state', 'CURRENT');
       await expect(panel.getByTestId('report-totals')).toBeVisible();
@@ -508,6 +510,7 @@ test.describe.serial('UC-PRL-091..093 The operator cards and report on the run p
       await expect(read.getByTestId('report-state')).toHaveAttribute('data-state', 'FROZEN');
       await expect(read.getByTestId('report-generated')).toContainText('Generado por');
       await expect(read.getByTestId('generate-report')).toHaveCount(0);
+      await read.getByTestId('toggle-report').click();
       await expect(read.locator(`tr[data-testid="report-employee"][data-code="${code}"]`).getByTestId('report-card')).toHaveAttribute(
         'data-state',
         'FROZEN'

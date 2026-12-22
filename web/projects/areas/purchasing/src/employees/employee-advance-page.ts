@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { EmployeeAdvanceResponse, ExpenseReportResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -53,24 +53,18 @@ type Load =
         <bba-spinner [label]="'purchasing.employeeAdvancePage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.employeeAdvances.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.employeeAdvancePage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.employeeAdvances.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (advance(); as a) {
           <bba-page-header
+            [back]="backTo"
             [title]="a.number"
             [subtitle]="'purchasing.employeeAdvancePage.subtitle' | translate: { employee: a.employee.name }"
           >
             <div meta>
               <bba-status-tag data-testid="employee-advance-status" [tone]="tone()" [label]="statusLabel()" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.employeeAdvancePage.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -99,6 +93,17 @@ type Load =
 
           <bba-card [heading]="'purchasing.employeeAdvancePage.data' | translate">
             <bba-key-value data-testid="employee-advance-data" [items]="data()" />
+            @if (canEmployee) {
+              <p class="partner-link no-print">
+                <a
+                  class="link"
+                  data-testid="employee-page-link"
+                  [routerLink]="['/socios/empleados', a.employee.id]"
+                  [state]="origin.from()"
+                  >{{ 'purchasing.links.employee' | translate }}</a
+                >
+              </p>
+            }
           </bba-card>
 
           @if (reports().length > 0) {
@@ -116,7 +121,9 @@ type Load =
                   @for (report of reports(); track report.id) {
                     <tr>
                       <th scope="row" class="cell-nowrap">
-                        <a class="mono link" [routerLink]="['/compras/liquidaciones', report.id]">{{ report.number }}</a>
+                        <a class="mono link" [routerLink]="['/compras/liquidaciones', report.id]" [state]="origin.from()">{{
+                          report.number
+                        }}</a>
                       </th>
                       <td>{{ date(report.reportDate) }}</td>
                       <td class="num cell-nowrap">{{ money(report.total) }}</td>
@@ -132,6 +139,9 @@ type Load =
     }
   `,
   styles: `
+    .partner-link {
+      margin: var(--space-2) 0 0;
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -142,10 +152,6 @@ type Load =
       flex-wrap: wrap;
       gap: var(--space-2);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class EmployeeAdvancePage {
@@ -153,8 +159,15 @@ export class EmployeeAdvancePage {
 
   private readonly api = inject(PayApi);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/anticipos-empleados',
+    label: this.translate.instant('purchasing.employeeAdvances.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly canEmployee = this.session.can('employee.read');
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly advance = computed(() => {
@@ -178,7 +191,10 @@ export class EmployeeAdvancePage {
       { label: this.t('employeeAdvance.employee'), value: `${a.employee.code} ${a.employee.name}` },
       { label: this.t('employeeAdvance.date'), value: formatDate(a.advanceDate) },
       { label: this.t('employeeAdvance.amount'), value: `Q ${formatMoney(a.amount)}` },
-      { label: this.t('employeeAdvance.balance'), value: `Q ${formatMoney(a.balance)}` },
+      {
+        label: this.t('employeeAdvance.balance'),
+        value: a.status === 'PENDIENTE_PAGO' ? this.t('employeeAdvance.toPay') : `Q ${formatMoney(a.balance)}`
+      },
       { label: this.t('employeeAdvance.purpose'), value: a.purpose }
     ];
   });
@@ -215,16 +231,12 @@ export class EmployeeAdvancePage {
     return formatDate(iso);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/compras/anticipos-empleados']);
-  }
-
   protected pay(a: EmployeeAdvanceResponse): void {
-    void this.router.navigate(['/compras/pagos-empleados/nuevo'], { queryParams: { anticipo: a.id } });
+    void this.origin.open(this.router.createUrlTree(['/compras/pagos-empleados/nuevo'], { queryParams: { anticipo: a.id } }));
   }
 
   protected settle(a: EmployeeAdvanceResponse): void {
-    void this.router.navigate(['/compras/liquidaciones/nueva'], { queryParams: { anticipo: a.id } });
+    void this.origin.open(this.router.createUrlTree(['/compras/liquidaciones/nueva'], { queryParams: { anticipo: a.id } }));
   }
 
   protected async reload(): Promise<void> {

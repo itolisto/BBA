@@ -9,11 +9,11 @@ import {
   type ValidationErrors,
   Validators
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import type { CustomerResponse, SaleResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -23,6 +23,7 @@ import {
   DateInputComponent,
   ErrorStateComponent,
   FieldComponent,
+  InfoTipComponent,
   MoneyInputComponent,
   PageHeaderComponent,
   type SelectOption,
@@ -87,6 +88,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,6 +107,18 @@ export class SaleDebitNoteFormPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly origin = inject(OriginNav);
+
+  /** Where "Volver" goes (UX-2): the page that opened the form, else the sale it was opened from, else the list of notes. */
+  protected readonly back = this.origin.back(
+    this.route.snapshot.queryParamMap.get('venta')
+      ? {
+          url: `/ventas/${this.route.snapshot.queryParamMap.get('venta')}`,
+          label: this.translate.instant('sales.noteForm.backSale') as string
+        }
+      : { url: '/ventas/notas-de-credito-y-debito', label: this.translate.instant('sales.saleNotes.title') as string }
+  );
 
   protected readonly today = todayInGuatemala();
   protected readonly canCustomers = this.session.can('customer.read');
@@ -268,11 +282,6 @@ export class SaleDebitNoteFormPage implements OnInit {
 
   protected date(iso: string): string {
     return formatDate(iso);
-  }
-
-  protected back(): void {
-    const sale = this.venta();
-    void this.router.navigate(sale ? ['/ventas', sale] : ['/ventas/notas-de-credito-y-debito']);
   }
 
   protected async save(): Promise<void> {

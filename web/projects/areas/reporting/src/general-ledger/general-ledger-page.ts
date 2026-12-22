@@ -5,7 +5,7 @@ import { RouterLink } from '@angular/router';
 import type { GeneralLedgerBookResponse, GeneralLedgerResponse, LedgerBlock, LedgerLine } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { FinApi } from '@bba/api/fin';
-import { SessionStore, errorKey, toApiError } from '@bba/core';
+import { SessionStore, errorKey, toApiError, OriginNav } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -92,6 +92,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   styleUrl: './general-ledger-page.scss'
 })
 export class GeneralLedgerPage extends DateRangePage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   readonly cuenta = input<string | undefined>();
   readonly alcance = input<string | undefined>();
   readonly codigoDesde = input<string | undefined>();

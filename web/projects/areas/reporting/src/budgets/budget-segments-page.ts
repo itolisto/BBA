@@ -4,7 +4,7 @@ import { FormControl, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BudgetSegmentListResponse, BudgetVersionListResponse } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError, OriginNav } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -21,7 +21,8 @@ import {
   ToastService,
   formatCount,
   formatInstant,
-  todayInGuatemala
+  todayInGuatemala,
+  ReasonComponent
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -51,6 +52,7 @@ type Load =
 @Component({
   selector: 'bba-budget-segments-page',
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     FiltersBarComponent,
@@ -119,6 +121,7 @@ type Load =
             [disabled]="scopeControl.invalid || creating()"
           />
         </form>
+        <bba-reason [text]="scopeControl.invalid ? 'reporting.segments.needScope' : null" />
         @if (failure(); as failed) {
           <div class="form-error" role="alert" data-testid="form-error">{{ failed.key | translate: failed.params }}</div>
         }
@@ -133,8 +136,32 @@ type Load =
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
+        @if (mode() === 'approval' && versionsInApproval().length > 0) {
+          <!-- REP-13: what waits for a decision comes first, whatever its kind: the complete versions, then the segments. -->
+          <bba-card [heading]="('reporting.segments.versionsInApproval' | translate) + ' (' + versionsInApproval().length + ')'">
+            <ul class="versions" data-testid="versions-in-approval">
+              @for (version of versionsInApproval(); track version.id) {
+                <li>
+                  <a class="link" [state]="origin.from()" [routerLink]="['/reportes/presupuestos', version.id]">{{
+                    'reporting.budgets.versionNumber' | translate: { number: version.number }
+                  }}</a>
+                  <span class="text-secondary">{{ version.reason ?? '' }}</span>
+                </li>
+              }
+            </ul>
+          </bba-card>
+        }
         @if (segments(); as all) {
-          @if (all.items.length === 0) {
+          @if (all.items.length === 0 && mode() === 'approval') {
+            @if (versionsInApproval().length === 0) {
+              <bba-empty-state
+                icon="task_alt"
+                data-testid="nothing-waits"
+                [title]="'reporting.segments.nothingWaitsTitle' | translate: { year: all.year }"
+                [body]="'reporting.segments.nothingWaitsBody' | translate"
+              />
+            }
+          } @else if (all.items.length === 0) {
             <bba-empty-state
               icon="account_tree"
               [title]="'reporting.segments.emptyTitle' | translate: { year: all.year }"
@@ -143,7 +170,11 @@ type Load =
           } @else if (rows().length === 0) {
             <bba-empty-state variant="filtered" (clearFilters)="clearStatus()" />
           } @else {
-            <bba-table data-testid="budget-segments" [label]="'reporting.segments.tableLabel' | translate: { year: all.year }">
+            <bba-table
+              [stickyFirstColumn]="true"
+              data-testid="budget-segments"
+              [label]="'reporting.segments.tableLabel' | translate: { year: all.year }"
+            >
               <thead>
                 <tr>
                   <th scope="col">{{ 'reporting.segments.number' | translate }}</th>
@@ -159,7 +190,9 @@ type Load =
                 @for (item of rows(); track item.id) {
                   <tr data-testid="budget-segment" [attr.data-number]="item.number" [attr.data-status]="item.status">
                     <th scope="row" class="cell-nowrap">
-                      <a [routerLink]="route(item.id)">{{ 'reporting.segments.segmentNumber' | translate: { number: item.number } }}</a>
+                      <a class="link" [state]="origin.from()" [routerLink]="route(item.id)">{{
+                        'reporting.segments.segmentNumber' | translate: { number: item.number }
+                      }}</a>
                     </th>
                     <td>{{ 'reporting.segments.kindName.' + item.kind | translate }}</td>
                     <td><bba-status-tag [tone]="tone(item.status)" [label]="'reporting.segments.status.' + item.status | translate" /></td>
@@ -172,27 +205,6 @@ type Load =
               </tbody>
             </bba-table>
           }
-        }
-
-        @if (mode() === 'approval') {
-          <bba-card [heading]="'reporting.segments.versionsInApproval' | translate">
-            @if (versionsInApproval().length === 0) {
-              <p class="text-secondary" data-testid="no-versions-in-approval">
-                {{ 'reporting.segments.noVersionsInApproval' | translate }}
-              </p>
-            } @else {
-              <ul class="versions" data-testid="versions-in-approval">
-                @for (version of versionsInApproval(); track version.id) {
-                  <li>
-                    <a [routerLink]="['/reportes/presupuestos', version.id]">{{
-                      'reporting.budgets.versionNumber' | translate: { number: version.number }
-                    }}</a>
-                    <span class="text-secondary">{{ version.reason ?? '' }}</span>
-                  </li>
-                }
-              </ul>
-            }
-          </bba-card>
         }
       }
     }
@@ -244,6 +256,7 @@ type Load =
   `
 })
 export class BudgetSegmentsPage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   /** From the route's data: which of the two screens this is. */
   readonly mode = input<'approval' | 'revisions'>('revisions');
   readonly anio = input<string | undefined>();

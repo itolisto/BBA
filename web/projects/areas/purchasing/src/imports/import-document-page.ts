@@ -16,24 +16,35 @@ import { InvApi } from '@bba/api/inv';
 import { PayApi } from '@bba/api/pay';
 import { PurApi } from '@bba/api/pur';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, sendToStore, toApiError } from '@bba/core';
+import {
+  type ApiError,
+  IdempotencyKey,
+  OriginNav,
+  type PageOrigin,
+  SessionStore,
+  errorKey,
+  fieldErrorKey,
+  sendToStore,
+  toApiError
+} from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
-  type ComboOption,
   ComboboxComponent,
+  type ComboOption,
   ConfirmDialogService,
   DateInputComponent,
   ErrorStateComponent,
   FieldComponent,
   FileUploadComponent,
-  PageHeaderComponent,
-  type SelectOption,
-  SelectComponent,
-  SpinnerComponent,
-  ToastService,
   formatDate,
   formatMoney,
+  InfoTipComponent,
+  PageHeaderComponent,
+  SelectComponent,
+  type SelectOption,
+  SpinnerComponent,
+  ToastService,
   todayInGuatemala
 } from '@bba/ui';
 import {
@@ -50,6 +61,7 @@ import {
   supportTypeAllowed
 } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
   FIRST_IMPORT_DATE,
@@ -132,18 +144,16 @@ type Line = ReturnType<typeof newLine>;
     BannerComponent,
     SpinnerComponent,
     ErrorStateComponent,
-    TranslatePipe
+    TranslatePipe,
+    InfoTipComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header
+      [back]="backLink()"
       [title]="'purchasing.imports.document.title' | translate"
       [subtitle]="'purchasing.imports.document.subtitle' | translate"
-    >
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.imports.document.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    />
 
     @switch (choices().state) {
       @case ('loading') {
@@ -217,7 +227,8 @@ type Line = ReturnType<typeof newLine>;
               <bba-field
                 class="dte"
                 data-testid="document-series"
-                [label]="'widgets.invoiceForm.series' | translate"
+                [label]="'purchasing.imports.document.series' | translate"
+                [hint]="'purchasing.imports.document.invoiceHint' | translate"
                 [control]="dteSeries"
                 [maxLength]="dteLength"
                 name="dteSeries"
@@ -225,7 +236,8 @@ type Line = ReturnType<typeof newLine>;
               <bba-field
                 class="dte"
                 data-testid="document-number"
-                [label]="'widgets.invoiceForm.number' | translate"
+                [label]="'purchasing.imports.document.number' | translate"
+                [hint]="'purchasing.imports.document.invoiceHint' | translate"
                 [control]="dteNumber"
                 [maxLength]="dteLength"
                 name="dteNumber"
@@ -298,7 +310,10 @@ type Line = ReturnType<typeof newLine>;
               <thead>
                 <tr>
                   <th scope="col" class="num col-no">{{ 'purchasing.imports.line.no' | translate }}</th>
-                  <th scope="col" class="col-rubro">{{ 'purchasing.imports.rubro.name' | translate }}</th>
+                  <th scope="col" class="col-rubro">
+                    {{ 'purchasing.imports.rubro.name' | translate
+                    }}<bba-info-tip text="purchasing.imports.rubro.tip" [topic]="'purchasing.imports.rubro.name' | translate" />
+                  </th>
                   <th scope="col" class="col-item">{{ 'purchasing.imports.line.product' | translate }}</th>
                   <th scope="col" class="num col-quantity">{{ 'purchasing.imports.line.quantity' | translate }}</th>
                   <th scope="col" class="num col-price">{{ 'purchasing.imports.document.unitPrice' | translate }}</th>
@@ -525,6 +540,19 @@ export class ImportDocumentPage implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/importaciones',
+    label: this.translate.instant('purchasing.imports.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.expediente();
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/compras/importaciones/' + id, label: this.translate.instant('purchasing.origin.importFile') as string };
+  });
   private readonly destroy = inject(DestroyRef);
 
   protected readonly today = todayInGuatemala();
@@ -746,9 +774,9 @@ export class ImportDocumentPage implements OnInit {
     return formatMoney(cents);
   }
 
+  /** Cancelar: back to where the form was opened from (UX-2), as the header's link does. */
   protected back(): void {
-    const id = this.expediente();
-    void this.router.navigate(id ? ['/compras/importaciones', id] : ['/compras/importaciones']);
+    void this.router.navigateByUrl(this.backLink().url);
   }
 
   private draftLines() {
@@ -864,7 +892,7 @@ export class ImportDocumentPage implements OnInit {
       );
       this.key.renew();
       this.toast.success('purchasing.imports.document.done', { number: saved.number, entry: saved.entry?.number ?? '' });
-      void this.router.navigate(['/compras/facturas', saved.id]);
+      void this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       this.refused(toApiError(error));
     } finally {

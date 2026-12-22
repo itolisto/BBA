@@ -240,7 +240,7 @@ test.describe('UC-JRN-002 List journal entries', () => {
     const numbers = await page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-number')));
     expect(numbers.indexOf(original.number)).toBeGreaterThan(-1);
     expect(voided.status).toBe('VOIDED');
-    await originalRow.getByRole('button', { name: original.number }).click();
+    await originalRow.getByRole('link', { name: original.number }).click();
     await expect(page.getByRole('heading', { name: original.number })).toBeVisible();
   });
 });
@@ -336,13 +336,14 @@ test.describe('UC-JRN-003 Get one journal entry', () => {
     await page.goto(`/contabilidad/partidas/${entry.id}?volver=${encodeURIComponent('/contabilidad/plan-de-cuentas')}`);
     await expect(page.getByTestId('back-entry')).toContainText('Regresar al comprobante');
     await page.getByTestId('back-entry').getByRole('button').click();
-    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas$/);
+    // The chart keeps its own place in its query (family, account), so the path is what the way back decides.
+    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas(\?.*)?$/);
 
     // Outside the app (another site, a protocol-relative address): ignored, the register as ever.
     for (const outside of ['https://evil.example/', '//evil.example/']) {
       await page.goto(`/contabilidad/partidas/${entry.id}?volver=${encodeURIComponent(outside)}`);
-      await expect(page.getByTestId('back-entry')).toContainText('Volver a las partidas');
-      await page.getByTestId('back-entry').getByRole('button').click();
+      await expect(page.getByTestId('page-back')).toContainText('Volver a Partidas');
+      await page.getByTestId('page-back').click();
       await expect(page).toHaveURL(/\/contabilidad\/partidas$/);
     }
   });

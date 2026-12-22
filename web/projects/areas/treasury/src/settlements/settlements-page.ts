@@ -6,10 +6,12 @@ import type { CardSettlementResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { FinApi } from '@bba/api/fin';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   DateInputComponent,
+  ButtonComponent,
   EmptyStateComponent,
+  InfoTipComponent,
   ErrorStateComponent,
   FiltersBarComponent,
   KpiTileComponent,
@@ -69,6 +71,8 @@ const SIZE = 50;
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    ButtonComponent,
+    InfoTipComponent,
     StatusTagComponent,
     TranslatePipe
   ],
@@ -83,7 +87,19 @@ const SIZE = 50;
           [label]="'treasury.settlements.pending' | translate"
           [value]="pending() === null ? '—' : 'Q ' + money(pending()!)"
           [caption]="'treasury.settlements.pendingCaption' | translate"
-        />
+        >
+          <bba-info-tip text="treasury.settlements.tip.pending" [topic]="'treasury.settlements.pending' | translate" />
+          @if (pendingAccountId(); as accountId) {
+            <a
+              class="link"
+              data-testid="pending-ledger-link"
+              routerLink="/reportes/libro-mayor"
+              [queryParams]="{ cuenta: accountId }"
+              [state]="origin.from()"
+              >{{ 'treasury.settlements.openLedger' | translate }}</a
+            >
+          }
+        </bba-kpi-tile>
       </div>
     }
 
@@ -128,11 +144,22 @@ const SIZE = 50;
               icon="credit_card"
               [title]="'treasury.settlements.emptyTitle' | translate"
               [body]="'treasury.settlements.emptyBody' | translate"
-            />
+            >
+              @if (canReconcile) {
+                <bba-button
+                  variant="outlined"
+                  icon="account_balance"
+                  data-testid="go-reconciliation"
+                  [label]="'treasury.settlements.goReconciliation' | translate"
+                  (clicked)="goReconciliation()"
+                />
+              }
+            </bba-empty-state>
           }
         } @else {
           <bba-table
             data-testid="settlements"
+            [stickyFirstColumn]="true"
             [label]="'treasury.settlements.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -161,9 +188,13 @@ const SIZE = 50;
                   <th scope="row" class="cell-nowrap">{{ date(settlement.date) }}</th>
                   <td>
                     {{ settlement.processor }}
-                    <a class="mono link caption" data-testid="settlement-link" [routerLink]="['/tesoreria/liquidaciones', settlement.id]">{{
-                      settlement.processorReference
-                    }}</a>
+                    <a
+                      class="mono link caption"
+                      data-testid="settlement-link"
+                      [routerLink]="['/tesoreria/liquidaciones', settlement.id]"
+                      [state]="origin.from()"
+                      >{{ settlement.processorReference }}</a
+                    >
                   </td>
                   <td class="hide-xs">{{ settlement.bankAccount.name }}</td>
                   <td class="num cell-nowrap" data-testid="settlement-gross">{{ money(settlement.gross) }}</td>
@@ -178,7 +209,15 @@ const SIZE = 50;
                     />
                   </td>
                   <td class="hide-sm cell-nowrap">{{ settlement.match ? short(settlement.match) : '—' }}</td>
-                  <td class="hide-sm mono cell-nowrap">{{ settlement.entry.number }}</td>
+                  <td class="hide-sm mono cell-nowrap">
+                    @if (canJournal) {
+                      <a class="link" [routerLink]="['/contabilidad/partidas', settlement.entry.id]" [state]="origin.from()">{{
+                        settlement.entry.number
+                      }}</a>
+                    } @else {
+                      {{ settlement.entry.number }}
+                    }
+                  </td>
                 </tr>
               }
             </tbody>
@@ -214,10 +253,6 @@ const SIZE = 50;
         flex: 1 1 8rem;
       }
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .caption {
       display: block;
       font-size: var(--font-size-caption);
@@ -245,6 +280,11 @@ export class SettlementsPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  protected readonly canJournal = this.session.can('journal.read');
+  protected readonly canReconcile = this.session.can('bank.reconcile');
+  /** The ledger account of the card sales pending settlement, for the tile's link to its general ledger. */
+  protected readonly pendingAccountId = signal<string | null>(null);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   /** The card sales pending settlement: undefined when not shown, null when it could not be read. */
@@ -338,6 +378,10 @@ export class SettlementsPage implements OnInit {
     this.navigate({ cuenta: null, procesador: null, estado: null, desde: null, hasta: null, pagina: null });
   }
 
+  protected goReconciliation(): void {
+    void this.origin.open('/tesoreria/conciliacion');
+  }
+
   private navigate(params: Record<string, string | number | null>): void {
     void this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
   }
@@ -357,6 +401,7 @@ export class SettlementsPage implements OnInit {
     try {
       const roles = await firstValueFrom(this.coa.listSystemAccounts());
       const account = roles.items.find((role) => role.role === 'CARD_RECEIVABLES')?.account;
+      this.pendingAccountId.set(account?.id ?? null);
       this.pending.set(account ? bankBalance(await loadBankBalances(this.fin), account.code) : null);
     } catch {
       this.pending.set(null);

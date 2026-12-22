@@ -96,7 +96,7 @@ test.describe('UC-REP-008 Panel de control', () => {
     await expect(tiles.locator('[data-tile="netSales"]')).toContainText(`Q ${money(year.netSales)}`);
     for (const tile of ['receivables', 'inventory', 'cashAndBanks']) await expect(tiles.locator(`[data-tile="${tile}"]`)).toBeVisible();
     const byLine = page.getByTestId('panel-by-line');
-    await expect(byLine.getByRole('heading', { name: 'Actividad por línea de negocio' })).toBeVisible();
+    await expect(byLine.getByRole('heading', { name: 'Rentabilidad por línea de negocio' })).toBeVisible();
     await expect(byLine.locator('tr[data-line="08"]')).toContainText('Corporativo');
     await expect(byLine.getByTestId('by-line-total').getByTestId('total-net-sales')).toHaveText(money(year.byLine!.total.netSales));
     expect(year.byLine!.total.netSales).toBe(year.netSales);
@@ -231,10 +231,10 @@ test.describe('UC-REP-018 Rentabilidad por línea de negocio', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Rentabilidad por línea de negocio' })).toBeVisible();
 
     const matrix = await read<MatrixJson>(page, `/api/v1/reports/business-line-matrix?year=${THIS_YEAR}`);
-    // The 13 rows per column, "Sin línea asignada" and "Total" among the columns.
+    // The 13 rows per column, "Sin asignar" and "Total" among the columns.
     const table = page.getByTestId('matrix');
     await expect(table.locator('tbody tr[data-row]')).toHaveCount(13);
-    await expect(table.locator('thead th[data-column="unassigned"]')).toHaveText('Sin línea asignada');
+    await expect(table.locator('thead th[data-column="unassigned"]')).toHaveText('Sin asignar');
     await expect(table.locator('thead th[data-column="total"]')).toHaveText('Total');
     await expect(table.locator('thead th.num')).toHaveCount(matrix.columns.length + 1);
     await expect(table.locator('tr[data-row="netSales"] [data-testid="total-cell"]')).toContainText(money(matrix.total.netSales));

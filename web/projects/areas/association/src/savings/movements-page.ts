@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, input, 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import type { SavingBalances } from '@bba/api';
+import type { LedgerRow, SavingBalances } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { IdempotencyKey, OriginNav, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -16,6 +16,8 @@ import {
   PageHeaderComponent,
   type SelectOption,
   SelectComponent,
+  StatusTagComponent,
+  TableComponent,
   ToastService,
   formatDate,
   formatMoney,
@@ -25,6 +27,8 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { CHANNELS, MOVEMENT_KINDS } from './savings-rules';
 import { MemberPicker } from './member-picker';
+
+const RECENT = 8;
 
 type Kind = (typeof MOVEMENT_KINDS)[number];
 type Channel = (typeof CHANNELS)[number];
@@ -49,6 +53,8 @@ type Channel = (typeof CHANNELS)[number];
     KpiTileComponent,
     MoneyInputComponent,
     SelectComponent,
+    StatusTagComponent,
+    TableComponent,
     MemberPicker,
     TranslatePipe
   ],
@@ -64,6 +70,38 @@ type Channel = (typeof CHANNELS)[number];
         [body]="'association.movements.forbidden.body' | translate"
       />
     } @else {
+      @if (balances(); as balances) {
+        <bba-card [heading]="'association.movements.balances' | translate" data-testid="movement-balances">
+          <div class="tiles">
+            <bba-kpi-tile
+              data-testid="balance-ordinary"
+              [label]="'association.savings.balances.ordinary' | translate"
+              [value]="money(balances.ordinary)"
+            />
+            <bba-kpi-tile
+              data-testid="balance-extraordinary"
+              [label]="'association.savings.balances.extraordinary' | translate"
+              [value]="money(balances.extraordinary)"
+            />
+            <bba-kpi-tile
+              data-testid="balance-own"
+              [label]="'association.savings.balances.own' | translate"
+              [value]="money(balances.own)"
+            />
+          </div>
+          <div class="actions">
+            <a
+              class="link"
+              data-testid="member-link"
+              [routerLink]="['/asociacion/socios', form.controls.memberId.value]"
+              [state]="origin.from()"
+            >
+              {{ 'association.movements.openMember' | translate }}
+            </a>
+          </div>
+        </bba-card>
+      }
+
       <bba-card [heading]="'association.movements.form' | translate">
         <form [formGroup]="form" (ngSubmit)="save()" novalidate>
           <div class="form-stack">
@@ -133,30 +171,37 @@ type Channel = (typeof CHANNELS)[number];
         </form>
       </bba-card>
 
-      @if (balances(); as balances) {
-        <bba-card [heading]="'association.movements.balances' | translate" data-testid="movement-balances">
-          <div class="tiles">
-            <bba-kpi-tile
-              data-testid="balance-ordinary"
-              [label]="'association.savings.balances.ordinary' | translate"
-              [value]="money(balances.ordinary)"
-            />
-            <bba-kpi-tile
-              data-testid="balance-extraordinary"
-              [label]="'association.savings.balances.extraordinary' | translate"
-              [value]="money(balances.extraordinary)"
-            />
-            <bba-kpi-tile
-              data-testid="balance-own"
-              [label]="'association.savings.balances.own' | translate"
-              [value]="money(balances.own)"
-            />
-          </div>
-          <div class="actions">
-            <a class="link" data-testid="member-link" [routerLink]="['/asociacion/socios', form.controls.memberId.value]">
-              {{ 'association.movements.openMember' | translate }}
-            </a>
-          </div>
+      @if (recent().length > 0) {
+        <bba-card [heading]="'association.movements.recent' | translate" data-testid="movement-recent">
+          <bba-table [label]="'association.movements.recent' | translate">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'association.savings.fields.number' | translate }}</th>
+                <th scope="col">{{ 'association.savings.fields.date' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'association.savings.fields.kind' | translate }}</th>
+                <th scope="col" class="num">{{ 'association.savings.fields.ordinary' | translate }}</th>
+                <th scope="col" class="num">{{ 'association.savings.fields.extraordinary' | translate }}</th>
+                <th scope="col">{{ 'association.savings.fields.state' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of recent(); track row.saving.id) {
+                <tr [attr.data-number]="row.saving.number">
+                  <th scope="row" class="mono cell-nowrap">{{ row.saving.number }}</th>
+                  <td class="cell-nowrap">{{ day(row.saving.date) }}</td>
+                  <td class="hide-sm">{{ 'association.savings.kind.' + row.saving.kind | translate }}</td>
+                  <td class="num cell-nowrap">{{ money(row.saving.ordinary) }}</td>
+                  <td class="num cell-nowrap">{{ money(row.saving.extraordinary) }}</td>
+                  <td>
+                    <bba-status-tag
+                      [tone]="row.saving.status === 'REGISTRADO' ? 'success' : 'neutral'"
+                      [label]="'association.savings.status.' + row.saving.status | translate"
+                    />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bba-table>
         </bba-card>
       }
     }
@@ -193,8 +238,14 @@ type Channel = (typeof CHANNELS)[number];
     .form-error {
       margin-top: var(--space-4);
     }
-    .link {
-      color: var(--accent-text);
+    .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .hide-sm {
+      @include bp.down(sm) {
+        display: none;
+      }
     }
   `
 })
@@ -205,6 +256,7 @@ export class MovementsPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
+  protected readonly origin = inject(OriginNav);
   protected readonly session = inject(SessionStore);
   private key = new IdempotencyKey();
 
@@ -230,6 +282,8 @@ export class MovementsPage implements OnInit {
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   /** The chosen member's balances, beside the form; null while none is chosen or they are not read. */
   protected readonly balances = signal<SavingBalances | null>(null);
+  /** The member's latest records, newest first, to check what was just entered. */
+  protected readonly recent = signal<LedgerRow[]>([]);
   private generation = 0;
 
   ngOnInit(): void {
@@ -243,19 +297,30 @@ export class MovementsPage implements OnInit {
     return `Q ${formatMoney(cents)}`;
   }
 
+  protected day(iso: string): string {
+    return formatDate(iso);
+  }
+
   private async loadBalances(): Promise<void> {
     const id = this.form.controls.memberId.value;
     const generation = ++this.generation;
     if (!id) {
       this.balances.set(null);
+      this.recent.set([]);
       return;
     }
     try {
       const ledger = await firstValueFrom(this.api.getAssociationMemberSavings({ path: { id } }));
-      if (generation === this.generation) this.balances.set(ledger.balances);
+      if (generation === this.generation) {
+        this.balances.set(ledger.balances);
+        this.recent.set(ledger.items.slice(0, RECENT));
+      }
     } catch {
       // The balances are a help beside the form: without them the form still works and the server decides.
-      if (generation === this.generation) this.balances.set(null);
+      if (generation === this.generation) {
+        this.balances.set(null);
+        this.recent.set([]);
+      }
     }
   }
 

@@ -92,19 +92,24 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
                 </tr>
               </thead>
               <tbody>
-                @for (band of rates.bands; track band.band) {
-                  <tr [attr.data-band]="band.band">
-                    <th scope="row">{{ 'association.rates.band.' + band.band | translate }}</th>
-                    <td class="num" data-testid="band-rate">
-                      @if (band.rateBps === null || band.rateBps === undefined) {
-                        <bba-status-tag tone="warning" [label]="'association.rates.undefined' | translate" />
-                      } @else {
-                        {{ percent(band.rateBps) }}
-                      }
-                    </td>
-                    <td class="hide-sm">{{ band.effectiveOn ? shown(band.effectiveOn) : '—' }}</td>
-                    <td class="hide-sm">{{ band.actReference ?? '—' }}</td>
+                @for (group of groups(); track group.key) {
+                  <tr class="group" data-testid="band-group">
+                    <th scope="colgroup" colspan="4">{{ 'association.rates.group.' + group.key | translate }}</th>
                   </tr>
+                  @for (band of group.bands; track band.band) {
+                    <tr [attr.data-band]="band.band">
+                      <th scope="row">{{ 'association.rates.band.' + band.band | translate }}</th>
+                      <td class="num" data-testid="band-rate">
+                        @if (band.rateBps === null || band.rateBps === undefined) {
+                          <bba-status-tag tone="warning" [label]="'association.rates.undefined' | translate" />
+                        } @else {
+                          {{ percent(band.rateBps) }}
+                        }
+                      </td>
+                      <td class="hide-sm">{{ band.effectiveOn ? shown(band.effectiveOn) : '—' }}</td>
+                      <td class="hide-sm">{{ band.actReference ?? '—' }}</td>
+                    </tr>
+                  }
                 }
               </tbody>
             </bba-table>
@@ -159,6 +164,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
     .date {
       flex: 0 0 14rem;
     }
+    .group th {
+      padding-block: var(--space-2);
+      background: var(--bg-sunken);
+      color: var(--text-secondary);
+      font-size: var(--font-size-caption);
+      font-weight: var(--font-weight-semibold);
+      text-align: left;
+    }
     .num {
       text-align: right;
       font-variant-numeric: tabular-nums;
@@ -181,13 +194,20 @@ export class RatesPage implements OnInit {
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
-  protected readonly at = new FormControl('', { nonNullable: true });
+  protected readonly at = new FormControl(todayInGuatemala(), { nonNullable: true });
   private generation = 0;
 
   protected readonly dateFilter = computed(() => (ISO.test(this.fecha() ?? '') ? this.fecha()! : null));
   protected readonly rates = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.rates : null;
+  });
+  /** The loan bands and, apart, the savings yield (it is not a loan rate): ASO-20. */
+  protected readonly groups = computed(() => {
+    const bands = this.rates()?.bands ?? [];
+    const loans = bands.filter((band) => band.band !== 'RENDIMIENTO_AHORRO');
+    const savings = bands.filter((band) => band.band === 'RENDIMIENTO_AHORRO');
+    return [{ key: 'loans', bands: loans }, ...(savings.length > 0 ? [{ key: 'savings', bands: savings }] : [])];
   });
   protected readonly hasUndefined = computed(() => this.rates()?.bands.some((band) => band.rateBps == null) ?? false);
 
@@ -199,7 +219,7 @@ export class RatesPage implements OnInit {
   }
 
   ngOnInit(): void {
-    this.at.setValue(this.dateFilter() ?? '', { emitEvent: false });
+    this.at.setValue(this.dateFilter() ?? todayInGuatemala(), { emitEvent: false });
     this.at.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       if (value === '' || ISO.test(value))
         void this.router.navigate([], { queryParams: { fecha: value || null }, queryParamsHandling: 'merge' });
@@ -219,7 +239,7 @@ export class RatesPage implements OnInit {
   }
 
   protected clearDate(): void {
-    this.at.setValue('', { emitEvent: false });
+    this.at.setValue(todayInGuatemala(), { emitEvent: false });
     void this.router.navigate([], { queryParams: { fecha: null }, queryParamsHandling: 'merge' });
   }
 

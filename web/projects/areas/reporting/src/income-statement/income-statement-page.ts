@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
 import type { IncomeStatementResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
@@ -14,6 +15,7 @@ import { MonthsPage } from '../shared/months-page';
 import { monthsText } from '../shared/range-text';
 import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header';
 import { figureOrDash, variationText } from '../shared/share';
+import { looseRows, rowsOfGroup } from '../shared/statement-groups';
 
 /** The sections the API computes from the others: they read as subtotals, the last one as the result. */
 const COMPUTED = new Set(['NET_SALES', 'GROSS_PROFIT', 'OPERATING_RESULT']);
@@ -28,6 +30,7 @@ const RESULT = 'RESULT_BEFORE_TAX';
 @Component({
   selector: 'bba-income-statement-page',
   imports: [
+    NgTemplateOutlet,
     ReportHeaderComponent,
     MonthsFilterComponent,
     CompareFilterComponent,
@@ -90,6 +93,8 @@ export class IncomeStatementPage extends MonthsPage {
     return monthsText(this.translate, { year: Number(from.slice(0, 4)), from: Number(from.slice(5, 7)), to: Number(to.slice(5, 7)) });
   });
   protected formatMoney = formatMoney;
+  protected readonly rowsOfGroup = rowsOfGroup;
+  protected readonly looseRows = looseRows;
   protected figure = figureOrDash;
   protected variation = variationText;
 

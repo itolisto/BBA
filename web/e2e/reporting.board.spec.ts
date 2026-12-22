@@ -91,7 +91,7 @@ test.describe('UC-REP-005 Board view of a year', () => {
       }
       await expect(table.locator('tbody tr').last()).toHaveAttribute('data-code', 'unassigned');
       const totals = page.getByTestId('totals');
-      await expect(totals).toContainText('GRAN TOTAL');
+      await expect(totals).toContainText('Total');
       await expect(totals.getByTestId('total-income')).toHaveText(money(board.regions.totals.netSales));
       await expect(totals.getByTestId('total-share')).toHaveText('100.0 %');
 

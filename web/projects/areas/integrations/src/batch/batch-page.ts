@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { DteBatchResponse, DteIssue, DteRowResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -13,6 +13,7 @@ import {
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   FiltersBarComponent,
   KeyValueComponent,
   KpiTileComponent,
@@ -93,15 +94,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     SortHeaderComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    InfoTipComponent,
     EmptyStateComponent,
     StatusTagComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'integrations.batchPage.title' | translate" [subtitle]="batch()?.fileName ?? null">
+    <bba-page-header [title]="'integrations.batchPage.title' | translate" [subtitle]="batch()?.fileName ?? null" [back]="cameFrom">
       <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'integrations.batchPage.back' | translate" (clicked)="back()" />
         @if (canRecord && bulkCount() > 0) {
           <bba-button
             variant="filled"
@@ -213,6 +214,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </div>
               <bba-table
                 data-testid="rows"
+                [stickyFirstColumn]="true"
                 [label]="'integrations.batchPage.rows' | translate"
                 [sort]="sort()"
                 [paged]="true"
@@ -248,7 +250,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <th class="wide-col" bba-sort-header="issueDate" [label]="'integrations.row.date' | translate"></th>
                     <th class="num" bba-sort-header="total" [label]="'integrations.row.total' | translate"></th>
                     <th scope="col" class="num wide-col">{{ 'integrations.row.vat' | translate }}</th>
-                    <th scope="col" class="issues-col">{{ 'integrations.row.issues' | translate }}</th>
+                    <th scope="col" class="issues-col">
+                      {{ 'integrations.row.issues' | translate }}
+                      <bba-info-tip text="integrations.row.tip.issues" [topic]="'integrations.row.issues' | translate" />
+                    </th>
                     <th scope="col" class="actions-col">
                       <span class="sr-only">{{ 'integrations.row.actions' | translate }}</span>
                     </th>
@@ -328,9 +333,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           @if (row.invoice; as invoice) {
                             <li>
                               @if (canInvoices) {
-                                <a class="link" data-testid="row-invoice" [routerLink]="['/compras/facturas', invoice.id]">{{
-                                  'integrations.row.invoice' | translate: { number: invoice.number, status: invoiceStatus(invoice.status) }
-                                }}</a>
+                                <a
+                                  class="link"
+                                  data-testid="row-invoice"
+                                  [routerLink]="['/compras/facturas', invoice.id]"
+                                  [state]="origin.from()"
+                                  >{{
+                                    'integrations.row.invoice'
+                                      | translate: { number: invoice.number, status: invoiceStatus(invoice.status) }
+                                  }}</a
+                                >
                               } @else {
                                 <span data-testid="row-invoice">{{
                                   'integrations.row.invoice' | translate: { number: invoice.number, status: invoiceStatus(invoice.status) }
@@ -352,9 +364,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           }
                           @for (order of row.orders; track order.id) {
                             <li>
-                              <a class="link" data-testid="row-order" [routerLink]="['/compras/ordenes', order.id]">{{
-                                'integrations.row.order' | translate: { number: order.number, pending: money(order.pendingAmount) }
-                              }}</a>
+                              <a
+                                class="link"
+                                data-testid="row-order"
+                                [routerLink]="['/compras/ordenes', order.id]"
+                                [state]="origin.from()"
+                                >{{
+                                  'integrations.row.order' | translate: { number: order.number, pending: money(order.pendingAmount) }
+                                }}</a
+                              >
                             </li>
                           }
                           @if (row.discardReason) {
@@ -408,6 +426,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               data-testid="row-create-supplier"
                               [routerLink]="['/socios/proveedores']"
                               [queryParams]="{ q: row.issuer.nit }"
+                              [state]="origin.from()"
                               >{{ 'integrations.row.createSupplier' | translate }}</a
                             >
                           }
@@ -523,10 +542,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       align-items: flex-start;
       gap: var(--space-1);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .supplier-link {
       font-size: var(--font-size-caption);
       white-space: nowrap;
@@ -561,10 +576,16 @@ export class BatchPage implements OnInit {
 
   private readonly api = inject(IntApi);
   private readonly router = inject(Router);
+  private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the person came from>": the list of imported files on a direct link (UX-2). */
+  protected readonly cameFrom = this.origin.back({
+    url: '/integraciones/dte-recibidos',
+    label: this.translate.instant('integrations.batches.title') as string
+  });
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
-  private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
@@ -763,10 +784,6 @@ export class BatchPage implements OnInit {
     this.navigate({ estado: null, masivo: null, alerta: null, q: null, pagina: null });
   }
 
-  protected back(): void {
-    void this.router.navigate(['/integraciones/dte-recibidos']);
-  }
-
   /** UC-INT-011: "Detalle del XML y equivalencias", where a goods line's equivalence is saved (UC-INT-012). */
   protected async openLines(row: DteRowResponse): Promise<void> {
     const batchId = this.id();
@@ -784,7 +801,7 @@ export class BatchPage implements OnInit {
 
   /** UC-INT-004: the invoice form prefilled from the row, on its own page. */
   protected record(row: DteRowResponse): void {
-    void this.router.navigate(['/integraciones/dte-recibidos', this.id(), 'filas', row.id, 'registrar']);
+    void this.router.navigate(['/integraciones/dte-recibidos', this.id(), 'filas', row.id, 'registrar'], { state: this.origin.from() });
   }
 
   /** UC-INT-006: the reason is asked (one line, up to 500), then the row is discarded with its version; the batch is read again. */

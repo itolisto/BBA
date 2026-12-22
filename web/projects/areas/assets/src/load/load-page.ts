@@ -4,7 +4,7 @@ import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import type { FixedAssetClassResponse, OpeningLoadRequest } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
-import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -72,9 +72,8 @@ const MAX_FILE_BYTES = 1024 * 1024;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'assets.load.title' | translate" [subtitle]="'assets.load.subtitle' | translate">
+    <bba-page-header [title]="'assets.load.title' | translate" [subtitle]="'assets.load.subtitle' | translate" [back]="origin">
       <div actions class="actions">
-        <bba-button variant="text" icon="arrow_back" [label]="'assets.load.back' | translate" [disabled]="saving()" (clicked)="back()" />
         <bba-button
           variant="outlined"
           icon="download"
@@ -262,6 +261,11 @@ export class LoadPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly document = inject(DOCUMENT);
+  /** "Volver a <the page that opened it>": the master (UX-2). */
+  protected readonly origin = inject(OriginNav).back({
+    url: '/activos-fijos/maestro',
+    label: this.translate.instant('assets.register.title') as string
+  });
 
   protected readonly maxBytes = MAX_FILE_BYTES;
   protected readonly maxRows = MAX_LOAD_ROWS;

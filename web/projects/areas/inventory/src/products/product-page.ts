@@ -5,9 +5,10 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { EffectiveRef, MovementResponse, ProductPurchase, ProductResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
+  InfoTipComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
@@ -63,6 +64,7 @@ const PURCHASES_SIZE = 20;
   imports: [
     PageHeaderComponent,
     BannerComponent,
+    InfoTipComponent,
     ButtonComponent,
     CardComponent,
     KeyValueComponent,
@@ -83,16 +85,12 @@ const PURCHASES_SIZE = 20;
         <bba-spinner [label]="'inventory.product.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'inventory.products.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'inventory.product.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'inventory.products.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (product(); as p) {
-          <bba-page-header [title]="p.name" [subtitle]="p.code + (p.category ? ' · ' + p.category : '')">
+          <bba-page-header [title]="p.name" [subtitle]="p.code + (p.category ? ' · ' + p.category : '')" [back]="back">
             <div meta class="meta">
               <bba-status-tag
                 data-testid="product-status"
@@ -104,7 +102,6 @@ const PURCHASES_SIZE = 20;
               }
             </div>
             <div actions class="actions" data-testid="product-actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'inventory.product.back' | translate" (clicked)="back()" />
               @if (session.can('product.update')) {
                 <bba-button
                   variant="outlined"
@@ -189,10 +186,18 @@ const PURCHASES_SIZE = 20;
                 }
               </div>
               <bba-key-value data-testid="product-data" [items]="facts()" />
+              <p class="text-secondary note-tip" data-testid="data-tip">
+                {{ 'inventory.product.dataTipLead' | translate }}
+                <bba-info-tip text="inventory.product.dataTip" [topic]="'inventory.product.data' | translate" />
+              </p>
             </bba-card>
 
             <bba-card [heading]="'inventory.product.accounts' | translate">
               <bba-key-value data-testid="product-accounts" [items]="accountItems()" />
+              <p class="text-secondary note-tip" data-testid="accounts-tip">
+                {{ 'inventory.product.accountsTipLead' | translate }}
+                <bba-info-tip text="inventory.product.accountsTip" [topic]="'inventory.product.accounts' | translate" />
+              </p>
             </bba-card>
 
             <bba-card [heading]="'inventory.product.prices' | translate">
@@ -279,9 +284,13 @@ const PURCHASES_SIZE = 20;
                           <tr>
                             <td class="cell-nowrap">{{ date(row.invoiceDate) }}</td>
                             <td class="mono cell-nowrap">
-                              <a data-testid="purchase-invoice" [routerLink]="['/compras/facturas', row.invoice.id]">{{
-                                row.invoice.number
-                              }}</a>
+                              <a
+                                class="link"
+                                data-testid="purchase-invoice"
+                                [routerLink]="['/compras/facturas', row.invoice.id]"
+                                [state]="origin.from()"
+                                >{{ row.invoice.number }}</a
+                              >
                             </td>
                             <td>
                               {{ row.supplier.name }} <span class="text-secondary mono">{{ row.supplier.nit }}</span>
@@ -409,16 +418,43 @@ const PURCHASES_SIZE = 20;
                               <td class="mono cell-nowrap">
                                 @if (costs && move.documentType === 'STOCK_OPENING' && move.documentId && move.documentNumber) {
                                   <!-- Slice 12f: an opening load and its void open the load's page (UC-INV-020, stock_cost.read). -->
-                                  <a data-testid="kardex-opening-link" [routerLink]="['/inventario/carga-inicial', move.documentId]">{{
-                                    move.documentNumber
-                                  }}</a>
+                                  <a
+                                    class="link"
+                                    data-testid="kardex-opening-link"
+                                    [routerLink]="['/inventario/carga-inicial', move.documentId]"
+                                    [state]="origin.from()"
+                                    >{{ move.documentNumber }}</a
+                                  >
                                 } @else if (
                                   canAdjustments && move.documentType === 'STOCK_ADJUSTMENT' && move.documentId && move.documentNumber
                                 ) {
                                   <!-- Slice 17-adj: an adjustment's movement opens the adjustment (UC-INV-031, stock_adjustment.read). -->
-                                  <a data-testid="kardex-adjustment-link" [routerLink]="['/inventario/ajustes', move.documentId]">{{
-                                    move.documentNumber
-                                  }}</a>
+                                  <a
+                                    class="link"
+                                    data-testid="kardex-adjustment-link"
+                                    [routerLink]="['/inventario/ajustes', move.documentId]"
+                                    [state]="origin.from()"
+                                    >{{ move.documentNumber }}</a
+                                  >
+                                } @else if (canSales && move.documentType === 'SALE' && move.documentId && move.documentNumber) {
+                                  <!-- INVENTORY-06: a sale's movement opens the sale (UC-INV-003 7b-1, sale.read). -->
+                                  <a
+                                    class="link"
+                                    data-testid="kardex-sale-link"
+                                    [routerLink]="['/ventas', move.documentId]"
+                                    [state]="origin.from()"
+                                    >{{ move.documentNumber }}</a
+                                  >
+                                } @else if (
+                                  canInvoices && move.documentType === 'SUPPLIER_INVOICE' && move.documentId && move.documentNumber
+                                ) {
+                                  <a
+                                    class="link"
+                                    data-testid="kardex-invoice-link"
+                                    [routerLink]="['/compras/facturas', move.documentId]"
+                                    [state]="origin.from()"
+                                    >{{ move.documentNumber }}</a
+                                  >
                                 } @else {
                                   {{ move.documentNumber ?? '—' }}
                                 }
@@ -477,6 +513,9 @@ const PURCHASES_SIZE = 20;
       flex-direction: column;
       align-items: flex-end;
       gap: var(--space-1);
+    }
+    .note-tip {
+      margin: var(--space-3) 0 0;
     }
     .sections {
       display: grid;
@@ -547,6 +586,14 @@ export class ProductPage implements OnInit {
 
   protected readonly costs = this.session.can('stock_cost.read');
   protected readonly canAdjustments = this.session.can('stock_adjustment.read');
+  protected readonly canSales = this.session.can('sale.read');
+  protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the user came from>": Existencias, Lista de venta, Artículos, a document; Artículos on a direct link (INVENTORY-07). */
+  protected readonly back = this.origin.back({
+    url: '/inventario/articulos',
+    label: this.translate.instant('inventory.products.title') as string
+  });
   /** "Marcar como revisado" in flight (slice 12g). */
   protected readonly clearing = signal(false);
 
@@ -678,10 +725,6 @@ export class ProductPage implements OnInit {
 
   protected date(iso: string): string {
     return formatDate(iso);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/inventario/articulos']);
   }
 
   protected async reload(): Promise<void> {

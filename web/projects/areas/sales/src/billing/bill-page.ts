@@ -1,18 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { BillLineView, BillResponse } from '@bba/api';
 import { BilApi } from '@bba/api/bil';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
   ErrorStateComponent,
+  InfoTipComponent,
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -20,8 +22,7 @@ import {
   dialogSize,
   formatDate,
   formatInstant,
-  formatMoney,
-  formatQuantity
+  formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -33,6 +34,7 @@ import {
   type ExtraStatus,
   authoredBy,
   billOpen,
+  hoursText,
   rateMoved
 } from '../billing-rules';
 import { BATCH_BILLING_ROUTE } from './batch-billing-page';
@@ -56,6 +58,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     PageHeaderComponent,
     BannerComponent,
     ButtonComponent,
+    InfoTipComponent,
+    ReasonComponent,
     CardComponent,
     KeyValueComponent,
     StatusTagComponent,
@@ -66,20 +70,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div>
-      <bba-button
-        variant="text"
-        icon="arrow_back"
-        data-testid="bill-back"
-        [label]="'sales.billing.bill.back' | translate"
-        (clicked)="back()"
-      />
-    </div>
     @switch (load().state) {
       @case ('loading') {
         <bba-spinner [label]="'sales.billing.bill.loading' | translate" />
       }
       @case ('error') {
+        <bba-page-header [title]="'sales.billing.title' | translate" [back]="backTarget" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
@@ -90,7 +86,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               'sales.billing.bill.subtitle'
                 | translate: { customer: b.customer.legalName, from: date(b.periodStart), to: date(b.periodEnd) }
             "
+            [back]="backTarget"
           >
+            <div meta class="tags">
+              <bba-status-tag data-testid="bill-status" [tone]="tone(b.status)" [label]="label('billStatus.' + b.status, b.status)" />
+            </div>
             <div actions class="actions">
               @if (canPrepare && open()) {
                 <bba-button
@@ -140,12 +140,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </div>
           </bba-page-header>
 
-          <div class="tags">
-            <bba-status-tag data-testid="bill-status" [tone]="tone(b.status)" [label]="label('billStatus.' + b.status, b.status)" />
-            @if (canReview && b.status === 'BORRADOR' && mine()) {
-              <span class="text-secondary" data-testid="review-barred">{{ 'sales.billing.bill.reviewBarred' | translate }}</span>
-            }
-          </div>
+          @if (canReview && b.status === 'BORRADOR' && mine()) {
+            <div class="barred" data-testid="review-barred"><bba-reason text="sales.billing.bill.reviewBarred" /></div>
+          }
           @if (pageError(); as failed) {
             <bba-banner tone="danger" data-testid="bill-error">{{ failed.key | translate: failed.params }}</bba-banner>
           }
@@ -165,7 +162,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <th scope="col">{{ 'sales.billing.bill.concept' | translate }}</th>
                 <th scope="col" class="num">{{ 'sales.billing.hours.contracted' | translate }}</th>
                 <th scope="col" class="num">{{ 'sales.billing.hours.verified' | translate }}</th>
-                <th scope="col" class="num">{{ 'sales.billing.hours.billable' | translate }}</th>
+                <th scope="col" class="num">
+                  {{ 'sales.billing.hours.billable' | translate
+                  }}<bba-info-tip text="sales.billing.bill.tip.billable" [topic]="'sales.billing.hours.billable' | translate" />
+                </th>
                 <th scope="col" class="num">{{ 'sales.billing.bill.rate' | translate }}</th>
                 <th scope="col" class="num">{{ 'sales.billing.bill.amount' | translate }}</th>
               </tr>
@@ -277,7 +277,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <p class="note" data-testid="bill-sale">
               {{ 'sales.billing.bill.sale' | translate }}
               @if (sale.number && canReadSales) {
-                <a class="mono link" [routerLink]="['/ventas', sale.id]">{{ sale.number }}</a>
+                <a class="mono link" [routerLink]="['/ventas', sale.id]" [state]="origin.from()">{{ sale.number }}</a>
               } @else {
                 <span class="mono">{{ sale.number ?? '—' }}</span>
               }
@@ -351,22 +351,23 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .note {
       margin: 0;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class BillPage {
   readonly id = input.required<string>();
 
   private readonly api = inject(BilApi);
-  private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page that opened the pre-invoice (the pre-invoices' list with its filters), else to its tab. Read once. */
+  protected readonly backTarget = this.origin.back({
+    url: `${BATCH_BILLING_ROUTE}?vista=pre-facturas`,
+    label: this.translate.instant('sales.billing.title') as string
+  });
 
   protected readonly canPrepare = this.session.can('billing.prepare');
   protected readonly canReview = this.session.can('billing.review');
@@ -452,19 +453,15 @@ export class BillPage {
   }
 
   protected hours(thousandths: number): string {
-    return formatQuantity(thousandths);
+    return hoursText(thousandths);
   }
 
   protected maybeHours(thousandths: number | null | undefined): string {
-    return thousandths === null || thousandths === undefined ? '—' : formatQuantity(thousandths);
+    return thousandths === null || thousandths === undefined ? '—' : hoursText(thousandths);
   }
 
   protected date(iso: string): string {
     return formatDate(iso);
-  }
-
-  protected back(): void {
-    void this.router.navigate([BATCH_BILLING_ROUTE], { queryParams: { vista: 'pre-facturas' } });
   }
 
   protected async reload(): Promise<void> {

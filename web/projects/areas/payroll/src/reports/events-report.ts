@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { type ApiError, toApiError } from '@bba/core';
+import { EventFormatter } from '@bba/widgets';
 import {
   ButtonComponent,
   DateInputComponent,
@@ -86,7 +87,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               @for (event of items(); track event.id) {
                 <tr data-testid="event-row" [attr.data-action]="event.action" [attr.data-entity]="event.entityType">
                   <td class="cell-nowrap">{{ instant(event.occurredAt) }}</td>
-                  <td>{{ event.action }}</td>
+                  <td data-testid="event-action">{{ actionLabel(event.action) }}</td>
                   <td class="hide-sm">{{ record(event) }}</td>
                   <td class="hide-sm">{{ event.actor.name ?? '—' }}</td>
                 </tr>
@@ -125,6 +126,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 export class EventsReportComponent implements OnInit {
   private readonly api = inject(BenefitApi);
   private readonly translate = inject(TranslateService);
+  private readonly events = inject(EventFormatter);
   private readonly destroy = inject(DestroyRef);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -151,6 +153,11 @@ export class EventsReportComponent implements OnInit {
   }
 
   /** The record an event is about: the employee's code the API puts in the summary, else the entity type. */
+  /** The action's Spanish name from the widgets catalogue (UX-6); a code the catalogue lacks is shown as stored. */
+  protected actionLabel(action: string): string {
+    return this.events.label(action).text;
+  }
+
   protected record(event: PayrollEventItem): string {
     const code = event.summary['employeeCode'] ?? event.summary['code'] ?? event.summary['number'];
     return typeof code === 'string' ? code : event.entityType;

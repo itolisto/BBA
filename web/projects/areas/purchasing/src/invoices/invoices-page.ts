@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { SupplierInvoiceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -193,9 +193,13 @@ const SIZE = 50;
               @for (invoice of items(); track invoice.id) {
                 <tr [attr.data-id]="invoice.id" [attr.data-number]="invoice.number">
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
-                      invoice.number
-                    }}</a>
+                    <a
+                      class="mono link"
+                      data-testid="invoice-link"
+                      [routerLink]="['/compras/facturas', invoice.id]"
+                      [state]="origin.from()"
+                      >{{ invoice.number }}</a
+                    >
                     <span class="caption text-secondary date-inline">{{ date(invoice.invoiceDate) }}</span>
                   </th>
                   <td class="cell-nowrap hide-xs">{{ date(invoice.invoiceDate) }}</td>
@@ -226,9 +230,13 @@ const SIZE = 50;
                     <!-- An invoice waiting for the authorisation of its differences has no entry yet (UC-PAY-003 A5, slice 12c). -->
                     @if (invoice.entry; as entry) {
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                          entry.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', entry.id]"
+                          [state]="origin.from()"
+                          >{{ entry.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                       }
@@ -287,10 +295,6 @@ const SIZE = 50;
       display: block;
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     /* Below xl the DTE goes under the supplier, and the order and the due date are on the invoice's page. */
     .wide-col {
       display: none;
@@ -328,6 +332,7 @@ export class InvoicesPage implements OnInit {
   private readonly suppliers = inject(SupApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
@@ -469,7 +474,7 @@ export class InvoicesPage implements OnInit {
   }
 
   protected create(): void {
-    void this.router.navigate(['/compras/facturas/nueva']);
+    void this.origin.open(this.router.createUrlTree(['/compras/facturas/nueva']));
   }
 
   private navigate(params: Record<string, string | number | null>): void {

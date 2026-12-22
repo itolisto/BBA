@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { AssociationLotPreviewResponse, AssociationLotSummaryResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, IdempotencyKey, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -28,6 +28,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { LotsSummary } from './summary-panel';
+import { formatMonth } from '../members/member-rules';
 import { LOT_CREATE, LOT_STATUSES, LOT_TONE, type LotStatus, monthOf, shiftMonth, statusOf } from './lot-rules';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; value: T };
@@ -107,9 +108,13 @@ const SIZE = 50;
                       'association.lots.month.openLot'
                         | translate: { number: open.number, status: ('association.lots.status.' + open.status | translate) }
                     }}
-                    <a class="link" data-testid="open-lot-link" [routerLink]="['/asociacion/descuentos', open.id]">{{
-                      'association.lots.month.openLotLink' | translate
-                    }}</a>
+                    <a
+                      class="link"
+                      data-testid="open-lot-link"
+                      [routerLink]="['/asociacion/descuentos', open.id]"
+                      [state]="origin.from()"
+                      >{{ 'association.lots.month.openLotLink' | translate }}</a
+                    >
                   </bba-banner>
                 }
                 @if (month.pendingExceptions.length > 0) {
@@ -118,9 +123,13 @@ const SIZE = 50;
                     @for (exception of month.pendingExceptions; track exception.id) {
                       <span class="chip mono">{{ exception.number }} · {{ exception.loanNumber }}</span>
                     }
-                    <a class="link" [routerLink]="['/asociacion/excepciones']" [queryParams]="{ estado: 'PENDIENTE' }">{{
-                      'association.lots.month.pendingExceptionsLink' | translate
-                    }}</a>
+                    <a
+                      class="link"
+                      [routerLink]="['/asociacion/excepciones']"
+                      [queryParams]="{ estado: 'PENDIENTE' }"
+                      [state]="origin.from()"
+                      >{{ 'association.lots.month.pendingExceptionsLink' | translate }}</a
+                    >
                   </bba-banner>
                 }
 
@@ -135,7 +144,7 @@ const SIZE = 50;
                   <p class="summary" data-testid="month-summary">
                     {{ 'association.lots.month.summary' | translate: { count: month.rowCount, total: money(month.expectedTotal) } }}
                   </p>
-                  <bba-table data-testid="month-rows" [label]="'association.lots.month.rowsLabel' | translate">
+                  <bba-table data-testid="month-rows" [stickyFirstColumn]="true" [label]="'association.lots.month.rowsLabel' | translate">
                     <thead>
                       <tr>
                         <th scope="col">{{ 'association.lots.fields.member' | translate }}</th>
@@ -240,6 +249,7 @@ const SIZE = 50;
             } @else {
               <bba-table
                 data-testid="lots"
+                [stickyFirstColumn]="true"
                 [label]="'association.lots.list.title' | translate"
                 [paged]="true"
                 [page]="page()"
@@ -260,9 +270,11 @@ const SIZE = 50;
                   @for (lot of shownLots(); track lot.id) {
                     <tr [attr.data-lot]="lot.number" [attr.data-status]="lot.status">
                       <th scope="row" class="cell-nowrap">
-                        <a class="link" data-testid="lot-link" [routerLink]="['/asociacion/descuentos', lot.id]">{{ lot.number }}</a>
+                        <a class="link" data-testid="lot-link" [routerLink]="['/asociacion/descuentos', lot.id]" [state]="origin.from()">{{
+                          lot.number
+                        }}</a>
                       </th>
-                      <td class="cell-nowrap">{{ lot.month }}</td>
+                      <td class="cell-nowrap">{{ monthText(lot.month) }}</td>
                       <td>
                         <bba-status-tag
                           data-testid="lot-status"
@@ -344,10 +356,6 @@ const SIZE = 50;
         flex: 1 1 100%;
       }
     }
-    .link {
-      color: var(--accent-text);
-      font-weight: var(--font-weight-semibold);
-    }
     .num {
       text-align: right;
       font-variant-numeric: tabular-nums;
@@ -373,6 +381,7 @@ export class LotsPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
   protected readonly createCode = LOT_CREATE;
 
   protected readonly preview = signal<Load<AssociationLotPreviewResponse>>({ state: 'loading' });
@@ -386,6 +395,10 @@ export class LotsPage {
   private readonly key = new IdempotencyKey();
   private previewGeneration = 0;
   private listGeneration = 0;
+
+  protected monthText(month: string): string {
+    return formatMonth(month);
+  }
 
   protected readonly month = computed(() => monthOf(this.mes()) ?? todayInGuatemala().slice(0, 7));
   protected readonly status = computed(() => statusOf(this.estado()));
@@ -540,7 +553,7 @@ export class LotsPage {
     if (done && created) {
       const lot = created as { id: string; number: string };
       this.toast.success('association.lots.issue.done', { number: lot.number });
-      void this.router.navigate(['/asociacion/descuentos', lot.id]);
+      void this.origin.open(`/asociacion/descuentos/${lot.id}`);
     } else {
       // A refusal shows in the dialog; the preview may have moved under it (a loan changed), so it is read again.
       void this.loadPreview();

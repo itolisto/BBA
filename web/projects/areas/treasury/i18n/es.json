@@ -24,11 +24,11 @@
       "entry": "Partida",
       "actions": "Acciones",
       "confirm": "Confirmar",
-      "unpaid": "Sin acreditar",
+      "unpaid": "Sin acreditar…",
       "voidConfirmation": "Anular confirmación",
       "confirmTitle": "Confirmar depósito",
       "unpaidTitle": "Depósito sin acreditar",
-      "unpaidNote": "El banco no acreditó el depósito: los Q {{amount}} completos son un faltante.",
+      "unpaidNote": "El banco no acreditó el depósito: los Q {{amount}} completos quedan como faltante, a cargo del cajero o de la empresa según se indique, y el depósito deja de estar en tránsito.",
       "deposit": "Depósito en tránsito",
       "noneInTransit": "No hay depósitos en tránsito.",
       "bankAccount": "Cuenta bancaria acreditada",
@@ -56,7 +56,31 @@
         "warning": "Si la confirmación se hizo desde una línea, la línea queda conciliada con la partida anulada hasta que se quite la conciliación.",
         "confirm": "Anular confirmación",
         "done": "Confirmación del depósito {{slip}} anulada; el depósito vuelve a estar en tránsito."
-      }
+      },
+      "columns": {
+        "date": "Fecha",
+        "account": "Cuenta"
+      },
+      "rowActions": "Más acciones del depósito {{slip}}",
+      "tip": {
+        "confirm": "Necesita la línea de crédito del banco en un estado de cuenta importado: se confirma con esa línea."
+      },
+      "unpaidPartial": "Si el banco acreditó una parte, no use esta opción: use Confirmar con la línea del estado de cuenta y la diferencia se registra con su motivo.",
+      "importStatement": "Importar estado de cuenta",
+      "bearerHint": {
+        "CASHIER": "Queda por cobrar al cajero en «Faltantes de caja por cobrar a cajeros».",
+        "COMPANY": "Es una pérdida de la empresa en «Diferencias de caja»."
+      },
+      "block": {
+        "deposit": "Elija el depósito en tránsito.",
+        "noLines": "No hay una línea de crédito pendiente: importe el estado de cuenta del banco.",
+        "line": "Elija la línea del estado de cuenta.",
+        "window": "La línea es anterior al depósito o posterior a hoy: no se puede confirmar con ella.",
+        "reason": "Falta el motivo de la diferencia.",
+        "bearer": "Elija quién asume el faltante.",
+        "pair": "La línea debe ser exactamente la suma de los dos depósitos."
+      },
+      "moreActions": "Más"
     },
     "menu": {
       "bankAccounts": "Tesorería · Posición bancaria",
@@ -87,13 +111,15 @@
     "fields": {
       "name": "Nombre",
       "bankName": "Banco",
-      "bankCode": "Banco de la lista",
       "accountType": "Tipo",
       "accountNumber": "Número de cuenta",
       "currency": "Moneda",
       "ledgerAccount": "Cuenta contable",
       "state": "Estado",
-      "balance": "Saldo"
+      "balance": "Saldo",
+      "otherBank": "Otro banco…",
+      "otherBankName": "Nombre del banco",
+      "balanceTip": "Lo que dice el libro para la cuenta contable de este banco, de enero a fin de este mes. El saldo del banco se compara en la conciliación."
     },
     "fieldErrors": {
       "accountNumber": {
@@ -123,10 +149,10 @@
       "emptyBody": "Registre la primera con «Nueva cuenta bancaria».",
       "emptyBodyReader": "Cuando finanzas registre una cuenta bancaria, aparecerá aquí.",
       "count": "{{count}} cuentas bancarias",
-      "countFiltered": "{{count}} coinciden"
+      "countFiltered": "{{count}} coinciden",
+      "countOne": "1 cuenta bancaria"
     },
     "page": {
-      "back": "Cuentas bancarias",
       "loading": "Cargando la cuenta bancaria…",
       "edit": "Editar",
       "deactivate": "Desactivar",
@@ -156,7 +182,7 @@
         "deactivated": "Se desactivó la cuenta bancaria.",
         "activated": "Se activó la cuenta bancaria."
       },
-      "balance": "Saldo al cierre de {{month}}",
+      "balance": "Saldo a hoy",
       "movements": "Últimos movimientos bancarios",
       "noMovements": "Todavía no hay movimientos registrados en esta cuenta.",
       "allMovements": "Ver todos los movimientos de la cuenta",
@@ -171,7 +197,7 @@
       "nameHint": "Cómo la llaman en la empresa, por ejemplo «BI Monetaria principal».",
       "numberHint": "Dígitos, espacios y guiones, como lo imprime el banco.",
       "numberShape": "Escriba solo dígitos, con espacios o guiones entre ellos.",
-      "ledgerHint": "Una cuenta de detalle activa del activo, que ninguna otra cuenta bancaria activa use.",
+      "ledgerHint": "La cuenta del catálogo que lleva el saldo de este banco.",
       "accountsFailed": "No se pudo cargar el catálogo de cuentas.",
       "retry": "Reintentar",
       "noAccountRead": "Elegir la cuenta contable requiere permiso para ver el catálogo de cuentas.",
@@ -182,12 +208,18 @@
       "save": "Guardar",
       "created": "Se creó la cuenta bancaria.",
       "saved": "Se guardó la cuenta bancaria.",
-      "ledgerLocked": "La cuenta ya tiene movimientos, pagos a proveedores, ventas de contado, cobros, depósitos de caja, liquidaciones de tarjetas o estados de cuenta: su cuenta contable no se puede cambiar."
+      "ledgerLocked": "La cuenta ya tiene movimientos, pagos a proveedores, ventas de contado, cobros, depósitos de caja, liquidaciones de tarjetas o estados de cuenta: su cuenta contable no se puede cambiar.",
+      "currencyHint": "Solo quetzales: la moneda no se cambia.",
+      "block": {
+        "pick": "Elija primero el documento que corresponde a la línea.",
+        "reason": "Escriba el motivo: queda en la bitácora.",
+        "reference": "Escriba la referencia del depósito."
+      }
     },
     "movementKind": {
       "DEPOSITO": "Depósito",
-      "NOTA_CREDITO_BANCARIA": "Nota de crédito bancaria",
-      "NOTA_DEBITO_BANCARIA": "Nota de débito bancaria",
+      "NOTA_CREDITO_BANCARIA": "Crédito del banco",
+      "NOTA_DEBITO_BANCARIA": "Cargo del banco",
       "TRANSFERENCIA": "Transferencia entre cuentas propias"
     },
     "movementStatus": {
@@ -420,7 +452,8 @@
       "emptyTitle": "Todavía no hay estados de cuenta",
       "emptyBody": "Importe el primero con «Importar estado de cuenta».",
       "emptyBodyReader": "Cuando tesorería importe un estado de cuenta, aparecerá aquí.",
-      "total": "{{count}} estados de cuenta"
+      "total": "{{count}} estados de cuenta",
+      "totalOne": "1 estado de cuenta"
     },
     "statement": {
       "lot": "lote",
@@ -433,7 +466,6 @@
       "bookBalance": "Saldo según libros",
       "opening": "Saldo inicial",
       "linesTotal": "Movimientos del banco",
-      "linesCaption": "{{count}} líneas, {{pending}} pendientes",
       "closing": "Saldo final según el banco",
       "computed": "Saldo final según las líneas",
       "lastBalance": "Último saldo del banco: Q {{amount}}",
@@ -446,13 +478,21 @@
       "description": "Descripción",
       "entry": "Partida",
       "reference": "Referencia",
-      "balance": "Saldo"
+      "balance": "Saldo",
+      "linesOne": "línea",
+      "linesMany": "líneas",
+      "pendingOne": "pendiente",
+      "pendingMany": "pendientes",
+      "tip": {
+        "computed": "Saldo inicial más los movimientos del mes. Debe coincidir con el saldo final que imprime el banco.",
+        "outstandingBook": "Partidas que ya están en sus libros pero el banco aún no refleja: por ejemplo depósitos en tránsito y cheques o pagos en circulación.",
+        "outstandingBank": "Movimientos que el banco ya hizo y aún no tienen partida en sus libros: comisiones, intereses o créditos por registrar."
+      }
     },
     "statementPage": {
       "loading": "Cargando el estado de cuenta…",
-      "back": "Conciliación bancaria",
       "title": "Conciliación {{account}} · {{period}}",
-      "report": "Estado de conciliación",
+      "report": "Reporte de conciliación",
       "close": "Cerrar conciliación",
       "importMore": "Importar más líneas",
       "discardAll": {
@@ -563,7 +603,19 @@
       "returnRecorded": "Se registró el cheque devuelto del cobro {{number}} con la partida {{entry}} y se concilió con la línea.",
       "recordRefund": "Registrar reintegro de anticipo",
       "recordRefundOf": "Registrar reintegro de anticipo con la línea del {{date}} por Q {{amount}}",
-      "refundRecorded": "Reintegro {{number}} registrado y conciliado con la línea; partida {{entry}}."
+      "refundRecorded": "Reintegro {{number}} registrado y conciliado con la línea; partida {{entry}}.",
+      "closeBlocked": "Cierre primero la conciliación del mes anterior.",
+      "bridge": {
+        "title": "Cómo cuadra el mes",
+        "lastBalance": "Último saldo del banco",
+        "noBalance": "Aún no hay saldo del banco con qué comparar: importe el estado de cuenta con su saldo o escríbalo al cerrar.",
+        "ok": "Cuadra: el saldo según libros ajustado es igual al saldo del banco.",
+        "difference": "No cuadra: hay una diferencia de Q {{amount}} entre el saldo según libros ajustado y el del banco.",
+        "tip": "Saldo según libros, menos lo que está en libros y no en el banco, más lo que está en el banco y no en libros. Debe ser igual al saldo del banco."
+      },
+      "tip": {
+        "suggest": "Propone parejas línea–partida por referencia, o por el mismo monto en fechas cercanas. Usted confirma cada pareja."
+      }
     },
     "closeDialog": {
       "title": "Cerrar la conciliación de {{period}}",
@@ -579,7 +631,7 @@
       "linesOk": "El saldo inicial más las líneas da este saldo.",
       "bookDifference": "El saldo según libros ajustado difiere en Q {{difference}} de este saldo.",
       "bookOk": "El saldo según libros ajustado da este saldo.",
-      "outstandingNote": "Las {{lines}} líneas pendientes y las partidas sin conciliar quedarán como partidas en tránsito del mes.",
+      "outstandingNote": "Líneas pendientes: {{lines}}. Esas y las partidas sin conciliar quedarán como partidas en tránsito del mes.",
       "lockNote": "Al cerrar, las partidas conciliadas ya no se pueden anular hasta que otra persona reabra el mes.",
       "confirm": "Cerrar conciliación",
       "closed": "Se cerró la conciliación de {{period}}."
@@ -614,7 +666,8 @@
       "save": "Registrar",
       "recorded": "Se registró la liquidación {{number}}.",
       "lineDate": "Fecha de la línea",
-      "lineAmount": "Neto (monto de la línea)"
+      "lineAmount": "Neto (monto de la línea)",
+      "feeTip": "Lo que cobró el procesador: monto bruto menos el IVA retenido y menos el neto que el banco acreditó."
     },
     "settlements": {
       "title": "Liquidaciones de tarjetas",
@@ -626,7 +679,12 @@
       "status": "Estado",
       "loading": "Cargando las liquidaciones…",
       "emptyTitle": "Todavía no hay liquidaciones de tarjetas",
-      "emptyBody": "Se registran desde la línea del depósito del procesador en Conciliación bancaria."
+      "emptyBody": "Se registran desde la línea del depósito del procesador en Conciliación bancaria.",
+      "openLedger": "Ver libro mayor",
+      "goReconciliation": "Ir a Conciliación bancaria",
+      "tip": {
+        "pending": "Ventas con tarjeta que el procesador aún no deposita: el saldo de la cuenta de tarjetas por cobrar. Baja cuando se registra la liquidación."
+      }
     },
     "settlementPage": {
       "loading": "Cargando la liquidación…",
@@ -732,13 +790,14 @@
       "fieldError": "Revise los datos: {{error}} ({{field}}).",
       "emptyFile": "El archivo no tiene filas.",
       "unreadable": "No se pudo leer el archivo.",
-      "column": "Columna {{n}}"
+      "column": "Columna {{n}}",
+      "afterFile": "Después de elegir el archivo podrá indicar las columnas, el formato de fecha y el separador decimal."
     },
     "report": {
-      "title": "Estado de conciliación bancaria",
+      "title": "Reporte de conciliación",
       "csv": "Descargar CSV",
       "pick": "Elija la cuenta bancaria y el mes.",
-      "loading": "Cargando el estado de conciliación…",
+      "loading": "Cargando el reporte de conciliación…",
       "missing": "No hay estado de cuenta de ese mes para la cuenta",
       "missingBody": "Importe el estado de cuenta del mes en Conciliación bancaria.",
       "closedBy": "Conciliado el {{when}} por {{who}}",
@@ -756,7 +815,8 @@
       "formatNote": "Formato provisional: el contador confirmará si los auditores piden otro (firmas, numeración u orden).",
       "offset": "Partidas compensadas sin línea del banco",
       "offsetNote": "Partidas en libros conciliadas entre sí, sin una línea del banco, porque suman cero (un depósito y su corrección, un cheque y su devolución). No cambian el saldo ni los grupos de arriba.",
-      "offsetMatch": "Compensación {{n}}"
+      "offsetMatch": "Compensación {{n}}",
+      "lead": "El reporte firmado del mes: saldos, partidas en tránsito y diferencias."
     },
     "lineCorrection": {
       "title": "Corregir depósito de caja",
@@ -861,7 +921,7 @@
       "dialog": {
         "newTitle": "Nuevo rubro",
         "editTitle": "Editar rubro {{name}}",
-        "codeHint": "Letras mayúsculas, números y guion bajo, de 2 a 30 caracteres; no cambia después",
+        "codeHint": "Se propone a partir del nombre; puede cambiarlo antes de guardar. Después no cambia.",
         "codeShape": "El código lleva letras mayúsculas, números y guion bajo, empieza con una letra y tiene de 2 a 30 caracteres",
         "activeHint": "Un rubro inactivo no se asigna a más cuentas y conserva las que ya tiene",
         "conflict": "Otra persona cambió este rubro mientras lo editaba. Revise los valores y guarde de nuevo.",
@@ -885,19 +945,23 @@
         "onlyOwn": "Con rubro propio",
         "onlyMissing": "Sin clasificar",
         "expandAll": "Desplegar todo",
-        "collapseAll": "Plegar todo",
+        "collapseAll": "Contraer todo",
         "missing": "{{count}} cuentas de movimiento no tienen rubro: su efectivo aparece en \"Sin clasificar\" del estado de flujo de efectivo.",
         "showMissing": "Ver las que faltan",
         "cash": "Efectivo",
         "unclassified": "Sin clasificar",
-        "inheritedFrom": "de {{code}}",
+        "inheritedFrom": "heredado de {{from}}",
         "assign": "Asignar rubro",
         "change": "Cambiar",
         "clear": "Quitar",
         "assigned": "Rubro asignado",
         "cleared": "Rubro quitado",
         "clearTitle": "¿Quitar el rubro de la cuenta {{code}}?",
-        "clearMessage": "La cuenta {{code}} {{name}} dejará de tener rubro propio: tomará el de su cuenta superior, si lo tiene, y los estados de flujo de efectivo de todos los períodos se calcularán de nuevo."
+        "clearMessage": "La cuenta {{code}} {{name}} dejará de tener rubro propio: tomará el de su cuenta superior, si lo tiene, y los estados de flujo de efectivo de todos los períodos se calcularán de nuevo.",
+        "inheritedTopic": "Rubro heredado",
+        "tip": {
+          "inherited": "Las cuentas sin rubro propio toman el de su grupo; asígnele uno para cambiarlo solo aquí."
+        }
       },
       "assign": {
         "title": "Asignar rubro",
@@ -928,7 +992,7 @@
     },
     "tray": {
       "title": "Bandeja de Tesorería",
-      "subtitle": "Pagos y cobros de un periodo; cada documento se registra en su propia página.",
+      "subtitle": "Todos los pagos y cobros del periodo; ábralos para registrar o anular.",
       "kind": "Tipo",
       "allKinds": "Todos los tipos",
       "bankAccount": "Cuenta bancaria",
@@ -1021,6 +1085,15 @@
         "10": "Oct",
         "11": "Nov",
         "12": "Dic"
+      },
+      "lightNoReserve": "Sin reserva mínima definida",
+      "defineReserve": "Definir la reserva mínima",
+      "tip": {
+        "collectionPct": "Qué parte de los cobros esperados supone la proyección que llega. 100 % es todo lo esperado; baje el porcentaje para ver un caso más prudente.",
+        "paymentPct": "Qué parte de los pagos esperados supone la proyección que sale. 100 % es todo lo comprometido; suba el porcentaje para ver un caso con más egresos.",
+        "lowest": "El menor de los saldos finales de la proyección: el momento en que la caja estaría más ajustada.",
+        "light": "Verde: el saldo más bajo queda sobre la reserva mínima. Amarillo: queda bajo la reserva. Rojo: la caja se vuelve negativa. Sin reserva definida no se puede calificar.",
+        "closing": "Caja y bancos al inicio del periodo más el flujo neto del periodo (entradas menos salidas)."
       }
     },
     "light": {
@@ -1144,7 +1217,6 @@
     },
     "fundPage": {
       "loading": "Cargando el fondo…",
-      "back": "Fondos",
       "closedNote": "Este fondo está cerrado y no puede volver a abrirse.",
       "newVoucher": "Nuevo comprobante",
       "replenish": "Reponer",
@@ -1179,6 +1251,13 @@
           "warning": "Cerrar es definitivo: un fondo cerrado no vuelve a abrirse.",
           "confirm": "Cerrar fondo"
         }
+      },
+      "notCustodian": "Solo el custodio del fondo registra sus comprobantes: lo hace {{custodian}}.",
+      "voucherAmount": "Monto",
+      "tip": {
+        "balance": "Lo contabilizado hoy en la cuenta de caja del fondo.",
+        "open": "Comprobantes ya registrados por el custodio que aún no se reponen con un informe de gastos.",
+        "lacks": "Monto autorizado menos saldo en libros: lo que «Restituir» paga al custodio."
       }
     }
   }

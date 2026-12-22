@@ -4,13 +4,14 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { AssociationExceptionResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -50,6 +51,7 @@ export const exceptionStatusOf = (value: string | null | undefined): ExceptionSt
     ErrorStateComponent,
     FiltersBarComponent,
     PageHeaderComponent,
+    ReasonComponent,
     SelectComponent,
     SpinnerComponent,
     StatusTagComponent,
@@ -70,6 +72,9 @@ export const exceptionStatusOf = (value: string | null | undefined): ExceptionSt
         [emptyLabel]="'association.lots.list.allStatuses' | translate"
       />
     </bba-filters-bar>
+    @if (pendingBarred()) {
+      <bba-reason data-testid="decide-barred" text="association.exceptions.barred" />
+    }
     @if (conflict()) {
       <bba-banner tone="warning" data-testid="exceptions-conflict">{{ 'association.exceptions.conflict' | translate }}</bba-banner>
     }
@@ -96,6 +101,7 @@ export const exceptionStatusOf = (value: string | null | undefined): ExceptionSt
         } @else {
           <bba-table
             data-testid="exceptions-queue"
+            [stickyFirstColumn]="true"
             [label]="'association.exceptions.title' | translate"
             [paged]="true"
             [page]="page()"
@@ -108,25 +114,42 @@ export const exceptionStatusOf = (value: string | null | undefined): ExceptionSt
                 <th scope="col">{{ 'association.lots.fields.loan' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'association.lots.fields.instalment' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'association.lots.fields.dueOn' | translate }}</th>
-                <th scope="col" class="num">{{ 'association.collections.exception.amountShort' | translate }}</th>
+                <th scope="col" class="num">{{ 'association.exceptions.pays' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'association.collections.exception.reason' | translate }}</th>
                 <th scope="col">{{ 'association.lots.fields.status' | translate }}</th>
-                <th scope="col">{{ 'association.disbursements.fields.actions' | translate }}</th>
+                @if (mayDecide()) {
+                  <th scope="col">{{ 'association.disbursements.fields.actions' | translate }}</th>
+                }
               </tr>
             </thead>
             <tbody>
               @for (item of items(); track item.id) {
                 <tr [attr.data-exception]="item.number" [attr.data-status]="item.status">
-                  <th scope="row" class="mono cell-nowrap">{{ item.number }}</th>
+                  <th scope="row" class="cell-nowrap">
+                    <a
+                      class="link mono"
+                      data-testid="exception-link"
+                      [routerLink]="['/asociacion/solicitudes', item.loanId]"
+                      fragment="sec-collections"
+                      [state]="origin.from()"
+                      >{{ item.number }}</a
+                    >
+                  </th>
                   <td>
-                    <a class="link mono" data-testid="exception-loan" [routerLink]="['/asociacion/solicitudes', item.loanId]">{{
-                      item.loanNumber
-                    }}</a>
+                    <a
+                      class="link mono"
+                      data-testid="exception-loan"
+                      [routerLink]="['/asociacion/solicitudes', item.loanId]"
+                      [state]="origin.from()"
+                      >{{ item.loanNumber }}</a
+                    >
                     <div class="text-secondary">{{ item.memberName }}</div>
                   </td>
                   <td class="hide-sm">{{ item.instalment }}</td>
                   <td class="hide-sm cell-nowrap">{{ day(item.dueOn) }}</td>
-                  <td class="num cell-nowrap">Q {{ money(item.amount) }} / Q {{ money(item.planned) }}</td>
+                  <td class="num cell-nowrap">
+                    {{ 'association.exceptions.paysOf' | translate: { amount: money(item.amount), planned: money(item.planned) } }}
+                  </td>
                   <td class="hide-sm">{{ 'association.collections.exception.reasons.' + item.reason | translate }}</td>
                   <td>
                     <bba-status-tag
@@ -140,28 +163,30 @@ export const exceptionStatusOf = (value: string | null | undefined): ExceptionSt
                       </div>
                     }
                   </td>
-                  <td>
-                    <div class="actions">
-                      @if (item.status === 'PENDIENTE' && mayDecide()) {
-                        <bba-button
-                          variant="filled"
-                          icon="check"
-                          data-testid="decide"
-                          [label]="'association.collections.decide.open' | translate"
-                          (clicked)="decide(item)"
-                        />
-                      }
-                      @if (item.status === 'AUTORIZADA' && mayDecide()) {
-                        <bba-button
-                          variant="outlined"
-                          icon="block"
-                          data-testid="revoke"
-                          [label]="'association.collections.revoke.open' | translate"
-                          (clicked)="revoke(item)"
-                        />
-                      }
-                    </div>
-                  </td>
+                  @if (mayDecide()) {
+                    <td>
+                      <div class="actions">
+                        @if (item.status === 'PENDIENTE') {
+                          <bba-button
+                            variant="filled"
+                            icon="check"
+                            data-testid="decide"
+                            [label]="'association.collections.decide.open' | translate"
+                            (clicked)="decide(item)"
+                          />
+                        }
+                        @if (item.status === 'AUTORIZADA') {
+                          <bba-button
+                            variant="outlined"
+                            icon="block"
+                            data-testid="revoke"
+                            [label]="'association.collections.revoke.open' | translate"
+                            (clicked)="revoke(item)"
+                          />
+                        }
+                      </div>
+                    </td>
+                  }
                 </tr>
               }
             </tbody>
@@ -188,10 +213,6 @@ export const exceptionStatusOf = (value: string | null | undefined): ExceptionSt
       flex-wrap: wrap;
       gap: var(--space-2);
     }
-    .link {
-      color: var(--accent-text);
-      font-weight: var(--font-weight-semibold);
-    }
     .num {
       text-align: right;
       font-variant-numeric: tabular-nums;
@@ -212,6 +233,7 @@ export class ExceptionsPage {
   private readonly translate = inject(TranslateService);
   private readonly actions = inject(ExceptionActions);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly conflict = signal(false);
@@ -225,6 +247,8 @@ export class ExceptionsPage {
   protected readonly status = computed(() => exceptionStatusOf(this.estado()));
   protected readonly page = computed(() => Math.max(1, Number(this.pagina()) || 1));
   protected readonly mayDecide = computed(() => mayDecideExceptions((code) => this.session.can(code)));
+  /** Someone who cannot decide, with a decision waiting: the queue says why it offers no action. */
+  protected readonly pendingBarred = computed(() => !this.mayDecide() && this.items().some((item) => item.status === 'PENDIENTE'));
   protected readonly items = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.items : [];

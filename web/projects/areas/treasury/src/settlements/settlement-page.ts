@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { CardSettlementResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -12,6 +12,7 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   ToastService,
@@ -46,6 +47,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    ReasonComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,21 +57,20 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'treasury.settlementPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'treasury.settlements.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'treasury.settlementPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'treasury.settlements.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (settlement(); as c) {
-          <bba-page-header [title]="c.processor + ' ' + c.processorReference" [subtitle]="c.bankAccount.name + ' · ' + date(c.date)">
+          <bba-page-header
+            [title]="c.processor + ' ' + c.processorReference"
+            [subtitle]="c.bankAccount.name + ' · ' + date(c.date)"
+            [back]="back"
+          >
             <div meta>
               <bba-status-tag data-testid="settlement-status" [tone]="tone()" [label]="label('settlementStatus.' + c.status, c.status)" />
             </div>
             <div actions class="header-actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'treasury.settlementPage.back' | translate" (clicked)="back()" />
               @if (canVoid && c.status === 'REGISTRADA') {
                 <bba-button
                   variant="outlined"
@@ -85,9 +86,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           </bba-page-header>
           @if (canVoid && c.status === 'REGISTRADA' && recordedByMe()) {
             <!-- UC-TRE-017 (BR-APR-007): whoever recorded the settlement cannot void it. -->
-            <p class="text-secondary text-caption barred" data-testid="void-barred">
-              {{ 'treasury.settlementPage.voidBarred' | translate }}
-            </p>
+            <bba-reason data-testid="void-barred" text="treasury.settlementPage.voidBarred" />
           }
           @if (c.status === 'ANULADA') {
             <bba-banner tone="info" data-testid="voided-note">{{ 'treasury.settlementPage.voidedNote' | translate }}</bba-banner>
@@ -103,9 +102,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt class="text-caption">{{ 'treasury.settlement.entry' | translate }}</dt>
                   <dd>
                     @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', c.entry.id]">{{
-                        c.entry.number
-                      }}</a>
+                      <a
+                        class="mono link"
+                        data-testid="entry-link"
+                        [routerLink]="['/contabilidad/partidas', c.entry.id]"
+                        [state]="origin.from()"
+                        >{{ c.entry.number }}</a
+                      >
                     } @else {
                       <span class="mono" data-testid="entry-number">{{ c.entry.number }}</span>
                     }
@@ -120,9 +123,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'treasury.movementPage.reversal' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                          reversal.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="reversal-link"
+                          [routerLink]="['/contabilidad/partidas', reversal.id]"
+                          [state]="origin.from()"
+                          >{{ reversal.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
                       }
@@ -134,9 +141,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </bba-card>
             <bba-card [heading]="'treasury.settlementPage.reconciliation' | translate">
               <div class="stack">
-                <a class="link" data-testid="statement-line-link" [routerLink]="['/tesoreria/conciliacion', c.statementLine.statementId]">{{
-                  'treasury.settlementPage.openLine' | translate
-                }}</a>
+                <a
+                  class="link"
+                  data-testid="statement-line-link"
+                  [routerLink]="['/tesoreria/conciliacion', c.statementLine.statementId]"
+                  [state]="origin.from()"
+                  >{{ 'treasury.settlementPage.openLine' | translate }}</a
+                >
                 @if (c.match; as match) {
                   <span data-testid="settlement-match">{{
                     'treasury.settlementPage.matchedIn' | translate: { period: period(match) }
@@ -165,7 +176,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       flex-direction: column;
       gap: var(--space-4);
     }
-    .barred,
     .note,
     .trail {
       margin: 0;
@@ -194,10 +204,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       flex-direction: column;
       gap: var(--space-2);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class SettlementPage {
@@ -207,8 +213,13 @@ export class SettlementPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the person came from>", the settlements list on a direct link (UX-2). */
+  protected readonly back = this.origin.back({
+    url: '/tesoreria/liquidaciones',
+    label: this.translate.instant('treasury.settlements.title') as string
+  });
 
   protected readonly canVoid = this.session.can('bank_movement.void');
   protected readonly canJournal = this.session.can('journal.read');
@@ -278,10 +289,6 @@ export class SettlementPage {
 
   protected instant(iso: string): string {
     return formatInstant(iso);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/tesoreria/liquidaciones']);
   }
 
   protected async reload(): Promise<void> {

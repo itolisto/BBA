@@ -249,7 +249,10 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals("PENDIENTE_PAGO", row["status"])
         assertEquals(discount.toString(), row["discount_date"].toString())
         assertEquals("Anticipo extraordinario de sueldo", row["purpose"])
-        assertTrue(row["number"].toString().matches(Regex("^ANT-${c.today().year}-\\d{6}$")))
+        // BR-NUM-004: a salary advance is an employee's, so it takes the series AEM.
+        assertTrue(row["number"].toString().matches(Regex("^AEM-${c.today().year}-\\d{6}$")))
+        assertEquals(1L, c.counter("AEM"))
+        assertNull(c.counter("ANT"))
         assertEquals(1, c.query("SELECT 1 FROM supplier_payment_line WHERE payment_id = ?::uuid", payment).size)
         // Both events in the one transaction, by the preparer.
         assertEquals(c.idOf(a.treasurer).toString(), a.audit(advance, "advance.create").single()["actor_id"].toString())

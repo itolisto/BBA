@@ -21,7 +21,7 @@ test('TC-AUTH-016-06 copy a profile on screen', async ({ page }) => {
   const card = page.locator(`bba-card[data-profile="${code}"]`);
   try {
     await expect(card).toContainText('Personalizado');
-    await expect(card).toContainText('Bitácora');
+    await expect(page.locator(`td[data-profile="${code}"][data-resource="audit"]`)).toContainText('Ver');
   } finally {
     await card.getByTestId('deactivate-profile').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Desactivar' }).click();
@@ -48,7 +48,7 @@ test('TC-AUTH-017-07 edit a copy on screen', async ({ page }) => {
     // AUDITOR (the source) reads customers and cannot create them; the administrator holds both, so "Crear" can be ticked.
     await customers.getByLabel('Crear', { exact: true }).check();
     await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
-    await expect(card.locator('.group').filter({ hasText: 'Clientes' })).toContainText('Crear');
+    await expect(page.locator(`td[data-profile="${code}"][data-resource="customer"]`)).toContainText('Crear');
   } finally {
     await card.getByTestId('deactivate-profile').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Desactivar' }).click();

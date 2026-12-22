@@ -59,7 +59,7 @@ test.describe('UC-AST-011 and UC-SAL-003 A14: the sale of a fixed asset', () => 
       await page.goto(`/activos-fijos/maestro/${asset.id}`);
       await page.getByTestId('authorise-sale').click();
       const dialog = page.getByRole('dialog');
-      await expect(dialog).toContainText(`Autorizar la venta de ${asset.code}`);
+      await expect(dialog).toContainText(`Solicitar autorización de venta de ${asset.code}`);
       await dialog.getByTestId('movement-price').getByRole('textbox').fill('4500');
       await dialog.getByTestId('movement-reason').getByRole('textbox').fill('Prueba e2e: equipo de reemplazo');
       await dialog.getByTestId('movement-save').click();
@@ -79,7 +79,7 @@ test.describe('UC-AST-011 and UC-SAL-003 A14: the sale of a fixed asset', () => 
       await expect(page.getByTestId('sale-authorisation')).toContainText('4,500.00');
       await expect(page.getByTestId('authorise-sale')).toHaveCount(0);
       await expect(page.getByTestId('cancel-sale').locator('button')).toBeDisabled();
-      await expect(page.getByTestId('cancel-sale-barred')).toHaveText('Usted solicitó esta autorización: debe cancelarla otra persona.');
+      await expect(page.getByTestId('cancel-sale-barred')).toContainText('Usted solicitó esta autorización: debe cancelarla otra persona.');
 
       // The invoice of fixed assets: the price starts at the authorised minimum; below it the page refuses before sending.
       await page.goto('/ventas/activos-fijos');
@@ -130,7 +130,7 @@ test.describe('UC-AST-016 Cancel an approved sale authorisation nobody used', ()
       const ownRow = page.locator(`[data-testid="movement-row"][data-code="${approved.code}"]`);
       await expect(ownRow.getByTestId('movement-sale-price')).toContainText('4,500.00');
       await expect(ownRow.getByTestId('cancel-sale').locator('button')).toBeDisabled();
-      await expect(ownRow.getByTestId('cancel-barred')).toHaveText('Usted solicitó esta autorización: debe cancelarla otra persona.');
+      await expect(ownRow.getByTestId('cancel-barred')).toContainText('Usted solicitó esta autorización: debe cancelarla otra persona.');
 
       // The finance manager cancels it with a reason.
       await finance.goto('/activos-fijos/movimientos/historial?tipo=VENTA');

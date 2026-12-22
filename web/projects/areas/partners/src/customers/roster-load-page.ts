@@ -4,7 +4,7 @@ import { FormControl, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { CustomerBatchResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
-import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { IdempotencyKey, OriginNav, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -12,6 +12,7 @@ import {
   FieldComponent,
   FileUploadComponent,
   PageHeaderComponent,
+  ReasonComponent,
   TableComponent,
   decodeBytes,
   formatCount,
@@ -45,15 +46,15 @@ type Chosen =
     FieldComponent,
     FileUploadComponent,
     BannerComponent,
+    ReasonComponent,
     TableComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'partners.roster.title' | translate" [subtitle]="'partners.roster.subtitle' | translate">
+    <bba-page-header [title]="'partners.roster.title' | translate" [subtitle]="'partners.roster.subtitle' | translate" [back]="backTo">
       <div actions>
         <bba-button variant="text" icon="download" [label]="'partners.roster.template' | translate" (clicked)="downloadTemplate()" />
-        <bba-button variant="text" icon="arrow_back" [label]="'partners.batches.back' | translate" (clicked)="back()" />
       </div>
     </bba-page-header>
     <bba-card>
@@ -113,6 +114,7 @@ type Chosen =
       </bba-card>
     }
     <div class="actions">
+      <bba-reason data-testid="send-reason" [text]="blockReason()" />
       <bba-button
         data-testid="send-roster"
         variant="filled"
@@ -148,8 +150,14 @@ type Chosen =
 export class RosterLoadPage {
   private readonly api = inject(CliApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly translate = inject(TranslateService);
   private readonly document = inject(DOCUMENT);
+  /** UX-2: back to the page the roster load was opened from, else the batches tab. */
+  protected readonly backTo = this.origin.back({
+    url: '/socios/clientes/aprobaciones/lotes',
+    label: this.translate.instant('partners.customers.tray.title') as string
+  });
 
   protected readonly labelLength = LABEL_LENGTH;
   protected readonly maxRows = MAX_ROWS;
@@ -173,6 +181,14 @@ export class RosterLoadPage {
   protected readonly sendable = computed(
     () => !this.saving() && this.labelValue().trim() !== '' && this.rows().length > 0 && this.rows().every((row) => row.issues.length === 0)
   );
+
+  /** UX-1: why "Cargar" is disabled, in the order the person fixes it. */
+  protected readonly blockReason = computed(() => {
+    if (this.saving() || this.sendable()) return null;
+    if (this.labelValue().trim() === '') return 'partners.roster.blockedLabel';
+    if (this.rows().length === 0) return 'partners.roster.blockedFile';
+    return 'partners.roster.blockedIssues';
+  });
 
   constructor() {
     this.label.valueChanges.subscribe((value) => {
@@ -198,10 +214,6 @@ export class RosterLoadPage {
       this.t('roster.refused', { field: this.t(`roster.field.${error.field}`), problem: this.translate.instant(fieldErrorKey(error.code)) })
     );
     return [...local, ...remote];
-  }
-
-  protected back(): void {
-    if (!this.saving()) void this.router.navigate(['/socios/clientes/aprobaciones/lotes']);
   }
 
   protected downloadTemplate(): void {

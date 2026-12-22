@@ -1,8 +1,4 @@
-<bba-page-header [title]="'sales.collect.title' | translate" [subtitle]="'sales.collect.subtitle' | translate">
-  <div actions>
-    <bba-button variant="text" icon="arrow_back" [label]="'sales.collect.back' | translate" (clicked)="back()" />
-  </div>
-</bba-page-header>
+<bba-page-header [title]="'sales.collect.title' | translate" [subtitle]="'sales.collect.subtitle' | translate" [back]="backTarget" />
 
 @switch (load().state) {
   @case ('loading') {
@@ -20,6 +16,7 @@
             data-testid="receipt-customer"
             [label]="'sales.collect.customer' | translate"
             [control]="customerId"
+            [required]="true"
             [options]="choices()?.customerOptions ?? []"
             [hint]="customerInfo()"
           />
@@ -39,15 +36,17 @@
             data-testid="receipt-form"
             [label]="'sales.collect.form' | translate"
             [control]="form"
+            [required]="true"
             [options]="formOptions"
             [hint]="formHint()"
           />
-          @if (!bankForm() && (choices()?.branchOptions?.length ?? 0) > 0) {
+          @if (cashForm() && (choices()?.branchOptions?.length ?? 0) > 0) {
             <bba-select
               class="bank"
               data-testid="receipt-branch"
               [label]="'sales.collect.branch' | translate"
               [control]="branchId"
+              [required]="true"
               [options]="choices()?.branchOptions ?? []"
               [hint]="'sales.collect.branchHint' | translate"
             />
@@ -58,6 +57,7 @@
               data-testid="receipt-bank"
               [label]="'sales.collect.bankAccount' | translate"
               [control]="bankAccountId"
+              [required]="true"
               [options]="choices()?.bankOptions ?? []"
             />
           }
@@ -66,6 +66,7 @@
             data-testid="receipt-reference"
             [label]="referenceLabel() | translate"
             [control]="reference"
+            [required]="bankForm()"
             [maxLength]="referenceLength"
             name="reference"
           />
@@ -73,7 +74,7 @@
         @if (sessionMissing()) {
           <bba-banner tone="warning" data-testid="session-required">
             {{ 'sales.collect.sessionRequired' | translate }}
-            <a action class="link" data-testid="session-required-link" routerLink="/ventas/caja">{{
+            <a action class="link" data-testid="session-required-link" routerLink="/ventas/caja" [state]="origin.from()">{{
               'sales.collect.openDesk' | translate
             }}</a>
           </bba-banner>
@@ -245,12 +246,13 @@
         <div class="form-error" role="alert" data-testid="form-error">
           <span>{{ failed.key | translate: failed.params }}</span>
           @if (failed.link; as link) {
-            <a class="link" data-testid="failure-link" [routerLink]="link.route">{{ link.label | translate }}</a>
+            <a class="link" data-testid="failure-link" [routerLink]="link.route" [state]="origin.from()">{{ link.label | translate }}</a>
           }
         </div>
       }
 
       <div class="submit">
+        <bba-reason [text]="sendBlock()" />
         <bba-button
           variant="filled"
           type="submit"

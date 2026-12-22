@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { BoardReportResponse, LogRowResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
   BannerComponent,
   EmptyStateComponent,
@@ -50,6 +50,7 @@ const SIZE = 50;
     KpiTileComponent,
     LogTable,
     PrintHeaderComponent,
+    RouterLink,
     SelectComponent,
     SpinnerComponent,
     StatusTagComponent,
@@ -130,7 +131,7 @@ const SIZE = 50;
                 @if (report.loans.length === 0) {
                   <p class="text-secondary" data-testid="loans-empty">{{ 'association.board.loans.empty' | translate }}</p>
                 } @else {
-                  <bba-table data-testid="board-loans" [label]="'association.board.loans.title' | translate">
+                  <bba-table data-testid="board-loans" [stickyFirstColumn]="true" [label]="'association.board.loans.title' | translate">
                     <thead>
                       <tr>
                         <th scope="col">{{ 'association.board.loans.folio' | translate }}</th>
@@ -146,7 +147,13 @@ const SIZE = 50;
                       @for (loan of report.loans; track loan.id) {
                         <tr [attr.data-folio]="loan.folio" [attr.data-status]="loan.status">
                           <th scope="row" class="cell-nowrap">
-                            <span class="mono">{{ loan.folio }}</span>
+                            <a
+                              class="link mono"
+                              data-testid="board-loan-link"
+                              [routerLink]="['/asociacion/solicitudes', loan.id]"
+                              [state]="origin.from()"
+                              >{{ loan.folio }}</a
+                            >
                             @if (loan.loanNumber) {
                               <span class="text-secondary mono number">{{ loan.loanNumber }}</span>
                             }
@@ -182,14 +189,18 @@ const SIZE = 50;
               </section>
 
               <section class="block" data-testid="board-log" [attr.aria-label]="'association.board.fullLog.title' | translate">
-                <h2 class="heading">{{ 'association.board.fullLog.title' | translate }}</h2>
+                <h2 class="heading">{{ 'association.board.fullLog.latest' | translate: { count: LATEST } }}</h2>
                 @if (report.log.length === 0) {
                   <p class="text-secondary" data-testid="log-empty">{{ 'association.board.fullLog.empty' | translate }}</p>
                 } @else {
-                  <bba-log-table [rows]="report.log" [label]="'association.board.fullLog.title' | translate" />
-                  @if (report.logTruncated) {
-                    <bba-banner tone="info" data-testid="log-truncated">{{ 'association.board.fullLog.truncated' | translate }}</bba-banner>
-                  }
+                  <bba-log-table [rows]="report.log.slice(0, LATEST)" [label]="'association.board.fullLog.title' | translate" />
+                  <a
+                    class="link all-link"
+                    data-testid="log-all"
+                    routerLink="/asociacion/junta-directiva"
+                    [queryParams]="{ vista: 'bitacora' }"
+                    >{{ 'association.board.fullLog.all' | translate }}</a
+                  >
                 }
               </section>
             }
@@ -278,6 +289,9 @@ const SIZE = 50;
     .number {
       display: block;
     }
+    .all-link {
+      align-self: flex-start;
+    }
     .signatures {
       display: flex;
       flex-direction: column;
@@ -316,6 +330,9 @@ export class BoardPage {
 
   private readonly api = inject(AsoApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
+  /** How many of the log's latest rows the report shows; the rest is the Bitácora tab. */
+  protected readonly LATEST = 20;
   private readonly translate = inject(TranslateService);
 
   protected readonly reportState = signal<Report>({ state: 'loading' });

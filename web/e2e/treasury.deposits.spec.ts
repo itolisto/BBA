@@ -61,7 +61,7 @@ test.describe('UC-POS-023 List deposits in transit', () => {
       await expect(row).toContainText(made.number);
       await expect(row).toContainText(DEPOSIT_BANK);
       await expect(row.getByTestId('confirm-deposit')).toBeVisible();
-      await expect(row.getByTestId('unpaid-deposit')).toBeVisible();
+      await expect(row.getByTestId('deposit-menu')).toBeVisible();
     } finally {
       await closeOpenSessions(cashier);
       await voidSales(
@@ -144,11 +144,11 @@ test.describe('UC-POS-022 Void a deposit confirmation', () => {
       // The treasurer records it never credited, the company bearing it, through the screen.
       await treasury.goto('/tesoreria/depositos-en-transito');
       const row = treasury.getByTestId('deposits').locator(`tr[data-slip="${made.slip}"]`);
-      await row.getByTestId('unpaid-deposit').getByRole('button').click();
+      await row.getByTestId('deposit-menu').click();
+      await treasury.getByTestId('unpaid-deposit').click();
       const dialog = treasury.locator('mat-dialog-container');
       await expect(dialog.getByRole('heading', { name: 'Depósito sin acreditar' })).toBeVisible();
-      await dialog.getByTestId('confirm-bearer').locator('mat-form-field').click();
-      await treasury.getByRole('option', { name: 'La empresa' }).click();
+      await dialog.getByTestId('confirm-bearer').getByRole('radio', { name: 'La empresa' }).check();
       await dialog.getByTestId('confirm-reason').getByRole('textbox').fill('El banco no acreditó la boleta (e2e).');
       await dialog.getByTestId('save-confirmation').getByRole('button').click();
       await expect(treasury.getByText(new RegExp(`Depósito ${made.slip} confirmado con la partida EG-\\d{4}-\\d{6}\\.`))).toBeVisible();
@@ -157,7 +157,8 @@ test.describe('UC-POS-022 Void a deposit confirmation', () => {
       await signIn(page, USERS.admin);
       await page.goto('/tesoreria/depositos-en-transito?estado=CONFIRMADO');
       const confirmed = page.getByTestId('deposits').locator(`tr[data-slip="${made.slip}"]`);
-      await confirmed.getByTestId('void-confirmation').getByRole('button').click();
+      await confirmed.getByTestId('deposit-menu').click();
+      await page.getByTestId('void-confirmation').click();
       const confirm = page.getByRole('dialog');
       await confirm.getByRole('textbox').fill('Confirmado por error (e2e).');
       await confirm.getByRole('button', { name: 'Anular confirmación' }).click();

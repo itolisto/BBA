@@ -174,7 +174,7 @@ internal data class InvoiceIsr(
 @Schema(description = "The advance an invoice applies (BR-PAY-032, BR-PAY-046; slice 14c-1)")
 internal data class InvoiceAdvance(
     val id: UUID,
-    @field:Schema(description = "`ANT-YYYY-NNNNNN`") val number: String,
+    @field:Schema(description = "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)") val number: String,
     @field:Schema(description = "Cents: the part of the total the advance pays; 0 while the invoice waits (it applies when it posts)")
     val applied: Long,
     @field:Schema(description = "Cents: the ISR withheld at the application, kept on the advance as ISR to recover; 0 when none")

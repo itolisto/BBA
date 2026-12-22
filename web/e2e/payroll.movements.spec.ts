@@ -54,7 +54,7 @@ test.describe('UC-PRL-100..108 Personnel movements', () => {
       await expect(row).toHaveAttribute('data-status', 'REGISTRADA');
       await expect(row.getByTestId('movement-status')).toHaveText('Registrada');
       await expect(row.getByTestId('movement-correct')).toBeVisible();
-      await expect(row.getByTestId('movement-withdraw')).toBeVisible();
+      await expect(row.getByTestId('movement-more')).toBeVisible();
       const code = (await row.getAttribute('data-code'))!;
       const movement = (await movementsOf(page, { kind: 'ALTA', periodId: q1 })).find((item) => item.employeeCode === code)!;
       fileId = movement.employeeId;
@@ -91,7 +91,7 @@ test.describe('UC-PRL-100..108 Personnel movements', () => {
       const row = page.locator(`[data-testid="movement-row"][data-number="${draft.number}"]`);
       await expect(row).toHaveAttribute('data-status', 'BORRADOR');
       await expect(row.getByTestId('movement-status')).toHaveText('Borrador');
-      await expect(row.getByTestId('movement-discard')).toBeVisible();
+      await expect(row.getByTestId('movement-more')).toBeVisible();
       await row.getByTestId('movement-complete').click();
 
       const completing = page.getByRole('dialog');
@@ -155,14 +155,15 @@ test.describe('UC-PRL-100..108 Personnel movements', () => {
       const hired = await recordHireOnScreen(page, q1, { hireDate: '07/12/2026', surnames: `Retiro ${Date.now()}` });
       fileId = hired.fileId;
       employeeId = hired.employeeId;
-      await hired.row.getByTestId('movement-withdraw').click();
+      await hired.row.getByTestId('movement-more').click();
+      await page.getByTestId('movement-withdraw').click();
       await confirmDialog(page, 'Retirar', 'La persona no se presentó');
 
       await expect(hired.row).toHaveAttribute('data-status', 'RETIRADA');
       await expect(hired.row.getByTestId('movement-status')).toHaveText('Retirada');
       // A withdrawn movement has no more actions.
       await expect(hired.row.getByTestId('movement-correct')).toHaveCount(0);
-      await expect(hired.row.getByTestId('movement-withdraw')).toHaveCount(0);
+      await expect(hired.row.getByTestId('movement-more')).toHaveCount(0);
       expect((await labourFile(page, fileId)).status).toBe('ALTA_RETIRADA');
       await page.goto(`/nomina/expedientes/${fileId}`);
       await expect(page.getByTestId('file-status')).toHaveText('Alta retirada');
@@ -268,12 +269,12 @@ test.describe('UC-PRL-100..108 Personnel movements', () => {
       await expect(finance.getByTestId('record-movement')).toHaveCount(0);
       await expect(finance.getByTestId('read-only')).toBeVisible();
       await expect(finance.getByTestId('movement-correct')).toHaveCount(0);
-      await expect(finance.getByTestId('movement-withdraw')).toHaveCount(0);
+      await expect(finance.getByTestId('movement-more')).toHaveCount(0);
       await expect(finance.getByTestId('movement-complete')).toHaveCount(0);
 
       // The recorder, on the same page, has the actions.
       await page.goto(`/nomina/personal/bajas?periodo=${mes}`);
-      await expect(page.locator(`[data-testid="movement-row"][data-code="${code}"]`).getByTestId('movement-withdraw')).toBeVisible();
+      await expect(page.locator(`[data-testid="movement-row"][data-code="${code}"]`).getByTestId('movement-more')).toBeVisible();
       await expect(page.getByTestId('record-movement')).toBeVisible();
     } finally {
       await finance.context().close();
@@ -305,7 +306,7 @@ test.describe('UC-PRL-100..108 Personnel movements', () => {
       await expect(hired.row).toHaveAttribute('data-status', 'AUTORIZADA');
       await expect(hired.row.getByTestId('movement-status')).toHaveText('Autorizada');
       await expect(hired.row.getByTestId('movement-correct')).toHaveCount(0);
-      await expect(hired.row.getByTestId('movement-withdraw')).toHaveCount(0);
+      await expect(hired.row.getByTestId('movement-more')).toHaveCount(0);
       expect((await labourFile(page, fileId)).status).toBe('ACTIVO');
       await page.goto(`/nomina/expedientes/${fileId}`);
       await expect(page.getByTestId('file-status')).toHaveText('Activo');

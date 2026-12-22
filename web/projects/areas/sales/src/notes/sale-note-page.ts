@@ -1,17 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { SaleNoteResponse, SaleResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { DOCUMENT } from '@angular/common';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
   ErrorStateComponent,
+  InfoTipComponent,
   type KeyValueItem,
   KeyValueComponent,
-  PrintHeaderComponent,
+  PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -50,10 +53,12 @@ type Load =
   host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
-    PrintHeaderComponent,
+    PageHeaderComponent,
     ButtonComponent,
     BannerComponent,
     CardComponent,
+    InfoTipComponent,
+    ReasonComponent,
     KeyValueComponent,
     StatusTagComponent,
     TableComponent,
@@ -63,89 +68,101 @@ type Load =
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <bba-page-header class="no-print" [title]="header().title" [subtitle]="header().subtitle" [back]="back">
+      @if (note(); as n) {
+        <div meta class="tags">
+          <bba-status-tag data-testid="note-status" [tone]="tone()" [label]="label('saleNoteStatus.' + n.status, n.status)" />
+          @if (n.fel.status; as fel) {
+            <bba-status-tag data-testid="note-fel" [tone]="felTone(fel)" [label]="label('felStatus.' + fel, fel)" />
+            <bba-info-tip text="sales.saleNote.tip.fel" [topic]="'sales.saleNote.felState' | translate" />
+          }
+        </div>
+      }
+      @if (note(); as n) {
+        <div actions>
+          @if (offers().decide) {
+            <bba-button
+              variant="filled"
+              icon="check"
+              data-testid="authorize-note"
+              [label]="'sales.saleNote.authorize' | translate"
+              [disabled]="offers().decideBarred"
+              [loading]="acting()"
+              (clicked)="authorize(n)"
+            />
+          }
+          <bba-button variant="outlined" icon="print" data-testid="print" [label]="'ui.print.print' | translate" (clicked)="print()" />
+          @if (offers().withdraw) {
+            <bba-button
+              variant="outlined"
+              icon="undo"
+              data-testid="withdraw-note"
+              [label]="'sales.saleNote.withdraw' | translate"
+              [disabled]="acting()"
+              (clicked)="withdraw(n)"
+            />
+          }
+          @if (offers().decide) {
+            <bba-button
+              variant="outlined"
+              tone="warn"
+              icon="close"
+              data-testid="reject-note"
+              [label]="'sales.saleNote.reject' | translate"
+              [disabled]="offers().decideBarred || acting()"
+              (clicked)="reject(n)"
+            />
+          }
+          @if (offers().void) {
+            <bba-button
+              variant="outlined"
+              tone="warn"
+              icon="block"
+              data-testid="void-note"
+              [label]="'sales.saleNote.void' | translate"
+              [disabled]="offers().voidBarred || offers().voidWindowClosed || acting()"
+              (clicked)="voidNote(n)"
+            />
+          }
+        </div>
+      }
+    </bba-page-header>
+
     @switch (load().state) {
       @case ('loading') {
         <bba-spinner [label]="'sales.saleNote.loading' | translate" />
       }
       @case ('error') {
-        <div class="no-print">
-          <bba-button variant="text" icon="arrow_back" [label]="'sales.saleNote.back' | translate" (clicked)="back()" />
-        </div>
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (note(); as n) {
-          <bba-print-header
-            [title]="
-              (n.type === 'NCV' ? 'sales.saleNote.printTitleCredit' : 'sales.saleNote.printTitleDebit') | translate: { number: n.number }
-            "
-            [subtitle]="'sales.saleNote.subtitle' | translate: { sale: n.saleNumber, receiver: n.receiverName, date: date(n.noteDate) }"
-            [cut]="'sales.saleNote.printCut' | translate: { sale: n.saleNumber, receiver: n.receiverName, nit: n.receiverNit }"
-          >
-            <ng-container actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'sales.saleNote.back' | translate" (clicked)="back()" />
-              @if (offers().decide) {
-                <bba-button
-                  variant="outlined"
-                  tone="warn"
-                  icon="close"
-                  data-testid="reject-note"
-                  [label]="'sales.saleNote.reject' | translate"
-                  [disabled]="offers().decideBarred || acting()"
-                  (clicked)="reject(n)"
-                />
-                <bba-button
-                  variant="filled"
-                  icon="check"
-                  data-testid="authorize-note"
-                  [label]="'sales.saleNote.authorize' | translate"
-                  [disabled]="offers().decideBarred"
-                  [loading]="acting()"
-                  (clicked)="authorize(n)"
-                />
-              }
-              @if (offers().withdraw) {
-                <bba-button
-                  variant="outlined"
-                  icon="undo"
-                  data-testid="withdraw-note"
-                  [label]="'sales.saleNote.withdraw' | translate"
-                  [disabled]="acting()"
-                  (clicked)="withdraw(n)"
-                />
-              }
-              @if (offers().void) {
-                <bba-button
-                  variant="outlined"
-                  tone="warn"
-                  icon="block"
-                  data-testid="void-note"
-                  [label]="'sales.saleNote.void' | translate"
-                  [disabled]="offers().voidBarred || offers().voidWindowClosed || acting()"
-                  (clicked)="voidNote(n)"
-                />
-              }
-            </ng-container>
-          </bba-print-header>
-
-          <div class="tags no-print">
-            <bba-status-tag data-testid="note-status" [tone]="tone()" [label]="label('saleNoteStatus.' + n.status, n.status)" />
-            @if (n.fel.status; as fel) {
-              <bba-status-tag data-testid="note-fel" [tone]="felTone(fel)" [label]="label('felStatus.' + fel, fel)" />
-            }
-          </div>
+          <header class="print-only" data-testid="print-head">
+            <p class="company">{{ session.me()?.tenant?.name }}</p>
+            <p class="document">
+              {{
+                (n.type === 'NCV' ? 'sales.saleNote.printTitleCredit' : 'sales.saleNote.printTitleDebit') | translate: { number: n.number }
+              }}
+            </p>
+            <p class="cut">
+              {{ 'sales.saleNote.printCut' | translate: { sale: n.saleNumber, receiver: n.receiverName, nit: n.receiverNit } }}
+            </p>
+          </header>
 
           @if (offers().decide && offers().decideBarred) {
-            <!-- BR-APR-002: the requester does not decide; said in words, never only in a tooltip. -->
-            <p class="text-secondary note no-print" data-testid="decide-barred">{{ 'sales.saleNote.decideBarred' | translate }}</p>
+            <!-- BR-APR-002: the requester does not decide; said in words beside the disabled actions. -->
+            <bba-reason class="no-print" data-testid="decide-barred" text="sales.saleNote.decideBarred" />
           }
           @if (offers().void && offers().voidBarred) {
             <!-- BR-APR-007 -->
-            <p class="text-secondary note no-print" data-testid="void-barred">{{ 'sales.saleNote.voidBarred' | translate }}</p>
+            <bba-reason class="no-print" data-testid="void-barred" text="sales.saleNote.voidBarred" />
           } @else if (offers().void && offers().voidWindowClosed) {
-            <p class="text-secondary note no-print" data-testid="window-closed">
-              {{ 'sales.saleNote.windowClosed' | translate: { date: date(n.voidableUntil) } }}
-            </p>
+            <bba-reason
+              class="no-print"
+              data-testid="window-closed"
+              text="sales.saleNote.windowClosed"
+              [params]="{ date: date(n.voidableUntil) }"
+            />
           }
           @if (advice(); as advised) {
             <bba-banner tone="warning" class="no-print" data-testid="refusal-advice">{{
@@ -199,11 +216,17 @@ type Load =
 
           <div class="grid">
             <bba-card [heading]="'sales.saleNote.dte' | translate" data-testid="note-dte">
-              <bba-key-value [items]="dteItems()" />
+              @if (dteEmpty()) {
+                <p class="note" data-testid="dte-empty">
+                  {{ (n.status === 'PENDIENTE' ? 'sales.saleNote.dteWaiting' : 'sales.saleNote.dteNone') | translate }}
+                </p>
+              } @else {
+                <bba-key-value [items]="dteItems()" />
+              }
             </bba-card>
             <bba-card [heading]="'sales.saleNote.data' | translate" data-testid="note-data">
               <bba-key-value [items]="dataItems()" />
-              <a class="link sale-link no-print" data-testid="sale-link" [routerLink]="['/ventas', n.saleId]">{{
+              <a class="link sale-link no-print" data-testid="sale-link" [routerLink]="['/ventas', n.saleId]" [state]="origin.from()">{{
                 'sales.saleNote.openSale' | translate: { number: n.saleNumber }
               }}</a>
             </bba-card>
@@ -266,9 +289,13 @@ type Load =
                 <dd>
                   @if (n.entryId && n.entryNumber) {
                     @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', n.entryId]">{{
-                        n.entryNumber
-                      }}</a>
+                      <a
+                        class="mono link"
+                        data-testid="entry-link"
+                        [routerLink]="['/contabilidad/partidas', n.entryId]"
+                        [state]="origin.from()"
+                        >{{ n.entryNumber }}</a
+                      >
                     } @else {
                       <span class="mono" data-testid="entry-number">{{ n.entryNumber }}</span>
                     }
@@ -306,7 +333,27 @@ type Load =
     .tags {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: var(--space-2);
+    }
+    .print-only p {
+      margin: 0;
+    }
+    .print-only {
+      margin-bottom: var(--space-4);
+      padding-bottom: var(--space-2);
+      border-bottom: 2px solid var(--text-primary);
+      text-align: center;
+    }
+    .company {
+      font-weight: var(--font-weight-semibold);
+    }
+    .document {
+      font-size: var(--font-size-subheading);
+      font-weight: var(--font-weight-semibold);
+    }
+    .cut {
+      color: var(--text-secondary);
     }
     .note,
     .trail {
@@ -328,10 +375,6 @@ type Load =
     }
     dd {
       margin: 0;
-    }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
     }
     .sale-link {
       display: inline-block;
@@ -389,9 +432,15 @@ export class SaleNotePage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly router = inject(Router);
-  private readonly session = inject(SessionStore);
+  private readonly document = inject(DOCUMENT);
+  protected readonly origin = inject(OriginNav);
+  protected readonly session = inject(SessionStore);
 
+  /** The page the note was opened from (UX-2), else the list of notes. */
+  protected readonly back = this.origin.back({
+    url: '/ventas/notas-de-credito-y-debito',
+    label: this.translate.instant('sales.saleNotes.title') as string
+  });
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly acting = signal(false);
@@ -409,6 +458,20 @@ export class SaleNotePage {
   protected readonly tone = computed(() => {
     const n = this.note();
     return n ? (SALE_NOTE_TONE[n.status] ?? 'neutral') : 'neutral';
+  });
+  /** The header's title and lead: the note's own once it is read ("Nota de crédito NCV-…"), the generic name before. */
+  protected readonly header = computed(() => {
+    const n = this.note();
+    if (!n) return { title: this.t('saleNote.pageTitleLoading'), subtitle: null };
+    return {
+      title: this.t(n.type === 'NCV' ? 'saleNote.printTitleCredit' : 'saleNote.printTitleDebit', { number: n.number }),
+      subtitle: this.t('saleNote.subtitle', { sale: n.saleNumber, receiver: n.receiverName, date: formatDate(n.noteDate) })
+    };
+  });
+  /** Before authorising (or after a rejection or withdrawal) the DTE card has nothing to show: one line says why. */
+  protected readonly dteEmpty = computed(() => {
+    const fel = this.note()?.fel;
+    return !!fel && !fel.status && !fel.uuid && !fel.series && !fel.number && !fel.certifiedAt;
   });
   protected readonly offers = computed(() =>
     noteOffers(
@@ -495,8 +558,8 @@ export class SaleNotePage {
     return name;
   }
 
-  protected back(): void {
-    void this.router.navigate(['/ventas/notas-de-credito-y-debito']);
+  protected print(): void {
+    this.document.defaultView?.print();
   }
 
   protected async reload(): Promise<void> {

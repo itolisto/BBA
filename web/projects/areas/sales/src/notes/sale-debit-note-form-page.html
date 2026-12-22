@@ -1,8 +1,4 @@
-<bba-page-header [title]="'sales.noteForm.debitTitle' | translate" [subtitle]="'sales.noteForm.debitSubtitle' | translate">
-  <div actions>
-    <bba-button variant="text" icon="arrow_back" [label]="'sales.noteForm.back' | translate" (clicked)="back()" />
-  </div>
-</bba-page-header>
+<bba-page-header [title]="'sales.noteForm.debitTitle' | translate" [subtitle]="'sales.noteForm.debitSubtitle' | translate" [back]="back" />
 
 @switch (load().state) {
   @case ('loading') {
@@ -23,6 +19,7 @@
                 [label]="'sales.noteForm.customer' | translate"
                 [control]="customerId"
                 [options]="customerOptions()"
+                [required]="true"
               />
             }
             <bba-select
@@ -111,7 +108,10 @@
                   <tr>
                     <th scope="col" class="col-line">{{ 'sales.noteForm.saleLine' | translate }}</th>
                     <th scope="col" class="num col-figure">{{ 'sales.noteForm.net' | translate }}</th>
-                    <th scope="col" class="col-input">{{ 'sales.noteForm.toCharge' | translate }}</th>
+                    <th scope="col" class="col-input">
+                      {{ 'sales.noteForm.toCharge' | translate
+                      }}<bba-info-tip text="sales.noteForm.tip.debitToCharge" [topic]="'sales.noteForm.toCharge' | translate" />
+                    </th>
                   </tr>
                 </thead>
                 <tbody>

@@ -110,7 +110,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             @if (a.history.length === 0) {
               <p class="text-secondary" data-testid="no-history">{{ 'reporting.budgetControl.noHistory' | translate }}</p>
             } @else {
-              <bba-table data-testid="threshold-history" [label]="'reporting.budgetControl.history' | translate">
+              <bba-table [stickyFirstColumn]="true" data-testid="threshold-history" [label]="'reporting.budgetControl.history' | translate">
                 <thead>
                   <tr>
                     <th scope="col" class="num">{{ 'reporting.budgetControl.percent' | translate }}</th>

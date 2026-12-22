@@ -13,6 +13,16 @@ internal data class CompanyResponse(
     val nit: String?,
     val fiscalAddress: String?,
     val dteEmail: String?,
+    @field:Schema(
+        description = "The company's IVA affiliation (BR-ORG-006); null until set",
+        allowableValues = ["GENERAL_12", "PEQUENO", "EXENTO"],
+    )
+    val vatRegime: String?,
+    @field:Schema(
+        description = "The company's ISR regime (BR-ORG-006); null until set",
+        allowableValues = ["UTILIDADES", "OPCIONAL_SIMPLIFICADO", "EXENTO"],
+    )
+    val isrRegime: String?,
     @field:Schema(description = "0 while the profile was never saved; send it quoted in If-Match")
     val version: Long,
     val updatedAt: Instant?,
@@ -64,6 +74,16 @@ internal data class CompanyPatchRequest(
     val fiscalAddress: String?,
     @field:Schema(maxLength = 254, description = "null clears it")
     val dteEmail: String?,
+    @field:Schema(
+        description = "Once set, changed to another value of the list, never cleared (BR-ORG-006)",
+        allowableValues = ["GENERAL_12", "PEQUENO", "EXENTO"],
+    )
+    val vatRegime: String?,
+    @field:Schema(
+        description = "Once set, changed to another value of the list, never cleared (BR-ORG-006)",
+        allowableValues = ["UTILIDADES", "OPCIONAL_SIMPLIFICADO", "EXENTO"],
+    )
+    val isrRegime: String?,
 )
 
 /** The body of `POST /company/establishments`, for the OpenAPI document. */
@@ -95,6 +115,8 @@ internal data class ProfilePatch(
     val nit: String?,
     val fiscalAddress: String?,
     val dteEmail: Patched<String>?,
+    val vatRegime: Patched<String>?,
+    val isrRegime: Patched<String>?,
 )
 
 /** A valid body of UC-ORG-003. */

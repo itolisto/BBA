@@ -2,9 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { RouterLink } from '@angular/router';
 import type { CompanyResponse, EstablishmentResponse } from '@bba/api';
 import { OrgApi } from '@bba/api/org';
-import { type ApiError, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -12,6 +13,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FieldComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
@@ -40,7 +42,9 @@ const FIELDS: readonly ProfileField[] = ['legalName', 'tradeName', 'nit', 'fisca
   selector: 'bba-company-page',
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     MatIcon,
+    InfoTipComponent,
     PageHeaderComponent,
     CardComponent,
     FieldComponent,
@@ -82,7 +86,6 @@ const FIELDS: readonly ProfileField[] = ['legalName', 'tradeName', 'nit', 'fisca
               [control]="form.controls.tradeName"
               [maxLength]="nameLength"
               name="tradeName"
-              [hint]="'org.company.profile.optional' | translate"
             />
             <bba-field
               data-testid="profile-nit"
@@ -99,6 +102,7 @@ const FIELDS: readonly ProfileField[] = ['legalName', 'tradeName', 'nit', 'fisca
               [control]="form.controls.dteEmail"
               [maxLength]="emailLength"
               name="dteEmail"
+              infoTip="org.company.profile.dteTip"
               [hint]="'org.company.profile.dteEmailHint' | translate"
             />
             <bba-field
@@ -130,7 +134,10 @@ const FIELDS: readonly ProfileField[] = ['legalName', 'tradeName', 'nit', 'fisca
 
         <bba-card [heading]="'org.company.establishments.heading' | translate" data-testid="company-establishments">
           <div meta class="block-head">
-            <p class="text-secondary note">{{ 'org.company.establishments.note' | translate }}</p>
+            <p class="text-secondary note">
+              {{ 'org.company.establishments.note' | translate }}
+              <bba-info-tip text="org.company.establishments.tip" [topic]="'org.company.establishments.heading' | translate" />
+            </p>
             <bba-button
               variant="outlined"
               icon="add"
@@ -176,7 +183,9 @@ const FIELDS: readonly ProfileField[] = ['legalName', 'tradeName', 'nit', 'fisca
                           <ul class="branches">
                             @for (branch of branches; track branch.id) {
                               <li [class.text-secondary]="!branch.active">
-                                <span class="mono">{{ branch.code }}</span> {{ branch.name }}
+                                <a class="link" routerLink="/organizacion/dimensiones/sucursales" [state]="origin.from()"
+                                  ><span class="mono">{{ branch.code }}</span> {{ branch.name }}</a
+                                >
                                 @if (!branch.active) {
                                   ({{ 'org.company.establishments.inactiveBranch' | translate }})
                                 }
@@ -270,6 +279,7 @@ const FIELDS: readonly ProfileField[] = ['legalName', 'tradeName', 'nit', 'fisca
   `
 })
 export class CompanyPage {
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(OrgApi);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);

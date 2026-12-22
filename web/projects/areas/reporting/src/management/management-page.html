@@ -43,6 +43,10 @@
                     [tone]="tone"
                     [label]="'reporting.figures.level.' + levelOf(ratioTile.figure) | translate"
                   />
+                  <bba-info-tip
+                    text="reporting.figures.tips.level"
+                    [topic]="'reporting.figures.level.' + levelOf(ratioTile.figure) | translate"
+                  />
                   <p class="reading" [attr.data-testid]="'reading-' + ratioTile.key">
                     {{ readingKey(ratioTile.key, levelOf(ratioTile.figure))! | translate }}
                   </p>
@@ -88,6 +92,7 @@
             <a
               class="link no-print"
               data-testid="see-balance-sheet"
+              [state]="origin.from()"
               routerLink="/reportes/balance-general"
               [queryParams]="balanceSheet()"
               >{{ 'reporting.home.seeBalanceSheet' | translate }}</a
@@ -145,12 +150,13 @@
             <a
               class="link no-print"
               data-testid="see-income-statement"
+              [state]="origin.from()"
               routerLink="/reportes/estado-de-resultados"
               [queryParams]="incomeStatement()"
               >{{ 'reporting.home.seeIncomeStatement' | translate }}</a
             >
           </header>
-          <bba-table data-testid="results" [label]="'reporting.management.results' | translate">
+          <bba-table [stickyFirstColumn]="true" data-testid="results" [label]="'reporting.management.results' | translate">
             <thead>
               <tr>
                 <th scope="col">{{ 'reporting.common.concept' | translate }}</th>
@@ -171,6 +177,7 @@
                         [tone]="tone"
                         [label]="'reporting.figures.level.' + row.level | translate"
                       />
+                      <bba-info-tip text="reporting.figures.tips.level" [topic]="'reporting.figures.level.' + row.level | translate" />
                     }
                   </td>
                   <td data-testid="reading">

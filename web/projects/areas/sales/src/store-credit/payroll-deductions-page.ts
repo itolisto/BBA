@@ -24,6 +24,7 @@ const CLEARED = { mes: null, estado: null, cliente: null, orden: null, pagina: n
   selector: 'bba-payroll-deductions-page',
   imports: [PageHeaderComponent, TabsComponent, PlansTab, MatrixTab, BatchTab, LedgerTab, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'navy-workspace' },
   template: `
     <bba-page-header [title]="'sales.storeCredit.title' | translate" [subtitle]="'sales.storeCredit.subtitle' | translate" />
     <bba-tabs [label]="'sales.storeCredit.title' | translate" [tabs]="tabs()">

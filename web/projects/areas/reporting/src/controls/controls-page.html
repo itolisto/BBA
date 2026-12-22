@@ -1,6 +1,6 @@
 <bba-report-header
   [title]="'reporting.controls.title' | translate"
-  [subtitle]="subtitle()"
+  [subtitle]="lead()"
   [range]="subtitle() ?? ''"
   [withCsv]="false"
   [printable]="!!report()"
@@ -21,14 +21,19 @@
             <header class="section-head">
               <h2 id="periods-heading" class="text-section">{{ 'reporting.controls.periods' | translate: { year: report.year } }}</h2>
               @let toPeriods = periodsLink(report.year);
-              <a class="link no-print" data-testid="see-periods" [routerLink]="toPeriods.route" [queryParams]="toPeriods.query">{{
-                'reporting.controls.seePeriods' | translate
-              }}</a>
+              <a
+                class="link no-print"
+                data-testid="see-periods"
+                [state]="origin.from()"
+                [routerLink]="toPeriods.route"
+                [queryParams]="toPeriods.query"
+                >{{ 'reporting.controls.seePeriods' | translate }}</a
+              >
             </header>
             @if (periods.length === 0) {
               <p class="note" data-testid="not-opened">{{ 'reporting.controls.notOpened' | translate: { year: report.year } }}</p>
             } @else {
-              <bba-table [label]="'reporting.controls.periods' | translate: { year: report.year }">
+              <bba-table [stickyFirstColumn]="true" [label]="'reporting.controls.periods' | translate: { year: report.year }">
                 <thead>
                   <tr>
                     <th scope="col">{{ 'reporting.controls.month' | translate }}</th>
@@ -56,18 +61,28 @@
                             <div class="text-caption" data-testid="forced">{{ 'reporting.controls.forced' | translate }}</div>
                           }
                           @if (period.closedWithPending) {
-                            <a class="link" data-testid="with-pending" [routerLink]="toPeriods.route" [queryParams]="toPeriods.query">{{
-                              'reporting.controls.withPending' | translate
-                            }}</a>
+                            <a
+                              class="link"
+                              data-testid="with-pending"
+                              [state]="origin.from()"
+                              [routerLink]="toPeriods.route"
+                              [queryParams]="toPeriods.query"
+                              >{{ 'reporting.controls.withPending' | translate }}</a
+                            >
                           }
                         } @else if (period.reopenUntil) {
                           <span data-testid="reopen-until">{{
                             'reporting.controls.reopenUntil' | translate: { date: lastDay(period.reopenUntil) }
                           }}</span>
                         } @else if (period.holds; as holds) {
-                          <a class="link" data-testid="holds" [routerLink]="toPeriods.route" [queryParams]="toPeriods.query">{{
-                            'reporting.controls.holds.' + plural(holds) | translate: { count: count(holds) }
-                          }}</a>
+                          <a
+                            class="link"
+                            data-testid="holds"
+                            [state]="origin.from()"
+                            [routerLink]="toPeriods.route"
+                            [queryParams]="toPeriods.query"
+                            >{{ 'reporting.controls.holds.' + plural(holds) | translate: { count: count(holds) } }}</a
+                          >
                         } @else {
                           <span class="note">—</span>
                         }
@@ -109,7 +124,7 @@
                   <li [attr.data-row]="row.key">
                     <div class="line">
                       @if (row.link; as link) {
-                        <a class="link" [routerLink]="link.route" [queryParams]="link.query">{{ row.label }}</a>
+                        <a class="link" [state]="origin.from()" [routerLink]="link.route" [queryParams]="link.query">{{ row.label }}</a>
                       } @else {
                         <span data-testid="waiting-label">{{ row.label }}</span>
                       }
@@ -121,7 +136,13 @@
                       <p class="note detail">{{ row.detail }}</p>
                     }
                     @if (row.extra; as extra) {
-                      <a class="link minor no-print" [routerLink]="extra.link.route" [queryParams]="extra.link.query">{{ extra.label }}</a>
+                      <a
+                        class="link minor no-print"
+                        [state]="origin.from()"
+                        [routerLink]="extra.link.route"
+                        [queryParams]="extra.link.query"
+                        >{{ extra.label }}</a
+                      >
                     }
                   </li>
                 }

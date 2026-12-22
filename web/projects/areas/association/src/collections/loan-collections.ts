@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { AssociationLoanPaymentRow, AssociationLoanResponse, AssociationRemainingPlanResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { SessionStore } from '@bba/core';
+import { OriginNav, SessionStore } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -11,6 +11,7 @@ import {
   ConfirmDialogService,
   type KeyValueItem,
   KeyValueComponent,
+  ReasonComponent,
   StatusTagComponent,
   TableComponent,
   ToastService,
@@ -55,6 +56,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
     ButtonComponent,
     CardComponent,
     KeyValueComponent,
+    ReasonComponent,
     StatusTagComponent,
     TableComponent,
     TranslatePipe
@@ -70,7 +72,9 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
           @if (loan().openLot; as lot) {
             <bba-banner tone="info" data-testid="open-lot">
               {{ 'association.collections.openLot' | translate: { number: lot.number } }}
-              <a class="link" [routerLink]="['/asociacion/descuentos', lot.id]">{{ 'association.collections.openLotLink' | translate }}</a>
+              <a class="link" [routerLink]="['/asociacion/descuentos', lot.id]" [state]="origin.from()">{{
+                'association.collections.openLotLink' | translate
+              }}</a>
             </bba-banner>
           }
 
@@ -97,9 +101,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
             }
             @if (block(); as why) {
               @if (session.can(paymentCode) || session.can(exceptionCode)) {
-                <span class="text-secondary" data-testid="collections-blocked">{{
-                  'association.collections.blocked.' + why | translate
-                }}</span>
+                <bba-reason data-testid="collections-blocked" [text]="'association.collections.blocked.' + why" />
               }
             }
           </div>
@@ -110,7 +112,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
 
           @if (payments().length > 0) {
             <h3 class="sub">{{ 'association.collections.payments' | translate }}</h3>
-            <bba-table data-testid="payments" [label]="'association.collections.payments' | translate">
+            <bba-table data-testid="payments" [stickyFirstColumn]="true" [label]="'association.collections.payments' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'association.lots.fields.payment' | translate }}</th>
@@ -151,9 +153,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
                           (clicked)="voidPayment(payment)"
                         />
                         @if (voidWhy(); as why) {
-                          <div class="text-secondary" data-testid="void-blocked">
-                            {{ 'association.collections.void.blocked.' + why | translate }}
-                          </div>
+                          <bba-reason data-testid="void-blocked" [text]="'association.collections.void.blocked.' + why" />
                         }
                       }
                     </td>
@@ -165,7 +165,7 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
 
           @if (exceptions().length > 0) {
             <h3 class="sub">{{ 'association.collections.exceptions' | translate }}</h3>
-            <bba-table data-testid="exceptions" [label]="'association.collections.exceptions' | translate">
+            <bba-table data-testid="exceptions" [stickyFirstColumn]="true" [label]="'association.collections.exceptions' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'association.collections.exception.number' | translate }}</th>
@@ -221,41 +221,48 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
           }
 
           @if (plan(); as live) {
-            <h3 class="sub">{{ 'association.collections.livePlan' | translate }}</h3>
-            <p class="text-secondary" data-testid="live-plan-source">
-              {{ 'association.collections.planSource.' + live.source | translate }}
-            </p>
-            <bba-table data-testid="live-plan" [label]="'association.collections.livePlan' | translate">
-              <thead>
-                <tr>
-                  <th scope="col" class="num">{{ 'association.simulator.plan.number' | translate }}</th>
-                  <th scope="col">{{ 'association.simulator.plan.dueOn' | translate }}</th>
-                  <th scope="col" class="num">{{ 'association.simulator.plan.payment' | translate }}</th>
-                  <th scope="col" class="num hide-sm">{{ 'association.simulator.plan.interest' | translate }}</th>
-                  <th scope="col" class="num hide-sm">{{ 'association.simulator.plan.capital' | translate }}</th>
-                  <th scope="col" class="num">{{ 'association.simulator.plan.closing' | translate }}</th>
-                  <th scope="col">{{ 'association.lots.fields.status' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of live.instalments; track row.number) {
-                  <tr [attr.data-number]="row.number" [attr.data-state]="row.status">
-                    <th scope="row" class="num">{{ row.number }}</th>
-                    <td class="cell-nowrap">{{ day(row.dueOn) }}</td>
-                    <td class="num cell-nowrap">Q {{ money(row.payment) }}</td>
-                    <td class="num cell-nowrap hide-sm">Q {{ money(row.interest) }}</td>
-                    <td class="num cell-nowrap hide-sm">Q {{ money(row.capital) }}</td>
-                    <td class="num cell-nowrap">Q {{ money(row.closing) }}</td>
-                    <td>
-                      <bba-status-tag
-                        [tone]="row.status === 'OWED' ? 'warning' : row.status === 'TAKEN' ? 'success' : 'neutral'"
-                        [label]="'association.collections.instalment.' + row.status | translate"
-                      />
-                    </td>
+            <!-- The live plan repeats the plan above until a payment revises it (ASO-07): then only a line says so. -->
+            @if (live.source === 'ORIGINAL') {
+              <p class="text-secondary" data-testid="live-plan-source">
+                {{ 'association.collections.planSource.ORIGINAL' | translate }}
+              </p>
+            } @else {
+              <h3 class="sub">{{ 'association.collections.livePlan' | translate }}</h3>
+              <p class="text-secondary" data-testid="live-plan-source">
+                {{ 'association.collections.planSource.' + live.source | translate }}
+              </p>
+              <bba-table data-testid="live-plan" [stickyFirstColumn]="true" [label]="'association.collections.livePlan' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col" class="num">{{ 'association.simulator.plan.number' | translate }}</th>
+                    <th scope="col">{{ 'association.simulator.plan.dueOn' | translate }}</th>
+                    <th scope="col" class="num">{{ 'association.simulator.plan.payment' | translate }}</th>
+                    <th scope="col" class="num hide-sm">{{ 'association.simulator.plan.interest' | translate }}</th>
+                    <th scope="col" class="num hide-sm">{{ 'association.simulator.plan.capital' | translate }}</th>
+                    <th scope="col" class="num">{{ 'association.simulator.plan.closing' | translate }}</th>
+                    <th scope="col">{{ 'association.lots.fields.status' | translate }}</th>
                   </tr>
-                }
-              </tbody>
-            </bba-table>
+                </thead>
+                <tbody>
+                  @for (row of live.instalments; track row.number) {
+                    <tr [attr.data-number]="row.number" [attr.data-state]="row.status">
+                      <th scope="row" class="num">{{ row.number }}</th>
+                      <td class="cell-nowrap">{{ day(row.dueOn) }}</td>
+                      <td class="num cell-nowrap">Q {{ money(row.payment) }}</td>
+                      <td class="num cell-nowrap hide-sm">Q {{ money(row.interest) }}</td>
+                      <td class="num cell-nowrap hide-sm">Q {{ money(row.capital) }}</td>
+                      <td class="num cell-nowrap">Q {{ money(row.closing) }}</td>
+                      <td>
+                        <bba-status-tag
+                          [tone]="row.status === 'OWED' ? 'warning' : row.status === 'TAKEN' ? 'success' : 'neutral'"
+                          [label]="'association.collections.instalment.' + row.status | translate"
+                        />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            }
           }
         </div>
       </bba-card>
@@ -281,9 +288,8 @@ import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
       font-size: var(--font-size-body);
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--accent-text);
-      font-weight: var(--font-weight-semibold);
+    .wide {
+      grid-column: 1 / -1;
     }
     .num {
       text-align: right;
@@ -309,6 +315,7 @@ export class LoanCollections {
   private readonly translate = inject(TranslateService);
   private readonly exceptionActions = inject(ExceptionActions);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
   protected readonly paymentCode = PAYMENT_CREATE;
   protected readonly exceptionCode = EXCEPTION_CREATE;
   protected readonly voidCode = PAYMENT_VOID;

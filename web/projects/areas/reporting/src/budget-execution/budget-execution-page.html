@@ -102,12 +102,16 @@
       } @else {
         <p class="note" data-testid="no-version">
           {{ 'reporting.budgetExecution.noVersion' | translate: { year: report.year } }}
-          <a class="no-print" [routerLink]="['/reportes/presupuestos']" [queryParams]="{ anio: report.year }">{{
+          <a class="no-print" [state]="origin.from()" [routerLink]="['/reportes/presupuestos']" [queryParams]="{ anio: report.year }">{{
             'reporting.budgetExecution.seeBudgets' | translate
           }}</a>
         </p>
       }
 
+      <p class="text-caption text-secondary basis" data-testid="metrics-basis">
+        {{ 'reporting.budgetExecution.basis' | translate }}
+        <bba-info-tip text="reporting.budgetExecution.tips.basis" [topic]="'reporting.budgetExecution.metrics' | translate" />
+      </p>
       <section class="metrics" data-testid="metrics" [attr.aria-label]="'reporting.budgetExecution.metrics' | translate">
         <bba-kpi-tile
           data-testid="metric-authorized"
@@ -136,6 +140,9 @@
           [caption]="'reporting.budgetExecution.debitSide' | translate"
         />
       </section>
+      <p class="text-caption text-secondary basis" data-testid="states-label">
+        {{ 'reporting.budgetExecution.statesLabel' | translate }}
+      </p>
       <ul class="states" data-testid="states" [attr.aria-label]="'reporting.budgetExecution.states' | translate">
         @for (state of states; track state) {
           <li [attr.data-state]="state">
@@ -161,6 +168,7 @@
         <p class="note" data-testid="empty">{{ 'reporting.budgetExecution.empty' | translate }}</p>
       } @else {
         <bba-table
+          [stickyFirstColumn]="true"
           data-testid="budget-groups"
           [stickyHead]="true"
           [label]="('reporting.budgetExecution.title' | translate: { year: report.year }) + ', ' + rangeText()"
@@ -197,6 +205,18 @@
           </tbody>
           @if (report.result; as result) {
             <tfoot>
+              <tr class="footer" data-testid="metrics-total">
+                <th scope="row">{{ 'reporting.budgetExecution.totalCostExpense' | translate }}</th>
+                @if (report.original) {
+                  <td></td>
+                }
+                <td class="num cell-nowrap">{{ formatMoney(report.metrics.authorized) }}</td>
+                <td class="num cell-nowrap">{{ formatMoney(report.metrics.actual) }}</td>
+                <td class="num cell-nowrap">{{ formatMoney(report.metrics.committed) }}</td>
+                <td class="num cell-nowrap">{{ formatMoney(report.metrics.available) }}</td>
+                <td class="num cell-nowrap">{{ variationText(report.metrics.usedBp) }}</td>
+                <td></td>
+              </tr>
               <tr class="footer" data-testid="result">
                 <th scope="row">{{ 'reporting.budgetExecution.result' | translate }}</th>
                 @if (report.original) {
@@ -216,6 +236,7 @@
         <p class="note" data-testid="empty">{{ 'reporting.budgetExecution.noAlerts' | translate }}</p>
       } @else {
         <bba-table
+          [stickyFirstColumn]="true"
           data-testid="budget-alerts"
           [stickyHead]="true"
           [label]="('reporting.budgetExecution.tab.ALERTS' | translate) + ' ' + report.year + ', ' + rangeText()"
@@ -256,6 +277,7 @@
         <p class="note" data-testid="empty">{{ 'reporting.budgetExecution.empty' | translate }}</p>
       } @else {
         <bba-table
+          [stickyFirstColumn]="true"
           [attr.data-testid]="view() === 'HISTORY' ? 'budget-history' : 'budget-cells'"
           [stickyHead]="true"
           [label]="('reporting.budgetExecution.title' | translate: { year: report.year }) + ', ' + rangeText()"

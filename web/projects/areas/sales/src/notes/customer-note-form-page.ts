@@ -15,7 +15,7 @@ import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -24,8 +24,10 @@ import {
   DateInputComponent,
   ErrorStateComponent,
   FieldComponent,
+  InfoTipComponent,
   MoneyInputComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -99,15 +101,17 @@ type Line = ReturnType<typeof newLine>;
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    InfoTipComponent,
+    ReasonComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'sales.customerNoteForm.title' | translate" [subtitle]="'sales.customerNoteForm.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'sales.customerNoteForm.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [title]="'sales.customerNoteForm.title' | translate"
+      [subtitle]="'sales.customerNoteForm.subtitle' | translate"
+      [back]="back"
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -153,14 +157,18 @@ type Line = ReturnType<typeof newLine>;
                 [control]="amount"
                 name="amount"
               />
-              <bba-combobox
-                class="account"
-                data-testid="note-account"
-                [label]="(isAbono() ? 'sales.customerNoteForm.accountAbono' : 'sales.customerNoteForm.accountCargo') | translate"
-                [control]="counterAccountId"
-                [options]="accountOptions()"
-                [hint]="'sales.customerNoteForm.accountHint.' + (kind.value ?? 'CARGO') | translate"
-              />
+              <div class="account with-tip">
+                <bba-combobox
+                  data-testid="note-account"
+                  [label]="'sales.customerNoteForm.account' | translate"
+                  [control]="counterAccountId"
+                  [options]="accountOptions()"
+                />
+                <bba-info-tip
+                  [text]="'sales.customerNoteForm.accountHint.' + (kind.value ?? 'CARGO')"
+                  [topic]="'sales.customerNoteForm.account' | translate"
+                />
+              </div>
             </div>
             <div class="form-row">
               <bba-select
@@ -213,15 +221,21 @@ type Line = ReturnType<typeof newLine>;
               <div class="documents-head">
                 <h2 class="text-card-heading">{{ 'sales.customerNoteForm.documents' | translate }}</h2>
                 @if (documents().length > 0) {
-                  <bba-button
-                    variant="outlined"
-                    size="sm"
-                    icon="balance"
-                    data-testid="spread"
-                    [label]="'sales.customerNoteForm.spread' | translate"
-                    [disabled]="!(amount.value && amount.value > 0)"
-                    (clicked)="spread()"
-                  />
+                  <div class="spread-row">
+                    <bba-reason
+                      data-testid="spread-blocked"
+                      [text]="amount.value && amount.value > 0 ? null : 'sales.customerNoteForm.spreadNeedsAmount'"
+                    />
+                    <bba-button
+                      variant="outlined"
+                      size="sm"
+                      icon="balance"
+                      data-testid="spread"
+                      [label]="'sales.customerNoteForm.spread' | translate"
+                      [disabled]="!(amount.value && amount.value > 0)"
+                      (clicked)="spread()"
+                    />
+                  </div>
                 }
               </div>
               @switch (docs().state) {
@@ -351,6 +365,24 @@ type Line = ReturnType<typeof newLine>;
     .header .account {
       flex: 3 1 22rem;
     }
+    .with-tip {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-1);
+    }
+    .with-tip > bba-combobox {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .with-tip > bba-info-tip {
+      margin-block-start: var(--space-2);
+    }
+    .spread-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
     .header .dimension {
       flex: 1 1 12rem;
     }
@@ -451,6 +483,13 @@ export class CustomerNoteFormPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
+  private readonly origin = inject(OriginNav);
+
+  /** Where "Volver" goes (UX-2): the page that opened the form, else the list of notes. */
+  protected readonly back = this.origin.back({
+    url: '/ventas/notas-de-cargo-y-abono',
+    label: this.translate.instant('sales.customerNotes.title') as string
+  });
 
   protected readonly today = todayInGuatemala();
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -656,10 +695,6 @@ export class CustomerNoteFormPage implements OnInit {
 
   protected date(iso: string): string {
     return formatDate(iso);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/ventas/notas-de-cargo-y-abono']);
   }
 
   /** "Solicitar nota": checks the page, asks, then requests it; another person approves it (UC-SAL-030). */

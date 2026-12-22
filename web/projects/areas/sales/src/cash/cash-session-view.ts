@@ -1,10 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { CashDepositCorrectionResponse, CashSessionDeposit, CashSessionResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -12,6 +12,7 @@ import {
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   KpiTileComponent,
   PageHeaderComponent,
   SpinnerComponent,
@@ -78,6 +79,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -96,8 +98,8 @@ export class CashSessionView {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly router = inject(Router);
   private readonly store = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly canJournal = this.store.can('journal.read');
   protected readonly canSales = this.store.can('sale.read');
@@ -260,8 +262,16 @@ export class CashSessionView {
     );
   }
 
-  protected back(): void {
-    void this.router.navigate([this.store.can('cash.read') || !this.store.can('cash.operate') ? '/ventas/caja/sesiones' : '/ventas/caja']);
+  /** "Volver a <origin>" (UX-2): Depósitos en tránsito, Caja, the counter, a sale; read once, when the page is built. */
+  protected readonly backTarget = this.origin.back(
+    this.store.can('cash.read') || !this.store.can('cash.operate')
+      ? { url: '/ventas/caja/sesiones', label: this.translate.instant('sales.cash.sessions.title') as string }
+      : { url: '/ventas/caja', label: this.translate.instant('sales.cash.desk.title') as string }
+  );
+
+  /** "En tránsito desde hoy" / "desde hace 1 día" / "desde hace N días" (GAP-SALES-01). */
+  protected transitAgeKey(days: number): string {
+    return days <= 0 ? 'sales.cash.inTransitToday' : days === 1 ? 'sales.cash.inTransitOne' : 'sales.cash.inTransitAge';
   }
 
   protected async deposit(session: CashSessionResponse): Promise<void> {
@@ -491,7 +501,7 @@ export class CashSessionView {
           slip: deposit.slipReference,
           account: deposit.bankAccount
             ? `${deposit.bankAccount.name} · ${deposit.bankAccount.bankName}`
-            : this.label('receipt.bank', 'BANK'),
+            : (this.translate.instant('sales.cash.voidDeposit.accountFallback') as string),
           entry: deposit.entry.number,
           number: session.number
         },

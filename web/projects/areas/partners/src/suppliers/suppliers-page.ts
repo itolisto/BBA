@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { SupplierResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -57,8 +57,6 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
  */
 @Component({
   selector: 'bba-suppliers-page',
-  // V231's navy workspace (ADR-0024, 1i): the suppliers are one of the screens it restyled (`#bp137`).
-  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,
@@ -192,9 +190,13 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                 <tr [attr.data-code]="supplier.code">
                   <td class="mono">{{ supplier.code }}</td>
                   <th scope="row">
-                    <a class="name" data-testid="supplier-link" [routerLink]="['/socios/proveedores', supplier.id]">{{
-                      supplier.legalName
-                    }}</a>
+                    <a
+                      class="link name"
+                      data-testid="supplier-link"
+                      [routerLink]="['/socios/proveedores', supplier.id]"
+                      [state]="nav.from()"
+                      >{{ supplier.legalName }}</a
+                    >
                     @if (supplier.tradeName) {
                       <span class="trade text-secondary">{{ supplier.tradeName }}</span>
                     }
@@ -262,7 +264,6 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
       display: block;
     }
     .name {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .trade {
@@ -291,6 +292,7 @@ export class SuppliersPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly nav = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
 
@@ -386,7 +388,7 @@ export class SuppliersPage implements OnInit {
     const saved = await firstValueFrom(
       this.dialog
         .open<SupplierDialog, SupplierDialogData, SupplierResponse>(SupplierDialog, {
-          ...dialogSize('lg', { look: 'navy' }),
+          ...dialogSize('lg'),
           data,
           autoFocus: 'first-tabbable'
         })
@@ -394,7 +396,7 @@ export class SuppliersPage implements OnInit {
     );
     if (!saved) return;
     this.toast.success('partners.dialog.created');
-    void this.router.navigate(['/socios/proveedores', saved.id]);
+    void this.nav.open(`/socios/proveedores/${saved.id}`);
   }
 
   private navigate(params: Record<string, string | number | null>): void {

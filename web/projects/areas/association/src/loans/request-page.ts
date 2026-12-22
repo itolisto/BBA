@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { AssociationLoanResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -28,6 +28,7 @@ import { EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { LoanCollections } from '../collections/loan-collections';
+import { SectionIndex, type SectionIndexItem } from '../section-index';
 import { LoanDecisions } from '../approvals/loan-decisions';
 import { bpsToPercent } from '../members/member-rules';
 import { PromissoryDialog, type PromissoryDialogData } from './promissory-dialog';
@@ -69,6 +70,8 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     KeyValueComponent,
     LoanCollections,
     PageHeaderComponent,
+    RouterLink,
+    SectionIndex,
     SpinnerComponent,
     StatusTagComponent,
     StepperComponent,
@@ -82,17 +85,17 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         <bba-spinner [label]="'association.requests.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'association.requests.list.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'association.requests.page.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'association.requests.list.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (loan(); as l) {
-          <bba-page-header [title]="l.folio" [subtitle]="l.memberName + ' · ' + l.memberNumber">
-            <div meta>
+          <bba-page-header [title]="l.folio" [back]="back">
+            <div meta class="meta">
+              <a class="link" data-testid="loan-member" [routerLink]="['/asociacion/socios', l.memberId]" [state]="origin.from()">{{
+                l.memberName
+              }}</a>
+              <span class="text-secondary mono">{{ l.memberNumber }}</span>
               <bba-status-tag
                 data-testid="loan-status"
                 [tone]="tone(l.status)"
@@ -100,7 +103,6 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               />
             </div>
             <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'association.requests.page.back' | translate" (clicked)="back()" />
               @if (has('PLAN_XLSX')) {
                 <bba-button
                   variant="outlined"
@@ -121,8 +123,10 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
             <bba-banner tone="danger" data-testid="loan-error">{{ failure.key | translate: failure.params }}</bba-banner>
           }
 
+          <bba-section-index data-testid="section-index" [label]="'association.requests.page.index' | translate" [items]="index()" />
+
           <div class="sections">
-            <bba-card [heading]="'association.requests.page.next' | translate">
+            <bba-card id="sec-next" [heading]="'association.requests.page.next' | translate">
               <p data-testid="stage-text">{{ 'association.requests.stage.' + l.status | translate }}</p>
               @if (routeText(l); as route) {
                 <p class="text-secondary" data-testid="loan-route">{{ route.key | translate: route.params }}</p>
@@ -223,7 +227,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               </div>
             </bba-card>
 
-            <bba-card [heading]="'association.requests.page.documents' | translate">
+            <bba-card id="sec-documents" [heading]="'association.requests.page.documents' | translate">
               <bba-key-value data-testid="numbers" [items]="numbers()" />
               <div class="actions">
                 @if (has('PRINT_SOLICITUD')) {
@@ -266,12 +270,12 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               }
             </bba-card>
 
-            <bba-card [heading]="'association.requests.page.terms' | translate">
+            <bba-card id="sec-terms" [heading]="'association.requests.page.terms' | translate">
               <bba-key-value data-testid="terms" [items]="terms()" />
             </bba-card>
 
             @if (l.round || l.analysisResult) {
-              <bba-card [heading]="'association.requests.page.credit' | translate">
+              <bba-card id="sec-credit" [heading]="'association.requests.page.credit' | translate">
                 <bba-key-value data-testid="credit" [items]="creditItems(l)" />
                 @if (l.round; as round) {
                   <bba-stepper
@@ -308,10 +312,10 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               </bba-card>
             }
 
-            <bba-card class="wide" [heading]="'association.requests.page.plan' | translate">
+            <bba-card id="sec-plan" class="wide" [heading]="'association.requests.page.plan' | translate">
               @if (l.plan; as plan) {
                 <p class="text-secondary" data-testid="plan-source">{{ 'association.requests.plan.' + plan.source | translate }}</p>
-                <bba-table data-testid="plan" [label]="'association.requests.page.plan' | translate">
+                <bba-table data-testid="plan" [stickyFirstColumn]="true" [label]="'association.requests.page.plan' | translate">
                   <thead>
                     <tr>
                       <th scope="col" class="num">{{ 'association.simulator.plan.number' | translate }}</th>
@@ -349,9 +353,9 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               }
             </bba-card>
 
-            <bba-loan-collections [loan]="l" (changed)="reload()" />
+            <bba-loan-collections id="sec-collections" [loan]="l" (changed)="reload()" />
 
-            <bba-card class="wide" [heading]="'association.requests.page.history' | translate">
+            <bba-card id="sec-history" class="wide" [heading]="'association.requests.page.history' | translate">
               <bba-table data-testid="history" [label]="'association.requests.page.history' | translate">
                 <thead>
                   <tr>
@@ -412,8 +416,18 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     .link {
       display: inline-block;
       margin-top: var(--space-2);
-      color: var(--accent-text);
-      font-weight: var(--font-weight-semibold);
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .meta .link {
+      margin-top: 0;
+    }
+    bba-card {
+      scroll-margin-top: var(--space-4);
     }
     p {
       margin: 0 0 var(--space-3);
@@ -441,6 +455,12 @@ export class RequestPage {
   private readonly translate = inject(TranslateService);
   private readonly events = inject(EventFormatter);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the request was opened from>" (Autorizaciones, Excepciones, a lot...), else the requests list (UX-2, UX-35). */
+  protected readonly back = this.origin.back({
+    url: '/asociacion/solicitudes',
+    label: this.translate.instant('association.requests.list.title') as string
+  });
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -462,6 +482,21 @@ export class RequestPage {
       label: this.translate.instant(`association.requests.progress.${item.stage}`) as string,
       state: item.state
     }));
+  });
+  /** The in-page index: the sections this loan shows. */
+  protected readonly index = computed<SectionIndexItem[]>(() => {
+    const loan = this.loan();
+    if (!loan) return [];
+    const ids: [string, boolean][] = [
+      ['next', true],
+      ['documents', true],
+      ['terms', true],
+      ['credit', !!(loan.round || loan.analysisResult)],
+      ['plan', !!loan.plan],
+      ['collections', (loan.payments ?? []).length > 0 || ['VIGENTE', 'PAGADO'].includes(loan.status)],
+      ['history', true]
+    ];
+    return ids.filter(([, shown]) => shown).map(([id]) => ({ id: `sec-${id}`, label: this.t(`page.sections.${id}`) }));
   });
   protected readonly numbers = computed<KeyValueItem[]>(() => {
     const loan = this.loan();
@@ -627,12 +662,8 @@ export class RequestPage {
     return items;
   }
 
-  protected back(): void {
-    void this.router.navigate(['/asociacion/solicitudes']);
-  }
-
   protected open(kind: DocumentKind): void {
-    void this.router.navigate(['/asociacion/solicitudes', this.id(), 'documento', documentSlug(kind)]);
+    void this.origin.open(`/asociacion/solicitudes/${this.id()}/documento/${documentSlug(kind)}`);
   }
 
   protected async reload(): Promise<void> {

@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { MatIcon } from '@angular/material/icon';
 import type { CustomerStatementResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -15,6 +16,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   KpiTileComponent,
   PrintHeaderComponent,
   SpinnerComponent,
@@ -56,12 +58,14 @@ type Load =
   selector: 'bba-customer-statement-page',
   imports: [
     RouterLink,
+    MatIcon,
     PrintHeaderComponent,
     BannerComponent,
     ButtonComponent,
     FiltersBarComponent,
     ComboboxComponent,
     DateInputComponent,
+    InfoTipComponent,
     KpiTileComponent,
     TableComponent,
     SpinnerComponent,
@@ -70,7 +74,11 @@ type Load =
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'navy-workspace' },
   template: `
+    <a class="back link no-print" data-testid="page-back" [routerLink]="backTree">
+      <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: back.label } }}
+    </a>
     <bba-print-header
       [title]="'sales.statement.title' | translate"
       [subtitle]="'sales.statement.subtitle' | translate"
@@ -157,7 +165,9 @@ type Load =
               data-testid="tile-opening"
               [label]="'sales.statement.opening' | translate"
               [value]="'Q ' + money(a.openingBalance)"
-            />
+            >
+              <bba-info-tip text="sales.statement.tip.opening" [topic]="'sales.statement.opening' | translate" />
+            </bba-kpi-tile>
             <bba-kpi-tile
               data-testid="tile-charges"
               [label]="'sales.statement.charges' | translate"
@@ -172,7 +182,9 @@ type Load =
               data-testid="tile-closing"
               [label]="'sales.statement.closing' | translate"
               [value]="'Q ' + money(a.closingBalance)"
-            />
+            >
+              <bba-info-tip text="sales.statement.tip.closing" [topic]="'sales.statement.closing' | translate" />
+            </bba-kpi-tile>
           </div>
 
           <h2 class="text-section">{{ 'sales.statement.movements' | translate }}</h2>
@@ -204,7 +216,9 @@ type Load =
                   <td class="cell-nowrap">{{ date(movement.date) }}</td>
                   <td>{{ kindLabel(movement.kind) }}</td>
                   <td class="cell-nowrap">
-                    <a class="mono link" data-testid="document-link" [routerLink]="route(movement)">{{ movement.number }}</a>
+                    <a class="mono link" data-testid="document-link" [routerLink]="route(movement)" [state]="origin.from()">{{
+                      movement.number
+                    }}</a>
                   </td>
                   <td class="mono hide-xs">{{ movement.reference ?? '' }}</td>
                   <td class="cell-nowrap hide-xs">{{ movement.dueDate ? date(movement.dueDate) : '' }}</td>
@@ -243,14 +257,17 @@ type Load =
                   <th scope="col">{{ 'sales.statement.dueDate' | translate }}</th>
                   <th scope="col" class="num hide-xs">{{ 'sales.statement.total' | translate }}</th>
                   <th scope="col" class="num">{{ 'sales.statement.openBalance' | translate }}</th>
-                  <th scope="col" class="num">{{ 'sales.statement.daysPastDue' | translate }}</th>
+                  <th scope="col" class="num">
+                    {{ 'sales.statement.daysPastDue' | translate
+                    }}<bba-info-tip text="sales.statement.tip.daysPastDue" [topic]="'sales.statement.daysPastDue' | translate" />
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 @for (document of a.openDocuments; track document.id) {
                   <tr [attr.data-number]="document.number">
                     <th scope="row" class="cell-nowrap">
-                      <a class="mono link" [routerLink]="['/ventas', document.id]">{{ document.number }}</a>
+                      <a class="mono link" [routerLink]="['/ventas', document.id]" [state]="origin.from()">{{ document.number }}</a>
                     </th>
                     <td class="cell-nowrap hide-xs">{{ date(document.date) }}</td>
                     <td class="cell-nowrap">{{ date(document.dueDate) }}</td>
@@ -313,9 +330,11 @@ type Load =
     h2 {
       margin: 0;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      align-self: flex-start;
     }
     /* The opening and the closing are computed, not documents: set apart as the books' rows are. */
     .computed th,
@@ -349,6 +368,13 @@ export class CustomerStatementPage implements OnInit {
   private readonly session = inject(SessionStore);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: "Volver a <the page that opened this one>" (the aging, the customer's page), else the aging. Read once, at build. */
+  protected readonly back = this.origin.back({
+    url: '/ventas/cuentas-por-cobrar',
+    label: this.translate.instant('sales.receivables.title') as string
+  });
+  protected readonly backTree = this.router.parseUrl(this.back.url);
 
   protected readonly today = todayInGuatemala();
   protected readonly firstDate = FIRST_STATEMENT_DATE;

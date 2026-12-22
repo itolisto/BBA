@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { RailGroup, RailGroupId } from '@bba/core';
-import { provideTranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { SidenavComponent, activeEntry, flatEntries } from './sidenav';
 
 const link = (id: string, route: string, query?: Record<string, string>) => ({
@@ -131,5 +131,80 @@ describe('bba-sidenav: when a navigation closes the open panel', () => {
     await router.navigateByUrl('/ventas/cobros');
     fixture.detectChanges();
     expect(head().getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+describe('bba-sidenav: the search finds an entry by its label or by a keyword (UX-3)', () => {
+  const searchable: RailGroup[] = [
+    group('finance', [
+      { ...link('ledger', '/reportes/libro-mayor'), label: 'Mayor general', keywords: ['kw.ledger'] },
+      { ...link('orders', '/compras/ordenes'), label: 'Operaciones de compra', keywords: ['kw.orders', 'Operaciones de compra'] },
+      { kind: 'soon', id: 'quotes', label: 'Cotizaciones', icon: 'description' }
+    ])
+  ];
+  const setup = async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', component: BlankPage }]), provideTranslateService()] });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('es', {
+      kw: { ledger: 'Libro mayor, cuentas', orders: 'Órdenes de compra, OC, pedidos' },
+      'Operaciones de compra': 'Operaciones de compra',
+      'Mayor general': 'Mayor general',
+      Cotizaciones: 'Cotizaciones'
+    });
+    translate.use('es');
+    const fixture = TestBed.createComponent(SidenavComponent);
+    fixture.componentRef.setInput('company', 'Empresa');
+    fixture.componentRef.setInput('groups', searchable);
+    fixture.detectChanges();
+    const search = async (text: string): Promise<string[]> => {
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="menu-search"]');
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[data-menu]')).map(
+        (item) => item.getAttribute('data-menu') ?? ''
+      );
+    };
+    return { search };
+  };
+
+  it('matches the label, ignoring case and accents', async () => {
+    const { search } = await setup();
+    expect(await search('MAYOR g')).toEqual(['ledger']);
+  });
+
+  it("matches a keyword the label does not hold: the page's own title, an acronym, a synonym", async () => {
+    const { search } = await setup();
+    expect(await search('libro mayor')).toEqual(['ledger']);
+    expect(await search('ordenes de compra')).toEqual(['orders']);
+    expect(await search('oc')).toEqual(['orders']);
+    expect(await search('pedidos')).toEqual(['orders']);
+  });
+
+  it('finds nothing for a word that is no label and no keyword', async () => {
+    const { search } = await setup();
+    expect(await search('kardex')).toEqual([]);
+  });
+});
+
+describe('bba-sidenav: the count of work waiting (UX-4)', () => {
+  it('shows it on the group header, summed, and on the entry; nothing for an entry with none', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', component: BlankPage }]), provideTranslateService()] });
+    const fixture = TestBed.createComponent(SidenavComponent);
+    fixture.componentRef.setInput('company', 'Empresa');
+    fixture.componentRef.setInput('groups', [
+      group('dashboards', [{ ...link('pending', '/por-atender'), badge: 120 }, link('home', '/tableros/inicio-ejecutivo')]),
+      group('sales', [link('invoices', '/ventas')])
+    ]);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const badges = Array.from(root.querySelectorAll('[data-testid="group-badge"]'));
+    expect(badges.map((badge) => badge.textContent?.trim())).toEqual(['99+']);
+    root.querySelector<HTMLElement>('[data-group="dashboards"] [data-group-head]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector('[data-menu="pending"] [data-testid="menu-badge"]')?.textContent?.trim()).toBe('99+');
+    expect(root.querySelector('[data-menu="home"] [data-testid="menu-badge"]')).toBeNull();
   });
 });

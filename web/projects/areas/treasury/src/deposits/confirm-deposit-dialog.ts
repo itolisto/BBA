@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { RouterLink } from '@angular/router';
 import type { BankStatementResponse, CashDepositListItem, StatementLineResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
 import { TreApi } from '@bba/api/tre';
@@ -15,6 +16,9 @@ import {
   FieldComponent,
   type KeyValueItem,
   KeyValueComponent,
+  RadioGroupComponent,
+  type RadioOption,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -80,12 +84,15 @@ const PAIR_ROOM = 70;
     MatDialogActions,
     MatIcon,
     ReactiveFormsModule,
+    RouterLink,
     BannerComponent,
     ButtonComponent,
     CheckboxComponent,
     DateInputComponent,
     FieldComponent,
     KeyValueComponent,
+    RadioGroupComponent,
+    ReasonComponent,
     SelectComponent,
     SpinnerComponent,
     TranslatePipe
@@ -115,6 +122,7 @@ const PAIR_ROOM = 70;
 
           @if (unpaid) {
             <bba-banner tone="warning">{{ 'treasury.deposits.unpaidNote' | translate: { amount: money(depositAmount()) } }}</bba-banner>
+            <p class="note text-secondary" data-testid="unpaid-partial">{{ 'treasury.deposits.unpaidPartial' | translate }}</p>
           } @else if (!fromLine) {
             <bba-select
               data-testid="confirm-bank-account"
@@ -132,6 +140,15 @@ const PAIR_ROOM = 70;
                 [options]="lineOptions()"
                 [hint]="lines()!.length === 0 ? ('treasury.deposits.noLines' | translate) : null"
               />
+              @if (lines()!.length === 0) {
+                <a
+                  class="link"
+                  data-testid="import-statement-link"
+                  routerLink="/tesoreria/conciliacion/importar"
+                  [queryParams]="form.controls.bankAccountId.value ? { cuenta: form.controls.bankAccountId.value } : {}"
+                  >{{ 'treasury.deposits.importStatement' | translate }}</a
+                >
+              }
             }
           }
 
@@ -176,7 +193,7 @@ const PAIR_ROOM = 70;
               }
             }
             @if (shortage()) {
-              <bba-select
+              <bba-radio-group
                 data-testid="confirm-bearer"
                 [label]="'treasury.deposits.bearer' | translate"
                 [control]="form.controls.bearer"
@@ -191,6 +208,7 @@ const PAIR_ROOM = 70;
                 [multiline]="true"
                 [rows]="2"
                 [maxLength]="reasonLength()"
+                [required]="true"
                 name="reason"
               />
             }
@@ -204,6 +222,7 @@ const PAIR_ROOM = 70;
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
+        <bba-reason data-testid="confirm-block" [text]="block()" />
         <bba-button variant="text" [label]="'treasury.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
@@ -253,9 +272,10 @@ export class ConfirmDepositDialog implements OnInit {
   private readonly given = this.data.mode === 'fromLine' ? null : this.data.deposit;
   private readonly givenLine = this.data.mode === 'fromLine' ? this.data.line : null;
 
-  protected readonly bearerOptions: SelectOption[] = ['CASHIER', 'COMPANY'].map((value) => ({
+  protected readonly bearerOptions: RadioOption[] = ['CASHIER', 'COMPANY'].map((value) => ({
     value,
-    label: this.t(`deposits.bearerOf.${value}`)
+    label: this.t(`deposits.bearerOf.${value}`),
+    hint: this.t(`deposits.bearerHint.${value}`)
   }));
 
   protected readonly form = new FormGroup({
@@ -265,7 +285,7 @@ export class ConfirmDepositDialog implements OnInit {
     date: new FormControl('', { nonNullable: true }),
     pair: new FormControl(false, { nonNullable: true }),
     pairId: new FormControl<string | null>(null),
-    bearer: new FormControl<string | null>(null),
+    bearer: new FormControl<string | null>(null, Validators.required),
     reason: new FormControl('', { nonNullable: true })
   });
   private readonly values = toSignal(this.form.valueChanges.pipe(startWith(null)), { initialValue: null });
@@ -370,6 +390,27 @@ export class ConfirmDepositDialog implements OnInit {
     if (!this.line() || !this.window()) return false;
     if (this.form.controls.pair.value) return pairFits(this.credited(), this.depositAmount(), this.pairDeposit()?.amount ?? null);
     return true;
+  });
+
+  /** Why "Confirmar" / "Registrar" is disabled: the first cause, in words the person can act on (UX-1); null when nothing blocks. */
+  protected readonly block = computed<string | null>(() => {
+    this.values();
+    if (this.saving()) return null;
+    if (!this.deposit()) return 'treasury.deposits.block.deposit';
+    if (!this.unpaid) {
+      if (!this.line()) return (this.lines()?.length ?? 1) === 0 ? 'treasury.deposits.block.noLines' : 'treasury.deposits.block.line';
+      if (!this.window()) return 'treasury.deposits.block.window';
+    }
+    if ((this.unpaid || this.difference() !== 0) && this.form.controls.reason.value.trim() === '') return 'treasury.deposits.block.reason';
+    if (this.shortage() && !this.form.controls.bearer.value) return 'treasury.deposits.block.bearer';
+    if (
+      !this.unpaid &&
+      this.form.controls.pair.value &&
+      !pairFits(this.credited(), this.depositAmount(), this.pairDeposit()?.amount ?? null)
+    ) {
+      return 'treasury.deposits.block.pair';
+    }
+    return null;
   });
 
   ngOnInit(): void {

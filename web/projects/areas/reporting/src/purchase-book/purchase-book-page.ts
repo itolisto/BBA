@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { PurchasesBookResponse, PurchasesBookRow } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
-import { SessionStore, errorKey, toApiError } from '@bba/core';
+import { SessionStore, errorKey, toApiError, OriginNav } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -17,7 +17,8 @@ import {
   formatCount,
   formatDate,
   formatMoney,
-  todayInGuatemala
+  todayInGuatemala,
+  InfoTipComponent
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -50,6 +51,7 @@ const ALL_SIZE = 200;
 @Component({
   selector: 'bba-purchase-book-page',
   imports: [
+    InfoTipComponent,
     RouterLink,
     ReportHeaderComponent,
     SelectComponent,
@@ -67,6 +69,7 @@ const ALL_SIZE = 200;
   styleUrl: './purchase-book-page.scss'
 })
 export class PurchaseBookPage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   readonly anio = input<string | undefined>();
   readonly mes = input<string | undefined>();
   readonly pagina = input<string | undefined>();

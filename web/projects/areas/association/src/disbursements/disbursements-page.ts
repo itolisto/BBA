@@ -5,9 +5,10 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { AssociationLoanListItem, DisbursementOrder } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
+  ReasonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
@@ -50,6 +51,7 @@ const SIZE = 50;
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
+    ReasonComponent,
     TabsComponent,
     FiltersBarComponent,
     SelectComponent,
@@ -84,6 +86,10 @@ const SIZE = 50;
         />
       </bba-filters-bar>
 
+      @if (view() === 'ordenes' && !session.can('association_disbursement.create')) {
+        <bba-reason data-testid="treasury-note" text="association.disbursements.treasuryNote" />
+      }
+
       @switch (loadState()) {
         @case ('loading') {
           <bba-spinner [label]="'association.disbursements.loading' | translate" />
@@ -107,6 +113,7 @@ const SIZE = 50;
             } @else {
               <bba-table
                 data-testid="orders"
+                [stickyFirstColumn]="true"
                 [label]="'association.disbursements.title' | translate"
                 [sort]="sort()"
                 [paged]="true"
@@ -133,7 +140,16 @@ const SIZE = 50;
                 <tbody>
                   @for (order of orders(); track order.loanId) {
                     <tr [attr.data-order]="order.orderNumber" [attr.data-loan]="order.loanNumber">
-                      <th scope="row" class="cell-nowrap" data-testid="order-number">{{ order.orderNumber }}</th>
+                      <th scope="row" class="cell-nowrap" data-testid="order-number">
+                        {{ order.orderNumber }}
+                        <a
+                          class="link mono loan-link"
+                          data-testid="order-loan"
+                          [routerLink]="['/asociacion/solicitudes', order.loanId]"
+                          [state]="origin.from()"
+                          >{{ order.loanNumber }}</a
+                        >
+                      </th>
                       <td data-testid="order-member">
                         {{ order.memberName }} <span class="text-secondary mono">{{ order.memberNumber }}</span>
                         @if (!order.memberActive) {
@@ -164,9 +180,13 @@ const SIZE = 50;
                               (clicked)="record(order)"
                             />
                           }
-                          <a class="link" data-testid="order-print" [routerLink]="['/asociacion/desembolsos', order.loanId, 'orden']">{{
-                            'association.disbursements.order' | translate
-                          }}</a>
+                          <a
+                            class="link"
+                            data-testid="order-print"
+                            [routerLink]="['/asociacion/desembolsos', order.loanId, 'orden']"
+                            [state]="origin.from()"
+                            >{{ 'association.disbursements.order' | translate }}</a
+                          >
                         </div>
                       </td>
                     </tr>
@@ -189,6 +209,7 @@ const SIZE = 50;
             } @else {
               <bba-table
                 data-testid="disbursed"
+                [stickyFirstColumn]="true"
                 [label]="'association.disbursements.disbursedTitle' | translate"
                 [paged]="true"
                 [page]="page()"
@@ -208,7 +229,15 @@ const SIZE = 50;
                 <tbody>
                   @for (loan of disbursed(); track loan.id) {
                     <tr [attr.data-folio]="loan.folio">
-                      <th scope="row" class="cell-nowrap">{{ loan.folio }}</th>
+                      <th scope="row" class="cell-nowrap">
+                        <a
+                          class="link"
+                          data-testid="disbursed-folio"
+                          [routerLink]="['/asociacion/solicitudes', loan.id]"
+                          [state]="origin.from()"
+                          >{{ loan.folio }}</a
+                        >
+                      </th>
                       <td>
                         {{ loan.memberName }} <span class="text-secondary mono">{{ loan.memberNumber }}</span>
                       </td>
@@ -216,9 +245,13 @@ const SIZE = 50;
                       <td class="num cell-nowrap">Q {{ money(loan.amount) }}</td>
                       <td class="hide-sm cell-nowrap">{{ day(loan.disbursedOn) }}</td>
                       <td>
-                        <a class="link" data-testid="disbursed-order" [routerLink]="['/asociacion/desembolsos', loan.id, 'orden']">{{
-                          'association.disbursements.order' | translate
-                        }}</a>
+                        <a
+                          class="link"
+                          data-testid="disbursed-order"
+                          [routerLink]="['/asociacion/desembolsos', loan.id, 'orden']"
+                          [state]="origin.from()"
+                          >{{ 'association.disbursements.order' | translate }}</a
+                        >
                       </td>
                     </tr>
                   }
@@ -252,9 +285,9 @@ const SIZE = 50;
       align-items: center;
       gap: var(--space-2);
     }
-    .link {
-      color: var(--accent-text);
-      font-weight: var(--font-weight-semibold);
+    .loan-link {
+      display: block;
+      font-weight: var(--font-weight-regular);
     }
     .num {
       text-align: right;
@@ -281,6 +314,7 @@ export class DisbursementsPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly orders = signal<DisbursementOrder[]>([]);
   protected readonly disbursed = signal<AssociationLoanListItem[]>([]);

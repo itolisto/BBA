@@ -6,15 +6,17 @@ import { Router, RouterLink } from '@angular/router';
 import type { CashSessionResponse, CashSettingsResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
+  ButtonToggleGroupComponent,
   type ComboOption,
   ComboboxComponent,
   DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   type SelectOption,
   SelectComponent,
@@ -43,6 +45,7 @@ import {
   differenceKind
 } from '../cash-rules';
 import { dateFilterOf, idFilterOf, pageOf } from '../sale-rules';
+import { myOpenSessions } from './cash-choices';
 import { LimitDialog, type LimitDialogResult } from './limit-dialog';
 import { OpenSessionDialog } from './open-session-dialog';
 
@@ -63,7 +66,9 @@ const SIZE = 50;
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
+    ButtonToggleGroupComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     ComboboxComponent,
     SelectComponent,
     DateInputComponent,
@@ -79,13 +84,14 @@ const SIZE = 50;
   template: `
     <bba-page-header
       [title]="(canReadAll ? 'sales.cash.sessions.title' : 'sales.cash.sessions.mine') | translate"
-      [subtitle]="'sales.cash.sessions.subtitle' | translate"
+      [subtitle]="(canReadAll ? 'sales.cash.sessions.subtitle' : 'sales.cash.sessions.subtitleMine') | translate"
     >
       <div meta>
-        @if (limit(); as current) {
+        @if (canReadAll && limit(); as current) {
           <span class="text-secondary" data-testid="difference-limit">{{
             'sales.cash.sessions.limit' | translate: { limit: money(current.differenceLimit) }
           }}</span>
+          <bba-info-tip text="sales.cash.sessions.limitNote" [topic]="'sales.cash.sessions.limitAction' | translate" />
         }
       </div>
       <div actions>
@@ -98,17 +104,38 @@ const SIZE = 50;
             (clicked)="changeLimit()"
           />
         }
-        @if (canOperate) {
-          <bba-button
-            variant="filled"
-            icon="point_of_sale"
-            data-testid="open-session"
-            [label]="'sales.cash.open.action' | translate"
-            (clicked)="open()"
-          />
+        @if (canOperate && ownOpen() !== null) {
+          @if (ownOpen()) {
+            <bba-button
+              variant="filled"
+              icon="point_of_sale"
+              data-testid="go-desk"
+              [label]="'sales.cash.sessions.goDesk' | translate"
+              (clicked)="goDesk()"
+            />
+          } @else {
+            <bba-button
+              variant="filled"
+              icon="point_of_sale"
+              data-testid="open-session"
+              [label]="'sales.cash.open.action' | translate"
+              (clicked)="open()"
+            />
+          }
         }
       </div>
     </bba-page-header>
+
+    @if (canReadAll && reviewCount() > 0) {
+      <bba-button-toggle-group
+        data-testid="review-chip"
+        [label]="'sales.cash.sessions.queue' | translate"
+        [options]="reviewOptions()"
+        [multiple]="false"
+        [selected]="statusFilter() === 'EN_REVISION' ? ['EN_REVISION'] : []"
+        (selectedChange)="status.setValue($event.length > 0 ? 'EN_REVISION' : null)"
+      />
+    }
 
     <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
       @if (canBranches) {
@@ -171,6 +198,7 @@ const SIZE = 50;
         } @else {
           <bba-table
             data-testid="cash-sessions"
+            [stickyFirstColumn]="true"
             [label]="'sales.cash.sessions.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -183,7 +211,9 @@ const SIZE = 50;
               <tr>
                 <th bba-sort-header="number" [label]="'sales.cash.number' | translate"></th>
                 <th scope="col" class="hide-sm">{{ 'sales.cash.branch' | translate }}</th>
-                <th scope="col" class="mid-col">{{ 'sales.cash.cashier' | translate }}</th>
+                @if (canReadAll) {
+                  <th scope="col" class="mid-col">{{ 'sales.cash.cashier' | translate }}</th>
+                }
                 <th class="hide-xs" bba-sort-header="openedAt" [label]="'sales.cash.openedAt' | translate"></th>
                 <th scope="col">{{ 'sales.cash.statusLabel' | translate }}</th>
                 <th scope="col" class="num wide-col">{{ 'sales.cash.float' | translate }}</th>
@@ -197,16 +227,23 @@ const SIZE = 50;
               @for (session of $any(load()).items; track session.id) {
                 <tr [attr.data-id]="session.id" [attr.data-number]="session.number">
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="session-link" [routerLink]="['/ventas/caja', session.id]">{{ session.number }}</a>
-                    <span class="caption text-secondary inline-sm">{{ session.branch.code }} · {{ session.cashier.name ?? '—' }}</span>
+                    <a class="mono link" data-testid="session-link" [routerLink]="['/ventas/caja', session.id]" [state]="origin.from()">{{
+                      session.number
+                    }}</a>
+                    <span class="caption text-secondary inline-sm"
+                      >{{ session.branch.code }}{{ canReadAll ? ' · ' + (session.cashier.name ?? '—') : '' }}</span
+                    >
                   </th>
-                  <td class="hide-sm" data-testid="session-branch">
-                    {{ session.branch.code }} {{ session.branch.name }}
+                  <td class="hide-sm cell-nowrap" data-testid="session-branch">
+                    {{ session.branch.code }}
                     @if (session.terminal; as terminal) {
-                      <span class="caption text-secondary" data-testid="session-terminal">{{ terminal.code }}</span>
+                      · <span data-testid="session-terminal">{{ terminal.code }}</span>
                     }
+                    <span class="sr-only">{{ session.branch.name }}</span>
                   </td>
-                  <td class="mid-col" data-testid="session-cashier">{{ session.cashier.name ?? '—' }}</td>
+                  @if (canReadAll) {
+                    <td class="mid-col" data-testid="session-cashier">{{ session.cashier.name ?? '—' }}</td>
+                  }
                   <td class="cell-nowrap hide-xs">{{ instant(session.openedAt) }}</td>
                   <td>
                     <bba-status-tag data-testid="session-status" [tone]="tone(session.status)" [label]="statusLabel(session.status)" />
@@ -257,10 +294,6 @@ const SIZE = 50;
       font-size: var(--font-size-caption);
       font-weight: var(--font-weight-regular);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .hide-sm {
       @include bp.down(sm) {
         display: none;
@@ -304,6 +337,7 @@ export class CashSessionsPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   /** A1/A2: who reads every session sees the cashier filter; a cashier alone reads "Mis sesiones de caja". */
   protected readonly canReadAll = this.session.can('cash.read');
@@ -314,6 +348,19 @@ export class CashSessionsPage implements OnInit {
   /** UC-POS-008: the limit, for who reads or operates cash or may configure it. */
   protected readonly limit = signal<CashSettingsResponse | null>(null);
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** Whether the user holds an open session now (`null` until known): "Ir a mi caja" instead of "Abrir caja" while one is open. */
+  protected readonly ownOpen = signal<boolean | null>(null);
+  /** The sessions waiting for a review (UC-POS-001 with `status=EN_REVISION`, no total: up to one page); 0 hides the chip. */
+  protected readonly reviewCount = signal(0);
+  private readonly reviewMore = signal(false);
+  protected readonly reviewOptions = computed(() => [
+    {
+      value: 'EN_REVISION',
+      label: this.translate.instant('sales.cash.sessions.toReview', {
+        count: `${this.reviewCount()}${this.reviewMore() ? '+' : ''}`
+      }) as string
+    }
+  ]);
   protected readonly branchChoices = signal<ComboOption[]>([]);
   protected readonly cashierChoices = signal<ComboOption[]>([]);
   protected readonly branch = new FormControl<string | null>(null);
@@ -371,6 +418,34 @@ export class CashSessionsPage implements OnInit {
     this.to.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('hasta', value));
     if (this.canBranches) void this.loadBranchChoices();
     void this.loadLimit();
+    if (this.canOperate) void this.loadOwnOpen();
+    if (this.canReadAll) void this.loadReviewCount();
+  }
+
+  private async loadOwnOpen(): Promise<void> {
+    try {
+      this.ownOpen.set((await myOpenSessions(this.api)).length > 0);
+    } catch {
+      // Without the answer "Abrir caja" is offered; the dialog and the server decide.
+      this.ownOpen.set(false);
+    }
+  }
+
+  /**
+   * The queue of this page's reviewer (GAP-SALES-05): how many closes wait, and "Por revisar" is chosen at once when some do and the
+   * address names no filter (the choice is in the URL, so the reviewer can leave it).
+   */
+  private async loadReviewCount(): Promise<void> {
+    try {
+      const answer = await firstValueFrom(this.api.listCashSessions({ query: { status: ['EN_REVISION'], size: SIZE } }));
+      this.reviewCount.set(answer.items.length);
+      this.reviewMore.set(answer.page.hasNext);
+      if (answer.items.length > 0 && !this.filtered() && this.pagina() === undefined && this.orden() === undefined) {
+        this.status.setValue('EN_REVISION');
+      }
+    } catch {
+      // No chip without the answer; the status filter still finds them.
+    }
   }
 
   protected tone(status: CashSessionResponse['status']) {
@@ -418,6 +493,10 @@ export class CashSessionsPage implements OnInit {
     this.from.setValue('', { emitEvent: false });
     this.to.setValue('', { emitEvent: false });
     this.navigate({ sucursal: null, cajero: null, estado: null, desde: null, hasta: null, cargo: null, pagina: null });
+  }
+
+  protected goDesk(): void {
+    void this.router.navigate(['/ventas/caja']);
   }
 
   protected async open(): Promise<void> {

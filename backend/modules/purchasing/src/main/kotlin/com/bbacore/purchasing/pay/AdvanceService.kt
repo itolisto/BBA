@@ -339,7 +339,7 @@ internal class AdvanceService(
     // ---- UC-PAY-029 as revised by slice 14c-2 -------------------------------------------------------------------------------------
 
     /**
-     * An employee advance (kind `EMPLEADO`, BR-PAY-044): the employee shared-locked (active), the branch shared, the ANT number; the
+     * An employee advance (kind `EMPLEADO`, BR-PAY-044): the employee shared-locked (active), the branch shared, the AEM number; the
      * advance waits for its payment as any other. Served apart from the supplier advances (`EmployeeAdvanceController`).
      */
     @Transactional
@@ -364,7 +364,7 @@ internal class AdvanceService(
         }
         val now = clock.instant()
         val id = UuidV7.generate(now)
-        val number = numbers.next(SERIES, command.advanceDate.year)
+        val number = numbers.next(EMPLOYEE_SERIES, command.advanceDate.year)
         jdbc
             .sql(
                 "INSERT INTO advance (id, tenant_id, number, kind, employee_id, branch_id, advance_date, currency, amount, purpose, " +
@@ -901,6 +901,9 @@ internal class AdvanceService(
     companion object {
         const val ENTITY = "advance"
         const val SERIES = "ANT"
+
+        /** An employee's advance, kinds `EMPLEADO` and `SUELDO` (BR-NUM-004); `ANT` stays the supplier's and the import's. */
+        const val EMPLOYEE_SERIES = "AEM"
         const val SUPPLIER_ID = "supplierId"
         const val BRANCH_ID = "branchId"
         const val PURCHASE_ORDER_ID = "purchaseOrderId"

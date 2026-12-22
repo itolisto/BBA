@@ -27,6 +27,7 @@ internal class NumPermissionCatalog : PermissionCatalog {
  */
 internal val SERIES_TYPES: List<String> =
     listOf(
+        "AEM",
         "AF",
         "AH",
         "AJ",
