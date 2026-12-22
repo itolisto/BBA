@@ -52,6 +52,36 @@ internal data class InventoryBookRow(
     @field:Schema(description = "Cents") val value: Long,
 )
 
+@Schema(description = "An inventory account as the comparison names it")
+internal data class BookAccount(
+    val id: UUID,
+    val code: String,
+    val name: String,
+)
+
+@Schema(description = "One inventory account: the book's value of the products fixed on it against its ledger balance (BR-INV-042)")
+internal data class InventoryLedgerAccount(
+    val account: BookAccount,
+    @field:Schema(description = "Cents: the value of the book's rows of the products whose inventory account this is") val bookValue: Long,
+    @field:Schema(description = "Cents: the account's posted lines dated on or before the cut date, debits less credits")
+    val ledgerBalance: Long,
+    @field:Schema(description = "Cents: bookValue less ledgerBalance") val difference: Long,
+)
+
+@Schema(description = "The sums of the comparison, cents")
+internal data class InventoryLedgerTotal(
+    val bookValue: Long,
+    val ledgerBalance: Long,
+    val difference: Long,
+)
+
+@Schema(description = "The book against the ledger, per inventory account (UC-INV-007 revision UX-30, BR-INV-042)")
+internal data class InventoryLedger(
+    val accounts: List<InventoryLedgerAccount>,
+    val total: InventoryLedgerTotal,
+    @field:Schema(description = "True when every difference is 0") val balanced: Boolean,
+)
+
 @Schema(description = "UC-INV-007: the inventory book at a cut date")
 internal data class InventoryBookResponse(
     val date: LocalDate,
@@ -60,6 +90,8 @@ internal data class InventoryBookResponse(
     val items: List<InventoryBookRow>,
     val page: PageInfo,
     @field:Schema(description = "Cents, every row of the filter") val totalValue: Long,
+    @field:Schema(description = "The comparison with the ledger; null under a branch or a text filter (BR-INV-042)")
+    val ledger: InventoryLedger?,
 )
 
 /**
@@ -153,7 +185,62 @@ internal class InventoryBookService(
             items,
             PageInfo(size = size ?: items.size, hasNext = size != null && rows.size > size, total = count),
             total,
+            if (branchId == null && text == null) ledger(date) else null,
         )
+    }
+
+    /**
+     * BR-INV-042, in the book's snapshot: every account some product has fixed as its inventory account (BR-INV-015; the index
+     * `product_inventory_account_idx`), the book's value of those products at [date] and the account's ledger balance at [date], from
+     * the lines (`journal_entry_line_account_book_idx`; a voided entry and its reversal net to nothing, as in the ledger's balances).
+     */
+    private fun ledger(date: LocalDate): InventoryLedger {
+        val tenant = TenantContext.require()
+        val accounts =
+            jdbc
+                .sql(
+                    "SELECT a.id, a.code, a.name FROM account a WHERE a.tenant_id = :tenant AND EXISTS " +
+                        "(SELECT 1 FROM product p WHERE p.tenant_id = a.tenant_id AND p.inventory_account_id = a.id) ORDER BY a.code, a.id",
+                ).param("tenant", tenant)
+                .query { rs, _ -> BookAccount(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getString("name")) }
+                .list()
+        val book =
+            jdbc
+                .sql(
+                    "SELECT p.inventory_account_id AS account_id, sum(m.balance_value)::bigint AS value " +
+                        "${bookFrom(
+                            listOf("b.tenant_id = :tenant", "p.inventory_account_id IS NOT NULL"),
+                        )} GROUP BY p.inventory_account_id",
+                ).param("tenant", tenant)
+                .param("date", date)
+                .query { rs, _ -> rs.getObject("account_id", UUID::class.java) to rs.getLong("value") }
+                .list()
+                .toMap()
+        val balances =
+            if (accounts.isEmpty()) {
+                emptyMap()
+            } else {
+                jdbc
+                    .sql(
+                        "SELECT l.account_id, (coalesce(sum(l.debit), 0) - coalesce(sum(l.credit), 0))::bigint AS balance " +
+                            "FROM journal_entry_line l WHERE l.tenant_id = :tenant AND l.account_id IN (:accounts) " +
+                            "AND l.entry_date <= :date GROUP BY l.account_id",
+                    ).param("tenant", tenant)
+                    .param("accounts", accounts.map { it.id })
+                    .param("date", date)
+                    .query { rs, _ -> rs.getObject("account_id", UUID::class.java) to rs.getLong("balance") }
+                    .list()
+                    .toMap()
+            }
+        val rows =
+            accounts.map {
+                val bookValue = book[it.id] ?: 0L
+                val ledgerBalance = balances[it.id] ?: 0L
+                InventoryLedgerAccount(it, bookValue, ledgerBalance, bookValue - ledgerBalance)
+            }
+        val total =
+            InventoryLedgerTotal(rows.sumOf { it.bookValue }, rows.sumOf { it.ledgerBalance }, rows.sumOf { it.difference })
+        return InventoryLedger(rows, total, rows.all { it.difference == 0L })
     }
 
     internal companion object {
@@ -206,6 +293,14 @@ internal class InventoryBookExport(
             )
         }
         csv.row(null, null, null, "Valor total", null, null, Csv.money(book.totalValue))
+        book.ledger?.let { ledger ->
+            ledger.accounts.forEach {
+                csv.row(it.account.code, it.account.name, null, "Según contabilidad", null, null, Csv.money(it.ledgerBalance))
+                csv.row(it.account.code, it.account.name, null, "Diferencia", null, null, Csv.money(it.difference))
+            }
+            csv.row(null, null, null, "Según contabilidad (total)", null, null, Csv.money(ledger.total.ledgerBalance))
+            csv.row(null, null, null, "Diferencia (total)", null, null, Csv.money(ledger.total.difference))
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),

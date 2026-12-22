@@ -6084,6 +6084,23 @@
         "required" : [ "from", "netSales", "operatingMarginBp", "operatingResult", "to", "year" ],
         "type" : "object"
       },
+      "BookAccount" : {
+        "description" : "An inventory account as the comparison names it",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
       "BookAsset" : {
         "description" : "An asset of the book (UC-AST-010)",
         "properties" : {
@@ -20872,6 +20889,13 @@
             },
             "type" : "array"
           },
+          "ledger" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InventoryLedger"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "page" : {
             "$ref" : "#/components/schemas/PageInfo"
           },
@@ -20920,6 +20944,70 @@
           }
         },
         "required" : [ "averageCost", "branch", "productCode", "productId", "productName", "quantity", "unit", "value" ],
+        "type" : "object"
+      },
+      "InventoryLedger" : {
+        "description" : "The book against the ledger, per inventory account (UC-INV-007 revision UX-30, BR-INV-042)",
+        "properties" : {
+          "accounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/InventoryLedgerAccount"
+            },
+            "type" : "array"
+          },
+          "balanced" : {
+            "description" : "True when every difference is 0",
+            "type" : "boolean"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/InventoryLedgerTotal"
+          }
+        },
+        "required" : [ "accounts", "balanced", "total" ],
+        "type" : "object"
+      },
+      "InventoryLedgerAccount" : {
+        "description" : "One inventory account: the book's value of the products fixed on it against its ledger balance (BR-INV-042)",
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/BookAccount"
+          },
+          "bookValue" : {
+            "description" : "Cents: the value of the book's rows of the products whose inventory account this is",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "difference" : {
+            "description" : "Cents: bookValue less ledgerBalance",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ledgerBalance" : {
+            "description" : "Cents: the account's posted lines dated on or before the cut date, debits less credits",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "account", "bookValue", "difference", "ledgerBalance" ],
+        "type" : "object"
+      },
+      "InventoryLedgerTotal" : {
+        "description" : "The sums of the comparison, cents",
+        "properties" : {
+          "bookValue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "difference" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ledgerBalance" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bookValue", "difference", "ledgerBalance" ],
         "type" : "object"
       },
       "InventoryTile" : {
