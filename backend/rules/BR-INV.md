@@ -342,3 +342,13 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Enforced by | UC-INV-038 (main flow, A2), UC-INV-039 (main flow, A1), designed 2026-12-10 (slice 17-rest stage 1) |
 | Related / Conflicts | BR-INV-011 (the base a line's stock entered at), BR-INV-028 (the last net purchase, read from the same lines), BR-PAY-008 (the stored amounts), BR-PUR-008 (the presentation), BR-REP-004 (the purchases book, by booked month; these reports read the invoice date only and are not books) |
 | Last reviewed | 2026-12-10 |
+
+### BR-INV-042: The inventory book against the ledger
+| Field | Value |
+|---|---|
+| Statement | Beside the inventory book at a date (BR-INV-008), the unfiltered book shows for each account that some product has fixed as its inventory account (BR-INV-015) the book's value of the products on it, the account's ledger balance at the same date (the posted entries dated on or before it, debits less credits) and the difference, and the totals; a difference is shown, never blocking, and an account with a ledger balance and no stock still shows. A book filtered by branch or by product search shows no comparison, because the ledger's balance of an account is not split that way. It is read by a holder of `report.read`, which the book already needs. |
+| Source | The user, 2026-12-21, UX audit decision UX-30 (the review's INVENTORY finding: "Cuadra" or the difference, as the Libro de activos fijos shows). Mirrors BR-AST-012. The grouping by the products' fixed accounts, the omission under a filter and the "never blocking" limit are provisional (Claude's recommendation, user pre-authorised 2026-12-21). |
+| Status | Draft |
+| Enforced by | UC-INV-007 (revision UX-30: the comparison, A3) |
+| Related / Conflicts | BR-AST-012 (the same comparison for the asset book), BR-INV-015 (each product's inventory account is fixed at its first movement), BR-INV-011 (a purchase counts at its stock date, the recording's, while its entry carries the invoice's date: a legitimate difference at a month's end), BR-INV-008, BR-INV-009. A manual entry on an inventory account, or an opening balance posted outside an opening load (BR-INV-021), also shows as a difference: that is the report's purpose. No conflict found (registry searched 2026-12-21). |
+| Last reviewed | 2026-12-21 |
