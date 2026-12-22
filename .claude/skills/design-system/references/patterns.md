@@ -22,9 +22,7 @@ The side menu (ADR-0028) is the rail's group headers plus one panel beside the r
 
 ## Breadcrumbs and back navigation
 
-- **Top-level pages** (a sidenav entry) have no breadcrumbs and no back arrow. **Nested pages** (a record, a sub-page of a record) have both.
-- The trail is the information hierarchy from the sidenav root, not click history; crossing into another section starts a new trail. The root crumb reads exactly like the menu entry; middle crumbs are links; the last crumb is the current page with `aria-current="page"`.
-- The back arrow goes to the parent crumb through the router, never `history.back()`. Entity names fall back to the page's title key while loading. Phones show only the parent crumb.
+Back is origin-aware (UX-2, 2026-12-21; replaces the hierarchy-only rule): a record or sub-page offers **"Volver a <the page the user came from>"** (its title, with its filters), and the record's parent list on a direct link, a bookmark or an emailed link; top-level pages (a sidenav entry) have no back. The page that opens a record puts `OriginNav.from()` in the router's navigation state (`[state]="origin.from()"` on a link, or `origin.open(url)`), the record page reads `OriginNav.back({ url, label })` once when it is built and hands it to `<bba-page-header [back]="back">`, which draws the link; the origin travels in the history state, never in the address, and the router goes there with `navigateByUrl`, never `history.back()` (`projects/core/src/lib/navigation/origin-nav.ts`). The old trail of crumbs from the nav root (and the `showBack` input) are not built and not required: where a page wants to say where it sits, its lead says it.
 
 ## Forms and validation
 
