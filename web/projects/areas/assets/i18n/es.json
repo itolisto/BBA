@@ -2,10 +2,10 @@
   "assets": {
     "menu": {
       "register": "Maestro de activos fijos",
-      "location": "Existencias por ubicación",
+      "location": "Activos por ubicación",
       "book": "Libro de activos fijos",
       "depreciation": "Depreciación",
-      "movements": "Traslados y bajas"
+      "movements": "Traslados, bajas y ventas"
     },
     "common": {
       "code": "Código",
@@ -52,7 +52,7 @@
     },
     "register": {
       "title": "Maestro de activos fijos",
-      "subtitle": "Bienes de uso de la empresa: su costo capitalizado, su depreciación acumulada y su valor en libros.",
+      "subtitle": "Bienes de uso: costo, depreciación acumulada y valor en libros.",
       "toBook": "Libro de activos fijos",
       "toLoad": "Carga inicial",
       "search": "Buscar código, descripción, serie o custodio",
@@ -60,11 +60,11 @@
       "count": "{{count}} activos",
       "countOne": "1 activo",
       "empty": "Aún no hay activos fijos.",
-      "emptyBody": "Los activos que la empresa ya tenía entran con la carga inicial.",
+      "emptyBody": "Los activos que la empresa ya tenía entran con «Carga inicial»; los nuevos llegan desde una factura de proveedor, en «Por completar».",
       "emptyFiltered": "No hay activos registrados con estos filtros."
     },
     "location": {
-      "title": "Existencias por ubicación",
+      "title": "Activos por ubicación",
       "subtitle": "Consulta de bienes de uso por sucursal y centro de costo, independiente de la mercadería.",
       "toRegister": "Maestro de activos"
     },
@@ -76,11 +76,11 @@
       "assetAccount": "Cuenta de activo",
       "accumulatedAccount": "Cuenta de depreciación acumulada",
       "expenseAccount": "Cuenta de gasto por depreciación",
-      "assets": "Activos"
+      "assets": "Activos",
+      "tab": "Clases y tasas"
     },
     "asset": {
       "loading": "Cargando el activo…",
-      "back": "Volver al maestro",
       "edit": "Editar",
       "void": "Anular",
       "voidBarred": "Usted lo cargó: debe anularlo otra persona.",
@@ -116,16 +116,18 @@
       "writeOff": "Dar de baja",
       "voidWriteOff": "Anular baja",
       "voidWriteOffBarred": "Usted solicitó esta baja: debe anularla otra persona.",
-      "pendingMovement": "El movimiento {{code}} ({{kind}}) espera su autorización.",
-      "toMovements": "Ver en Traslados y bajas",
+      "pendingMovement": "El movimiento {{code}} ({{kind}}) está pendiente de autorización: lo decide otra persona con permiso para autorizar movimientos de activos fijos.",
+      "toMovements": "Ver en Traslados, bajas y ventas",
       "disposedNote": "Dado de baja el {{date}}. Ya no se deprecia ni figura en el registro.",
       "movements": "Movimientos",
       "noMovements": "El activo no tiene traslados, bajas ni autorizaciones de venta.",
-      "authoriseSale": "Autorizar venta",
+      "authoriseSale": "Solicitar autorización de venta",
       "cancelSale": "Cancelar autorización",
       "cancelSaleBarred": "Usted solicitó esta autorización: debe cancelarla otra persona.",
       "saleAuthorised": "Venta autorizada a {{price}} o más, hasta el {{date}}. Se factura en Ventas, \"Nueva factura de activos fijos\".",
-      "soldNote": "Vendido el {{date}} en la venta {{number}}. Ya no se deprecia ni figura en el registro."
+      "soldNoteStart": "Vendido el {{date}} en la venta",
+      "soldNoteEnd": ". Ya no se deprecia ni figura en el registro.",
+      "loadedNoUser": "Carga inicial (sin usuario)"
     },
     "dialog": {
       "title": "Editar el activo {{code}}",
@@ -153,7 +155,6 @@
     "load": {
       "title": "Carga inicial de activos fijos",
       "subtitle": "Los activos que la empresa ya tenía, con la depreciación que ya llevan. No registra partidas: la contabilidad recibe sus saldos con la apertura.",
-      "back": "Volver al maestro",
       "template": "Descargar plantilla",
       "fileHeading": "Archivo",
       "format": "Un archivo CSV con una fila de encabezados: clase, descripcion, serie, custodio, codigo_anterior, referencia, fecha_adquisicion (DD/MM/AAAA), costo, depreciacion_acumulada, depreciado_hasta (MM/AAAA), mes_inicio (MM/AAAA), tasa (porcentaje, opcional), sucursal, centro_costo, linea_negocio. Los montos en quetzales con punto decimal; las sucursales, centros y líneas por su código.",
@@ -226,7 +227,8 @@
       "total": "Total",
       "totalDifference": "Total diferencia",
       "note": "Una diferencia se muestra para revisarla; no impide nada. La depreciación acumulada suma la cargada y la de los meses generados en \"Depreciación\".",
-      "ledgerHidden": "La comparación con los saldos contables requiere el permiso de consultar reportes."
+      "ledgerHidden": "La comparación con los saldos contables requiere el permiso de consultar reportes.",
+      "differenceTip": "El saldo de la contabilidad menos el del libro de activos, en las dos cuentas de la clase. Cero significa que cuadran; si no, falta o sobra una partida."
     },
     "complete": {
       "action": "Completar",
@@ -248,7 +250,9 @@
       "tabCount": "Por completar ({{count}})",
       "actions": "Acciones",
       "empty": "No hay activos por completar.",
-      "emptyBody": "Al contabilizar una factura de proveedor con una línea de activo fijo, aquí aparece un activo por cada unidad."
+      "emptyBody": "Al contabilizar una factura de proveedor con una línea de activo fijo, aquí aparece un activo por cada unidad.",
+      "note": "Activos que entraron con una factura de proveedor y esperan su sucursal, su centro de costo y su mes de inicio.",
+      "tip": "Un activo nuevo llega aquí desde una factura de proveedor, una unidad por activo. No se deprecia hasta que se completa. Los activos que la empresa ya tenía entran con «Carga inicial»."
     },
     "runStatus": {
       "CONTABILIZADA": "Contabilizada",
@@ -285,10 +289,13 @@
       "voidTitle": "¿Anular la depreciación de {{month}}?",
       "voidMessage": "Anular la depreciación de {{month}}. Se revierte su partida y el mes queda pendiente.",
       "reason": "Motivo",
-      "voided": "Depreciación anulada."
+      "voided": "Depreciación anulada.",
+      "generateAfter": "Genere antes {{month}}: los meses se generan en orden, desde el más antiguo.",
+      "generateTip": "Cada mes se contabiliza en una partida; un mes solo se genera cuando ya se generaron los anteriores.",
+      "waitingTopic": "Meses por depreciar"
     },
     "movement": {
-      "title": "Traslados y bajas",
+      "title": "Traslados, bajas y ventas",
       "subtitle": "Los traslados, bajas y autorizaciones de venta de activos fijos: los que esperan autorización y su historial.",
       "tray": "Por autorizar",
       "trayCount": "Por autorizar ({{count}})",
@@ -306,7 +313,7 @@
       "from": "Desde",
       "to": "Hasta",
       "origin": "Origen",
-      "destination": "Destino",
+      "destination": "Detalle",
       "requestedBy": "Solicitado por",
       "date": "Fecha",
       "actions": "Acciones",
@@ -321,7 +328,7 @@
         "VENTA": "Venta"
       },
       "status": {
-        "PENDIENTE": "Por autorizar",
+        "PENDIENTE": "Pendiente de autorización",
         "APROBADO": "Aprobado",
         "RECHAZADO": "Rechazado",
         "ANULADO": "Anulado",
@@ -338,7 +345,7 @@
         "title": {
           "TRASLADO": "Trasladar {{code}}",
           "BAJA": "Dar de baja {{code}}",
-          "VENTA": "Autorizar la venta de {{code}}"
+          "VENTA": "Solicitar autorización de venta de {{code}}"
         },
         "intro": {
           "TRASLADO": "El activo se mueve cuando otra persona con el permiso aprueba el traslado.",
@@ -369,7 +376,9 @@
         },
         "price": "Precio mínimo de venta",
         "priceHint": "Con IVA incluido; la factura no puede cobrarlo por menos.",
-        "priceInvalid": "Escriba un precio de 1 centavo o más."
+        "priceInvalid": "Escriba un precio de 1 centavo o más.",
+        "priceTip": "Un precio menor que el valor en libros del activo registra una pérdida en la venta.",
+        "sameLocation": "El activo ya está en esa sucursal y centro de costo: elija otro destino."
       },
       "approve": {
         "titleTRASLADO": "¿Aprobar el traslado {{code}}?",
@@ -408,7 +417,17 @@
         "reason": "Motivo de la cancelación",
         "confirm": "Cancelar autorización",
         "done": "Autorización cancelada. El activo puede solicitarse de nuevo."
-      }
+      },
+      "saleNumberLabel": "Venta",
+      "emptyBody": "Los traslados, bajas y ventas se solicitan desde la ficha del activo.",
+      "emptyLink": "Ir al maestro de activos"
+    },
+    "tip": {
+      "openingAccumulated": "La depreciación que el activo ya llevaba cuando se cargó al sistema; no se vuelve a generar.",
+      "depreciatedThrough": "El último mes cubierto por lo cargado o por lo generado en Depreciación.",
+      "firstMonth": "El próximo mes que tomará la depreciación; dice «Totalmente depreciado» cuando ya no le queda ninguno.",
+      "accumulated": "Lo cargado con el activo más la depreciación de los meses generados.",
+      "bookValue": "Costo capitalizado menos depreciación acumulada, a hoy."
     }
   }
 }
