@@ -79,3 +79,24 @@
     display: none;
   }
 }
+
+.scenario {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}
+
+.scenario .narrow {
+  flex: 0 0 11rem;
+}
+
+.scenario bba-info-tip {
+  margin-block-start: var(--space-2);
+}
+
+.light-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}

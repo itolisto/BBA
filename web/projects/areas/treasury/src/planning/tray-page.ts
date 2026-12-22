@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { TrayRow } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   DateInputComponent,
   EmptyStateComponent,
@@ -135,9 +135,11 @@ const SIZE = 50;
                   <td>
                     <span class="caption">{{ kindLabel(row.kind) }}</span>
                     @if (link(row); as target) {
-                      <a class="mono link" data-testid="tray-link" [routerLink]="target">{{ row.number }}</a>
+                      <a class="mono link cell-nowrap" data-testid="tray-link" [routerLink]="target" [state]="origin.from()">{{
+                        row.number
+                      }}</a>
                     } @else {
-                      <span class="mono">{{ row.number }}</span>
+                      <span class="mono cell-nowrap">{{ row.number }}</span>
                     }
                   </td>
                   <td class="hide-xs">{{ row.party ?? '—' }}</td>
@@ -179,10 +181,6 @@ const SIZE = 50;
         flex: 1 1 8rem;
       }
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .caption {
       display: block;
       color: var(--text-secondary);
@@ -210,6 +208,7 @@ export class TrayPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly accountOptions = signal<SelectOption[]>([]);

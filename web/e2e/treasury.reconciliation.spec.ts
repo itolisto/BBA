@@ -211,7 +211,7 @@ test.describe('UC-TRE-011 Match statement lines with book items', () => {
         .check();
       await item.getByRole('checkbox').check();
       await expect(page.getByTestId('match').getByRole('button')).toBeDisabled();
-      await expect(page.getByTestId('selection-problem')).toHaveText('Los totales deben ser iguales al centavo.');
+      await expect(page.getByTestId('selection-problem')).toContainText('Los totales deben ser iguales al centavo.');
       await lines
         .filter({ hasText: `${reference}B` })
         .getByRole('checkbox')
@@ -224,7 +224,7 @@ test.describe('UC-TRE-011 Match statement lines with book items', () => {
       await expect(page.getByText('Se conciliaron 2 líneas y partidas.')).toBeVisible();
       await expect(lines).toHaveCount(1);
       await expect(item).toHaveCount(0);
-      await expect(page.getByTestId('figure-lines')).toContainText('2 líneas, 1 pendientes');
+      await expect(page.getByTestId('figure-lines')).toContainText('2 líneas, 1 pendiente');
       await page.getByTestId('tab-conciliadas').click();
       await expect(page.getByTestId('matches').getByTestId('match-row')).toHaveCount(1);
       await expect(page.getByTestId('matches')).toContainText(movement.entry.number);
@@ -248,7 +248,7 @@ test.describe('UC-TRE-012 Record a bank movement from a statement line', () => {
       const dialog = page.locator('mat-dialog-container');
       await expect(dialog.getByRole('heading', { name: 'Registrar movimiento desde la línea del banco' })).toBeVisible();
       await expect(dialog.getByTestId('movement-line')).toContainText('Q -45.00');
-      await expect(dialog.getByRole('combobox', { name: 'Tipo' })).toContainText('Nota de débito bancaria');
+      await expect(dialog.getByRole('combobox', { name: 'Tipo' })).toContainText('Cargo del banco');
       await expect(dialog.getByLabel('Referencia')).toHaveValue(reference);
       await expect(dialog.getByLabel('Concepto')).toHaveValue('COMISION MANEJO DE CUENTA');
       await dialog.getByRole('combobox', { name: 'Cuenta contrapartida' }).fill('613010102');
@@ -265,7 +265,7 @@ test.describe('UC-TRE-012 Record a bank movement from a statement line', () => {
       await page.goto('/tesoreria/movimientos');
       const row = page.getByTestId('movements').locator(`tbody tr[data-reference="${reference}"]`);
       await expect(row).toHaveCount(1);
-      await expect(row).toContainText('Nota de débito bancaria');
+      await expect(row).toContainText('Cargo del banco');
       await expect(row.getByTestId('amount-out')).toHaveText('45.00');
     } finally {
       await resetStatements(browser);
@@ -340,7 +340,7 @@ test.describe('UC-TRE-013 Close a month and UC-TRE-014 its report', () => {
       });
       await openStatement(page, statement.id);
       await page.getByTestId('open-report').click();
-      await expect(page.getByRole('heading', { name: 'Estado de conciliación bancaria', level: 1 })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Reporte de conciliación', level: 1 })).toBeVisible();
       const report = page.getByTestId('reconciliation-report');
       await expect(report.getByTestId('report-bank-balance')).toHaveText(money(260_000 - 1_500));
       await expect(report.getByTestId('report-book-balance')).toBeVisible();
@@ -360,7 +360,7 @@ test.describe('UC-TRE-013 Close a month and UC-TRE-014 its report', () => {
       await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
       await page.emulateMedia({ media: 'print' });
       await expect(page.getByTestId('print-head')).toContainText('Empresa Demo, S.A.');
-      await expect(page.getByTestId('print-head')).toContainText('Estado de conciliación bancaria');
+      await expect(page.getByTestId('print-head')).toContainText('Reporte de conciliación');
       await expect(page.getByTestId('print-head')).toContainText(RECON_BANK);
       await expect(page.getByTestId('csv')).toBeHidden();
       await expect(page.getByTestId('report-account')).toBeHidden();

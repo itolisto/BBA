@@ -13,7 +13,7 @@ import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, BankStatementResponse, ImportLineRequest, ImportStatementRequest } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { IdempotencyKey, SessionStore, fieldErrorKey, toApiError } from '@bba/core';
+import { IdempotencyKey, OriginNav, SessionStore, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -154,6 +154,12 @@ export class ImportPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the person came from>", the reconciliation list on a direct link (UX-2). */
+  protected readonly cameFrom = this.origin.back({
+    url: '/tesoreria/conciliacion',
+    label: this.translate.instant('treasury.statements.title') as string
+  });
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
   private key = new IdempotencyKey();
@@ -442,6 +448,10 @@ export class ImportPage implements OnInit {
   }
 
   protected cancel(): void {
+    if (this.cameFrom.fromOrigin) {
+      void this.router.navigateByUrl(this.cameFrom.url);
+      return;
+    }
     const id = this.form.controls.account.value;
     void this.router.navigate(['/tesoreria/conciliacion'], { queryParams: id ? { cuenta: id } : {} });
   }

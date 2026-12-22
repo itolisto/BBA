@@ -1,8 +1,4 @@
-<bba-page-header [title]="'treasury.import.title' | translate" [subtitle]="'treasury.import.subtitle' | translate">
-  <div actions>
-    <bba-button variant="text" icon="arrow_back" [label]="'treasury.statementPage.back' | translate" (clicked)="cancel()" />
-  </div>
-</bba-page-header>
+<bba-page-header [title]="'treasury.import.title' | translate" [subtitle]="'treasury.import.subtitle' | translate" [back]="cameFrom" />
 
 @if (loading()) {
   <bba-spinner [label]="'treasury.import.loading' | translate" />
@@ -44,7 +40,9 @@
       @if (existing(); as e) {
         <p class="text-secondary text-caption note" data-testid="import-appends">
           {{ 'treasury.import.appends' | translate: { count: count(e.lineCount) } }}
-          <a class="link" [routerLink]="['/tesoreria/conciliacion', e.id]">{{ 'treasury.import.openStatement' | translate }}</a>
+          <a class="link" [routerLink]="['/tesoreria/conciliacion', e.id]" [state]="origin.from()">{{
+            'treasury.import.openStatement' | translate
+          }}</a>
         </p>
       }
       @if (monthProblem(); as problem) {
@@ -64,6 +62,9 @@
             [maxBytes]="maxFileBytes"
             (fileChange)="fileChosen($event)"
           />
+          @if (!file()) {
+            <p class="text-secondary text-caption note" data-testid="import-after-file">{{ 'treasury.import.afterFile' | translate }}</p>
+          }
           @if (fileError(); as error) {
             <bba-banner tone="danger">{{ error | translate }}</bba-banner>
           }
@@ -315,7 +316,9 @@
     }
 
     <div class="footer">
-      <bba-switch [label]="'treasury.import.skipDuplicatesSwitch' | translate" [control]="form.controls.skipDuplicates" />
+      @if (duplicateCount() > 0 || form.controls.skipDuplicates.value) {
+        <bba-switch [label]="'treasury.import.skipDuplicatesSwitch' | translate" [control]="form.controls.skipDuplicates" />
+      }
       <div class="buttons">
         <bba-button variant="text" [label]="'treasury.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button

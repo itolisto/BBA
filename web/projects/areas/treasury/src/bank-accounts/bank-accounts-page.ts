@@ -6,12 +6,13 @@ import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   type SelectOption,
@@ -52,6 +53,7 @@ const SIZE = 50;
     PageHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     SelectComponent,
     TableComponent,
@@ -110,11 +112,13 @@ const SIZE = 50;
         } @else {
           <p class="text-secondary count" data-testid="bank-account-count">
             {{
-              (filtered() ? 'treasury.list.countFiltered' : 'treasury.list.count') | translate: { count: formatCount($any(load()).total) }
+              ($any(load()).total === 1 ? 'treasury.list.countOne' : filtered() ? 'treasury.list.countFiltered' : 'treasury.list.count')
+                | translate: { count: formatCount($any(load()).total) }
             }}
           </p>
           <bba-table
             data-testid="bank-accounts"
+            [stickyFirstColumn]="true"
             [label]="'treasury.list.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -131,7 +135,10 @@ const SIZE = 50;
                 <th scope="col" class="number">{{ 'treasury.fields.accountNumber' | translate }}</th>
                 <th scope="col" class="ledger">{{ 'treasury.fields.ledgerAccount' | translate }}</th>
                 @if (canReport) {
-                  <th scope="col" class="num">{{ 'treasury.fields.balance' | translate }}</th>
+                  <th scope="col" class="num">
+                    {{ 'treasury.fields.balance' | translate }}
+                    <bba-info-tip text="treasury.fields.balanceTip" [topic]="'treasury.fields.balance' | translate" />
+                  </th>
                 }
                 <th scope="col">{{ 'treasury.fields.state' | translate }}</th>
               </tr>
@@ -140,9 +147,13 @@ const SIZE = 50;
               @for (account of $any(load()).items; track account.id) {
                 <tr [attr.data-id]="account.id">
                   <th scope="row">
-                    <a class="name" data-testid="bank-account-link" [routerLink]="['/tesoreria/cuentas-bancarias', account.id]">{{
-                      account.name
-                    }}</a>
+                    <a
+                      class="link"
+                      data-testid="bank-account-link"
+                      [routerLink]="['/tesoreria/cuentas-bancarias', account.id]"
+                      [state]="origin.from()"
+                      >{{ account.name }}</a
+                    >
                   </th>
                   <td>{{ account.bankName }}</td>
                   <td class="type">{{ typeLabel(account.accountType) }}</td>
@@ -185,10 +196,6 @@ const SIZE = 50;
         flex: 1 1 100%;
       }
     }
-    .name {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .ledger-name {
       display: block;
       font-size: var(--font-size-caption);
@@ -221,6 +228,7 @@ export class BankAccountsPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
 
@@ -308,7 +316,7 @@ export class BankAccountsPage implements OnInit {
     );
     if (!saved) return;
     this.toast.success('treasury.dialog.created');
-    void this.router.navigate(['/tesoreria/cuentas-bancarias', saved.id]);
+    void this.origin.open(`/tesoreria/cuentas-bancarias/${saved.id}`);
   }
 
   private navigate(params: Record<string, string | number | null>): void {

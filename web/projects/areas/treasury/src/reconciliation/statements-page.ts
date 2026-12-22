@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BankStatementResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -131,6 +131,7 @@ const SIZE = 50;
         } @else {
           <bba-table
             data-testid="statements"
+            [stickyFirstColumn]="true"
             [label]="'treasury.statements.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -154,9 +155,13 @@ const SIZE = 50;
               @for (statement of $any(load()).items; track statement.id) {
                 <tr [attr.data-id]="statement.id" [attr.data-account]="statement.bankAccount.name">
                   <th scope="row" class="cell-nowrap">
-                    <a class="link" data-testid="statement-link" [routerLink]="['/tesoreria/conciliacion', statement.id]">{{
-                      period(statement)
-                    }}</a>
+                    <a
+                      class="link"
+                      data-testid="statement-link"
+                      [routerLink]="['/tesoreria/conciliacion', statement.id]"
+                      [state]="origin.from()"
+                      >{{ period(statement) }}</a
+                    >
                     <!-- On a phone the account goes under the month, so the state and the pending count stay in view. -->
                     <span class="caption text-secondary show-xs">{{ statement.bankAccount.name }}</span>
                   </th>
@@ -180,7 +185,10 @@ const SIZE = 50;
           </bba-table>
           @if ($any(load()).total !== null) {
             <p class="text-secondary text-caption total" data-testid="statements-total">
-              {{ 'treasury.statements.total' | translate: { count: count($any(load()).total) } }}
+              {{
+                ($any(load()).total === 1 ? 'treasury.statements.totalOne' : 'treasury.statements.total')
+                  | translate: { count: count($any(load()).total) }
+              }}
             </p>
           }
         }
@@ -202,10 +210,6 @@ const SIZE = 50;
       @include bp.down(xs) {
         flex: 1 1 100%;
       }
-    }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
     }
     .caption {
       display: block;
@@ -234,6 +238,7 @@ export class StatementsPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   private readonly today = todayInGuatemala();
   protected readonly canReconcile = this.session.can('bank.reconcile');
@@ -305,7 +310,10 @@ export class StatementsPage implements OnInit {
 
   protected importStatement(): void {
     const account = this.accountFilter();
-    void this.router.navigate(['/tesoreria/conciliacion/importar'], { queryParams: account ? { cuenta: account } : {} });
+    void this.router.navigate(['/tesoreria/conciliacion/importar'], {
+      queryParams: account ? { cuenta: account } : {},
+      state: this.origin.from()
+    });
   }
 
   protected sortBy(sort: string): void {

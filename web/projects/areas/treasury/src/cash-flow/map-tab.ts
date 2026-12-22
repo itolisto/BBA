@@ -11,6 +11,7 @@ import {
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   SearchComponent,
   SpinnerComponent,
   StatusTagComponent,
@@ -51,6 +52,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     ButtonToggleGroupComponent,
     EmptyStateComponent,
     ErrorStateComponent,
+    InfoTipComponent,
     SearchComponent,
     SpinnerComponent,
     StatusTagComponent,
@@ -109,6 +111,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             [label]="'treasury.flow.map.collapseAll' | translate"
             (clicked)="collapseAll()"
           />
+          <bba-info-tip text="treasury.flow.map.tip.inherited" [topic]="'treasury.flow.map.inheritedTopic' | translate" />
         </div>
         @if (rows().length === 0) {
           <bba-empty-state variant="filtered" (clearFilters)="clear()" />
@@ -133,7 +136,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <span class="text-secondary activity">{{ 'treasury.flow.activity.' + effective.activity | translate }}</span>
                       @if (effective.inheritedFrom) {
                         <span class="text-secondary activity">{{
-                          'treasury.flow.map.inheritedFrom' | translate: { code: effective.inheritedFrom }
+                          'treasury.flow.map.inheritedFrom' | translate: { from: inheritedLabel(effective.inheritedFrom) }
                         }}</span>
                       }
                     </span>
@@ -275,6 +278,12 @@ export class MapTab implements OnInit {
 
   ngOnInit(): void {
     void this.reload();
+  }
+
+  /** "3 PATRIMONIO": the group an inherited rubro comes from, by its code and name. */
+  protected inheritedLabel(code: string): string {
+    const group = this.all().find((row) => row.code === code);
+    return group ? `${group.code} ${group.name}` : code;
   }
 
   protected accountOf(row: TreeRow): CashFlowMapRow {
