@@ -66,6 +66,14 @@ No server change is needed for any of these.
 
 Approved by the user on 2026-12-22, every rating included (GEN-10). One case was added while designing it: about 20 forms renew the key whenever the body changed, so a lost answer followed by an edited save is a second request too. With the key kept while the outcome is unknown, the server answers `IDEMPOTENCY_KEY_REUSED` if the first one was stored and accepts the edited one if it was not.
 
+## Built (stage 2, 2026-12-22)
+
+- **All 178 rows that were not OK are fixed,** with the rule of GEN-10: `ActionLock` and `runFromTrigger` (`core`), `refresh` on the confirmation and `disabled` on the file picker (`ui`); `states.md`, "Write buttons".
+- **The audit missed one pattern.** A form dialog that saves and closes while its page reads again leaves the old buttons pressable, as the 114 do; the reviewers rated it Low in some areas and OK in others. About 60 more openers were found and fixed.
+- **Request keys never change after a failure,** instead of the rule proposed above ("only a 4xx"): that rule still took a new key when a retry after a lost answer was refused for another reason. One exception, a sale's void answering `SAL_FEL_CANCEL_REFUSED`, whose first step is already stored.
+- **Kept by** `web/scripts/write-lock-check.mjs`, a step of `verify.sh`: a write with no lock, a confirmation without `refresh`, a dialog and its reload outside a lock, a key renewed after a failure. It matches text: it does not see a lock released too early or taken too late.
+- **Limit:** a form closed after a lost answer and filled again is a new request.
+
 ## Found on the way, not part of this audit
 
 - After a version conflict, nine payroll dialogs take the version the server names and stay open, so the next save goes through without asking (decision GEN-9). Read again on 2026-12-22, they are three cases, not one:

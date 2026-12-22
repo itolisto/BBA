@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { BranchPriceResponse, BranchRef, ProductResponse, SalePriceItem, SalePriceListResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -30,7 +30,7 @@ import {
   formatDate,
   formatMoney
 } from '@bba/ui';
-import { canLookUpDimensions, runFromTrigger } from '@bba/widgets';
+import { canLookUpDimensions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { BranchPriceDialog, type BranchPriceDialogData } from './branch-price-dialog';

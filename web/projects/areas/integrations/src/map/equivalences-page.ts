@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import type { DteItemMapResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -26,7 +26,7 @@ import {
   dialogSize,
   formatInstant
 } from '@bba/ui';
-import { loadSuppliers, runFromTrigger } from '@bba/widgets';
+import { loadSuppliers } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ifMatch } from '../dte-rules';

@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { ProductResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -30,7 +30,6 @@ import {
   formatMoney,
   formatQuantity
 } from '@bba/ui';
-import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { loadCatalogue } from '../catalogue/item-account-choices';

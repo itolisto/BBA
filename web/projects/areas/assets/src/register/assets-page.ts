@@ -7,7 +7,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { FixedAssetClassResponse, FixedAssetResponse, FixedAssetSummary } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
 import { DimApi } from '@bba/api/dim';
-import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -31,7 +31,6 @@ import {
   formatDate,
   formatMoney
 } from '@bba/ui';
-import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { assetTone, pageOf, rateText, uuidOrNull } from '../asset-rules';

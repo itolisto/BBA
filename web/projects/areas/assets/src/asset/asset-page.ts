@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { FixedAssetClassResponse, FixedAssetMovementResponse, FixedAssetResponse } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -26,7 +26,6 @@ import {
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
-import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import {

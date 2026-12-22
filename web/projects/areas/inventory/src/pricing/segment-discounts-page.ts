@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { MatDialog } from '@angular/material/dialog';
 import type { PriceSettingsResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ErrorStateComponent,
@@ -13,7 +13,6 @@ import {
   dialogSize,
   formatInstant
 } from '@bba/ui';
-import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { formatPercent } from './pricing-rules';

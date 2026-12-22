@@ -72,6 +72,12 @@ The person has no password yet.
 |---|---|---|
 | 1 | System | No `token`: `REQUIRED`; both `newPassword` and `currentPassword`: `UNKNOWN_FIELD` on the second; any other field: `UNKNOWN_FIELD`. No header: `403` |
 
+**E6: The sign-in fails after the acceptance** (at Step 11, or A1 Step 6) [web]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Shows the error. The link is used, so a retry only signs in; a new person's form then asks for "Contraseña", the one just set |
+
 #### Alternative Flows
 
 **A1: The person already has a password** (at Step 4) (BR-AUTH-014, BR-AUTH-006)

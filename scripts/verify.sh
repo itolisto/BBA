@@ -69,6 +69,7 @@ if [[ $web -eq 1 ]]; then
     step "web: generated client" in_web npm run -s api:generate
     step "web: formatter" in_web npx prettier --check .
     step "web: import boundaries" in_web bash scripts/check-boundaries.sh
+    step "web: write locks" in_web node scripts/write-lock-check.mjs   # GEN-10: no write button pressed twice
     step "web: translations" in_web node scripts/i18n-check.mjs
     if [[ $full -eq 1 ]]; then
       step "web: unit tests (all)" in_web npx ng test --no-watch

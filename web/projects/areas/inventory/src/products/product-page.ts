@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { EffectiveRef, MovementResponse, ProductPurchase, ProductResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   InfoTipComponent,
@@ -29,7 +29,6 @@ import {
   formatMoney,
   formatQuantity
 } from '@bba/ui';
-import { runFromTrigger } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { linkExpired } from './photo';
