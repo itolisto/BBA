@@ -378,7 +378,6 @@ export class FundReportFormPage implements OnInit {
       void this.router.navigate(['/compras/liquidaciones', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       const failure = toApiError(error);
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       if (failure.fieldErrors.length > 0) {
         const first = failure.fieldErrors[0];
         this.failure.set({ key: fieldErrorKey(first.code), params: first.params });

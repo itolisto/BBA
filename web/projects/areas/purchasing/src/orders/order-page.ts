@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { BudgetCellView, PurchaseOrderResponse } from '@bba/api';
 import { PurApi } from '@bba/api/pur';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError, ActionLock } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -154,7 +154,7 @@ export interface SubmitRefusal {
                   icon="fact_check"
                   data-testid="review"
                   [label]="'purchasing.page.review' | translate"
-                  [disabled]="barred(actions().review)"
+                  [disabled]="acting.running() || barred(actions().review)"
                   (clicked)="review(o)"
                 />
               }
@@ -164,7 +164,7 @@ export interface SubmitRefusal {
                   icon="verified"
                   data-testid="approve"
                   [label]="'purchasing.page.approve' | translate"
-                  [disabled]="barred(actions().approve)"
+                  [disabled]="acting.running() || barred(actions().approve)"
                   (clicked)="approve(o)"
                 />
               }
@@ -174,6 +174,7 @@ export interface SubmitRefusal {
                   icon="send"
                   data-testid="submit"
                   [label]="'purchasing.page.submit' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="submit(o)"
                 />
               }
@@ -193,7 +194,7 @@ export interface SubmitRefusal {
                   icon="cancel"
                   data-testid="reject"
                   [label]="'purchasing.page.reject' | translate"
-                  [disabled]="barred(actions().reject)"
+                  [disabled]="acting.running() || barred(actions().reject)"
                   (clicked)="reject(o)"
                 />
               }
@@ -204,6 +205,7 @@ export interface SubmitRefusal {
                   icon="block"
                   data-testid="cancel"
                   [label]="(o.status === 'BORRADOR' ? 'purchasing.page.cancel' : 'purchasing.page.cancelApproved') | translate"
+                  [disabled]="acting.running()"
                   (clicked)="cancel(o)"
                 />
               }
@@ -308,7 +310,7 @@ export interface SubmitRefusal {
           </bba-card>
 
           @if (revisable()) {
-            <bba-order-revisions [order]="o" (changed)="revised($event)" />
+            <bba-order-revisions [order]="o" [lock]="acting" [refresh]="revised" />
           }
 
           @if (o.invoices?.length) {
@@ -432,6 +434,8 @@ export class OrderPage {
   private readonly document = inject(DOCUMENT);
   protected readonly canSupplier = this.session.can('supplier.read');
 
+  /** A write behind a dialog runs until the page shows what is stored: meanwhile every write of the page waits (GEN-10). */
+  protected readonly acting = new ActionLock();
   protected readonly load = signal<Load>({ state: 'loading' });
   /** UC-PUR-003 A1: the reason a submission right after the save was refused, said once on arrival. */
   protected readonly refusal = signal<{ key: string; params: Record<string, unknown> } | null>(null);
@@ -595,10 +599,10 @@ export class OrderPage {
   }
 
   /** A revision's action answered the order, or was refused: show what it answered, then what is stored now. */
-  protected async revised(saved: PurchaseOrderResponse | null): Promise<void> {
+  protected readonly revised = async (saved: PurchaseOrderResponse | null): Promise<void> => {
     if (saved) this.load.set({ state: 'ready', order: saved });
     await this.reload();
-  }
+  };
 
   protected async reload(): Promise<void> {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
@@ -708,15 +712,17 @@ export class OrderPage {
         ...options,
         action: async (reason) => {
           answer.saved = await firstValueFrom(options.action(reason));
-        }
+        },
+        refresh: () => this.reload()
       })
     );
     this.refusal.set(null);
     if (confirmed && answer.saved) {
       this.toast.success(done(answer.saved));
       this.load.set({ state: 'ready', order: answer.saved });
+    } else {
+      await this.reload();
     }
-    await this.reload();
   }
 
   private params(o: PurchaseOrderResponse): Record<string, unknown> {

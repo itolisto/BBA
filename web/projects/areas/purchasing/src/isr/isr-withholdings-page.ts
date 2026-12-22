@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { IsrWithholdingList, IsrWithholdingResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -54,6 +54,7 @@ import {
 import { idFilterOf, orderPageOf } from '../order-rules';
 import { paymentSearchOf } from '../payment-rules';
 import { CertificateDialog, type CertificateDialogData } from './certificate-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; list: IsrWithholdingList };
 
@@ -297,6 +298,7 @@ const SIZE = 50;
                         [label]="
                           (row.certificateNumber ? 'purchasing.isr.changeCertificate' : 'purchasing.isr.registerCertificate') | translate
                         "
+                        [disabled]="acting.running()"
                         (clicked)="openCertificate(row)"
                       />
                     }
@@ -403,6 +405,8 @@ export class IsrWithholdingsPage implements OnInit {
   protected readonly canSat = this.session.can('payment.read');
   protected readonly canSuppliers = this.session.can('supplier.read');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  /** A write behind a dialog runs until the page shows what is stored: meanwhile every write of the page waits (GEN-10). */
+  protected readonly acting = new ActionLock();
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly supplierChoices = signal<ComboOption[]>([]);
   protected readonly supplier = new FormControl<string | null>(null);
@@ -532,21 +536,23 @@ export class IsrWithholdingsPage implements OnInit {
   }
 
   /** UC-PAY-017: the dialog answers the saved row, or `'reload'` when the row changed elsewhere. */
-  protected async openCertificate(row: IsrWithholdingResponse): Promise<void> {
-    const answer = await firstValueFrom(
-      this.dialog
-        .open<CertificateDialog, CertificateDialogData, IsrWithholdingResponse | 'reload'>(CertificateDialog, {
-          ...dialogSize('md'),
-          data: { withholding: row }
-        })
-        .afterClosed()
-    );
-    if (!answer) return;
-    if (answer !== 'reload')
-      this.toast.success(answer.certificateNumber ? 'purchasing.certificate.saved' : 'purchasing.certificate.cleared', {
-        number: answer.certificateNumber ?? ''
-      });
-    await this.reload();
+  protected openCertificate(row: IsrWithholdingResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const answer = await firstValueFrom(
+        this.dialog
+          .open<CertificateDialog, CertificateDialogData, IsrWithholdingResponse | 'reload'>(CertificateDialog, {
+            ...dialogSize('md'),
+            data: { withholding: row }
+          })
+          .afterClosed()
+      );
+      if (!answer) return;
+      if (answer !== 'reload')
+        this.toast.success(answer.certificateNumber ? 'purchasing.certificate.saved' : 'purchasing.certificate.cleared', {
+          number: answer.certificateNumber ?? ''
+        });
+      await this.reload();
+    });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

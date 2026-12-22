@@ -30,8 +30,8 @@ import { ADVANCE_KINDS, FIRST_ADVANCE_DATE, MAX_ADVANCE_AMOUNT, PURPOSE_LENGTH, 
 /**
  * "Nuevo anticipo" (UC-PAY-029): Tipo (Proveedor, Importación), Proveedor (the active suppliers), Sucursal, Fecha (today, from
  * 2026-01-01 to today), Monto, Orden de compra (optional: the supplier's approved or partly invoiced orders, a supplier's advance
- * only, for who reads the orders) and Propósito (one line, at most 500). One `Idempotency-Key` per intention, renewed after a
- * refusal; a field error goes under its field, any other on the dialog's error line. Closes with the advance `PENDIENTE_PAGO`.
+ * only, for who reads the orders) and Propósito (one line, at most 500). One `Idempotency-Key` per intention: a failure keeps it.
+ * A field error goes under its field, any other on the dialog's error line. Closes with the advance `PENDIENTE_PAGO`.
  */
 @Component({
   selector: 'bba-advance-dialog',
@@ -229,7 +229,6 @@ export class AdvanceDialog implements OnInit {
       this.dialogRef.close(saved);
     } catch (error) {
       const failure = toApiError(error);
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
           const control = this.form.get(field.field);

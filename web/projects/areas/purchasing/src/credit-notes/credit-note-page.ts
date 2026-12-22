@@ -336,14 +336,17 @@ export class CreditNotePage {
         // BR-TRE-013: a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
         errorLink: reconciledVoidLink(this.session.can('bank.read')),
         action: (reason) =>
-          this.api.voidSupplierCreditNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }, { reason: reason.trim() })
+          this.api.voidSupplierCreditNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }, { reason: reason.trim() }),
+        refresh: () => this.reload()
       },
       (error) => shapedParams(error)
     );
     if (answer.saved) {
       this.toast.success('purchasing.creditNotePage.done', { number: answer.saved.number });
       this.load.set({ state: 'ready', note: answer.saved });
-    } else if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
+      return;
+    }
+    if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
       this.advice.set({ key: `purchasing.creditNotePage.advice.${answer.refused.code}`, params: shapedParams(answer.refused) });
     }
     await this.reload();

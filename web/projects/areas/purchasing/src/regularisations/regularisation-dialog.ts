@@ -36,7 +36,7 @@ import {
 /**
  * "Nueva regularización" (UC-PAY-054): Tipo (Cargo: the supplier owes the company; Abono: the company owes the supplier), Proveedor
  * (the active local suppliers), Fecha (from 2026-01-01 to today), Sucursal, Cuenta (a posting account, for who reads the chart), the
- * dimensions the account may require, Monto and Motivo. One `Idempotency-Key` per intention, renewed after a refusal; a field error
+ * dimensions the account may require, Monto and Motivo. One `Idempotency-Key` per intention: a failure keeps it. A field error
  * goes under its field, any other on the dialog's error line. Closes with the note `PENDIENTE_APROBACION`.
  */
 @Component({
@@ -268,7 +268,6 @@ export class RegularisationDialog implements OnInit {
       this.dialogRef.close(saved);
     } catch (error) {
       const failure = toApiError(error);
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
           const control = this.form.get(field.field);

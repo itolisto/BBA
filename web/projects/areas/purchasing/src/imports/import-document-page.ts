@@ -10,7 +10,7 @@ import {
   Validators
 } from '@angular/forms';
 import { Router } from '@angular/router';
-import type { ImportFileResponse, ImportFileSummary } from '@bba/api';
+import type { ImportFileResponse, ImportFileSummary, SupplierInvoiceResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { PayApi } from '@bba/api/pay';
@@ -128,7 +128,7 @@ type Line = ReturnType<typeof newLine>;
  * posts its own entry and never changes the close, BR-PUR-024): its merchandise is then limited to the file's
  * products and waits for the file's DUCA, which fixes its rate (BR-PUR-022); a cost is recorded at any time. The document posts in
  * quetzales at the stored rate of its date (the API answers when there is none, `PAY_RATE_MISSING`); the web shows dollars only.
- * One `Idempotency-Key` per document, renewed after a refusal.
+ * One `Idempotency-Key` per document: a failure keeps it.
  */
 @Component({
   selector: 'bba-import-document-page',
@@ -278,6 +278,7 @@ type Line = ReturnType<typeof newLine>;
                   [accept]="supportAccept"
                   [extensions]="supportExtensions"
                   [maxBytes]="supportMax"
+                  [disabled]="supportBusy()"
                   (fileChange)="supportChosen($event)"
                 />
               }
@@ -793,6 +794,7 @@ export class ImportDocumentPage implements OnInit {
 
   /** UC-PAY-035, UC-PAY-036: the picked support asked for, sent to the store and confirmed for the supplier. */
   protected async supportChosen(file: File): Promise<void> {
+    if (this.supportBusy()) return;
     this.supportFailure.set(null);
     const supplier = this.supplierId.value;
     if (!supplier) {
@@ -870,8 +872,9 @@ export class ImportDocumentPage implements OnInit {
       return;
     }
     const value = this.form.getRawValue();
+    let saved: SupplierInvoiceResponse;
     try {
-      const saved = await firstValueFrom(
+      saved = await firstValueFrom(
         this.payments.recordSupplierInvoice(
           { header: { 'Idempotency-Key': this.key.current() } },
           importDocumentBody({
@@ -890,11 +893,15 @@ export class ImportDocumentPage implements OnInit {
           })
         )
       );
-      this.key.renew();
-      this.toast.success('purchasing.imports.document.done', { number: saved.number, entry: saved.entry?.number ?? '' });
-      void this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       this.refused(toApiError(error));
+      this.saving.set(false);
+      return;
+    }
+    this.key.renew();
+    this.toast.success('purchasing.imports.document.done', { number: saved.number, entry: saved.entry?.number ?? '' });
+    try {
+      await this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backLink()));
     } finally {
       this.saving.set(false);
     }
@@ -902,7 +909,6 @@ export class ImportDocumentPage implements OnInit {
 
   /** A refusal: field errors under their fields and lines; the rate's and the DUCA's own wording; any other above the button. */
   private refused(error: ApiError): void {
-    if (error.status >= 400 && error.status < 500 && error.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
     for (const item of error.fieldErrors) {
       const { line, field } = fieldPath(item.field);
       const control = line === null ? this.form.get(field) : this.lines.at(line)?.get(field === '' ? 'unitPrice' : field);
