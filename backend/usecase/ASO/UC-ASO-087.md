@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** Nothing is written.
 
-**Rules:** BR-ASO-032
+**Rules:** BR-ASO-032, BR-AUD-005
+
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each `LogRow` gives `actor` `{ id, name }` instead of `actorId` and `subjectNumber` beside `subjectId` (null when the subject has none); the filter by subject keeps taking the id.
 
 **Prototype:** V338's "bitácora" (`ASOC338` L41159-41161 `logtable()` and L41168 "Bitácora completa", checked 2026-12-20). **Deliberate:** a paged API instead of V338's whole array, flagged rows marked, no free-text search.
 

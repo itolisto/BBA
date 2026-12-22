@@ -19,7 +19,9 @@ Each row carries `type`, `id`, `version` (what UC-PRL-125 names to decide it), t
 
 **Counts:** `page.total` is allowed: the requests in `PENDIENTE` are few (they wait for a person, and a run is not submitted while one stands), so each of the three counts is a `COUNT(*)` on its table's `status` filter, each must be served by an index led by `tenant_id` that serves `status = 'PENDIENTE'`; the migration builder and the `db-reviewer` check whether the indexes of the three lists (UC-PRL-052, 115, 057) do, and add a partial index on `status = 'PENDIENTE'` where they do not.
 
-**Rules:** BR-PRL-080, BR-PRL-042, BR-PRL-047, BR-PRL-077, BR-APR-002
+**Rules:** BR-PRL-080, BR-PRL-042, BR-PRL-047, BR-PRL-077, BR-APR-002, BR-AUD-005
+
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each board row gives `proposedBy` as `{ id, name }` instead of the bare id (the review object's people likewise); the board shows the name.
 
 **Prototype:** V338 `managementRows` and `managementBoard` (ASTRA338 L38798-38889): one row per request with "Rubro y folio", "Empleado", "Datos para revisar" and the choice; the proposer's own requests read "Pendiente de Gerencia" with no choice.
 

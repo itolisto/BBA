@@ -701,7 +701,7 @@ The operator's check before the submission and Gerencia's payment control (V338:
 | UC-PRL-113 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-114 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-115 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
-| UC-PRL-116 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-116 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
 | UC-PRL-117 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-118 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-119 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
@@ -724,7 +724,7 @@ The operator's check before the submission and Gerencia's payment control (V338:
 | UC-PRL-109 | Backend implemented 2026-12-20 (V338 HR-2 stage 1; the run's use in stage 2; web in stage 3) |
 | UC-PRL-110 | Backend implemented 2026-12-20 (V338 HR-2 stage 1; web in stage 3) |
 | UC-PRL-111 | Backend implemented 2026-12-20 (V338 HR-2 stage 1; the gate in the run's steps in stage 2; web in stage 3) |
-| UC-PRL-124 | Designed 2026-12-20 (V338 HR-4 docs) |
+| UC-PRL-124 | Designed 2026-12-20 (V338 HR-4 docs) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
 | UC-PRL-125 | Designed 2026-12-20 (V338 HR-4 docs) |
 | UC-PRL-126 | Designed 2026-12-20 (V338 HR-4 docs) |
 | UC-PRL-127 | Implemented (backend and web, T-PRL-RUN RUN-4, 2026-12-21) |
