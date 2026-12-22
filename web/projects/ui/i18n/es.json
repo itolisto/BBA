@@ -23,6 +23,9 @@
     "search": {
       "clear": "Borrar búsqueda"
     },
+    "pageHeader": {
+      "backTo": "Volver a {{label}}"
+    },
     "sidenav": {
       "back": "Menú principal",
       "brand": "BBA CORE",
