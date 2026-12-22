@@ -461,6 +461,8 @@ class ReportPlanTest : AbstractApiTest() {
 
     @Autowired private lateinit var pendingWork: PendingService
 
+    @Autowired private lateinit var finData: FinData
+
     @Autowired private lateinit var boards: BoardService
 
     @Autowired private lateinit var controlCentre: ControlsService
@@ -574,6 +576,29 @@ class ReportPlanTest : AbstractApiTest() {
                 "date" to today.minusDays(30),
             )
 
+        // UC-INV-007's comparison with the ledger (BR-INV-042): the ledger's balance of the inventory accounts to the cut date is
+        // FinData.balancesAt (stored months plus the cut month's lines, the read UC-REP-003 measures), not a sum of the accounts'
+        // whole history. The dropped sum is planned beside it for the record: the three accounts with the most lines, every line up to the date.
+        val someAccounts =
+            TestTenants
+                .query(
+                    busy,
+                    "SELECT account_id AS id FROM journal_entry_line WHERE tenant_id = '$busy' " +
+                        "GROUP BY account_id ORDER BY count(*) DESC, account_id LIMIT 3",
+                ).map { it["id"] as UUID }
+        val wholeHistory =
+            plan(
+                busy,
+                "UC-INV-007 comparison, the dropped sum of the accounts' lines to the date (not used)",
+                "SELECT l.account_id, (coalesce(sum(l.debit), 0) - coalesce(sum(l.credit), 0))::bigint AS balance " +
+                    "FROM journal_entry_line l WHERE l.tenant_id = :tenant AND l.account_id IN (:accounts) " +
+                    "AND l.entry_date <= :date GROUP BY l.account_id",
+                report,
+                "accounts" to someAccounts,
+                "date" to today.minusDays(5),
+            )
+        assertTrue(ms(wholeHistory) > 0)
+
         val all = PERMISSION_CODES
         val withoutDte = all - setOf("dte_import.read", "dte_import.create")
 
@@ -584,6 +609,8 @@ class ReportPlanTest : AbstractApiTest() {
                     timed(busy) { dashboards.dashboard(BoardRange.of(2026, null, today), today, session(all)) },
                 "UC-REP-003 the last month (the agings at its end)" to
                     timed(busy) { dashboards.dashboard(BoardRange.of(2026, 10, today), today, session(all)) },
+                "UC-INV-007 the comparison's ledger read at a mid-month date (FinData.balancesAt)" to
+                    timed(busy) { finData.balancesAt(today.minusDays(5)) },
                 "UC-REP-004 every code" to timed(busy) { pendingWork.pending(session(all)) },
                 "UC-REP-004 without the DTE codes" to timed(busy) { pendingWork.pending(session(withoutDte)) },
                 "UC-REP-005 the current year" to timed(busy) { boards.board(BoardRange.of(2026, null, today), today, true) },
@@ -622,8 +649,11 @@ class ReportPlanTest : AbstractApiTest() {
         // Inicio's whole year to today (about 76 ms, slice 18b stage 3's year and month) is recorded, not asserted: the user accepted
         // it on 2026-12-09, as the boards' year views on 2026-12-08.
         requests
-            .filter { (title, _) -> title.startsWith("UC-REP-003 the last month") || title.endsWith("without the DTE codes") }
-            .forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
+            .filter { (title, _) ->
+                title.startsWith("UC-REP-003 the last month") ||
+                    title.startsWith("UC-INV-007 the comparison") ||
+                    title.endsWith("without the DTE codes")
+            }.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
         assertTrue(ms(stockBefore) > 0)
         salesBook.forEach { text ->
             // No JIT: the summary's estimate once crossed jit_inline_above_cost (a sublink costed for every booked sale) and 217 of

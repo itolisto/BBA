@@ -821,7 +821,7 @@ class ImportFileApiTest : AbstractApiTest() {
             requester
                 .post(
                     transfers,
-                    """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","productId":"$product","quantity":$quantity}""",
+                    """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","lines":[{"productId":"$product","quantity":$quantity}]}""",
                     key(),
                 ).andExpect(status().isCreated)
                 .read<String>("$.id")

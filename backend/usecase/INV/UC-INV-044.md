@@ -2,7 +2,7 @@
 
 **Goal:** The user opens one transfer and sees every product it moves, with the state of its approval.
 
-**Description:** Designed 2026-12-21 (UX audit decision UX-31; BR-INV-043; the review's INVENTORY-14, "give transfers a detail page"; provisional: Claude's recommendation, user pre-authorised 2026-12-21). Returns the transfer as UC-INV-008 lists it, with all its lines in line order and the round with its steps. A line shows the product, the quantity and, once the transfer is `COMPLETADO` and for a holder of `stock_cost.read`, the value moved. Another tenant's id answers 404.
+**Description:** Designed and built 2026-12-21 (UX audit decision UX-31; BR-INV-043; the review's INVENTORY-14, "give transfers a detail page"; provisional: Claude's recommendation, user pre-authorised 2026-12-21). Returns the transfer as UC-INV-008 lists it, with all its lines in line order and the round with its steps. A line shows the product, the quantity and, once the transfer is `COMPLETADO` and for a holder of `stock_cost.read`, the value moved. Another tenant's id answers 404.
 
 | Field | Value |
 |---|---|

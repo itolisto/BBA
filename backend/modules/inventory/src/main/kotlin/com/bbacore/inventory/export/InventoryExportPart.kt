@@ -29,5 +29,6 @@ internal class InventoryExportPart : ExportPart {
             "stock_opening",
             "stock_opening_line",
             "stock_transfer",
+            "stock_transfer_line",
         )
 }

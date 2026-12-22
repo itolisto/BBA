@@ -1,14 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
-import type { BranchRef, TransferResponse } from '@bba/api';
+import { Router, RouterLink } from '@angular/router';
+import type { TransferResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
-  ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
@@ -20,8 +18,6 @@ import {
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
-  ToastService,
-  dialogSize,
   formatCount,
   formatDate,
   formatInstant,
@@ -31,7 +27,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { TRANSFER_STATUSES, TRANSFER_TONE, type TransferStatus, transferBarred } from '../inventory-rules';
-import { TransferDialog, type TransferDialogData } from './transfer-dialog';
+import { TransferDecisions } from './transfer-decisions';
 
 type Load =
   | { state: 'loading' }
@@ -41,18 +37,18 @@ type Load =
 const SIZE = 50;
 const SORTS = ['number', '-number', 'requestedOn', '-requestedOn'] as const;
 const DEFAULT_SORT = '-number';
-const REASON_LENGTH = 500;
 
 /**
  * "Traslados entre sucursales" (UC-INV-008): the company's transfers, newest number first, with a status filter, a search over the
  * number and the product, and the sort by number or date; all in the URL (`?estado=PENDIENTE&q=&orden=requestedOn&pagina=2`).
- * "Nuevo traslado" for who may request one (UC-INV-009). On a pending row, "Autorizar" and "Rechazar" for who holds
+ * "Nuevo traslado" for who may request one (UC-INV-009) opens its form; a row's number opens the transfer's page (UC-INV-044). On a pending row, "Autorizar" and "Rechazar" for who holds
  * `stock_transfer.approve` (UC-INV-010, UC-INV-011); the person who requested it sees them disabled with the reason
  * (BR-APR-002), and the API decides. Each action sends the version on screen as `If-Match`.
  */
 @Component({
   selector: 'bba-transfers-page',
   imports: [
+    RouterLink,
     PageHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
@@ -66,6 +62,7 @@ const REASON_LENGTH = 500;
     EmptyStateComponent,
     TranslatePipe
   ],
+  providers: [TransferDecisions],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header [title]="'inventory.transfers.title' | translate" [subtitle]="'inventory.transfers.subtitle' | translate">
@@ -76,7 +73,6 @@ const REASON_LENGTH = 500;
             icon="add"
             data-testid="new-transfer"
             [label]="'inventory.transfers.new' | translate"
-            [loading]="opening()"
             (clicked)="create()"
           />
         }
@@ -149,7 +145,11 @@ const REASON_LENGTH = 500;
             <tbody>
               @for (transfer of $any(load()).items; track transfer.id) {
                 <tr [attr.data-number]="transfer.number" [attr.data-status]="transfer.status">
-                  <th scope="row" class="mono cell-nowrap">{{ transfer.number }}</th>
+                  <th scope="row" class="mono cell-nowrap">
+                    <a class="link" data-testid="open-transfer" [routerLink]="['/inventario/traslados', transfer.id]">{{
+                      transfer.number
+                    }}</a>
+                  </th>
                   <td data-testid="requested">
                     <span class="cell-nowrap">{{ date(transfer.requestedOn) }}</span>
                     <span class="person text-secondary">{{
@@ -171,10 +171,15 @@ const REASON_LENGTH = 500;
                     </span>
                   </td>
                   <td class="product">
-                    <span class="mono">{{ transfer.product.code }}</span> {{ transfer.product.name }}
+                    <span class="mono">{{ transfer.firstLine.product.code }}</span> {{ transfer.firstLine.product.name }}
+                    @if (transfer.lineCount > 1) {
+                      <span class="more text-secondary" data-testid="more-lines">{{
+                        'inventory.transfers.moreLines' | translate: { count: transfer.lineCount - 1 }
+                      }}</span>
+                    }
                   </td>
                   <td class="num cell-nowrap">
-                    {{ quantity(transfer.quantity) }} <span class="unit">{{ transfer.product.unit }}</span>
+                    {{ quantity(transfer.firstLine.quantity) }} <span class="unit">{{ transfer.firstLine.product.unit }}</span>
                   </td>
                   <td>
                     <bba-status-tag
@@ -211,8 +216,8 @@ const REASON_LENGTH = 500;
                             icon="check"
                             data-testid="approve"
                             [label]="'inventory.transfers.approve' | translate"
-                            [disabled]="!!barred(transfer) || (acting() !== null && acting() !== transfer.id)"
-                            [loading]="acting() === transfer.id"
+                            [disabled]="!!barred(transfer) || (decisions.acting() !== null && decisions.acting() !== transfer.id)"
+                            [loading]="decisions.acting() === transfer.id"
                             (clicked)="approve(transfer)"
                           />
                           <bba-button
@@ -222,7 +227,7 @@ const REASON_LENGTH = 500;
                             icon="close"
                             data-testid="reject"
                             [label]="'inventory.transfers.reject' | translate"
-                            [disabled]="!!barred(transfer) || acting() !== null"
+                            [disabled]="!!barred(transfer) || decisions.acting() !== null"
                             (clicked)="reject(transfer)"
                           />
                         </span>
@@ -273,6 +278,11 @@ const REASON_LENGTH = 500;
     .arrow {
       color: var(--text-secondary);
     }
+    .link {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
+    .more,
     .unit,
     .person,
     .when,
@@ -283,6 +293,7 @@ const REASON_LENGTH = 500;
     .person,
     .when,
     .reason,
+    .more,
     .barred {
       display: block;
     }
@@ -314,19 +325,15 @@ export class TransfersPage implements OnInit {
   readonly pagina = input<string | undefined>();
 
   private readonly api = inject(InvApi);
-  private readonly dialog = inject(MatDialog);
-  private readonly confirm = inject(ConfirmDialogService);
-  private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
+  protected readonly decisions = inject(TransferDecisions);
 
   protected readonly costs = this.session.can('stock_cost.read');
   protected readonly canDecide = this.session.can('stock_transfer.approve');
   protected readonly load = signal<Load>({ state: 'loading' });
-  protected readonly acting = signal<string | null>(null);
-  protected readonly opening = signal(false);
   protected readonly status = new FormControl<string | null>(null);
   protected readonly statusOptions: SelectOption[] = TRANSFER_STATUSES.map((value) => ({
     value,
@@ -366,10 +373,6 @@ export class TransfersPage implements OnInit {
     return transferBarred(transfer, this.me());
   }
 
-  protected branchText(branch: BranchRef): string {
-    return `${branch.code} ${branch.name}`;
-  }
-
   protected quantity(thousandths: number): string {
     return formatQuantity(thousandths);
   }
@@ -407,97 +410,19 @@ export class TransfersPage implements OnInit {
     void this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
   }
 
-  /** UC-INV-009: the branches come from the stock answer, then the dialog. */
-  protected async create(): Promise<void> {
-    if (this.opening()) return;
-    this.opening.set(true);
-    let branches: BranchRef[];
-    try {
-      branches = (await firstValueFrom(this.api.getStock({ query: { size: 1 } }))).branches;
-    } catch (error) {
-      this.toast.error(errorKey(toApiError(error).code));
-      return;
-    } finally {
-      this.opening.set(false);
-    }
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<TransferDialog, TransferDialogData, TransferResponse>(TransferDialog, {
-          ...dialogSize('md'),
-          data: { branches },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('inventory.transfers.done.created', { number: saved.number });
-    await this.reload();
+  /** UC-INV-009: the request is a form of its own (several lines). */
+  protected create(): void {
+    void this.router.navigate(['/inventario/traslados/nuevo']);
   }
 
-  /**
-   * UC-INV-010: a confirmation that names what moves, then the request. The refusal is said in a toast with its figures (the
-   * confirmation's inline error has no parameters, and "not enough stock" needs them).
-   */
+  /** UC-INV-010: the confirmation names the lines; the refusal is said in a toast with its figures. */
   protected async approve(transfer: TransferResponse): Promise<void> {
-    if (this.acting()) return;
-    const confirmed = await firstValueFrom(
-      this.confirm.confirm({
-        title: 'inventory.transfers.confirm.approve.title',
-        message: 'inventory.transfers.confirm.approve.message',
-        params: {
-          number: transfer.number,
-          quantity: formatQuantity(transfer.quantity),
-          unit: transfer.product.unit,
-          product: `${transfer.product.code} ${transfer.product.name}`,
-          origin: this.branchText(transfer.origin),
-          destination: this.branchText(transfer.destination)
-        },
-        confirmLabel: 'inventory.transfers.confirm.approve.confirm',
-        icon: 'check'
-      })
-    );
-    if (!confirmed) return;
-    this.acting.set(transfer.id);
-    try {
-      await firstValueFrom(this.api.approveStockTransfer({ path: { id: transfer.id }, header: { 'If-Match': `"${transfer.version}"` } }));
-      this.toast.success('inventory.transfers.done.approved', { number: transfer.number });
-    } catch (error) {
-      const failure = toApiError(error);
-      if (failure.code === 'INV_INSUFFICIENT_STOCK') {
-        this.toast.error('inventory.transfers.insufficient', {
-          product: failure.params['product'] ?? transfer.product.code,
-          branch: failure.params['branch'] ?? transfer.origin.code,
-          available: formatQuantity(Number(failure.params['available'] ?? 0)),
-          requested: formatQuantity(Number(failure.params['requested'] ?? transfer.quantity))
-        });
-      } else {
-        this.toast.error(errorKey(failure.code), failure.params);
-      }
-    } finally {
-      this.acting.set(null);
-    }
-    await this.reload();
+    if (await this.decisions.approve(transfer.id)) await this.reload();
   }
 
   /** UC-INV-011: a required reason, then the request inside the confirmation. */
   protected async reject(transfer: TransferResponse): Promise<void> {
-    if (this.acting()) return;
-    const done = await firstValueFrom(
-      this.confirm.confirm({
-        title: 'inventory.transfers.confirm.reject.title',
-        message: 'inventory.transfers.confirm.reject.message',
-        params: { number: transfer.number },
-        tone: 'warn',
-        confirmLabel: 'inventory.transfers.confirm.reject.confirm',
-        icon: 'close',
-        reason: { label: 'inventory.transfers.confirm.reject.reason', maxLength: REASON_LENGTH },
-        action: (reason) =>
-          firstValueFrom(
-            this.api.rejectStockTransfer({ path: { id: transfer.id }, header: { 'If-Match': `"${transfer.version}"` } }, { reason })
-          )
-      })
-    );
-    if (done) this.toast.success('inventory.transfers.done.rejected', { number: transfer.number });
+    await this.decisions.reject(transfer);
     await this.reload();
   }
 

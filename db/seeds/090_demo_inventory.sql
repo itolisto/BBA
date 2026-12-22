@@ -152,12 +152,14 @@ BEGIN
     INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES (t, 'TRA', yr, 1)
     ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1
     RETURNING last_value INTO num;
-    INSERT INTO stock_transfer (id, tenant_id, number, requested_on, origin_branch_id, destination_branch_id, product_id, quantity,
+    INSERT INTO stock_transfer (id, tenant_id, number, requested_on, origin_branch_id, destination_branch_id, line_count,
       current_round_id, created_by, updated_by)
     SELECT tid, t, format('TRA-%s-%s', yr, lpad(num::text, 6, '0')), (now() AT TIME ZONE 'America/Guatemala')::date - 1,
-           ob.id, db.id, pr.id, 24000, rid, assistant, assistant
-    FROM branch ob, branch db, product pr
-    WHERE ob.tenant_id = t AND ob.code = '0101' AND db.tenant_id = t AND db.code = '0201' AND pr.tenant_id = t AND pr.code = 'AB-001';
+           ob.id, db.id, 1, rid, assistant, assistant
+    FROM branch ob, branch db
+    WHERE ob.tenant_id = t AND ob.code = '0101' AND db.tenant_id = t AND db.code = '0201';
+    INSERT INTO stock_transfer_line (tenant_id, transfer_id, line_no, product_id, quantity)
+    SELECT t, tid, 1, pr.id, 24000 FROM product pr WHERE pr.tenant_id = t AND pr.code = 'AB-001';
   END IF;
 END
 $$;

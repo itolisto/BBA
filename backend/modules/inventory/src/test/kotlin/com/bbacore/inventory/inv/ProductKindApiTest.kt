@@ -76,7 +76,7 @@ class ProductKindApiTest : AbstractApiTest() {
         c.admin
             .post(
                 "/api/v1/stock-transfers",
-                """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","productId":"$transferred","quantity":1000}""",
+                """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","lines":[{"productId":"$transferred","quantity":1000}]}""",
                 key(),
             ).andExpect(status().isCreated)
         val elsewhere = c.product()

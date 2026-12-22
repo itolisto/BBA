@@ -1109,7 +1109,7 @@ internal class ProductService(
             jdbc
                 .sql(
                     "SELECT EXISTS (SELECT 1 FROM stock_movement WHERE tenant_id = :tenant AND product_id = :id) AS moved, " +
-                        "EXISTS (SELECT 1 FROM stock_transfer WHERE tenant_id = :tenant AND product_id = :id) AS transferred, " +
+                        "EXISTS (SELECT 1 FROM stock_transfer_line WHERE tenant_id = :tenant AND product_id = :id) AS transferred, " +
                         "EXISTS (SELECT 1 FROM stock_adjustment_line WHERE tenant_id = :tenant AND product_id = :id) AS adjusted",
                 ).param("tenant", TenantContext.require())
                 .param("id", id)
