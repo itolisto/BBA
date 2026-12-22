@@ -6,6 +6,7 @@ import type { BudgetVersionListResponse, BudgetVersionResponse } from '@bba/api'
 import { RepApi } from '@bba/api/rep';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError, OriginNav } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   ConfirmDialogService,
   EmptyStateComponent,
@@ -48,6 +49,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 @Component({
   selector: 'bba-budgets-page',
   imports: [
+    ReasonComponent,
     InfoTipComponent,
     RouterLink,
     PageHeaderComponent,
@@ -193,6 +195,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     </th>
                     <td>
                       <bba-status-tag [tone]="tone(item.status)" [label]="'reporting.budgetStatus.' + item.status | translate" />
+                      @if (item.barred; as bar) {
+                        <bba-reason class="barred" data-testid="barred" [text]="'reporting.barred.' + bar.role" />
+                      }
                     </td>
                     <td class="hide-xs">
                       {{ item.basedOn ? ('reporting.budgets.versionNumber' | translate: { number: item.basedOn.number }) : '—' }}

@@ -7,6 +7,7 @@ import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
 import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   ButtonToggleGroupComponent,
   type ComboOption,
@@ -62,6 +63,7 @@ const SIZE = 50;
 @Component({
   selector: 'bba-invoices-page',
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -221,6 +223,9 @@ const SIZE = 50;
                   <td>
                     <div class="tags">
                       <bba-status-tag data-testid="invoice-status" [tone]="tone(invoice.status)" [label]="statusLabel(invoice.status)" />
+                      @if (invoice.barred; as bar) {
+                        <bba-reason class="barred" data-testid="barred" [text]="'purchasing.barred.' + bar.role" />
+                      }
                       @if (paid(invoice)) {
                         <bba-status-tag data-testid="invoice-paid" tone="info" [label]="'purchasing.invoice.paid' | translate" />
                       }

@@ -7,6 +7,7 @@ import type { SupplierResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
 import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
@@ -58,6 +59,7 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
 @Component({
   selector: 'bba-suppliers-page',
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -214,6 +216,9 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                       [tone]="tone(supplier.status)"
                       [label]="'partners.status.' + supplier.status | translate"
                     />
+                    @if (supplier.barred; as bar) {
+                      <bba-reason class="barred" data-testid="barred" [text]="'partners.barred.' + bar.role" />
+                    }
                   </td>
                 </tr>
               }

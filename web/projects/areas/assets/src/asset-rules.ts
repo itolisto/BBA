@@ -109,17 +109,30 @@ export const INVOICE_FIELDS = [
   'depreciatedThrough'
 ] as const;
 
+/** Why a posted run's "Anular" is off (UC-AST-009), in the server's order: the generator, a written-off or sold asset, a later month. */
+export type RunVoidState = 'hidden' | 'author' | 'disposed' | 'later' | 'allowed';
+
 /**
- * Whether a depreciation run may be voided by this user (UC-AST-009): `CONTABILIZADA`, `depreciation.void`, and not its generator
- * (BR-APR-007; the button shows disabled with the reason for the generator).
+ * Whether a depreciation run may be voided by this user (UC-AST-009): `CONTABILIZADA`, `depreciation.void`, and what the list says
+ * (UC-AST-008: `voidable`, `blockingMonth`, `disposedAsset`), so the screen never offers a button the server refuses. The generator
+ * (BR-APR-007) is told by the run's own `createdBy`; each reason shows beside the disabled button.
  */
 export function runVoidState(
-  run: { readonly status: string; readonly createdBy: string },
+  run: {
+    readonly status: string;
+    readonly createdBy: string;
+    readonly voidable?: boolean;
+    readonly blockingMonth?: { readonly year: number; readonly month: number } | null;
+    readonly disposedAsset?: string | null;
+  },
   canVoid: boolean,
   me: string | null
-): 'hidden' | 'author' | 'allowed' {
+): RunVoidState {
   if (run.status !== 'CONTABILIZADA' || !canVoid) return 'hidden';
-  return me !== null && run.createdBy === me ? 'author' : 'allowed';
+  if (me !== null && run.createdBy === me) return 'author';
+  if (run.disposedAsset) return 'disposed';
+  if (run.blockingMonth) return 'later';
+  return 'allowed';
 }
 
 /**

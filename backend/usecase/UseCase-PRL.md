@@ -679,7 +679,7 @@ The operator's check before the submission and Gerencia's payment control (V338:
 | UC-PRL-071 | Built 2026-12-15 (T-PRL P4 stage 2, backend and web) |
 | UC-PRL-072 | Built 2026-12-15 (T-PRL P4 stage 2, backend and web) |
 | UC-PRL-073 | Built 2026-12-15 (T-PRL P4 stage 2, backend and web) |
-| UC-PRL-074 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web) |
+| UC-PRL-074 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web) Final pass 2026-12-22 (track `ux-final-adopt`): `payment.entryId` and `provisionEntryId` (backend and web: the entry numbers link). |
 | UC-PRL-075 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web) |
 | UC-PRL-076 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web) |
 | UC-PRL-077 | Built 2026-12-19 (T-PRL-RUN RUN-1, backend and web) |
@@ -701,7 +701,7 @@ The operator's check before the submission and Gerencia's payment control (V338:
 | UC-PRL-113 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-114 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-115 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
-| UC-PRL-116 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-PRL-116 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. Final pass 2026-12-22 (track `ux-final-adopt`): web: the proposer, the decider and the approval rounds named in the request's detail. |
 | UC-PRL-117 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-118 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-119 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
@@ -712,7 +712,7 @@ The operator's check before the submission and Gerencia's payment control (V338:
 | UC-PRL-036 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
 | UC-PRL-037 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
 | UC-PRL-038 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
-| UC-PRL-100 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; authorised with the run in stage 3; web in stage 5) |
+| UC-PRL-100 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; authorised with the run in stage 3; web in stage 5) Final pass 2026-12-22 (track `ux-final-adopt`): `PRL_MOVEMENT_PERIOD_CLOSED` carries `params.frequency` (backend, TC-PRL-100-07; the web names the period kind from it). |
 | UC-PRL-101 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; its date floor and authorisation in stage 3; web in stage 5) |
 | UC-PRL-104 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; the authorisation with the run, stage 3; web in stage 5) |
 | UC-PRL-105 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; the authorisation with the run, stage 3; web in stage 5) |

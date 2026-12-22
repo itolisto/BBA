@@ -3218,6 +3218,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertTrue(after.read<String>("$.bankAccountId").isNotBlank())
         assertTrue(after.read<String>("$.payment.entryNumber").isNotBlank())
         assertTrue(after.read<String>("$.payment.provisionEntryNumber").isNotBlank())
+        // The two entries' ids, so the page links them (final pass, PAY-05).
+        assertTrue(after.read<String>("$.payment.entryId").isNotBlank())
+        assertTrue(after.read<String>("$.payment.provisionEntryId").isNotBlank())
         // TC-PRL-074-02: a detail changed afterwards is not re-read, the snapshot stands.
         val snapshot = before.read<List<String>>("$.lines[?(@.employeeCode == 'G-1')].accountNumberMasked").single()
         c.owner("UPDATE employee SET bank_account_number = '0099887766', version = version + 1 WHERE tenant_id = '${c.tenant}'")

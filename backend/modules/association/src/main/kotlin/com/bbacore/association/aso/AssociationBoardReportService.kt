@@ -114,7 +114,8 @@ internal class AssociationBoardReportService(
                 .groupBy({ it.first }, { it.second })
         return jdbc
             .sql(
-                "SELECT l.id, l.folio, l.loan_number, m.member_number, m.name AS member_name, l.product, l.amount, l.status, " +
+                "SELECT l.id, l.folio, l.loan_number, m.id AS member_id, m.member_number, m.name AS member_name, l.product, l.amount, " +
+                    "l.status, " +
                     "l.approval_route, l.approved_at FROM association_loan l " +
                     "JOIN association_member m ON m.tenant_id = l.tenant_id AND m.id = l.member_id " +
                     "WHERE l.tenant_id = :tenant AND l.status NOT IN ('COTIZACION', 'DESCARTADO') ORDER BY l.folio DESC, l.id",
@@ -127,6 +128,7 @@ internal class AssociationBoardReportService(
                     id = id,
                     folio = rs.getString("folio"),
                     loanNumber = rs.getString("loan_number"),
+                    memberId = rs.getObject("member_id", UUID::class.java),
                     memberNumber = rs.getString("member_number"),
                     memberName = rs.getString("member_name"),
                     product = rs.getString("product"),

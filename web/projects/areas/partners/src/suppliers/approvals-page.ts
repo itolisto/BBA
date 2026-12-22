@@ -4,6 +4,7 @@ import type { SupplierResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
 import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
@@ -31,6 +32,7 @@ const SIZE = 200;
 @Component({
   selector: 'bba-approvals-page',
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -92,6 +94,9 @@ const SIZE = 200;
                         [state]="origin.from()"
                         >{{ supplier.legalName }}</a
                       >
+                      @if (supplier.barred; as bar) {
+                        <bba-reason class="barred" data-testid="barred" [text]="'partners.barred.' + bar.role" />
+                      }
                     </th>
                     <td class="mono">{{ supplier.nit }}</td>
                     <td class="mono secondary">{{ supplier.round.number }}</td>

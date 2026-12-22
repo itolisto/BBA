@@ -256,6 +256,10 @@
     },
     "plans": {
       "loading": "Cargando los planes…",
+      "unused": "Sin uso en esta empresa",
+      "unusedHidden": "{{count}} planes de módulos que la empresa no usa están ocultos.",
+      "unusedShown": "Se muestran {{count}} planes de módulos que la empresa no usa.",
+      "showAll": "Ver todos",
       "intro": "Los pasos que el sistema exige antes de que un registro surta efecto, y quién puede dar cada uno. Rechazar en un paso requiere el mismo permiso.",
       "segregationIntro": "Lo que el sistema impide a cada persona en una aprobación, aunque tenga el permiso.",
       "submit": "Lo envía quien puede:",

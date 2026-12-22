@@ -243,4 +243,13 @@ describe('movementFailure for a missing period (GAP-PAY-02)', () => {
       'payroll.movements.errors.periodClosed.NO_PERIOD_MENSUAL'
     );
   });
+
+  it("takes the frequency the server names over the form's own", () => {
+    expect(movementFailure('PRL_MOVEMENT_PERIOD_CLOSED', { reason: 'NO_PERIOD', frequency: 'MENSUAL' }, 'QUINCENAL').key).toBe(
+      'payroll.movements.errors.periodClosed.NO_PERIOD_MENSUAL'
+    );
+    expect(movementFailure('PRL_MOVEMENT_PERIOD_CLOSED', { reason: 'NO_PERIOD', frequency: 'MENSUAL' }).key).toBe(
+      'payroll.movements.errors.periodClosed.NO_PERIOD_MENSUAL'
+    );
+  });
 });

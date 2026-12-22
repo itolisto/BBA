@@ -504,6 +504,8 @@ class MovementApiTest : AbstractApiTest() {
                 c.hire(hireDate = "2026-07-10"),
             ).expectError(409, "PRL_MOVEMENT_PERIOD_CLOSED")
             .andExpect(jsonPath("$.params.reason").value("RUN_PAST_DRAFT"))
+            // The pay frequency whose periods were looked at, so the message names the right kind of period (GAP-PAY-02).
+            .andExpect(jsonPath("$.params.frequency").value("QUINCENAL"))
         c.record(c.hire(hireDate = "2026-07-20")).andExpect(status().isCreated).andExpect(jsonPath("$.periodId").value(q2.toString()))
         c
             .record(c.hire(hireDate = "2026-08-05"))
@@ -521,6 +523,7 @@ class MovementApiTest : AbstractApiTest() {
                 },
             ).expectError(409, "PRL_MOVEMENT_PERIOD_CLOSED")
             .andExpect(jsonPath("$.params.reason").value("NO_PERIOD"))
+            .andExpect(jsonPath("$.params.frequency").value("MENSUAL"))
         val bare = Company()
         bare.record(bare.hire()).expectError(409, "PRL_MOVEMENT_PERIOD_CLOSED").andExpect(jsonPath("$.params.reason").value("NO_PERIOD"))
         assertEquals(2L, c.count("SELECT count(*) FROM payroll_personnel_movement"))

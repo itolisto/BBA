@@ -60,8 +60,12 @@ internal data class LotPaymentResponse(
     val paymentDate: LocalDate,
     val transferReference: String?,
     val entryNumber: String?,
+    @field:Schema(description = "The payment's entry, to open it (PAY-05)")
+    val entryId: UUID? = null,
     @field:Schema(description = "The lot's PROV entry (the four provisions); null when the lot has none")
     val provisionEntryNumber: String?,
+    @field:Schema(description = "The lot's PROV entry, to open it; null when the lot has none (PAY-05)")
+    val provisionEntryId: UUID? = null,
 )
 
 /** UC-PRL-074: a payment lot with its lines. */

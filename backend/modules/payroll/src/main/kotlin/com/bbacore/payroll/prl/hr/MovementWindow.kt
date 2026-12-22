@@ -55,8 +55,8 @@ internal class MovementWindow(
         val fresh = candidates(frequency, date, until)
         if (notBefore != null && date < notBefore) throw dateInvalid(notBefore, openRange(frequency)?.second ?: notBefore)
         fresh.filter { it.open }.minWithOrNull(compareBy({ it.start }, { it.end }))?.let { return Fortnight(it.id, it.start, it.end) }
-        if (fresh.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_MOVEMENT_PERIOD_CLOSED, mapOf("reason" to RUN_PAST_DRAFT))
-        val range = openRange(frequency) ?: throw ApiException(PrlErrorCode.PRL_MOVEMENT_PERIOD_CLOSED, mapOf("reason" to NO_PERIOD))
+        if (fresh.isNotEmpty()) throw closed(RUN_PAST_DRAFT, frequency)
+        val range = openRange(frequency) ?: throw closed(NO_PERIOD, frequency)
         throw dateInvalid(range.first, range.second)
     }
 
@@ -81,9 +81,15 @@ internal class MovementWindow(
                 .optional()
                 .orElse(null)
         if (status != null && status != BORRADOR) {
-            throw ApiException(PrlErrorCode.PRL_MOVEMENT_PERIOD_CLOSED, mapOf("reason" to RUN_PAST_DRAFT))
+            throw closed(RUN_PAST_DRAFT, frequency)
         }
     }
+
+    /** `PRL_MOVEMENT_PERIOD_CLOSED`: the reason and the pay frequency whose periods were looked at (the message names it). */
+    private fun closed(
+        reason: String,
+        frequency: PayFrequency,
+    ) = ApiException(PrlErrorCode.PRL_MOVEMENT_PERIOD_CLOSED, mapOf("reason" to reason, "frequency" to frequency.name))
 
     private fun lock(periodId: UUID) {
         jdbc

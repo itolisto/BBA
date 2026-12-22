@@ -15,6 +15,8 @@
 
 **Prototype:** none.
 
+**Final pass (2026-12-22, the audit's PAG link; built):** a `RETENCION` line's `withholding` also answers `paymentId`, the supplier payment that withheld it (null for an invoice's, as `paymentNumber`), so the page links the number to the payment (UC-PAY-007); TC-PAY-019-02 asserts it.
+
 **Revision 14h** (2026-12-11, BR-PAY-030): each line answers `lineKind` (`RETENCION` or `IMPUESTO`); a `RETENCION` line its `withholding` with `account` null, an `IMPUESTO` line its `account` (`{ id, code, name }`, the account its payment debits) with `withholding` null; the payment answers `taxType`. The page shows, for an `IMPUESTO` payment, the tax type, the month and the account instead of the withholdings table.
 
 #### Main Success Scenario (Basic Flow)
@@ -37,7 +39,7 @@ none.
 
 `GET /api/v1/sat-payments/{id}`: synchronous; answers `ETag`.
 
-**Sample Response** `200`: the item of UC-PAY-018 plus `lines` (`[ { "lineNo": 1, "amount": 25000, "withholding": { "id": "…", "supplier": { … }, "invoice": { … }, "base": 1000000, "withholdingDate": "2026-12-04", "paymentNumber": "PAG-2026-000012", "certificateNumber": null } } ]`), `entry` (`{ "id": "…", "number": "EG-2027-000004", "status": "POSTED" }`), `reversal`, `voidReason`, `voidedAt`, `voidedBy`.
+**Sample Response** `200`: the item of UC-PAY-018 plus `lines` (`[ { "lineNo": 1, "amount": 25000, "withholding": { "id": "…", "supplier": { … }, "invoice": { … }, "base": 1000000, "withholdingDate": "2026-12-04", "paymentNumber": "PAG-2026-000012", "paymentId": "…", "certificateNumber": null } } ]`), `entry` (`{ "id": "…", "number": "EG-2027-000004", "status": "POSTED" }`), `reversal`, `voidReason`, `voidedAt`, `voidedBy`.
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
 

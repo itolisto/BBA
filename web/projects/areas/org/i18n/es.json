@@ -276,6 +276,26 @@
         "unchanged": "No hay cambios que guardar",
         "conflict": "Otra persona cambió los datos de la empresa mientras usted los editaba. Sus valores siguen en el formulario: revíselos y guarde de nuevo."
       },
+      "regimes": {
+        "heading": "Régimen fiscal",
+        "note": "La condición de la empresa ante SAT, según se declara aquí.",
+        "tip": "Aquí se declara el régimen de IVA y de ISR de la empresa. Hoy ningún cálculo del sistema lo lee: los impuestos siguen las reglas de cada documento. Una vez declarado, se puede cambiar a otro régimen pero no dejar en blanco.",
+        "vat": "Régimen de IVA",
+        "isr": "Régimen de ISR",
+        "unset": "Sin declarar",
+        "saveProfileFirst": "Guarde primero los datos de la empresa.",
+        "saved": "Régimen fiscal guardado",
+        "vatValue": {
+          "GENERAL_12": "General, 12 %",
+          "PEQUENO": "Pequeño contribuyente",
+          "EXENTO": "Exento"
+        },
+        "isrValue": {
+          "UTILIDADES": "Sobre las utilidades de actividades lucrativas",
+          "OPCIONAL_SIMPLIFICADO": "Opcional simplificado sobre ingresos",
+          "EXENTO": "Exento"
+        }
+      },
       "establishments": {
         "heading": "Establecimientos FEL",
         "note": "El código de cada establecimiento es el que SAT le asignó. Cada sucursal emite con uno de ellos.",

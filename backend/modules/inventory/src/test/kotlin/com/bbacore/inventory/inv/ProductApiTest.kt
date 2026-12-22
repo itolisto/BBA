@@ -361,6 +361,30 @@ class ProductApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-INV-006-07 withStock keeps the products holding stock, at the branch asked for or at any`() {
+        val c = company()
+        val held = c.product("", code = "HELD")
+        c.product("", code = "EMPTY")
+        val other = c.product("", code = "OTHER")
+        c.opening(held, c.b1, 4, 1)
+        c.opening(other, c.b2, 9, 1)
+        val all = c.admin.get("/api/v1/stock", "withStock" to "true").andExpect(status().isOk)
+        assertEquals(listOf("HELD", "OTHER"), all.read<List<String>>("$.items[*].product.code"))
+        assertEquals(2, all.read<Int>("$.page.total"))
+        val atFirst = c.admin.get("/api/v1/stock", "withStock" to "true", "branchId" to c.b1.toString()).andExpect(status().isOk)
+        assertEquals(listOf("HELD"), atFirst.read<List<String>>("$.items[*].product.code"))
+        assertEquals(
+            3,
+            c.admin
+                .get("/api/v1/stock")
+                .andExpect(status().isOk)
+                .read<Int>("$.page.total"),
+            "without it the empty one stays",
+        )
+        c.admin.get("/api/v1/stock", "withStock" to "no").andExpect(status().isBadRequest)
+    }
+
+    @Test
     fun `TC-INV-006-06 the low list leaves out an inactive product, the whole list keeps it`() {
         val c = company()
         val active = c.product(""""minimum":20000""", code = "LOW-ACTIVE")

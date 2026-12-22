@@ -35,6 +35,8 @@ internal data class SatLineWithholding(
         description = "The supplier payment that withheld it, `PAG-YYYY-NNNNNN`; null for an invoice's (BR-PAY-046, slice 14c-1)",
     )
     val paymentNumber: String?,
+    @field:Schema(description = "The supplier payment that withheld it, to open it; null for an invoice's (TREASURY-12, PAG link)")
+    val paymentId: UUID? = null,
     val certificateNumber: String?,
 )
 

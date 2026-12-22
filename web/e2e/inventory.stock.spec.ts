@@ -93,4 +93,25 @@ test.describe('UC-INV-007 Inventory book', () => {
     await expect(page.getByTestId('book-empty')).toContainText('Sin existencias');
     await expect(page.getByTestId('book-empty')).toContainText('No hay inventario a la fecha y filtros seleccionados.');
   });
+  test('TC-INV-007-11 the book against the ledger (revision UX-30)', async ({ page }) => {
+    await signIn(page, USERS.contador);
+    await openMenuEntry(page, 'inventory-book');
+    const card = page.getByTestId('book-ledger');
+    await expect(card).toContainText('Contra contabilidad');
+    // The verdict is one of the three; it follows the rows below it: "Cuadra" only when no account differs and nothing is left out.
+    const status = card.getByTestId('ledger-status');
+    await expect(status).toHaveText(/^(Cuadra|No cuadra|No se puede confirmar)$/);
+    const differing = await card.locator('[data-testid="ledger-account"]:not([data-difference="0"])').count();
+    const excluded = await card.getByTestId('ledger-excluded').count();
+    const verdict = (await status.textContent())?.trim();
+    expect(verdict).toBe(differing > 0 ? 'No cuadra' : excluded > 0 ? 'No se puede confirmar' : 'Cuadra');
+    if (excluded > 0) await expect(card.getByTestId('ledger-excluded')).toContainText('quedan fuera de la comparación');
+    await expect(card.getByTestId('ledger-total')).toBeVisible();
+
+    // A filter drops the comparison and says why.
+    await choose(page, page.getByTestId('branch-filter'), '0101 ASTRA Zona 12');
+    await expect(page).toHaveURL(/sucursal=/);
+    await expect(page.getByTestId('book-ledger')).toHaveCount(0);
+    await expect(page.getByTestId('ledger-needs-whole')).toContainText('necesita el libro completo');
+  });
 });

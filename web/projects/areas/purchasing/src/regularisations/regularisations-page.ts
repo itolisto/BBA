@@ -8,6 +8,7 @@ import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
 import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   ButtonToggleGroupComponent,
   type ComboOption,
@@ -63,6 +64,7 @@ const SIZE = 50;
 @Component({
   selector: 'bba-regularisations-page',
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -210,6 +212,9 @@ const SIZE = 50;
                   </td>
                   <td>
                     <bba-status-tag data-testid="regularisation-status" [tone]="tone(note.status)" [label]="statusLabel(note.status)" />
+                    @if (note.barred; as bar) {
+                      <bba-reason class="barred" data-testid="barred" [text]="'purchasing.barred.' + bar.role" />
+                    }
                   </td>
                 </tr>
               }

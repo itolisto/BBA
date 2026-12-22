@@ -283,6 +283,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <li [attr.data-action]="event.action">
                 <span class="text-secondary">{{ instant(event.at) }}</span>
                 {{ eventLabel(event.action) }}
+                <span data-testid="history-actor">· {{ event.actor.name ?? ('association.lots.detail.unknownPerson' | translate) }}</span>
                 @if (eventDetail(event.detail); as detail) {
                   <span class="text-secondary">{{ detail }}</span>
                 }

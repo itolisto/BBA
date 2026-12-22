@@ -203,4 +203,20 @@ test.describe('UC-INV-044 A transfer with its lines', () => {
       await rejectIfPending(page, transfer.number);
     }
   });
+  test('TC-INV-008-06 the requester sees why they cannot decide (revision UX-19)', async ({ page, browser }) => {
+    await signIn(page, USERS.logistics2);
+    const transfer = await requestTransfer(page, 'E2E-001', '0101', '0201', 1);
+    const other = await personPage(browser, USERS.admin2);
+    try {
+      await page.goto(`/inventario/traslados?q=${transfer.number}`);
+      const row = page.locator(`tr[data-number="${transfer.number}"]`);
+      // The API's `barred` is the reason line; there is no approve or reject button to be disabled.
+      await expect(row.getByTestId('barred')).toContainText('Usted lo registró: debe decidirlo otra persona');
+      await expect(row.getByTestId('approve')).toHaveCount(0);
+      await expect(row.getByTestId('reject')).toHaveCount(0);
+    } finally {
+      await rejectIfPending(other, transfer.number);
+      await other.context().close();
+    }
+  });
 });
