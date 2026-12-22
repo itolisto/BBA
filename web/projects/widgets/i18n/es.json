@@ -1081,9 +1081,35 @@
         "signedOn": "Firmado el",
         "seat": "Firma",
         "fields": "Campos cambiados",
-        "termMonths": "Plazo (meses)"
+        "termMonths": "Plazo (meses)",
+        "loanNumber": "Préstamo",
+        "orderNumber": "Orden de desembolso",
+        "instalment": "Cuota",
+        "instalments": "Cuotas",
+        "date": "Fecha",
+        "rows": "Filas",
+        "effectiveOn": "Vigente desde",
+        "previousBps": "Tasa anterior",
+        "band": "Banda",
+        "decision": "Decisión",
+        "channel": "Medio",
+        "members": "Asociados",
+        "loans": "Préstamos",
+        "act": "Acta",
+        "clean": "Sin errores",
+        "asOf": "Al"
       },
       "enum": {
+        "vatRegime": {
+          "GENERAL_12": "General (12 %)",
+          "PEQUENO": "Pequeño contribuyente",
+          "EXENTO": "Exento"
+        },
+        "isrRegime": {
+          "UTILIDADES": "Sobre utilidades",
+          "OPCIONAL_SIMPLIFICADO": "Opcional simplificado",
+          "EXENTO": "Exento"
+        },
         "status": {
           "COTIZACION": "Cotización",
           "EN_APROBACION": "En aprobación",
@@ -1098,6 +1124,45 @@
         "route": {
           "GERENCIA": "Gerencia",
           "JUNTA": "Junta"
+        },
+        "seat": {
+          "PRESIDENCIA": "Presidencia",
+          "VICEPRESIDENCIA": "Vicepresidencia",
+          "TESORERIA": "Tesorería de la Junta"
+        },
+        "kind": {
+          "SAVING": "Ahorro",
+          "PAYMENT": "Pago de préstamo",
+          "LOT": "Lote de descuentos",
+          "LOTE": "Lote de descuentos",
+          "PLANILLA": "Planilla",
+          "DEPOSITO": "Depósito",
+          "RETIRO": "Retiro",
+          "CUOTA": "Cuota",
+          "RECUPERACION": "Recuperación de atraso",
+          "ABONO_CAPITAL": "Abono a capital"
+        },
+        "state": {
+          "PENDIENTE": "Pendiente",
+          "HABILITADA": "Habilitada",
+          "SUSPENDIDA": "Suspendida"
+        },
+        "decision": {
+          "AUTORIZAR": "Autorizada",
+          "RECHAZAR": "Rechazada"
+        },
+        "product": {
+          "FINANCIAMIENTO": "Financiamiento",
+          "EXTRAFINANCIAMIENTO": "Extrafinanciamiento",
+          "BONO14": "Bono 14",
+          "AGUINALDO": "Aguinaldo"
+        },
+        "band": {
+          "HASTA_100K": "Hasta Q 100,000",
+          "TRAMO_100K_101K": "De Q 100,000 a Q 101,000",
+          "MAYOR_101K": "Mayor de Q 101,000",
+          "VEHICULO": "Vehículo",
+          "RENDIMIENTO_AHORRO": "Rendimiento del ahorro"
         }
       },
       "contextField": {

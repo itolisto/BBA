@@ -13,6 +13,8 @@ export type EventValueKind =
   | 'date'
   /** An ISO instant: `DD/MM/YYYY HH:mm`. */
   | 'instant'
+  /** An ISO month `YYYY-MM`: `MM/YYYY`. */
+  | 'month'
   /** Basis points: `8.50 %`. */
   | 'percent'
   /** `true` / `false`: Sí / No. */
@@ -44,21 +46,22 @@ export const EVENT_FIELDS: Readonly<Record<string, EventFieldDef>> = {
     'amount total base vat net bankAmount cardAmount cashAmount creditedAmount difference creditLimit discount minimumReserve ' +
       'balanceBefore advanceApplied advanceIsr interest interestDue planned requested fee limit balance arrears capital vatWithheld fileVat'
   ),
-  ...kinds('percent', 'generalRateBp rateBps rateBp'),
+  ...kinds('percent', 'generalRateBp rateBps rateBp previousBps'),
+  ...kinds('month', 'month'),
   ...kinds(
     'date',
     'dateFrom dateTo orderDate requiredDate saleDate voucherDate invoiceDate periodStart periodEnd workDate refundDate noteDate ' +
-      'certificateDate advanceDate expectedDate dueDate confirmationDate effectiveOn disbursedOn issuedOn signedOn paidOn lastOn maturityOn date today'
+      'asOf certificateDate advanceDate expectedDate dueDate confirmationDate effectiveOn disbursedOn issuedOn signedOn paidOn lastOn maturityOn date today'
   ),
   ...kinds(
     'boolean',
     'active budgetable bankVerified conflictOfInterestReviewed dueDiligenceDone fiscalVerified independentOfAdvance isrPaidDirectly ' +
-      'legalDocsReviewed requireBusinessLine requireCostCenter requireProject restartsApproval vatDiffers vatWithholdingAgent flagged'
+      'clean legalDocsReviewed requireBusinessLine requireCostCenter requireProject restartsApproval vatDiffers vatWithholdingAgent flagged'
   ),
   ...kinds(
     'enum',
     'status fromStatus kind method mode source state direction condition taxType isrRegime vatRegime route band policy reasonKind ' +
-      'refundForm paymentMethod bankAccountType frequency role type felStatus satStatus severity product result seat'
+      'refundForm paymentMethod bankAccountType frequency role type felStatus satStatus severity product result seat decision channel'
   ),
   ...kinds('person', 'custodianUserId owner analystId approvedBy requestedBy setBy postedBy by createdBy actorId decidedBy reviewedBy'),
   ...kinds(
