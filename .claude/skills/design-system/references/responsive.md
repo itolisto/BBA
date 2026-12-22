@@ -33,7 +33,7 @@ Values live in `tokens.json` `scale.breakpoint`; in SCSS use `@use 'breakpoints'
 ## Touch
 
 - Targets of at least `density.comfortable.control-height` on approval and dashboard screens; `space.2` between adjacent targets.
-- Nothing hover-only: a tooltip or hover-revealed action has a visible alternative (the row menu).
+- Nothing hover-only: there is no hover tooltip (UX-1); a hover-revealed action has a visible alternative (the row menu), and help is a `bba-info-tip` (a tap or a click) or a `bba-reason` line.
 - The right keyboard: `inputmode="decimal"` for amounts, `inputmode="numeric"` for codes and NIT, `type="email"`, `autocomplete` on sign-in and profile forms.
 
 ## Print

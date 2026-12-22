@@ -1,6 +1,6 @@
 # MoneyInput
 
-Integer cents in the model, formatted es-GT on blur, right-aligned tabular, `inputmode="decimal"`, "Q" prefix, no spinners.
+Integer cents in the model, formatted es-GT on blur, right-aligned tabular, `inputmode="decimal"`, "Q" prefix (text in `text-secondary`, `aria-hidden`, followed by a hairline and never a glyph that reads as an icon: UX audit theme 11), no spinners.
 
 **Wraps:** `MatInput` + directive
 

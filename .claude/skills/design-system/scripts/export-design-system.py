@@ -38,7 +38,7 @@ PREVIEWED = {
     "Combobox": "`bba-select`, `bba-combobox`", "SelectionControls": "checkbox, radio group, `bba-switch`",
     "Search": "`bba-search`", "FileUpload": "`bba-file-upload`",
     "Text": "`bba-text`", "StatusTag": "`bba-status-tag`", "Card": "`bba-card`", "KpiTile": "`bba-kpi-tile`",
-    "Amount": "`bba-amount`", "PageHeader": "`bba-page-header`", "KeyValue": "`bba-key-value`", "Tooltip": "`bba-tooltip`",
+    "Amount": "`bba-amount`", "PageHeader": "`bba-page-header`", "KeyValue": "`bba-key-value`", "InfoTip": "`bba-info-tip`", "Reason": "`bba-reason`",
     "Dialog": "`bba-dialog` (via `dialogSize`)", "Drawer": "`bba-drawer`", "FilterRail": "`bba-filter-rail`",
     "Toast": "`ToastService` / `bba-toast`", "Banner": "`bba-banner`", "Popover": "`bba-popover`",
     "Spinner": "`bba-spinner`", "Skeleton": "`bba-skeleton`", "Progress": "`bba-progress`",

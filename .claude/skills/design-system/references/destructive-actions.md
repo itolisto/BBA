@@ -59,4 +59,4 @@ Keys live in the feature's translation namespace, Spanish first (`web/CLAUDE.md`
 
 ## Permissions
 
-Hide destructive actions from users who lack the permission (`backend/PERMISSIONS.md`). If the user has it but the state blocks the action (a closed period, an invoice with payments), show the item disabled with a `bba-tooltip` saying why.
+Hide destructive actions from users who lack the permission (`backend/PERMISSIONS.md`). If the user has it but the state blocks the action (a closed period, an invoice with payments), show the action disabled with a `bba-reason` line saying why (in a menu, where no line fits, the item is left out and the page's own reason line says it).

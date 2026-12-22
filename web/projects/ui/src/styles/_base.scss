@@ -127,6 +127,35 @@ p {
   white-space: nowrap;
 }
 
+// Links (patterns.md, "Links"): one style for every internal and external link. The underline is the cue that is not colour; the
+// colour is the same visited (`accent-text` is verified on every surface); the focus ring is the global one.
+a.link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+  &:visited {
+    color: var(--accent-text);
+  }
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+// An external link shows Material Symbols' `open_in_new` after its text, drawn as a mask in the text colour (the icon is not in the
+// font's subset, and the mark must not depend on it). Empty generated content is not announced.
+a.link[target='_blank']::after {
+  content: '';
+  display: inline-block;
+  inline-size: 0.9em;
+  block-size: 0.9em;
+  margin-inline-start: var(--space-1);
+  vertical-align: -0.1em;
+  background: currentcolor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212-56-56 372-372H560v-80h280v280h-80v-144L388-332Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
 // Forms (patterns.md, "Forms and validation").
 .form-stack {
   display: flex;
@@ -135,9 +164,28 @@ p {
 }
 .form-row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
   @include bp.down(xs) {
     flex-direction: column;
+  }
+}
+// A row wraps instead of overflowing: no field shrinks below 11 rem (or its own row, when that is narrower), so a fourth field drops to a
+// second line in a narrow card or an `md` dialog (UX audit, PURCHASING-01). `:where` keeps the rule at zero specificity: a page that
+// sizes its own fields (a `flex` basis) wins.
+:where(.form-row)
+  > :where(bba-field, bba-money-input, bba-quantity-input, bba-date-input, bba-select, bba-combobox, bba-search, mat-form-field) {
+  min-inline-size: min(100%, 11rem);
+}
+// A grid of fields: equal columns that give way at xs. A track that holds a control is `minmax(0, 1fr)`, never `1fr`: `1fr` has the
+// content's width as its minimum, so a combobox or a long option would stretch the grid past its dialog (PURCHASING-02).
+.form-grid {
+  --form-grid-columns: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--form-grid-columns), minmax(0, 1fr));
+  gap: var(--space-3);
+  @include bp.down(xs) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 // A routed document page (V136's capture layout, ADR-0020): each row of fields is a white card, the lines table another. The
@@ -165,6 +213,58 @@ main .form-stack .form-row:not(bba-card .form-row) {
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
+}
+// A table wider than its card (`bba-table`): the frame carries the edge cues, the wrapper scrolls. A soft shadow along the side that
+// has more to scroll (set from the wrapper's scroll position by `bba-table`), decoration only, drawn over the wrapper's content.
+.table-frame {
+  position: relative;
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block: 1px;
+    inline-size: var(--space-5);
+    z-index: calc(var(--z-sticky) + 2);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--motion-fast);
+  }
+  &::before {
+    inset-inline-start: 1px;
+    background: linear-gradient(to right, color-mix(in srgb, var(--text-primary) 18%, transparent), transparent);
+  }
+  &::after {
+    inset-inline-end: 1px;
+    background: linear-gradient(to left, color-mix(in srgb, var(--text-primary) 18%, transparent), transparent);
+  }
+  &.more-start::before,
+  &.more-end::after {
+    opacity: 1;
+  }
+}
+// The first column stays at the start edge while the rest scrolls (`bba-table [stickyFirstColumn]`): an opaque cell, so what scrolls
+// under it is hidden, and a hairline on its edge. Above the other cells and below a sticky header's (a header's first cell above both).
+.table-wrap.sticky-first .data-table {
+  tbody tr > :first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--bg-surface);
+    box-shadow: inset -1px 0 0 var(--border);
+  }
+  thead tr > :first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: calc(var(--z-sticky) + 1);
+    box-shadow: inset -1px 0 0 var(--border);
+  }
+  tfoot tr > :first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--bg-sunken);
+    box-shadow: inset -1px 0 0 var(--border);
+  }
 }
 // A long table that keeps its column headers in view (`bba-table` with `stickyHead`): the wrapper scrolls vertically too.
 .table-wrap.sticky-head {
@@ -282,7 +382,27 @@ main .form-stack .form-row:not(bba-card .form-row) {
     margin: 0;
     background: var(--bg-page);
     border-top: 1px solid var(--border);
+    // 8 px between the buttons (UX-7): `bba-button` wraps Material's button, so Material's own margin between adjacent buttons never
+    // applies. A `bba-reason` line at the start takes the free space (reason.ts).
+    gap: var(--space-2);
   }
+  // A long title breaks into balanced lines instead of leaving one word alone.
+  .mat-mdc-dialog-title {
+    text-wrap: balance;
+  }
+}
+// Air between the title's divider and the first line of content: Material zeroes it, so a confirmation's text and a form's first
+// floating label sat against the line (UX-7). One class more than Material's own rule, which loads after this sheet.
+body .mat-mdc-dialog-container .mat-mdc-dialog-title + .mat-mdc-dialog-content {
+  padding-top: var(--space-4);
+}
+// The page header's actions (UX-7): the header's own `.actions` row has the gap, but pages project one `<div actions>` wrapper whose
+// buttons sit at 0 px inside it. Zero specificity, so a page's own wrapper rule (`.header-actions`) still wins.
+:where(bba-page-header .actions > [actions]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 // The drawer (`drawerSize()` in dialog.ts, components.md): a dialog pinned to the right edge, full height, square on the left, sliding
@@ -413,4 +533,10 @@ main .form-stack .form-row:not(bba-card .form-row) {
   .mdc-tab-indicator {
     display: none;
   }
+}
+
+// The asterisk of a required field whose control Material cannot read (the combobox's and the date and money inputs' own text control,
+// or a rule that is not a validator). Same mark as Material's own, in the label's colour.
+.required-mark {
+  margin-inline-start: var(--space-1);
 }

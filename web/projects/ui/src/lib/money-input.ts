@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DoCheck, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { MatError, MatFormField, MatHint, MatLabel, MatPrefix } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel, MatPrefix, MatSuffix } from '@angular/material/form-field';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatInput } from '@angular/material/input';
 import { TranslatePipe } from '@ngx-translate/core';
 import { startWith, switchMap } from 'rxjs';
-import type { FieldErrorText } from './field';
+import { type FieldErrorText, hasRequiredValidator } from './field';
+import { InfoTipComponent } from './info-tip';
 import { formatMoney } from './format';
 import { parseMoney } from './money';
 
@@ -19,12 +20,28 @@ let nextId = 0;
  */
 @Component({
   selector: 'bba-money-input',
-  imports: [ReactiveFormsModule, MatFormField, MatLabel, MatInput, MatHint, MatError, MatPrefix, TranslatePipe],
+  imports: [
+    ReactiveFormsModule,
+    MatFormField,
+    MatLabel,
+    MatInput,
+    MatHint,
+    MatError,
+    MatPrefix,
+    MatSuffix,
+    InfoTipComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>{{ label() }}</mat-label>
-      <span matTextPrefix class="prefix">Q&nbsp;</span>
+      <mat-label
+        >{{ label() }}
+        @if (marked()) {
+          <span class="required-mark" aria-hidden="true">*</span>
+        }
+      </mat-label>
+      <span matTextPrefix class="prefix" aria-hidden="true">Q</span>
       <input
         matInput
         class="amount"
@@ -34,11 +51,15 @@ let nextId = 0;
         autocomplete="off"
         [attr.name]="name()"
         [attr.aria-label]="ariaLabel()"
+        [attr.aria-required]="marked() || null"
         [formControl]="text"
         [errorStateMatcher]="matcher"
         (input)="read()"
         (blur)="show()"
       />
+      @if (infoTip(); as tip) {
+        <bba-info-tip matSuffix [text]="tip" [topic]="label()" />
+      }
       @if (hint()) {
         <mat-hint>{{ hint() }}</mat-hint>
       }
@@ -58,8 +79,13 @@ let nextId = 0;
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
+    // The currency mark: a semibold "Q" closed by a hairline, so it reads as the unit of the figure and not as a search icon.
     .prefix {
+      margin-inline-end: var(--space-2);
+      padding-inline-end: var(--space-2);
+      border-inline-end: 1px solid var(--border-control);
       color: var(--text-secondary);
+      font-weight: var(--font-weight-semibold);
     }
   `
 })
@@ -68,6 +94,11 @@ export class MoneyInputComponent implements DoCheck {
   /** Integer cents, or null when empty or not an amount. */
   readonly control = input.required<FormControl<number | null>>();
   readonly hint = input<string | null>(null);
+  /** Marks the field required (the asterisk); a control with the `required` validator is marked without it. */
+  readonly required = input(false);
+  /** An ⓘ at the field's end explaining it: a translation key (components.md, "Help"). */
+  readonly infoTip = input<string | null>(null);
+  protected readonly marked = computed(() => this.required() || hasRequiredValidator(this.control()));
   readonly name = input<string | null>(null);
   /** The input's accessible name when the visible label is short and repeated (an amount per table row): it names the row. */
   readonly ariaLabel = input<string | null>(null);

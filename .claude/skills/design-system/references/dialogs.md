@@ -1,6 +1,6 @@
 # Dialogs
 
-Global styling applies automatically: `bg-surface`, `radius.lg`, `shadow.xl`, title in `heading` size 600, content and actions padded with `space.6` (`space.4` at xs). Dialogs trap focus, open on the first field, close on Escape unless `disableClose`, and return focus to the trigger (`accessibility.md`). Every dialog is capped to the viewport minus a `space.4` gutter.
+Global styling applies automatically: `bg-surface`, `radius.lg`, `shadow.xl`, title in `heading` size 600, content and actions padded with `space.6` (`space.4` at xs), `space.4` of air between the title's divider and the first line of content (a confirmation's text and a form's first floating label never touch the line, UX-7), and `space.2` (8 px) between the action buttons (UX-7). A page never adds its own margin between two buttons. Dialogs trap focus, open on the first field, close on Escape unless `disableClose`, and return focus to the trigger (`accessibility.md`). Every dialog is capped to the viewport minus a `space.4` gutter.
 
 ## Sizes
 
@@ -12,14 +12,14 @@ this.dialog.open(SupplierDialogComponent, { ...dialogSize('md'), data: { supplie
 
 | Size | Width | Use |
 |---|---|---|
-| `sm` | 440 px | Confirmations (`ConfirmDialogService`), single-field prompts (a rejection reason), simple choices |
+| `sm` | 440 px | Confirmations (`ConfirmDialogService`; one whose title is longer than 46 characters opens at `md`, so a long title never wraps over three lines), single-field prompts (a rejection reason), simple choices |
 | `md` | 640 px | Standard create/edit forms: supplier, account, dimension, user |
 | `lg` | 760 px | Two-column forms, record detail with a preview, approval review |
 | `xl` | 1060 px (V136's wide form) | An embedded table or a short line-item editor (a quick payment against invoices), bulk import mapping |
 
 Journal entry capture, purchase orders, batch billing and anything with an open-ended line grid are **pages**, not dialogs. The prototype's single modal (620, then 780, 1060 and 1500 px for everything) is dropped (`prototype-audit.md`). Widths stay in px on purpose (a dialog is screen geometry); everything inside still uses tokens.
 
-A dialog opened from a navy-workspace screen (ADR-0024, 1i; the suppliers) passes the look: `dialogSize('lg', { look: 'navy' })` adds the pane class `navy-dialog`. Its title sits on a navy band (`ws-header-bg`, `on-ws-header`), its corners are `lg` and its shadow `shadow.ws-dialog` (V231's `.bp137-modal`), its footer white under a hairline, and its confirm is the re-mapped accent, navy (`ws-accent`, `on-ws-accent`; V231's "Guardar solicitud"; a light blue in dark), never the page's orange. The anatomy and behaviour below are unchanged. A confirmation through `ConfirmDialogService` takes the look by itself when asked on a navy screen (stage 5b); its `warn` confirm stays `danger`.
+One look per module (UX-5, ADR-0024 amendment 2026-12-21): a dialog opened from a page wears the look of the page's module, navy or light, never the other; provisionally the boards and Cuentas por cobrar are navy and every other module light (`patterns.md`). A dialog opened from a navy-workspace screen (ADR-0024, 1i; the suppliers) passes the look: `dialogSize('lg', { look: 'navy' })` adds the pane class `navy-dialog`. Its title sits on a navy band (`ws-header-bg`, `on-ws-header`), its corners are `lg` and its shadow `shadow.ws-dialog` (V231's `.bp137-modal`), its footer white under a hairline, and its confirm is the re-mapped accent, navy (`ws-accent`, `on-ws-accent`; V231's "Guardar solicitud"; a light blue in dark), never the page's orange. The anatomy and behaviour below are unchanged. A confirmation through `ConfirmDialogService` takes the look by itself when asked on a navy screen (stage 5b); its `warn` confirm stays `danger`.
 
 ## Anatomy
 
@@ -43,10 +43,10 @@ A dialog opened from a navy-workspace screen (ADR-0024, 1i; the suppliers) passe
 ```
 
 - **Title:** a short noun phrase for forms ("Editar proveedor") or a question for confirmations ("¿Anular la partida 2026-000418?"). Never "Diálogo" or "Formulario".
-- **Actions:** `align="end"`; Cancel as a `text` button, then the one `filled` primary. A destructive primary is `tone="warn"`. Never three or more actions: extras go into the content.
+- **Actions:** `align="end"`; Cancel as a `text` button, then the one `filled` primary, 8 px apart (global). A disabled primary has its reason in a `bba-reason` line at the start of the row (`states.md`, "Disabled with a reason"); a required field has its asterisk, so a silently disabled primary is never the only sign of what is missing. A destructive primary is `tone="warn"`. Never three or more actions: extras go into the content.
 - **Close X:** only for read-only detail dialogs with no Cancel: `bba-button variant="icon" icon="close" ariaLabel="common.close" [dialogClose]="true"` in the title row.
 - **Scrolling:** only the content scrolls; title and actions stay. No heights set.
-- **Width inside:** fields take the full width; never `min-width` on content.
+- **Width inside:** fields take the full width; never `min-width` on content. A row of fields is a `.form-row` (it wraps, `patterns.md`); a grid of selects or comboboxes is `.form-grid` (`minmax(0, 1fr)` columns), never `repeat(n, 1fr)`: a combobox's own width would stretch the track past the dialog.
 
 ## Behaviour
 
@@ -56,6 +56,7 @@ A dialog opened from a navy-workspace screen (ADR-0024, 1i; the suppliers) passe
 - **Idempotency:** a create or action that the API marks idempotent reuses one `Idempotency-Key` for the whole dialog session, so a retry after a timeout does not duplicate the record.
 - **The parent reacts in `afterClosed()`:** with a result, `toast.success(...)` and reload or patch the list; without one, nothing.
 - **Unsaved changes:** forms with more than five fields open with `disableClose: true` and confirm discarding on Cancel when `form.dirty` (`ConfirmDialogService`, "Descartar cambios").
+- **A required reason** (a void's, a rejection's, a reopening's; UX audit, shared piece 1): the field is marked with the asterisk and says what the text is for ("Obligatorio: queda en la bitácora"); the primary **stays enabled** and, with the reason empty, validation runs on submit (`markAllAsTouched()`, the field's own error line) instead of the button sitting disabled with no word. `ConfirmDialogService`'s `reason` still keeps its confirm disabled until the text is not empty (the asterisk is drawn; specs depend on it); a new dialog follows this rule, and a disabled confirm that remains says why in a `bba-reason` line.
 - **Keyboard:** Enter submits (`type="submit"` with `form=`), Escape cancels, focus lands on the first field.
 - **Data in, result out:** both typed (`MatDialogRef<Cmp, Result>`, `inject<Data>(MAT_DIALOG_DATA)`), the data interface exported beside the component.
 

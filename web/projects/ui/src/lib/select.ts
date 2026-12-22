@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, input, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatOption } from '@angular/material/core';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { hasRequiredValidator } from './field';
 import { MatSelect } from '@angular/material/select';
 
 let nextId = 0;
@@ -60,7 +61,12 @@ export interface SelectOption {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>{{ label() }}</mat-label>
+      <mat-label
+        >{{ label() }}
+        @if (marked()) {
+          <span class="required-mark" aria-hidden="true">*</span>
+        }
+      </mat-label>
       <mat-select [id]="selectId" [formControl]="control()" (openedChange)="onOpenedChange($event)">
         @if (emptyLabel(); as empty) {
           <mat-option [value]="null">{{ empty }}</mat-option>
@@ -85,6 +91,9 @@ export interface SelectOption {
 })
 export class SelectComponent {
   readonly label = input.required<string>();
+  /** Marks the field required (the asterisk) although its control has no `required` validator; one with it is marked by Material. */
+  readonly required = input(false);
+  protected readonly marked = computed(() => this.required() && !hasRequiredValidator(this.control()));
   readonly control = input.required<FormControl<string | null>>();
   readonly options = input.required<readonly SelectOption[]>();
   readonly emptyLabel = input<string | null>(null);
