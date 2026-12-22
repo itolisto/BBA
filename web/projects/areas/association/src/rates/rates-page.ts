@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { RateAgreementResponse, RatesResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -27,7 +27,6 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { bpsToPercent } from '../members/member-rules';
 import { RateDialog } from './rate-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; rates: RatesResponse };
 

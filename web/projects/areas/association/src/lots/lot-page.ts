@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { AssociationLotResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -30,7 +30,6 @@ import { ApplyDialog, type ApplyDialogData } from './apply-dialog';
 import { LOT_REASON_MAX, LOT_TONE, type LotStatus, cellCodeKey, lastReturn, lotActions } from './lot-rules';
 import { ReturnDialog, type ReturnDialogData, type ReturnResult } from './return-dialog';
 import { SendDialog, type SendDialogData } from './send-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; lot: AssociationLotResponse };
 

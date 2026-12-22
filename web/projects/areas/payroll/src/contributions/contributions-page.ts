@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import type { ContributionDueItem, ContributionPaymentItem, ContributionPaymentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -35,7 +35,6 @@ import {
   previousMonth
 } from './contributions-rules';
 import { PayContributionDialog } from './pay-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   | { state: 'loading' }

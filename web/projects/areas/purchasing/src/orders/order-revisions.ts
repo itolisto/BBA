@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { OrderRevisionView, PurchaseOrderResponse } from '@bba/api';
 import { PurApi } from '@bba/api/pur';
-import { OriginNav, SessionStore, ActionLock } from '@bba/core';
+import { ActionLock, OriginNav, SessionStore, runFromTrigger } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -32,7 +32,6 @@ import {
 } from '../order-rules';
 import { BudgetHintComponent, type HintInput, budgetHints, cellOf, revisedLineHint, vatRateOn } from '@bba/widgets';
 import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 /**
  * "Revisiones" on an approved order's page (UC-PUR-002, UC-PUR-011..015; BR-PUR-010; slice 12c stage 5): "Proponer revisión" for

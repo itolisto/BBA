@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { ReceiptResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -39,7 +39,6 @@ import {
 import { FeeDialog, type FeeDialogData, type FeeDialogResult } from '../notes/fee-dialog';
 import { ReturnDialog, type ReturnDialogData, type ReturnDialogResult } from './return-dialog';
 import { FEL_TONE } from '../sale-rules';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; receipt: ReceiptResponse };
 

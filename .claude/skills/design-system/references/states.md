@@ -58,7 +58,7 @@ A button that creates, updates or deletes is locked from the first press until t
 
 - **Confirmed actions:** `ConfirmDialogService` with `action`, and `refresh` for the read that follows it (`destructive-actions.md`).
 - **A dialog with a form:** its `saving` guard, held until it closes (`dialogs.md`, "Behaviour").
-- **Everything else:** an `ActionLock` of `@bba/core` per action: the confirmation, the request and the awaited reload or navigation go inside `lock.run`, the button binds `lock.running()`. Never set and unset by hand.
+- **Everything else:** an `ActionLock` of `@bba/core` per action: the confirmation, the request and the awaited reload or navigation go inside `lock.run`, the button binds `lock.running()`. Never set and unset by hand. A button that opens a dialog uses `runFromTrigger(lock, ...)`, which gives the button its focus back.
 - **A file picker:** `bba-file-upload [disabled]` while its file is being sent.
 - **A retry after a failure** keeps the request's `Idempotency-Key` (`dialogs.md`, "Idempotency").
 

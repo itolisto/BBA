@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { CashDepositCorrectionResponse, CashSessionDeposit, CashSessionResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -48,7 +48,6 @@ import { CloseSessionDialog, type CloseDialogData, type CloseDialogResult } from
 import { CorrectionDialog, type CorrectionDialogData, type CorrectionDialogResult } from './correction-dialog';
 import { DepositDialog, type DepositDialogData, type DepositDialogResult, period } from './deposit-dialog';
 import { ReviewCloseDialog, type ReviewDialogData, type ReviewDialogResult } from './review-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; session: CashSessionResponse };
 

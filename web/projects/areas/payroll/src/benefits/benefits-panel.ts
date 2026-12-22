@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import type { LabourFileResponse } from '@bba/api';
-import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -40,7 +40,6 @@ import {
 import { OpeningDialog, type OpeningDialogData } from './opening-dialog';
 import { PayApplicationDialog, type PayApplicationDialogData } from './pay-application-dialog';
 import { BenefitRowActions } from './row-actions';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; data: BenefitsResponse };
 

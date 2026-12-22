@@ -15,7 +15,7 @@ import type {
 import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -50,7 +50,6 @@ import { CustomerDialog, type CustomerDialogData } from './customer-dialog';
 import { ACCOUNT_ROLES, STATUS_TONE, actionsOf, currentRound, missingQualifications, rejectionOf, timelineOf } from './customer-rules';
 import { StopDialog, type StopDialogData } from './stop-dialog';
 import { CustomerValidateDialog, type ValidateDialogData } from './validate-dialog';
-import { runFromTrigger } from '../common/run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; customer: CustomerResponse };
 type Sales = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: SaleResponse[]; more: boolean };

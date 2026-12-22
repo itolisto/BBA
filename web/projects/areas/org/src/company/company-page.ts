@@ -5,7 +5,7 @@ import { MatIcon } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import type { CompanyResponse, EstablishmentResponse } from '@bba/api';
 import { OrgApi } from '@bba/api/org';
-import { ActionLock, type ApiError, OriginNav, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, errorKey, fieldErrorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -28,7 +28,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ADDRESS_LENGTH, EMAIL_LENGTH, NAME_LENGTH, nextEstablishmentCode } from './company-rules';
 import { EstablishmentDialog, type EstablishmentDialogData } from './establishment-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; company: CompanyResponse };
 

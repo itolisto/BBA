@@ -10,7 +10,7 @@ import type {
 } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -38,7 +38,6 @@ import { LIGHT_TONE, type Grain, type ReserveLight, grainOf, pctOf } from '../ca
 import { areaLabel } from '../reconciliation/shared';
 import { CommitmentDialog, type CommitmentDialogData } from './commitment-dialog';
 import { CloseCommitmentDialog, MoveDateDialog, ReserveDialog } from './plan-dialogs';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; answer: CashFlowProjectionResponse };
 type Cell = { period: number; rubroId: string | null; direction: 'ENTRADA' | 'SALIDA' };

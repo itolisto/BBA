@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { AssociationExceptionResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   EmptyStateComponent,
@@ -25,7 +25,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { EXCEPTION_STATUSES, EXCEPTION_TONE, type ExceptionStatus, mayDecideExceptions } from '../collections/collections-rules';
 import { ExceptionActions } from '../collections/exception-actions';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: AssociationExceptionResponse[]; hasNext: boolean };

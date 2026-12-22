@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, BankMovementResponse, BankStatementResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -33,7 +33,6 @@ import { STATEMENT_TONE, type StatementStatus } from '../reconciliation-rules';
 import { periodText } from '../reconciliation/shared';
 import { MovementDialog, type MovementDialogData } from '../movements/movement-dialog';
 import { BankAccountDialog, type BankAccountDialogData } from './bank-account-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; account: BankAccountResponse };
 type Movements =

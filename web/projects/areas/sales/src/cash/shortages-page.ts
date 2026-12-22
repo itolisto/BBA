@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { CashShortageBalanceResponse, CashShortageRepaymentResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -28,7 +28,6 @@ import { firstValueFrom } from 'rxjs';
 import { REPAYMENT_REASON_LENGTH, REPAYMENT_TONE, repayableCashiers, repaymentVoidBar } from '../repayment-rules';
 import { myOpenSessions } from './cash-choices';
 import { RepaymentDialog, type RepaymentDialogData } from './repayment-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: T[] };
 

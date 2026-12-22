@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { CashSessionResponse, CashSettingsResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -48,7 +48,6 @@ import { dateFilterOf, idFilterOf, pageOf } from '../sale-rules';
 import { myOpenSessions } from './cash-choices';
 import { LimitDialog, type LimitDialogResult } from './limit-dialog';
 import { OpenSessionDialog } from './open-session-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CashSessionResponse[]; hasNext: boolean };
 

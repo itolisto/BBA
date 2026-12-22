@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, BankMovementResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   DateInputComponent,
@@ -42,7 +42,6 @@ import {
   statusFilterOf
 } from '../movement-rules';
 import { MovementDialog, type MovementDialogData } from './movement-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: BankMovementResponse[]; hasNext: boolean };

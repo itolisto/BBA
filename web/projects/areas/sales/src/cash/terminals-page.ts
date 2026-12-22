@@ -9,7 +9,7 @@ import { RouterLink } from '@angular/router';
 import type { CashTerminalResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -29,7 +29,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { CASH_TERMINAL_TONE } from '../cash-rules';
 import { TerminalDialog, type TerminalDialogData } from './terminal-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CashTerminalResponse[] };
 

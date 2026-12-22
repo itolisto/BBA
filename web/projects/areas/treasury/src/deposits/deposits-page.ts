@@ -9,7 +9,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { CashDepositListItem } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -35,7 +35,6 @@ import { REASON_LENGTH, idFilterOf, pageOf, reconciliationParams } from '../reco
 import { areaLabel, loadAllBankAccounts } from '../reconciliation/shared';
 import { ConfirmDepositDialog, type ConfirmDepositDialogData, type ConfirmDepositResult } from './confirm-deposit-dialog';
 import { DEPOSITS_PAGE, DEPOSIT_STATUSES, DEPOSIT_TONE, LATE_DAYS, depositStatusOf } from './deposit-rules';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CashDepositListItem[]; hasNext: boolean };
 

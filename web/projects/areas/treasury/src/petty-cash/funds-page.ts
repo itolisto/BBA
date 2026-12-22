@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { PettyCashFundResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -24,7 +24,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { DEFAULT_FUND_SORT, FUND_SORTS, FUND_STATUSES, FUND_TONE, type FundStatus, fundListQuery, fundStatusOf } from './fund-rules';
 import { FundDialog } from './fund-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: PettyCashFundResponse[]; hasNext: boolean };

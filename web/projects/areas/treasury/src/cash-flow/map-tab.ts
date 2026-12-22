@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { CashFlowMapRow, CashFlowRubroResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -35,7 +35,6 @@ import {
   unclassifiedCount,
   visibleMapRows
 } from './cash-flow-map-rules';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; rows: CashFlowMapRow[] };
 

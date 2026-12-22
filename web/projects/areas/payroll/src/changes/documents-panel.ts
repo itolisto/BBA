@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import type { LabourFileResponse, StaffDocumentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -22,7 +22,6 @@ import { firstValueFrom } from 'rxjs';
 import { PayChangeActions } from './change-actions';
 import { DECISION_TONE, type DecisionStatus, ownPaper } from './changes-rules';
 import { DocumentDialog, type DocumentDialogData } from './document-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; documents: StaffDocumentResponse[] };
 

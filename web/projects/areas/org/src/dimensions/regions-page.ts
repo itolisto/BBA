@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import type { DimensionValueResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { OrgApi } from '@bba/api/org';
-import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -20,7 +20,6 @@ import { firstValueFrom } from 'rxjs';
 import { KINDS, type KindConfig, nextCode } from './kinds';
 import { ValueActions, loadAll } from './value-actions';
 import { ValueTable } from './value-table';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; values: T };
 

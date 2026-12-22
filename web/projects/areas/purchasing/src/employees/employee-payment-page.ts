@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { EmployeePaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -33,7 +33,6 @@ import { PAYMENT_REASON_LENGTH, PAYMENT_TONE } from '../payment-rules';
 import { employeePaymentActionsOf } from './expense-rules';
 import { SalaryAdvanceReferenceDialog, type SalaryAdvanceReferenceDialogData } from './salary-advance-reference-dialog';
 import { canCompleteReference, confirmMessageKey, payrollStateOf } from './salary-advance-rules';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; payment: EmployeePaymentResponse };
 

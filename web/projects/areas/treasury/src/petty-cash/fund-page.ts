@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { PettyCashFundResponse, PettyCashVoucherResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -29,7 +29,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { FundDialog } from './fund-dialog';
 import { FUND_TONE, VOUCHER_TONE, closeBlock, fundActionsOf, fundLacks, moneyParams } from './fund-rules';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; fund: PettyCashFundResponse };
 type Vouchers =

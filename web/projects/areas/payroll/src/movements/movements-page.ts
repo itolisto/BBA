@@ -7,7 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { MovementItem, MovementResponse, PayrollPeriodResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, type ApiError, OriginNav, type PageOrigin, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, type PageOrigin, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -33,7 +33,6 @@ import { MovementDetail, type MovementDetailData } from './movement-detail';
 import { type MovementAction, type MovementKind, kindOfSlug, movementActions, movementTone } from './movements-rules';
 import { SuspensionDialog, type SuspensionDialogData } from './suspension-dialog';
 import { TerminationDialog, type TerminationDialogData } from './termination-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Rows = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: MovementItem[]; hasNext: boolean };
 type Periods = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: PayrollPeriodResponse[] };

@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -32,7 +32,6 @@ import { loadBankBalances } from '../bank-balances';
 import { bankBalance } from '../movement-rules';
 import { DEFAULT_SORT, STATE_FILTERS, listQuery, pageOf, sortOf, stateFilterOf } from '../bank-rules';
 import { BankAccountDialog, type BankAccountDialogData } from './bank-account-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   | { state: 'loading' }

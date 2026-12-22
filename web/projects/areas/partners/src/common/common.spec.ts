@@ -1,7 +1,6 @@
-import { ActionLock } from '@bba/core';
+import { ActionLock, runFromTrigger } from '@bba/core';
 import { allPages } from './all-pages';
 import { partnerFieldErrorKey } from './field-errors';
-import { runFromTrigger } from './run-from-trigger';
 import { clearedMarks, withMarksAgain } from './verification-marks';
 import { CUSTOMER_MARK_RULES } from '../customers/customer-rules';
 import { SUPPLIER_MARK_RULES, sensitiveChange } from '../suppliers/supplier-rules';

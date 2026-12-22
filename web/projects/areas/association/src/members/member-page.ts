@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { InstructionListResponse, InstructionResponse, MemberResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -40,7 +40,6 @@ import {
   bpsToPercent,
   formatMonth
 } from './member-rules';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; member: MemberResponse; history: InstructionResponse[] };

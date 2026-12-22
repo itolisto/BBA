@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { PayrollLotResponse, PayrollRunResponse, RunEmployeeResponse, RunLotResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, FileDownload, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -31,7 +31,6 @@ import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom, tap } from 'rxjs';
 import { HeldCaseActions } from '../cases/case-actions';
-import { runFromTrigger } from '../run-from-trigger';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { AdvanceCutPanel } from './advance-cut';

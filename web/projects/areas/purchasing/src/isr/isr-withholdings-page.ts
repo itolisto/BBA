@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { IsrWithholdingList, IsrWithholdingResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -54,7 +54,6 @@ import {
 import { idFilterOf, orderPageOf } from '../order-rules';
 import { paymentSearchOf } from '../payment-rules';
 import { CertificateDialog, type CertificateDialogData } from './certificate-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; list: IsrWithholdingList };
 

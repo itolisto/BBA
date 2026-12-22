@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import type { CashSessionResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { ActionLock, type ApiError, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -27,7 +27,6 @@ import { idFilterOf } from '../sale-rules';
 import { CashSessionView } from './cash-session-view';
 import { myOpenSessions } from './cash-choices';
 import { OpenSessionDialog } from './open-session-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sessions: CashSessionResponse[] };
 

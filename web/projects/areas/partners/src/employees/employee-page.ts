@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import type { EmployeeResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -23,7 +23,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { EmployeeDialog, type EmployeeDialogData } from './employee-dialog';
 import { BANK_STATE_TONE, EMPLOYEE_STATUS_TONE, type EmployeeStatus, bankState, verifyBar } from './employee-rules';
-import { runFromTrigger } from '../common/run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; employee: EmployeeResponse };
 

@@ -11,7 +11,17 @@ import type {
   StoreCreditBatchResponse
 } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { ActionLock, type ApiError, FileDownload, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import {
+  ActionLock,
+  type ApiError,
+  FileDownload,
+  IdempotencyKey,
+  OriginNav,
+  SessionStore,
+  errorKey,
+  runFromTrigger,
+  toApiError
+} from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -61,7 +71,6 @@ import {
 } from './batch-rules';
 import { ReconcileDialog, type ReconcileDialogResult } from './reconcile-dialog';
 import { isPlanMonth, monthOfDate, monthText, planMonths } from './store-credit-rules';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; answer: T };
 

@@ -20,7 +20,7 @@ import { OrgApi } from '@bba/api/org';
 import { PosApi } from '@bba/api/pos';
 import { SalApi } from '@bba/api/sal';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -90,7 +90,6 @@ import {
 import { loadBankAccounts, loadCustomers, loadProducts } from '../sales/sale-choices';
 import { SaleTicketComponent, type TicketIssuer } from '../sales/sale-ticket';
 import { FelSimulatedBannerComponent } from '../fel-simulated-banner';
-import { runFromTrigger } from '../run-from-trigger';
 
 /** The payment forms of the counter (BR-POS-003): "Transferencia" only for `bank.read` (UC-SAL-003 E17). */
 type Method = 'CASH' | 'CARD' | 'MIXED' | 'BANK_ACCOUNT' | 'CREDIT';

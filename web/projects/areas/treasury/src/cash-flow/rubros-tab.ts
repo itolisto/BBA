@@ -1,12 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type { CashFlowRubroResponse } from '@bba/api';
-import { ActionLock, SessionStore } from '@bba/core';
+import { ActionLock, SessionStore, runFromTrigger } from '@bba/core';
 import { ButtonComponent, EmptyStateComponent, StatusTagComponent, TableComponent, ToastService, dialogSize, formatCount } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { RubroDialog, type RubroDialogData } from './rubro-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 /**
  * The catalogue of rubros (UC-TRE-026), in the order the API gives it (activity, then code): code, name, activity, how many accounts

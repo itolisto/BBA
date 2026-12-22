@@ -3,7 +3,8 @@
  * retry of the same intention, so the server never runs the work twice. **A failure never changes it**, whatever the failure: the
  * server stores a key only with a success, so after a refusal the key is still free, and after a lost answer the retry gets the
  * stored answer back, or `422 IDEMPOTENCY_KEY_REUSED` if the data changed in between (the first request was saved; a new key would
- * save a second one).
+ * save a second one). The one exception is an endpoint that commits its first step and then refuses: a sale's void answering
+ * `SAL_FEL_CANCEL_REFUSED` has spent its key.
  */
 export class IdempotencyKey {
   private value = crypto.randomUUID();

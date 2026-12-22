@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { ProfileResponse, UserResponse } from '@bba/api';
 import { AuthApi } from '@bba/api/auth';
-import { ActionLock, type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -29,7 +29,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { userStatusTag } from '../user-status';
 import { UserDialog, type UserDialogData, type UserDialogResult } from './user-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: UserResponse[]; hasNext: boolean; total: number };

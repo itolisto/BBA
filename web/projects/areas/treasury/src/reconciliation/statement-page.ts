@@ -11,7 +11,7 @@ import type {
   SuggestionResponse
 } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, OriginNav, type PageOrigin, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, type PageOrigin, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -69,7 +69,6 @@ import { LineRefundDialog, type LineRefundDialogData, type LineRefundResult } fr
 import { LineReturnDialog, type LineReturnDialogData, type LineReturnResult } from './line-return-dialog';
 import { areaLabel, periodShort, periodText } from './shared';
 import { RecordKeys } from '../record-keys';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; statement: BankStatementResponse };
 type Page<T> =

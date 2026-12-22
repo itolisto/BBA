@@ -8,7 +8,7 @@ import type {
   RunSalaryAdvanceEmployee
 } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, SessionStore, type ApiError, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -26,7 +26,6 @@ import { firstValueFrom } from 'rxjs';
 import { DeductionDialog, type DeductionDialogData } from './deduction-dialog';
 import { type AdvanceSummary, amountOf, canEditDeductions, showsDeductions, summarize } from './deduction-rules';
 import { IsrDialog, type IsrDialogData } from './isr-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 interface Ready {
   readonly state: 'ready';

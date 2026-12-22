@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { MonthSavingRow, MonthTotals, SavingResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { ActionLock, type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, FileDownload, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -35,7 +35,6 @@ import { formatMonth } from '../members/member-rules';
 import { PayrollDialog, type PayrollDialogData } from './payroll-dialog';
 import { SAVING_KINDS, SAVING_SORTS, SAVING_STATUS_TONE, type VoidState, isMonth, monthDates, voidState } from './savings-rules';
 import { confirmVoidSaving } from './void-saving';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   | { state: 'loading' }

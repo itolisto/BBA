@@ -5,7 +5,7 @@ import type { SupplierInvoiceResponse, SupplierPaymentResponse, SupplierRef, Sup
 import { CoaApi } from '@bba/api/coa';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -51,7 +51,6 @@ import {
   payablesRole,
   peopleOf
 } from './supplier-rules';
-import { runFromTrigger } from '../common/run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; supplier: SupplierResponse };
 type Invoices =

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untr
 import { MatDialog } from '@angular/material/dialog';
 import type { SupplierDocumentResponse, SupplierResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -21,7 +21,6 @@ import { firstValueFrom } from 'rxjs';
 import { linkExpired } from '../common/file-store';
 import { DocumentDialog, type DocumentDialogData, type DocumentDialogResult } from './document-dialog';
 import { DOCUMENTS_LIVE_MAX, documentSize } from './supplier-rules';
-import { runFromTrigger } from '../common/run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SupplierDocumentResponse[] };
 

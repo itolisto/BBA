@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import type { FileChangeResponse, LabourFileResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, type ApiError, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -20,7 +20,6 @@ import { FileChangeActions } from '../changes/file-change-actions';
 import { DECISION_TONE, type DecisionStatus, OPEN_STATUSES, type RequestAction } from '../changes/changes-rules';
 import { RequestActionsComponent } from '../changes/request-actions';
 import { FileChangeDetail, type FileChangeDetailData } from './file-change-detail';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; changes: FileChangeResponse[] };
 

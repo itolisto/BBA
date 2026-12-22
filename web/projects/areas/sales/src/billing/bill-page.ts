@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { BillLineView, BillResponse } from '@bba/api';
 import { BilApi } from '@bba/api/bil';
-import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -39,7 +39,6 @@ import {
 } from '../billing-rules';
 import { BATCH_BILLING_ROUTE } from './batch-billing-page';
 import { CorrectDialog, type CorrectDialogData, type CorrectDialogResult } from './correct-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; bill: BillResponse };
 

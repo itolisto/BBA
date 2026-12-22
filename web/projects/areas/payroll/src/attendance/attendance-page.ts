@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { AttendanceRowItem, PayrollPeriodAttendanceResponse, PayrollPeriodResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -31,7 +31,6 @@ import { CorrectDialog, type CorrectDialogData } from './correct-dialog';
 import { ImportDialog, type ImportDialogData } from './import-dialog';
 import { NoveltiesDialog, type NoveltiesDialogData } from './novelties-dialog';
 import { OpenPeriodDialog } from './open-period-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   | { state: 'loading' }

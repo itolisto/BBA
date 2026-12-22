@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { AdvanceRefundResponse, AdvanceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -27,7 +27,6 @@ import { firstValueFrom } from 'rxjs';
 import { ADVANCE_REASON_LENGTH, ADVANCE_TONE, REFUND_TONE, advanceActionsOf, advanceShownOf, oneLine } from '../advance-rules';
 import { PAYMENT_TONE } from '../payment-rules';
 import { RefundDialog, type RefundDialogData } from './refund-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; advance: AdvanceResponse };
 

@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { LabourFileResponse, PayChangeResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -37,7 +37,6 @@ import { FILE_STATUS_TONE, type FileStatus, daysText } from '../payroll-rules';
 import { FileChangeActions } from '../changes/file-change-actions';
 import { FileChangesCard } from './file-changes-card';
 import { PostDialog, type PostDialogData } from './post-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 /** The openings and applications of the file waiting for a decision (UC-PRL-005's `benefits` link). */
 function pendingBenefits(file: LabourFileResponse | null): number {

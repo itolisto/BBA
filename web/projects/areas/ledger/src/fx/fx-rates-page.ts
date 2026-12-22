@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { ExchangeRateResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   DateInputComponent,
@@ -31,7 +31,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import { BANGUAT_PAGE, DEFAULT_RATE_SORT, RATE_SOURCES, VOID_REASON_LENGTH, dateOf, formatRate, rateListQuery, sourceOf } from './fx-rules';
 import { RateDialog } from './rate-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: ExchangeRateResponse[]; hasNext: boolean };

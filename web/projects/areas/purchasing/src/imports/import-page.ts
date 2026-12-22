@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { DucaResponse, ImportAdvanceResponse, ImportFileResponse, ImportRubroResponse } from '@bba/api';
 import { PurApi } from '@bba/api/pur';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError, ActionLock } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -47,7 +47,6 @@ import {
 } from '../import-rules';
 import { AdvanceAttachDialog, type AdvanceAttachDialogData } from './advance-attach-dialog';
 import { DucaDialog, type DucaDialogData } from './duca-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; file: ImportFileResponse };
 

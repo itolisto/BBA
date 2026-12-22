@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { AssociationLoanPaymentRow, AssociationLoanResponse, AssociationRemainingPlanResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { ActionLock, OriginNav, SessionStore } from '@bba/core';
+import { ActionLock, OriginNav, SessionStore, runFromTrigger } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -40,7 +40,6 @@ import {
 import { ExceptionActions } from './exception-actions';
 import { ExceptionRequestDialog, type ExceptionRequestData } from './exception-dialogs';
 import { PaymentDialog, type PaymentDialogData } from './payment-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 /**
  * A loan's collections on its page (UC-ASO-043, 069..073, 077, 078): the standing (what it owes now), the payments with the

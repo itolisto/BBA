@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { FileChangeResponse, LabourFileResponse, PayChangeResponse, StaffDocumentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, type ApiError, OriginNav, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -22,7 +22,6 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
 import { FileChangeDetail, type FileChangeDetailData } from '../files/file-change-detail';
-import { runFromTrigger } from '../run-from-trigger';
 import { PayChangeActions } from './change-actions';
 import { ChangeDialog, type ChangeDialogData } from './change-dialog';
 import { DECISION_TONE, type DecisionStatus, type RequestAction, type RequestType, changeValueText } from './changes-rules';

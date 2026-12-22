@@ -5,7 +5,7 @@ import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import type { SystemAccountResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
-import { ActionLock, type ApiError, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, errorKey, fieldErrorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -24,7 +24,6 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { groupSystemRoles, toConfirm } from './system-groups';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; roles: SystemAccountResponse[] };
 

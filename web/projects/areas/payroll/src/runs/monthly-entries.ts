@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import type { MonthlyEntryRow, PayrollRunResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { ActionLock, SessionStore, type ApiError, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -21,7 +21,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { MonthlyEntryDialog, type MonthlyEntryDialogData } from './monthly-entry-dialog';
 import { canEditEntries, entryTone, showsEntries } from './monthly-entry-rules';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; rows: readonly MonthlyEntryRow[] };
 

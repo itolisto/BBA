@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { AssociationLoanListItem, DisbursementOrder } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ReasonComponent,
@@ -32,7 +32,6 @@ import { LOAN_PRODUCTS } from '../loans/loan-rules';
 import { MemberPicker } from '../savings/member-picker';
 import { DEFAULT_ORDER_SORT, ORDER_SORTS, PAYEE_TONE, payeeState, viewOf } from './disbursement-rules';
 import { RecordDialog, type RecordDialogData, type RecordResult } from './record-dialog';
-import { runFromTrigger } from '../run-from-trigger';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: T[]; hasNext: boolean };
 

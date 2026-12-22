@@ -1,4 +1,4 @@
-import { ActionLock } from './action-lock';
+import { ActionLock, runFromTrigger } from './action-lock';
 
 describe('ActionLock', () => {
   it('locks before the work starts and refuses a second run without calling it', async () => {
@@ -49,5 +49,31 @@ describe('ActionLock', () => {
     ).rejects.toThrow('broken');
 
     expect(lock.running()).toBe(false);
+  });
+});
+
+describe('runFromTrigger (GEN-10)', () => {
+  it('refuses a second press and gives the trigger its focus back once unlocked', async () => {
+    vi.useFakeTimers();
+    const trigger = document.body.appendChild(document.createElement('button'));
+    trigger.focus();
+    const lock = new ActionLock();
+    let finish: () => void = () => undefined;
+    const work = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+
+    const first = runFromTrigger(lock, work);
+    await runFromTrigger(lock, work);
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(lock.running()).toBe(true);
+
+    // What disabling the focused trigger does to the focus.
+    trigger.blur();
+    finish();
+    await first;
+    vi.runAllTimers();
+    expect(lock.running()).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+    vi.useRealTimers();
   });
 });
