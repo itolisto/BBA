@@ -15,7 +15,7 @@
 
 **Rules:** BR-REP-014, BR-REP-015, BR-REP-017, BR-APR-005, BR-APR-008
 
-**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; not built; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
+**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; backend built 2026-12-21 (track `api-queues`), web adoption pending; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
 
 **Prototype:** V231's account card "Presupuesto anual {año}" (`openPlan41` L20445, a44 L20358-20360); no list of versions anywhere (parity table "Presupuestos (slice 18c)").
 
@@ -76,5 +76,6 @@ With `accountId`: `"account": { "id": "0193…", "inForce": { "versionNumber": 2
 | TC-REP-010-03 | Sort, parameters, permission | | `?sort=number`; `?sort=status`; `?year=x`; `?foo=1`; a user without `budget.read` | Ascending by number; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID` ×2; `403` | | api |
 | TC-REP-010-05 | An account with several cells | Version 2 holds A in two cells and "Sin asignar" | `GET ?accountId=A` | `inForce.annual` the three cells' sum, `cells` three, the null dimensions last | | api |
 | TC-REP-010-04 | Tenant isolation | Versions in tenants A and B | `GET` as a user of B; `accountId` of A's account | B's versions only; A's account answers no figure | | api |
+| TC-REP-010-06 | A budget version the session submitted | A version submitted by a holder of `budget.approve` | The year list as the submitter, another approver and a preparer without the code; approve and reject as the submitter | `SUBMITTER` for the submitter only, `null` for a draft; `422 APR_SEGREGATION_OF_DUTIES` | An approved version is not marked | api |
 
 ---

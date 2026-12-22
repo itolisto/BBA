@@ -15,7 +15,7 @@
 
 **Rules:** BR-SAL-038, BR-APR-005, BR-APR-008
 
-**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; not built; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
+**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; backend built 2026-12-21 (track `api-queues`), web adoption pending; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
 
 **Counts:** none: an offset list with `hasNext`.
 
@@ -45,3 +45,4 @@
 |---|---|---|---|---|---|---|
 | TC-SAL-034-01 | The list, its filters and sorts, the bad query and the permission | Two notes on one sale, one authorised | No filter; `status`; `saleId` and `type`; `sort=total`; `sort=color`; `status=X`; a reader without `sale.read` | `200`; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `403` | The default order; each filter; another company's note answers `404` | api |
 | TC-SAL-034-02 | On screen | The demo's notes | The accountant opens the list | The rows with their state tags | | e2e (web stage) |
+| TC-SAL-034-03 | A sale note the session requested | A pending note requested by a holder of `sale_note.authorize` | The list and the page as the requester, another authoriser and a reader; authorise and reject as the requester | `SUBMITTER` for the requester only; `422 APR_SEGREGATION_OF_DUTIES` | An authorised note is not marked | api |

@@ -13,7 +13,7 @@
 
 **Rules:** BR-PAY-027, BR-PAY-030, BR-APR-005, BR-APR-008
 
-**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; not built; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
+**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; backend built 2026-12-21 (track `api-queues`), web adoption pending; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
 
 **Prototype:** none (V136's "Registrar pago SAT" L6368 has no list).
 
@@ -65,5 +65,6 @@
 | TC-PAY-018-03 | Sort, filters, invalid parameters | Payments in the four states, two months | `sort=total`; `sort=supplier`; `status`; `month`; `q`; `status=X`; `size=201`; `foo=1` | The matching rows; `400` with the codes of E2 | `params.param` names the parameter | api |
 | TC-PAY-018-04 | Tenant isolation and permission | Payments in tenants A and B; a user without `payment.read` | `GET` as B; as the user | Only B's; `403` | | api |
 | TC-PAY-018-05 | The kind and the tax type (revision 14h) | A payment of withholdings, an IVA payment and an ISO payment | `kind=IMPUESTO`; `taxType=ISO`; `kind=ISR_RETENCIONES`; `taxType=IVA_X` | The two tax payments; the ISO one; the withholdings' one; `400 QUERY_PARAM_INVALID` | `taxType` null on the withholdings' row | api |
+| TC-PAY-018-06 | A payment to SAT the session prepared | A payment to SAT prepared by a holder of `payment.approve` | The list and the page as the preparer, another approver and a reader; the preparer approves and rejects | `SUBMITTER` for the preparer only; `422 APR_SEGREGATION_OF_DUTIES` | An approved payment is not marked | api |
 
 ---
