@@ -272,6 +272,7 @@ export class RulesPage implements OnInit {
   protected async editPolicy(): Promise<void> {
     const s = this.settings();
     if (!s) return;
+    // write-lock-ignore: the dialog's answer is put on the page as it closes; nothing is read again, so nothing is left stale
     const saved = await firstValueFrom(
       this.dialog
         .open<SettingsDialog, SettingsDialogData, PayrollSettingsResponse>(SettingsDialog, {

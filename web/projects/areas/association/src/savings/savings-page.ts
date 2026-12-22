@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { MonthSavingRow, MonthTotals, SavingResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -35,6 +35,7 @@ import { formatMonth } from '../members/member-rules';
 import { PayrollDialog, type PayrollDialogData } from './payroll-dialog';
 import { SAVING_KINDS, SAVING_SORTS, SAVING_STATUS_TONE, type VoidState, isMonth, monthDates, voidState } from './savings-rules';
 import { confirmVoidSaving } from './void-saving';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   | { state: 'loading' }
@@ -87,7 +88,7 @@ const SIZE = 50;
             icon="add"
             data-testid="new-saving"
             [label]="'association.savings.new' | translate"
-            [disabled]="!dates()"
+            [disabled]="!dates() || dialogLock.running()"
             (clicked)="record(null)"
           />
         }
@@ -249,7 +250,7 @@ const SIZE = 50;
                           icon="block"
                           data-testid="void-saving"
                           [label]="'association.savings.void.action' | translate"
-                          [disabled]="barred !== 'OK'"
+                          [disabled]="barred !== 'OK' || dialogLock.running()"
                           (clicked)="voidSaving(row)"
                         />
                         @if (barred !== 'OK') {
@@ -336,6 +337,8 @@ export class SavingsPage implements OnInit {
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
   protected readonly origin = inject(OriginNav);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly today = todayInGuatemala();
   protected readonly currentMonth = this.today.slice(0, 7);
@@ -459,21 +462,23 @@ export class SavingsPage implements OnInit {
 
   /** UC-ASO-020: for the month on screen (the dialog keeps the date inside it); the record shows in the list at once. */
   protected async record(memberId: string | null): Promise<void> {
-    const dates = this.dates();
-    if (!dates) return;
-    if (memberId) this.navigate({ socio: null }, true);
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<PayrollDialog, PayrollDialogData, SavingResponse>(PayrollDialog, {
-          ...dialogSize('md'),
-          data: { month: this.month(), today: this.today, memberId },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success(saved.flagged ? 'association.savings.payroll.savedFlagged' : 'association.savings.payroll.saved');
-    await this.reload();
+    await runFromTrigger(this.dialogLock, async () => {
+      const dates = this.dates();
+      if (!dates) return;
+      if (memberId) this.navigate({ socio: null }, true);
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<PayrollDialog, PayrollDialogData, SavingResponse>(PayrollDialog, {
+            ...dialogSize('md'),
+            data: { month: this.month(), today: this.today, memberId },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success(saved.flagged ? 'association.savings.payroll.savedFlagged' : 'association.savings.payroll.saved');
+      await this.reload();
+    });
   }
 
   /** UC-ASO-024: HR's file of what to deduct from each associate's pay this month and what the employer contributes. */
@@ -497,8 +502,8 @@ export class SavingsPage implements OnInit {
 
   /** UC-ASO-025: another person than who recorded it, with a reason; the list reloads whatever the answer (a stale version too). */
   protected async voidSaving(row: MonthSavingRow): Promise<void> {
-    const done = await confirmVoidSaving(this.confirm, this.api, row.saving, row.member.name);
+    const done = await confirmVoidSaving(this.confirm, this.api, row.saving, row.member.name, () => this.reload());
     if (done) this.toast.success('association.savings.void.done');
-    await this.reload();
+    else await this.reload();
   }
 }

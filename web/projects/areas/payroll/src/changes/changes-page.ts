@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { FileChangeResponse, LabourFileResponse, PayChangeResponse, StaffDocumentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, OriginNav, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -22,6 +22,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
 import { FileChangeDetail, type FileChangeDetailData } from '../files/file-change-detail';
+import { runFromTrigger } from '../run-from-trigger';
 import { PayChangeActions } from './change-actions';
 import { ChangeDialog, type ChangeDialogData } from './change-dialog';
 import { DECISION_TONE, type DecisionStatus, type RequestAction, type RequestType, changeValueText } from './changes-rules';
@@ -66,7 +67,7 @@ const PAGE = 200;
  * status. A row offers what the person's permissions and the request's status allow (`requestActions`): the proposer completes a
  * draft, corrects a returned request and discards a draft; Gerencia authorises, returns or closes a pending one, never its own. The
  * decisions run in the dialogs of `PayChangeActions` and `FileChangeActions`, which show the API's refusals (the stale values, a locked
- * run, a note that says nothing); the list reloads after each.
+ * run, a note that says nothing); the list reloads after each, and the rows' buttons wait while one action runs (GEN-10).
  */
 @Component({
   selector: 'bba-payroll-changes-page',
@@ -172,7 +173,13 @@ const PAGE = 200;
                   </td>
                   <td class="hide-sm" data-testid="request-note">{{ row.note ?? '—' }}</td>
                   <td>
-                    <bba-request-actions [type]="row.type" [status]="row.status" [author]="row.author" (act)="run(row, $event)" />
+                    <bba-request-actions
+                      [type]="row.type"
+                      [status]="row.status"
+                      [author]="row.author"
+                      [busy]="lock.running()"
+                      (act)="run(row, $event)"
+                    />
                   </td>
                 </tr>
               }
@@ -226,6 +233,8 @@ export class PayrollChangesPage implements OnInit {
   private readonly fileChanges = inject(FileChangeActions);
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** One action of the rows at a time: from the first press, over the reads before its dialog, until the list is read again. */
+  protected readonly lock = new ActionLock();
   protected readonly types = signal<readonly string[]>([]);
   protected readonly statuses = signal<readonly string[]>([]);
   private readonly rows = computed(() => {
@@ -369,57 +378,59 @@ export class PayrollChangesPage implements OnInit {
   }
 
   protected async run(row: Row, action: RequestAction): Promise<void> {
-    let done = false;
-    try {
-      done = await this.perform(row, action);
-    } catch (error) {
-      this.toast.error(errorKey(toApiError(error).code));
-    }
-    if (done) await this.fetch();
+    await runFromTrigger(this.lock, async () => {
+      try {
+        await this.perform(row, action);
+      } catch (error) {
+        this.toast.error(errorKey(toApiError(error).code));
+      }
+    });
   }
 
-  private async perform(row: Row, action: RequestAction): Promise<boolean> {
+  private readonly refresh = (): Promise<void> => this.fetch();
+
+  private async perform(row: Row, action: RequestAction): Promise<unknown> {
     if (row.pay) return this.runPay(row.pay, action);
     if (row.file) return this.runFile(row.file, action);
     return this.runDoc(row.doc!, action);
   }
 
-  private runPay(change: PayChangeResponse, action: RequestAction): Promise<boolean> | boolean {
+  private runPay(change: PayChangeResponse, action: RequestAction): Promise<unknown> {
     switch (action) {
       case 'approve':
-        return this.pay.approveChange(change);
+        return this.pay.approveChange(change, this.refresh);
       case 'return':
-        return this.pay.returnChange(change);
+        return this.pay.returnChange(change, this.refresh);
       case 'close':
-        return this.pay.rejectChange(change);
+        return this.pay.rejectChange(change, this.refresh);
       case 'discard':
-        return this.pay.discardChange(change);
+        return this.pay.discardChange(change, this.refresh);
       default:
         return this.openPayDialog(change);
     }
   }
 
-  private runFile(change: FileChangeResponse, action: RequestAction): Promise<boolean> | boolean {
+  private runFile(change: FileChangeResponse, action: RequestAction): Promise<unknown> {
     switch (action) {
       case 'approve':
-        return this.fileChanges.approve(change);
+        return this.fileChanges.approve(change, this.refresh);
       case 'return':
-        return this.fileChanges.giveBack(change);
+        return this.fileChanges.giveBack(change, this.refresh);
       case 'close':
-        return this.fileChanges.close(change);
+        return this.fileChanges.close(change, this.refresh);
       case 'discard':
-        return this.fileChanges.discard(change);
+        return this.fileChanges.discard(change, this.refresh);
       default:
-        return this.labourFile(change.employeeId).then(async (file) => !!(await this.fileChanges.edit(file, change)));
+        return this.labourFile(change.employeeId).then((file) => this.fileChanges.edit(file, this.refresh, change));
     }
   }
 
-  private runDoc(doc: StaffDocumentResponse, action: RequestAction): Promise<boolean> | boolean {
+  private runDoc(doc: StaffDocumentResponse, action: RequestAction): Promise<unknown> {
     switch (action) {
       case 'approve':
-        return this.pay.approveDocument(doc);
+        return this.pay.approveDocument(doc, this.refresh);
       case 'return':
-        return this.pay.rejectDocument(doc);
+        return this.pay.rejectDocument(doc, this.refresh);
       default:
         return this.openDocumentDialog(doc);
     }
@@ -430,8 +441,9 @@ export class PayrollChangesPage implements OnInit {
   }
 
   /** UC-PRL-121: the proposer completes the draft or corrects the returned change, in the dialog of the file's tab. */
-  private async openPayDialog(change: PayChangeResponse): Promise<boolean> {
+  private async openPayDialog(change: PayChangeResponse): Promise<void> {
     const file = await this.labourFile(change.employeeId);
+    // write-lock-ignore: called only from perform(), inside run()'s lock
     const saved = await firstValueFrom(
       this.dialog
         .open<ChangeDialog, ChangeDialogData, PayChangeResponse>(ChangeDialog, {
@@ -441,13 +453,15 @@ export class PayrollChangesPage implements OnInit {
         })
         .afterClosed()
     );
-    if (saved) this.toast.success(saved.status === 'BORRADOR' ? 'payroll.changes.done.drafted' : 'payroll.changes.done.sent');
-    return !!saved;
+    if (!saved) return;
+    this.toast.success(saved.status === 'BORRADOR' ? 'payroll.changes.done.drafted' : 'payroll.changes.done.sent');
+    await this.fetch();
   }
 
   /** UC-PRL-123: the recorder corrects the returned document and sends it again. */
-  private async openDocumentDialog(document: StaffDocumentResponse): Promise<boolean> {
+  private async openDocumentDialog(document: StaffDocumentResponse): Promise<void> {
     const file = await this.labourFile(document.employeeId);
+    // write-lock-ignore: called only from perform(), inside run()'s lock
     const saved = await firstValueFrom(
       this.dialog
         .open<DocumentDialog, DocumentDialogData, StaffDocumentResponse>(DocumentDialog, {
@@ -457,7 +471,8 @@ export class PayrollChangesPage implements OnInit {
         })
         .afterClosed()
     );
-    if (saved) this.toast.success('payroll.documents.done.corrected');
-    return !!saved;
+    if (!saved) return;
+    this.toast.success('payroll.documents.done.corrected');
+    await this.fetch();
   }
 }

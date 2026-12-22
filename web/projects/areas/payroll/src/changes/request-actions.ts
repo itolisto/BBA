@@ -33,7 +33,7 @@ const ICONS: Readonly<Record<RequestAction, string>> = {
             [icon]="icons[action]"
             [attr.data-testid]="'request-' + action"
             [label]="'payroll.requests.' + action | translate"
-            [disabled]="shown().own && (action === 'approve' || action === 'return' || action === 'close')"
+            [disabled]="busy() || (shown().own && (action === 'approve' || action === 'return' || action === 'close'))"
             (clicked)="act.emit(action)"
           />
         }
@@ -59,6 +59,8 @@ export class RequestActionsComponent {
   readonly status = input.required<string>();
   /** Who proposed the pay or file change, or recorded the document. */
   readonly author = input<string | null | undefined>(null);
+  /** An action of the screen is running: every button waits (GEN-10). */
+  readonly busy = input(false);
   readonly act = output<RequestAction>();
 
   private readonly session = inject(SessionStore);

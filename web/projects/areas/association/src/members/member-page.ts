@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { InstructionListResponse, InstructionResponse, MemberResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -40,6 +40,7 @@ import {
   bpsToPercent,
   formatMonth
 } from './member-rules';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; member: MemberResponse; history: InstructionResponse[] };
@@ -107,6 +108,7 @@ type Load =
                   icon="edit"
                   data-testid="edit-member"
                   [label]="'association.members.page.edit' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="edit()"
                 />
               }
@@ -126,6 +128,7 @@ type Load =
                     icon="edit"
                     data-testid="edit-bank"
                     [label]="'association.members.page.editBank' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="editBank()"
                   />
                 }
@@ -135,7 +138,7 @@ type Load =
                     icon="verified"
                     data-testid="verify-bank"
                     [label]="'association.members.page.verify' | translate"
-                    [disabled]="settByMe()"
+                    [disabled]="settByMe() || dialogLock.running()"
                     (clicked)="verify()"
                   />
                 }
@@ -191,7 +194,7 @@ type Load =
                   icon="add"
                   data-testid="new-instruction"
                   [label]="'association.instruction.new' | translate"
-                  [disabled]="m.status !== 'ACTIVO'"
+                  [disabled]="m.status !== 'ACTIVO' || dialogLock.running()"
                   (clicked)="newInstruction()"
                 />
               </div>
@@ -286,6 +289,8 @@ export class MemberPage {
     label: this.translate.instant('association.members.list.title') as string
   });
   protected readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly member = computed(() => {
@@ -402,33 +407,37 @@ export class MemberPage {
 
   /** UC-ASO-006. */
   protected async edit(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<MemberDialog, MemberDialogData, MemberResponse>(MemberDialog, {
-          ...dialogSize('md'),
-          data: { member: this.member()! },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('association.members.dialog.saved');
-    // A refused save may have reloaded the member inside the dialog (412): the page shows what is stored now.
-    await this.reload();
+    await runFromTrigger(this.dialogLock, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<MemberDialog, MemberDialogData, MemberResponse>(MemberDialog, {
+            ...dialogSize('md'),
+            data: { member: this.member()! },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('association.members.dialog.saved');
+      // A refused save may have reloaded the member inside the dialog (412): the page shows what is stored now.
+      await this.reload();
+    });
   }
 
   /** UC-ASO-007. */
   protected async editBank(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<BankDialog, BankDialogData, MemberResponse>(BankDialog, {
-          ...dialogSize('sm'),
-          data: { member: this.member()! },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('association.members.bank.saved');
-    await this.reload();
+    await runFromTrigger(this.dialogLock, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<BankDialog, BankDialogData, MemberResponse>(BankDialog, {
+            ...dialogSize('sm'),
+            data: { member: this.member()! },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('association.members.bank.saved');
+      await this.reload();
+    });
   }
 
   /** UC-ASO-008: another person than whoever set the details (BR-ASO-004). */
@@ -442,26 +451,29 @@ export class MemberPage {
         params: { name: m.name, bank: bank.bankName, account: bank.accountNumber },
         confirmLabel: 'association.members.page.confirmVerify.confirm',
         icon: 'verified',
+        refresh: () => this.reload(),
         action: () => firstValueFrom(this.api.verifyAssociationMemberBank({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } }))
       })
     );
     if (done) this.toast.success('association.members.page.verified');
-    await this.reload();
+    else await this.reload();
   }
 
   /** UC-ASO-009. */
   protected async newInstruction(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<InstructionDialog, InstructionDialogData, InstructionResponse>(InstructionDialog, {
-          ...dialogSize('md'),
-          data: { member: this.member()! },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('association.instruction.saved');
-    await this.reload();
+    await runFromTrigger(this.dialogLock, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<InstructionDialog, InstructionDialogData, InstructionResponse>(InstructionDialog, {
+            ...dialogSize('md'),
+            data: { member: this.member()! },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('association.instruction.saved');
+      await this.reload();
+    });
   }
 
   private t(key: string, params?: Record<string, unknown>): string {

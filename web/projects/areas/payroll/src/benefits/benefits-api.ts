@@ -40,16 +40,19 @@ export class BenefitApi {
 
   /** UC-PRL-061. */
   recordOpening(fileId: string, key: string, body: OpeningRequest): Observable<BenefitOpening> {
+    // write-lock-ignore: a wrapper; OpeningDialog.save() holds `saving`
     return this.api.recordBenefitOpening({ path: { id: fileId }, header: { 'Idempotency-Key': key } }, body);
   }
 
   /** UC-PRL-062. */
   approveOpening(id: string, version: number): Observable<BenefitOpening> {
+    // write-lock-ignore: a wrapper; only called as a confirmation's action (BenefitActions)
     return this.api.approveBenefitOpening({ path: { id }, header: { 'If-Match': quoted(version) } });
   }
 
   /** UC-PRL-063. */
   rejectOpening(id: string, version: number, reason: string): Observable<BenefitOpening> {
+    // write-lock-ignore: a wrapper; only called as a confirmation's action (BenefitActions)
     return this.api.rejectBenefitOpening({ path: { id }, header: { 'If-Match': quoted(version) } }, { reason });
   }
 
@@ -62,6 +65,7 @@ export class BenefitApi {
 
   /** UC-PRL-067. */
   requestApplication(fileId: string, key: string, body: ApplicationRequest): Observable<BenefitApplication> {
+    // write-lock-ignore: a wrapper; ApplicationDialog.save() holds `saving`
     return this.api.requestBenefitApplication({ path: { id: fileId }, header: { 'Idempotency-Key': key } }, body);
   }
 
@@ -79,21 +83,25 @@ export class BenefitApi {
 
   /** UC-PRL-069. */
   approveApplication(id: string, version: number): Observable<BenefitApplication> {
+    // write-lock-ignore: a wrapper; only called as a confirmation's action (BenefitActions)
     return this.api.approveBenefitApplication({ path: { id }, header: { 'If-Match': quoted(version) } });
   }
 
   /** UC-PRL-070. */
   rejectApplication(id: string, version: number, reason: string): Observable<BenefitApplication> {
+    // write-lock-ignore: a wrapper; only called as a confirmation's action (BenefitActions)
     return this.api.rejectBenefitApplication({ path: { id }, header: { 'If-Match': quoted(version) } }, { reason });
   }
 
   /** UC-PRL-071: treasury pays an authorised application. */
   payApplication(id: string, key: string, body: PaymentRequest): Observable<BenefitApplication> {
+    // write-lock-ignore: a wrapper; PayApplicationDialog.save() holds `saving`
     return this.api.payBenefitApplication({ path: { id }, header: { 'Idempotency-Key': key } }, body);
   }
 
   /** UC-PRL-072. */
   voidApplication(id: string, version: number, reason: string): Observable<BenefitApplication> {
+    // write-lock-ignore: a wrapper; only called as a confirmation's action (BenefitActions)
     return this.api.voidBenefitApplication({ path: { id }, header: { 'If-Match': quoted(version) } }, { reason });
   }
 

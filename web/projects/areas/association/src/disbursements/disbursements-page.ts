@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { AssociationLoanListItem, DisbursementOrder } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ReasonComponent,
@@ -32,6 +32,7 @@ import { LOAN_PRODUCTS } from '../loans/loan-rules';
 import { MemberPicker } from '../savings/member-picker';
 import { DEFAULT_ORDER_SORT, ORDER_SORTS, PAYEE_TONE, payeeState, viewOf } from './disbursement-rules';
 import { RecordDialog, type RecordDialogData, type RecordResult } from './record-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: T[]; hasNext: boolean };
 
@@ -176,6 +177,7 @@ const SIZE = 50;
                               variant="filled"
                               icon="payments"
                               data-testid="record"
+                              [disabled]="dialogLock.running()"
                               [label]="'association.disbursements.record.open' | translate"
                               (clicked)="record(order)"
                             />
@@ -330,6 +332,8 @@ export class DisbursementsPage implements OnInit {
     label: this.translate.instant(`association.simulator.product.${value}`) as string
   }));
   private generation = 0;
+  /** From the press on a row's "Registrar" until the list is read again: its rows still hold the paid order (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly view = computed(() => viewOf(this.vista()));
   protected readonly sort = computed(() =>
@@ -413,22 +417,21 @@ export class DisbursementsPage implements OnInit {
 
   /** UC-ASO-053: the form, the review and the receipt; the order leaves the list once recorded. */
   protected async record(order: DisbursementOrder): Promise<void> {
-    const result = await firstValueFrom(
-      this.dialog
-        .open<RecordDialog, RecordDialogData, RecordResult | undefined>(RecordDialog, {
-          ...dialogSize('md'),
-          data: { order },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!result) return;
-    this.toast.success('association.disbursements.record.toast', { number: result.disbursement.number });
-    if (result.print) {
-      void this.router.navigate(['/asociacion/desembolsos', result.disbursement.loanId, 'orden']);
-      return;
-    }
-    await this.reload();
+    await runFromTrigger(this.dialogLock, async () => {
+      const result = await firstValueFrom(
+        this.dialog
+          .open<RecordDialog, RecordDialogData, RecordResult | undefined>(RecordDialog, {
+            ...dialogSize('md'),
+            data: { order },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      this.toast.success('association.disbursements.record.toast', { number: result.disbursement.number });
+      if (result.print) await this.router.navigate(['/asociacion/desembolsos', result.disbursement.loanId, 'orden']);
+      else await this.reload();
+    });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

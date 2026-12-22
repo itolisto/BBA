@@ -56,8 +56,8 @@ export class LoanDecisions {
     );
   }
 
-  /** The credit's rejection with its reason; answers whether it was made. A refusal stays in the dialog. */
-  rejectCredit(loan: DecidedLoan): Promise<boolean> {
+  /** The credit's rejection with its reason; answers whether it was made, after the screen's `refresh`. A refusal stays in the dialog. */
+  rejectCredit(loan: DecidedLoan, refresh: () => Promise<unknown>): Promise<boolean> {
     return firstValueFrom(
       this.confirm.confirm({
         title: 'association.approvals.rejectCredit.title',
@@ -67,6 +67,7 @@ export class LoanDecisions {
         confirmLabel: 'association.approvals.reject',
         icon: 'block',
         reason: { label: 'association.approvals.reason', maxLength: REJECT_REASON_MAX },
+        refresh,
         action: (reason) =>
           firstValueFrom(
             this.api.rejectAssociationLoanCredit({ path: { id: loan.id }, header: { 'If-Match': `"${loan.version}"` } }, { reason })
@@ -76,7 +77,7 @@ export class LoanDecisions {
   }
 
   /** The release's rejection with its reason (a signer's rejection ends the loan, BR-ASO-020); answers whether it was made. */
-  rejectRelease(loan: DecidedLoan): Promise<boolean> {
+  rejectRelease(loan: DecidedLoan, refresh: () => Promise<unknown>): Promise<boolean> {
     return firstValueFrom(
       this.confirm.confirm({
         title: 'association.approvals.rejectRelease.title',
@@ -87,6 +88,7 @@ export class LoanDecisions {
         confirmLabel: 'association.approvals.reject',
         icon: 'block',
         reason: { label: 'association.approvals.reason', maxLength: REJECT_REASON_MAX },
+        refresh,
         action: (reason) =>
           firstValueFrom(
             this.api.rejectAssociationLoanRelease({ path: { id: loan.id }, header: { 'If-Match': `"${loan.version}"` } }, { reason })

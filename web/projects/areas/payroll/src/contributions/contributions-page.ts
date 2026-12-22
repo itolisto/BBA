@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import type { ContributionDueItem, ContributionPaymentItem, ContributionPaymentResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -35,6 +35,7 @@ import {
   previousMonth
 } from './contributions-rules';
 import { PayContributionDialog } from './pay-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load =
   | { state: 'loading' }
@@ -117,6 +118,7 @@ type Load =
                       icon="payments"
                       data-testid="pay-contribution"
                       [label]="'payroll.contributions.payAction' | translate"
+                      [disabled]="dialogLock.running()"
                       (clicked)="pay(item)"
                     />
                   }
@@ -166,6 +168,7 @@ type Load =
                         icon="undo"
                         data-testid="void-contribution"
                         [label]="'payroll.contributions.void.action' | translate"
+                        [disabled]="dialogLock.running()"
                         (clicked)="voidPayment(payment)"
                       />
                     }
@@ -204,6 +207,8 @@ export class ContributionsPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   private readonly months = monthChoices(todayInGuatemala());
@@ -235,18 +240,20 @@ export class ContributionsPage implements OnInit {
   }
 
   /** UC-PRL-030: one entry EG pays what the month's approved runs owe of the kind. */
-  protected pay(item: ContributionDueItem): void {
-    this.dialog
-      .open(PayContributionDialog, {
-        ...dialogSize('md'),
-        data: { kind: item.kind as ContributionKind, month: this.monthControl.value, left: item.left }
-      })
-      .afterClosed()
-      .subscribe((payment?: ContributionPaymentResponse) => {
-        if (!payment) return;
-        this.toast.success(this.translate.instant('payroll.contributions.paidToast', { number: payment.number }));
-        void this.fetch();
-      });
+  protected async pay(item: ContributionDueItem): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const payment: ContributionPaymentResponse | undefined = await firstValueFrom(
+        this.dialog
+          .open(PayContributionDialog, {
+            ...dialogSize('md'),
+            data: { kind: item.kind as ContributionKind, month: this.monthControl.value, left: item.left }
+          })
+          .afterClosed()
+      );
+      if (!payment) return;
+      this.toast.success(this.translate.instant('payroll.contributions.paidToast', { number: payment.number }));
+      await this.fetch();
+    });
   }
 
   /** UC-PRL-032: another person voids it; its entry is reversed. */
@@ -260,6 +267,7 @@ export class ContributionsPage implements OnInit {
         confirmLabel: 'payroll.contributions.void.confirm',
         icon: 'undo',
         reason: { label: 'payroll.contributions.void.reason', maxLength: 500, singleLine: true },
+        refresh: () => this.fetch(),
         action: (reason) =>
           this.api.voidPayrollContribution(
             { path: { id: payment.id }, header: { 'If-Match': `"${payment.version}"` } },
@@ -269,7 +277,6 @@ export class ContributionsPage implements OnInit {
       .subscribe((done) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.contributions.voidedToast'));
-        void this.fetch();
       });
   }
 

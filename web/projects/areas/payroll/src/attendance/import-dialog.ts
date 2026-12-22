@@ -116,7 +116,7 @@ export class ImportDialog {
   private readonly dialogRef = inject<MatDialogRef<ImportDialog, boolean>>(MatDialogRef);
   private readonly api = inject(PrlApi);
   private readonly translate = inject(TranslateService);
-  private key = new IdempotencyKey();
+  private readonly key = new IdempotencyKey();
 
   protected readonly shown = SHOWN;
   protected readonly chosen = signal<Chosen>({ kind: 'none' });
@@ -141,7 +141,6 @@ export class ImportDialog {
   protected async fileChosen(file: File): Promise<void> {
     this.failure.set(null);
     this.refused.set([]);
-    this.key = new IdempotencyKey();
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const text = decodeBytes(bytes);
@@ -176,7 +175,7 @@ export class ImportDialog {
 
   protected async send(): Promise<void> {
     const chosen = this.chosen();
-    if (!this.sendable() || chosen.kind !== 'rows') return;
+    if (this.saving() || !this.sendable() || chosen.kind !== 'rows') return;
     this.saving.set(true);
     this.failure.set(null);
     this.refused.set([]);
@@ -195,7 +194,6 @@ export class ImportDialog {
       this.dialogRef.close(true);
     } catch (error) {
       const failure = toApiError(error);
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       if (failure.code === 'PRL_ATTENDANCE_ROW_INVALID') {
         const rows = (failure.params['rows'] as { row: number; issue: string }[] | undefined) ?? [];
         this.refused.set(

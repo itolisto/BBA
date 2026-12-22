@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { AssociationLoanResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -45,6 +45,7 @@ import {
   routeOf,
   toneOfStatus
 } from './request-rules';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; loan: AssociationLoanResponse };
 
@@ -146,6 +147,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     icon="edit"
                     data-testid="edit-terms"
                     [label]="'association.requests.page.edit' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="editTerms()"
                   />
                 }
@@ -155,6 +157,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     icon="fact_check"
                     data-testid="receive"
                     [label]="'association.requests.page.receive' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="receive()"
                   />
                 }
@@ -164,6 +167,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     icon="check"
                     data-testid="approve-credit"
                     [label]="'association.approvals.approve.open' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="approveCredit()"
                   />
                 }
@@ -174,6 +178,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     icon="block"
                     data-testid="reject-credit"
                     [label]="'association.approvals.reject' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="rejectCredit()"
                   />
                 }
@@ -183,6 +188,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     icon="how_to_reg"
                     data-testid="sign-release"
                     [label]="'association.approvals.sign.open' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="signRelease()"
                   />
                 }
@@ -193,6 +199,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     icon="block"
                     data-testid="reject-release"
                     [label]="'association.approvals.reject' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="rejectRelease()"
                   />
                 }
@@ -203,6 +210,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     icon="block"
                     data-testid="discard"
                     [label]="'association.requests.page.discard' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="discard()"
                   />
                 }
@@ -212,6 +220,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     icon="receipt_long"
                     data-testid="issue-promissory"
                     [label]="'association.requests.page.issue' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="issue()"
                   />
                 }
@@ -221,6 +230,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     icon="upload"
                     data-testid="file-signed"
                     [label]="'association.requests.page.fileSigned' | translate"
+                    [disabled]="dialogLock.running()"
                     (clicked)="fileSigned()"
                   />
                 }
@@ -353,7 +363,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               }
             </bba-card>
 
-            <bba-loan-collections id="sec-collections" [loan]="l" (changed)="reload()" />
+            <bba-loan-collections id="sec-collections" [loan]="l" [reloadLoan]="reloadLoan" />
 
             <bba-card id="sec-history" class="wide" [heading]="'association.requests.page.history' | translate">
               <bba-table data-testid="history" [label]="'association.requests.page.history' | translate">
@@ -464,6 +474,8 @@ export class RequestPage {
     label: this.translate.instant('association.requests.list.title') as string
   });
   protected readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly conflict = signal(false);
@@ -671,6 +683,9 @@ export class RequestPage {
     void this.origin.open(`/asociacion/solicitudes/${this.id()}/documento/${documentSlug(kind)}`);
   }
 
+  /** The read a confirmation waits for, and the collections section runs after its own writes. */
+  protected readonly reloadLoan = (): Promise<void> => this.reload();
+
   protected async reload(): Promise<void> {
     const keep = this.load().state === 'ready';
     if (!keep) this.load.set({ state: 'loading' });
@@ -692,109 +707,121 @@ export class RequestPage {
   }
 
   protected async editTerms(): Promise<void> {
-    const loan = this.loan();
-    if (!loan) return;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<TermsDialog, TermsDialogData, AssociationLoanResponse | 'conflict'>(TermsDialog, {
-          ...dialogSize('md'),
-          data: { loan },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    await this.done(result, 'association.requests.terms.saved');
+    await runFromTrigger(this.dialogLock, async () => {
+      const loan = this.loan();
+      if (!loan) return;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<TermsDialog, TermsDialogData, AssociationLoanResponse | 'conflict'>(TermsDialog, {
+            ...dialogSize('md'),
+            data: { loan },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      await this.done(result, 'association.requests.terms.saved');
+    });
   }
 
   protected async receive(): Promise<void> {
-    const loan = this.loan();
-    if (!loan) return;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<ReceiveDialog, ReceiveDialogData, AssociationLoanResponse | 'conflict'>(ReceiveDialog, {
-          ...dialogSize('md'),
-          data: { loan },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    await this.done(result, 'association.requests.receive.saved');
+    await runFromTrigger(this.dialogLock, async () => {
+      const loan = this.loan();
+      if (!loan) return;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<ReceiveDialog, ReceiveDialogData, AssociationLoanResponse | 'conflict'>(ReceiveDialog, {
+            ...dialogSize('md'),
+            data: { loan },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      await this.done(result, 'association.requests.receive.saved');
+    });
   }
 
   protected async issue(): Promise<void> {
-    const loan = this.loan();
-    if (!loan) return;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<PromissoryDialog, PromissoryDialogData, AssociationLoanResponse | 'conflict'>(PromissoryDialog, {
-          ...dialogSize('sm'),
-          data: { loan },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    await this.done(result, 'association.requests.issue.saved');
+    await runFromTrigger(this.dialogLock, async () => {
+      const loan = this.loan();
+      if (!loan) return;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<PromissoryDialog, PromissoryDialogData, AssociationLoanResponse | 'conflict'>(PromissoryDialog, {
+            ...dialogSize('sm'),
+            data: { loan },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      await this.done(result, 'association.requests.issue.saved');
+    });
   }
 
   protected async fileSigned(): Promise<void> {
-    const loan = this.loan();
-    if (!loan) return;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<SignedPromissoryDialog, SignedPromissoryDialogData, AssociationLoanResponse | 'conflict'>(SignedPromissoryDialog, {
-          ...dialogSize('md'),
-          data: { loan },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    await this.done(result, 'association.requests.signed.saved');
+    await runFromTrigger(this.dialogLock, async () => {
+      const loan = this.loan();
+      if (!loan) return;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<SignedPromissoryDialog, SignedPromissoryDialogData, AssociationLoanResponse | 'conflict'>(SignedPromissoryDialog, {
+            ...dialogSize('md'),
+            data: { loan },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      await this.done(result, 'association.requests.signed.saved');
+    });
   }
 
   /** UC-ASO-045: the credit's approval, with the confirmation of the planned date (BR-ASO-017). */
   protected async approveCredit(): Promise<void> {
-    const loan = this.loan();
-    if (!loan) return;
-    const result = await this.decisions.approve({
-      loanId: loan.id,
-      version: loan.version,
-      folio: loan.folio,
-      memberName: loan.memberName,
-      amount: loan.amount
+    await runFromTrigger(this.dialogLock, async () => {
+      const loan = this.loan();
+      if (!loan) return;
+      const result = await this.decisions.approve({
+        loanId: loan.id,
+        version: loan.version,
+        folio: loan.folio,
+        memberName: loan.memberName,
+        amount: loan.amount
+      });
+      await this.done(result, 'association.approvals.approve.done');
     });
-    await this.done(result, 'association.approvals.approve.done');
   }
 
   /** UC-ASO-046: the credit's rejection with its reason. */
   protected async rejectCredit(): Promise<void> {
     const loan = this.loan();
     if (!loan) return;
-    const done = await this.decisions.rejectCredit({ id: loan.id, version: loan.version, folio: loan.folio });
+    const done = await this.decisions.rejectCredit({ id: loan.id, version: loan.version, folio: loan.folio }, this.reloadLoan);
     if (done) this.toast.success('association.approvals.rejectCredit.done');
-    await this.reload();
+    else await this.reload();
   }
 
   /** UC-ASO-050: a signature for one of the seats the person holds that have not signed (the second authorises the loan). */
   protected async signRelease(): Promise<void> {
-    const loan = this.loan();
-    if (!loan) return;
-    const seats = freeSeats(loan.signatures, (code) => this.session.can(code));
-    const result = await this.decisions.sign({ loanId: loan.id, version: loan.version, folio: loan.folio, seats });
-    await this.done(
-      result,
-      result && result !== 'conflict' && result.status === 'AUTORIZADO'
-        ? 'association.approvals.sign.authorised'
-        : 'association.approvals.sign.done'
-    );
+    await runFromTrigger(this.dialogLock, async () => {
+      const loan = this.loan();
+      if (!loan) return;
+      const seats = freeSeats(loan.signatures, (code) => this.session.can(code));
+      const result = await this.decisions.sign({ loanId: loan.id, version: loan.version, folio: loan.folio, seats });
+      await this.done(
+        result,
+        result && result !== 'conflict' && result.status === 'AUTORIZADO'
+          ? 'association.approvals.sign.authorised'
+          : 'association.approvals.sign.done'
+      );
+    });
   }
 
   /** UC-ASO-051: the release's rejection with its reason; it ends the loan. */
   protected async rejectRelease(): Promise<void> {
     const loan = this.loan();
     if (!loan) return;
-    const done = await this.decisions.rejectRelease({ id: loan.id, version: loan.version, folio: loan.folio });
+    const done = await this.decisions.rejectRelease({ id: loan.id, version: loan.version, folio: loan.folio }, this.reloadLoan);
     if (done) this.toast.success('association.approvals.rejectRelease.done');
-    await this.reload();
+    else await this.reload();
   }
 
   /** UC-ASO-058: a quote leaves the work queue and keeps its folio as history. */
@@ -809,13 +836,13 @@ export class RequestPage {
         tone: 'warn',
         confirmLabel: 'association.requests.discard.confirm',
         icon: 'block',
+        refresh: this.reloadLoan,
         action: () =>
           firstValueFrom(this.api.discardAssociationLoanQuote({ path: { id: loan.id }, header: { 'If-Match': `"${loan.version}"` } }))
       })
     );
     if (!done) return;
     this.toast.success('association.requests.discard.done');
-    await this.reload();
   }
 
   protected async download(): Promise<void> {
