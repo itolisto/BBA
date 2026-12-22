@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { EffectiveRef, MovementResponse, ProductPurchase, ProductResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   InfoTipComponent,
@@ -143,7 +143,7 @@ const PURCHASES_SIZE = 20;
                   icon="task_alt"
                   data-testid="review-note-clear"
                   [label]="'inventory.product.reviewNoteClear' | translate"
-                  [loading]="clearing()"
+                  [loading]="reviewLock.running()"
                   (clicked)="clearReviewNote()"
                 />
               }
@@ -595,7 +595,7 @@ export class ProductPage implements OnInit {
     label: this.translate.instant('inventory.products.title') as string
   });
   /** "Marcar como revisado" in flight (slice 12g). */
-  protected readonly clearing = signal(false);
+  protected readonly reviewLock = new ActionLock();
 
   /** A movement's kind in words; an opening load's entry reads "Carga inicial" (slice 12f), a seeded opening "Apertura". */
   protected kindKey(move: { kind: string; documentType?: string | null }): string {
@@ -799,17 +799,18 @@ export class ProductPage implements OnInit {
   /** UC-INV-005 A6 (slice 12g): "Marcar como revisado" clears the import's review note, with the version on screen. */
   protected async clearReviewNote(): Promise<void> {
     const p = this.product()!;
-    if (this.clearing()) return;
-    this.clearing.set(true);
-    try {
-      await firstValueFrom(this.api.updateProduct({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }, { reviewNote: null }));
-      this.toast.success('inventory.product.reviewNoteCleared');
-    } catch (error) {
-      this.toast.error(errorKey(toApiError(error).code));
-    } finally {
-      this.clearing.set(false);
-    }
-    await this.reload();
+    // Locked until the page shows the product without its note: a second press on the old one would answer a version conflict.
+    await this.reviewLock.run(async () => {
+      try {
+        await firstValueFrom(
+          this.api.updateProduct({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }, { reviewNote: null })
+        );
+        this.toast.success('inventory.product.reviewNoteCleared');
+      } catch (error) {
+        this.toast.error(errorKey(toApiError(error).code));
+      }
+      await this.reload();
+    });
   }
 
   /** UC-INV-005 A2: "Desactivar" (it keeps its stock and stays listed; no new transfers of it) and "Activar". */
@@ -824,11 +825,13 @@ export class ProductPage implements OnInit {
         tone: active ? 'default' : 'warn',
         confirmLabel: `inventory.product.confirm.${verb}.confirm`,
         icon: active ? 'restart_alt' : 'block',
+        refresh: () => this.reload(),
         action: () => firstValueFrom(this.api.updateProduct({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }, { active }))
       })
     );
+    // After a success the confirmation has already read the product again.
     if (done) this.toast.success(`inventory.product.done.${verb}`);
-    await this.reload();
+    else await this.reload();
   }
 
   /** BR-INV-019: the photo as picked, its link renewed first when it is about to stop working (UC-INV-002, revision 12a-3). */
@@ -864,11 +867,12 @@ export class ProductPage implements OnInit {
         tone: 'warn',
         confirmLabel: 'inventory.photo.confirm.confirm',
         icon: 'hide_image',
+        refresh: () => this.reload(),
         action: () => firstValueFrom(this.api.removeProductPhoto({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }))
       })
     );
     if (done) this.toast.success('inventory.photo.removed');
-    await this.reload();
+    else await this.reload();
   }
 
   private t(key: string, params?: Record<string, unknown>): string {

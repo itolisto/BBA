@@ -33,7 +33,7 @@ type Chosen =
 /**
  * "Cargar padrón" (UC-CLI-010): the client's roster CSV read in the browser (nothing is uploaded but its rows), each row shown
  * with what the browser found and, after a refusal, what the server said about it (`rows[n].field`); "Cargar" sends every row with
- * one `Idempotency-Key`, renewed when the file or the label changes. All or none (BR-CLI-014): a refusal loads nothing. Only
+ * one `Idempotency-Key` for the page's life. All or none (BR-CLI-014): a refusal loads nothing. Only
  * invented names belong in a test or a demo file.
  */
 @Component({
@@ -191,10 +191,7 @@ export class RosterLoadPage {
   });
 
   constructor() {
-    this.label.valueChanges.subscribe((value) => {
-      this.labelValue.set(value);
-      this.key.renew();
-    });
+    this.label.valueChanges.subscribe((value) => this.labelValue.set(value));
   }
 
   protected count(value: number): string {
@@ -230,7 +227,6 @@ export class RosterLoadPage {
     if (this.saving()) return;
     this.failure.set(null);
     this.refusals.set(new Map());
-    this.key.renew();
     const read: RosterFile = readRosterCsv(decodeBytes(new Uint8Array(await file.arrayBuffer())));
     switch (read.kind) {
       case 'empty':
@@ -253,18 +249,18 @@ export class RosterLoadPage {
 
   /** UC-CLI-010 step 2: every row, all or none; a refusal is shown on its rows and nothing was loaded. */
   protected async send(): Promise<void> {
-    if (!this.sendable()) return;
+    if (this.saving() || !this.sendable()) return;
     this.saving.set(true);
     this.failure.set(null);
     this.refusals.set(new Map());
+    let batch: CustomerBatchResponse;
     try {
-      const batch: CustomerBatchResponse = await firstValueFrom(
+      batch = await firstValueFrom(
         this.api.createCustomerBatch(
           { header: { 'Idempotency-Key': this.key.current() } },
           { sourceLabel: this.label.value.trim(), rows: this.rows().map((row) => row.request) }
         )
       );
-      void this.router.navigate(['/socios/clientes/lotes', batch.id]);
     } catch (error) {
       const apiError = toApiError(error);
       const byRow = rowErrors(apiError.fieldErrors);
@@ -280,6 +276,11 @@ export class RosterLoadPage {
               }
             : { key: errorKey(apiError.code), params: { ...apiError.params } }
       );
+      this.saving.set(false);
+      return;
+    }
+    try {
+      await this.router.navigate(['/socios/clientes/lotes', batch.id]);
     } finally {
       this.saving.set(false);
     }

@@ -15,7 +15,7 @@ import type {
 import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -50,6 +50,7 @@ import { CustomerDialog, type CustomerDialogData } from './customer-dialog';
 import { ACCOUNT_ROLES, STATUS_TONE, actionsOf, currentRound, missingQualifications, rejectionOf, timelineOf } from './customer-rules';
 import { StopDialog, type StopDialogData } from './stop-dialog';
 import { CustomerValidateDialog, type ValidateDialogData } from './validate-dialog';
+import { runFromTrigger } from '../common/run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; customer: CustomerResponse };
 type Sales = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: SaleResponse[]; more: boolean };
@@ -162,6 +163,7 @@ const REASON_LENGTH = 500;
                 icon="edit"
                 data-testid="edit"
                 [label]="(c.status === 'RECHAZADO' ? 'partners.page.resubmit' : 'partners.page.edit') | translate"
+                [disabled]="acting.running()"
                 (clicked)="edit()"
               />
             }
@@ -171,7 +173,7 @@ const REASON_LENGTH = 500;
                 icon="fact_check"
                 data-testid="validate"
                 [label]="'partners.page.validate' | translate"
-                [disabled]="!!barred('VALIDATE') || missing().length > 0"
+                [disabled]="acting.running() || !!barred('VALIDATE') || missing().length > 0"
                 (clicked)="validate()"
               />
             }
@@ -181,7 +183,7 @@ const REASON_LENGTH = 500;
                 icon="verified"
                 data-testid="approve"
                 [label]="'partners.page.approve' | translate"
-                [disabled]="!!barred('APPROVE') || missing().length > 0"
+                [disabled]="acting.running() || !!barred('APPROVE') || missing().length > 0"
                 (clicked)="approve()"
               />
             }
@@ -192,7 +194,7 @@ const REASON_LENGTH = 500;
                 icon="close"
                 data-testid="reject"
                 [label]="'partners.page.reject' | translate"
-                [disabled]="!!barred('REJECT')"
+                [disabled]="acting.running() || !!barred('REJECT')"
                 (clicked)="reject()"
               />
             }
@@ -203,6 +205,7 @@ const REASON_LENGTH = 500;
                 icon="block"
                 data-testid="stop"
                 [label]="'partners.page.deactivate' | translate"
+                [disabled]="acting.running()"
                 (clicked)="stop()"
               />
             }
@@ -212,6 +215,7 @@ const REASON_LENGTH = 500;
                 icon="restart_alt"
                 data-testid="reactivate"
                 [label]="'partners.page.reactivate' | translate"
+                [disabled]="acting.running()"
                 (clicked)="reactivate()"
               />
             }
@@ -230,6 +234,7 @@ const REASON_LENGTH = 500;
                   icon="edit"
                   data-testid="missing-edit"
                   [label]="'partners.page.edit' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="edit()"
                 />
               }
@@ -441,6 +446,7 @@ const REASON_LENGTH = 500;
                     data-testid="edit-contracts"
                     icon="edit"
                     [label]="'partners.contracts.edit' | translate"
+                    [disabled]="acting.running()"
                     (clicked)="editContracts()"
                   />
                 </div>
@@ -492,6 +498,7 @@ const REASON_LENGTH = 500;
                           data-testid="edit-lines"
                           icon="edit"
                           [label]="'partners.contracts.lines.edit' | translate"
+                          [disabled]="acting.running()"
                           (clicked)="editLines(contract)"
                         />
                       }
@@ -555,6 +562,7 @@ const REASON_LENGTH = 500;
                                     icon="sell"
                                     data-testid="new-rate"
                                     [label]="'partners.contracts.rates.new' | translate"
+                                    [disabled]="acting.running()"
                                     (clicked)="newRate(contract, line)"
                                   />
                                 }
@@ -711,6 +719,8 @@ export class CustomerPage {
   });
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** A write behind a dialog runs until the page shows what is stored: meanwhile every write of the page waits (GEN-10). */
+  protected readonly acting = new ActionLock();
   protected readonly sales = signal<Sales>({ state: 'loading' });
   protected readonly receipts = signal<Receipts>({ state: 'loading' });
   private readonly systemAccounts = signal<SystemAccountResponse[] | null>(null);
@@ -934,74 +944,79 @@ export class CustomerPage {
   }
 
   /** UC-CLI-004. */
-  protected async edit(): Promise<void> {
-    const customer = this.customer()!;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<CustomerDialog, CustomerDialogData, CustomerResponse>(CustomerDialog, {
-          ...dialogSize(customer.finalConsumer ? 'md' : 'lg', { look: 'navy' }),
-          data: { customer },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) {
-      // A refused save may have reloaded the customer inside the dialog (412): the page shows what is stored now.
+  protected edit(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const customer = this.customer()!;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<CustomerDialog, CustomerDialogData, CustomerResponse>(CustomerDialog, {
+            ...dialogSize(customer.finalConsumer ? 'md' : 'lg', { look: 'navy' }),
+            data: { customer },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) {
+        // A refused save may have reloaded the customer inside the dialog (412): the page shows what is stored now.
+        await this.reload();
+        return;
+      }
+      this.toast.success(
+        saved.status === 'PENDIENTE_VALIDACION' && saved.round?.number !== customer.round?.number
+          ? 'partners.customers.dialog.savedToReview'
+          : 'partners.customers.dialog.saved'
+      );
       await this.reload();
-      return;
-    }
-    this.toast.success(
-      saved.status === 'PENDIENTE_VALIDACION' && saved.round?.number !== customer.round?.number
-        ? 'partners.customers.dialog.savedToReview'
-        : 'partners.customers.dialog.saved'
-    );
-    await this.reload();
+    });
   }
 
   /** UC-CLI-005: the confirmation lists the credit terms, the exemption and the accounts the customer will use, one per line (PARTNERS-05). */
-  protected async validate(): Promise<void> {
-    const c = this.customer()!;
-    const accounts = Object.fromEntries(this.accounting().map((item, index) => [ACCOUNT_ROLES[index].ref, item.value]));
-    const items: KeyValueItem[] = [
-      {
-        label: this.t('customers.fields.credit'),
-        value: c.creditEnabled
-          ? this.t('customers.creditValue', { amount: formatMoney(c.creditLimit), days: c.creditDays })
-          : this.t('customers.cash')
-      },
-      {
-        label: this.t('customers.fields.vatCondition'),
-        value: c.vatExempt
-          ? this.t('customers.confirm.exempt', {
-              document: c.exemptionDocument ?? '',
-              until: c.exemptionValidUntil ? formatDate(c.exemptionValidUntil) : ''
-            })
-          : this.t('customers.vatMode.SUBJECT')
-      },
-      { label: this.t('customers.confirm.receivables'), value: accounts['receivablesAccount'] },
-      { label: this.t('customers.confirm.sales'), value: accounts['salesAccount'] },
-      { label: this.t('customers.confirm.vatDebit'), value: accounts['vatDebitAccount'] }
-    ];
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<CustomerValidateDialog, ValidateDialogData, CustomerResponse>(CustomerValidateDialog, {
-          ...dialogSize('md', { look: 'navy' }),
-          data: { customer: c, items }
-        })
-        .afterClosed()
-    );
-    if (!saved) {
-      // A refusal is shown in the dialog; a stale customer is reloaded either way.
+  protected validate(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const c = this.customer()!;
+      const accounts = Object.fromEntries(this.accounting().map((item, index) => [ACCOUNT_ROLES[index].ref, item.value]));
+      const items: KeyValueItem[] = [
+        {
+          label: this.t('customers.fields.credit'),
+          value: c.creditEnabled
+            ? this.t('customers.creditValue', { amount: formatMoney(c.creditLimit), days: c.creditDays })
+            : this.t('customers.cash')
+        },
+        {
+          label: this.t('customers.fields.vatCondition'),
+          value: c.vatExempt
+            ? this.t('customers.confirm.exempt', {
+                document: c.exemptionDocument ?? '',
+                until: c.exemptionValidUntil ? formatDate(c.exemptionValidUntil) : ''
+              })
+            : this.t('customers.vatMode.SUBJECT')
+        },
+        { label: this.t('customers.confirm.receivables'), value: accounts['receivablesAccount'] },
+        { label: this.t('customers.confirm.sales'), value: accounts['salesAccount'] },
+        { label: this.t('customers.confirm.vatDebit'), value: accounts['vatDebitAccount'] }
+      ];
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<CustomerValidateDialog, ValidateDialogData, CustomerResponse>(CustomerValidateDialog, {
+            ...dialogSize('md', { look: 'navy' }),
+            data: { customer: c, items }
+          })
+          .afterClosed()
+      );
+      if (!saved) {
+        // A refusal is shown in the dialog; a stale customer is reloaded either way.
+        await this.reload();
+        return;
+      }
+      this.toast.success('partners.customers.done.validated');
       await this.reload();
-      return;
-    }
-    this.toast.success('partners.customers.done.validated');
-    await this.reload();
+    });
   }
 
   /** UC-CLI-006. */
   protected approve(): Promise<void> {
     return this.confirmAndRun('approve', 'partners.customers.done.approved', {}, (id, ifMatch) =>
+      // write-lock-ignore: the callback runs as the `action` of confirmAndRun's confirmation
       this.api.approveCustomer({ path: { id }, header: { 'If-Match': ifMatch } })
     );
   }
@@ -1019,7 +1034,8 @@ export class CustomerPage {
         icon: 'close',
         reason: { label: 'partners.page.confirm.reject.reason', maxLength: REASON_LENGTH },
         action: (reason) =>
-          firstValueFrom(this.api.rejectCustomer({ path: { id: c.id }, header: { 'If-Match': `"${c.version}"` } }, { reason }))
+          firstValueFrom(this.api.rejectCustomer({ path: { id: c.id }, header: { 'If-Match': `"${c.version}"` } }, { reason })),
+        refresh: () => this.reload()
       })
     );
     if (!done) {
@@ -1027,39 +1043,42 @@ export class CustomerPage {
       return;
     }
     this.toast.success('partners.customers.done.rejected');
-    await this.reload();
   }
 
   /** UC-CLI-023: a contract's posts and rentals saved in place. */
-  protected async editLines(contract: CustomerContractView): Promise<void> {
-    const customer = this.customer()!;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<ContractLinesDialog, ContractLinesDialogData, boolean>(ContractLinesDialog, {
-          ...dialogSize('lg', { look: 'navy' }),
-          data: { customer, contract },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('partners.contracts.lines.saved');
-    await this.reload();
+  protected editLines(contract: CustomerContractView): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const customer = this.customer()!;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<ContractLinesDialog, ContractLinesDialogData, boolean>(ContractLinesDialog, {
+            ...dialogSize('lg', { look: 'navy' }),
+            data: { customer, contract },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('partners.contracts.lines.saved');
+      await this.reload();
+    });
   }
 
   /** UC-CLI-024: a line's rate from a date (with `sale_price.update`). */
-  protected async newRate(contract: CustomerContractView, line: ContractLineView): Promise<void> {
-    const customer = this.customer()!;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<ContractRateDialog, ContractRateDialogData, boolean>(ContractRateDialog, {
-          ...dialogSize('sm', { look: 'navy' }),
-          data: { customerId: customer.id, contract, line },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('partners.contracts.rates.saved');
-    await this.reload();
+  protected newRate(contract: CustomerContractView, line: ContractLineView): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const customer = this.customer()!;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<ContractRateDialog, ContractRateDialogData, boolean>(ContractRateDialog, {
+            ...dialogSize('sm', { look: 'navy' }),
+            data: { customerId: customer.id, contract, line },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('partners.contracts.rates.saved');
+      await this.reload();
+    });
   }
 
   /** UC-CLI-024 needs `sale_price.update` besides `customer.update`. */
@@ -1072,36 +1091,40 @@ export class CustomerPage {
   }
 
   /** UC-CLI-015: the contracts saved in place; the customer's status and round stay as they are. */
-  protected async editContracts(): Promise<void> {
-    const customer = this.customer()!;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<ContractsDialog, ContractsDialogData, CustomerResponse>(ContractsDialog, {
-          ...dialogSize('lg', { look: 'navy' }),
-          data: { customer },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) {
+  protected editContracts(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const customer = this.customer()!;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<ContractsDialog, ContractsDialogData, CustomerResponse>(ContractsDialog, {
+            ...dialogSize('lg', { look: 'navy' }),
+            data: { customer },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) {
+        await this.reload();
+        return;
+      }
+      this.toast.success('partners.contracts.saved');
       await this.reload();
-      return;
-    }
-    this.toast.success('partners.contracts.saved');
-    await this.reload();
+    });
   }
 
   /** UC-CLI-008. */
-  protected async stop(): Promise<void> {
-    const c = this.customer()!;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<StopDialog, StopDialogData, CustomerResponse>(StopDialog, { ...dialogSize('md', { look: 'navy' }), data: { customer: c } })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success(`partners.customers.done.${saved.status}`);
-    await this.reload();
+  protected stop(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const c = this.customer()!;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<StopDialog, StopDialogData, CustomerResponse>(StopDialog, { ...dialogSize('md', { look: 'navy' }), data: { customer: c } })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success(`partners.customers.done.${saved.status}`);
+      await this.reload();
+    });
   }
 
   /** UC-CLI-009: a blocked customer goes back to review. */
@@ -1114,7 +1137,8 @@ export class CustomerPage {
         params: { name: c.legalName },
         confirmLabel: 'partners.page.confirm.reactivate.confirm',
         icon: 'restart_alt',
-        action: () => firstValueFrom(this.api.reactivateCustomer({ path: { id: c.id }, header: { 'If-Match': `"${c.version}"` } }))
+        action: () => firstValueFrom(this.api.reactivateCustomer({ path: { id: c.id }, header: { 'If-Match': `"${c.version}"` } })),
+        refresh: () => this.reload()
       })
     );
     if (!done) {
@@ -1122,7 +1146,6 @@ export class CustomerPage {
       return;
     }
     this.toast.success(c.status === 'BLOQUEADO' ? 'partners.customers.done.toReview' : 'partners.customers.done.reactivated');
-    await this.reload();
   }
 
   private async confirmAndRun(
@@ -1139,7 +1162,8 @@ export class CustomerPage {
         params: { name: c.legalName, ...params },
         confirmLabel: `partners.page.confirm.${step}.confirm`,
         icon: step === 'validate' ? 'fact_check' : 'verified',
-        action: () => firstValueFrom(run(c.id, `"${c.version}"`))
+        action: () => firstValueFrom(run(c.id, `"${c.version}"`)),
+        refresh: () => this.reload()
       })
     );
     if (!confirmed) {
@@ -1148,7 +1172,6 @@ export class CustomerPage {
       return;
     }
     this.toast.success(done);
-    await this.reload();
   }
 
   /** The customer's own account, or the system account of [role] that applies when it has none (BR-COA-007, UC-CLI-002 A1). */

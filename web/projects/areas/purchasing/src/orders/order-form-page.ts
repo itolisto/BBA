@@ -9,7 +9,7 @@ import {
   type ValidationErrors,
   Validators
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, type NavigationExtras } from '@angular/router';
 import type { CostProposalView, PurchaseOrderResponse, SupplierResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
@@ -626,22 +626,29 @@ export class OrderFormPage implements OnInit {
     this.conflict.set(false);
     if (mode === 'draft') {
       this.toast.success('purchasing.done.savedDraft', { number: saved.number });
-      this.saving.set(null);
-      void this.router.navigate(['/compras/ordenes', saved.id], carryOrigin(this.backLink()));
+      try {
+        await this.router.navigate(['/compras/ordenes', saved.id], carryOrigin(this.backLink()));
+      } finally {
+        this.saving.set(null);
+      }
       return;
     }
+    let next: NavigationExtras;
     try {
       const submitted = await firstValueFrom(
         this.api.submitPurchaseOrder({ path: { id: saved.id }, header: { 'If-Match': `"${saved.version}"` } })
       );
       this.toast.success('purchasing.done.submittedNumber', { number: submitted.number });
-      void this.router.navigate(['/compras/ordenes', saved.id], carryOrigin(this.backLink()));
+      next = carryOrigin(this.backLink());
     } catch (error) {
       // UC-PUR-003 A1: the draft is saved; its page opens and says why the submission was refused.
       const refusal = toApiError(error);
       const state: { submitRefusal: SubmitRefusal } = { submitRefusal: { code: refusal.code, params: { ...refusal.params } } };
       this.toast.success('purchasing.done.savedDraft', { number: saved.number });
-      void this.router.navigate(['/compras/ordenes', saved.id], { state: { ...state, ...carryOrigin(this.backLink()).state } });
+      next = { state: { ...state, ...carryOrigin(this.backLink()).state } };
+    }
+    try {
+      await this.router.navigate(['/compras/ordenes', saved.id], next);
     } finally {
       this.saving.set(null);
     }

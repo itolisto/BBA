@@ -54,6 +54,7 @@ export class SessionRenewal {
     const run = async (waited: boolean): Promise<void> => {
       if (waited || readRenewedAt() > sentAt) return;
       try {
+        // write-lock-ignore: no button; one renewal at a time, shared by every request of the tab and locked across tabs.
         await firstValueFrom(this.api.refreshSession());
       } catch (error) {
         await this.session.lost();

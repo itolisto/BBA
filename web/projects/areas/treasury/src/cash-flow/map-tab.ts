@@ -370,12 +370,12 @@ export class MapTab implements OnInit {
         action: () =>
           firstValueFrom(
             this.api.clearCashFlowMapAccount({ path: { accountId: account.accountId }, header: { 'If-Match': `"${own.version}"` } })
-          )
+          ),
+        refresh: () => this.reload()
       })
       .subscribe((done) => {
         if (!done) return;
         this.toast.success('treasury.flow.map.cleared');
-        void this.reload();
         this.changed.emit();
       });
   }

@@ -716,7 +716,10 @@ export class BudgetSimulationPage implements OnInit {
       }
       const modification = !mine && list.inForce ? list.inForce : null;
       const saved: { id: string | null } = { id: null };
-      const done = await firstValueFrom(
+      // A draft created by a first try whose lines then failed: "Confirmar" again replaces its lines instead of creating another,
+      // which would be refused. Once the dialog closes, the next "Aplicar" finds that draft in the list.
+      let target = mine ? { id: mine.id, version: mine.version } : null;
+      await firstValueFrom(
         this.confirm.confirm({
           title: mine ? 'reporting.simulation.confirmDraft.titleReplace' : 'reporting.simulation.confirmDraft.titleNew',
           message: mine
@@ -729,8 +732,11 @@ export class BudgetSimulationPage implements OnInit {
           icon: 'check',
           ...(modification ? { reason: { label: 'reporting.budgets.confirmModify.reason', maxLength: 200, singleLine: true } } : {}),
           errorParams: (error) => this.refusal(error).params,
+          refresh: async () => {
+            this.toast.success('reporting.simulation.done.draft', { year });
+            await this.router.navigate(['/reportes/presupuestos', saved.id]);
+          },
           action: async (reason) => {
-            let target = mine ? { id: mine.id, version: mine.version } : null;
             if (!target) {
               const created = await firstValueFrom(
                 this.api.createBudgetVersion(
@@ -751,10 +757,6 @@ export class BudgetSimulationPage implements OnInit {
           }
         })
       );
-      if (done && saved.id) {
-        this.toast.success('reporting.simulation.done.draft', { year });
-        void this.router.navigate(['/reportes/presupuestos', saved.id]);
-      }
     } catch (error) {
       this.failure.set(this.refusal(toApiError(error)));
     } finally {
@@ -770,7 +772,7 @@ export class BudgetSimulationPage implements OnInit {
     this.applying.set(true);
     try {
       const saved: { id: string | null } = { id: null };
-      const done = await firstValueFrom(
+      await firstValueFrom(
         this.confirm.confirm({
           title: 'reporting.simulation.confirmSegment.title',
           message: 'reporting.simulation.confirmSegment.message',
@@ -778,6 +780,10 @@ export class BudgetSimulationPage implements OnInit {
           confirmLabel: 'reporting.simulation.confirmSegment.confirm',
           icon: 'check',
           errorParams: (error) => this.refusal(error).params,
+          refresh: async () => {
+            this.toast.success('reporting.simulation.done.segment', { number: segment.number });
+            await this.router.navigate(['/reportes/segmentos-presupuestarios', saved.id]);
+          },
           action: async () => {
             const replaced = await firstValueFrom(
               this.api.replaceBudgetSegmentLines(
@@ -789,10 +795,6 @@ export class BudgetSimulationPage implements OnInit {
           }
         })
       );
-      if (done && saved.id) {
-        this.toast.success('reporting.simulation.done.segment', { number: segment.number });
-        void this.router.navigate(['/reportes/segmentos-presupuestarios', saved.id]);
-      }
     } catch (error) {
       this.failure.set(this.refusal(toApiError(error)));
     } finally {

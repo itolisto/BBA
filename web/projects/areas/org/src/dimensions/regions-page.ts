@@ -295,11 +295,11 @@ export class RegionsPage implements OnInit {
   }
 
   protected async toggle(config: KindConfig, value: DimensionValueResponse): Promise<void> {
-    if (await this.actions.toggle(config, value)) await this.refreshAll();
+    await this.actions.toggle(config, value, () => this.refreshAll());
   }
 
   protected async remove(config: KindConfig, value: DimensionValueResponse): Promise<void> {
-    if (await this.actions.remove(config, value)) await this.refreshAll();
+    await this.actions.remove(config, value, () => this.refreshAll());
   }
 
   /** A branch changes its region's count, so both lists reload. */

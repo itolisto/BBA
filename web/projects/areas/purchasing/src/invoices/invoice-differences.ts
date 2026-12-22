@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import type { SupplierInvoiceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SessionStore } from '@bba/core';
@@ -32,7 +32,7 @@ type Difference = NonNullable<SupplierInvoiceResponse['differences']>[number];
  *   (UC-PAY-014 A2, user decision 2026-12-07 (b)); disabled while the order's revision is pending (E4).
  * - "Descartar" (`supplier_invoice.post`) on either, with a reason (UC-PAY-015).
  *
- * Each sends the version on screen as `If-Match`; a refusal is said in the confirmation and [changed] makes the page read the
+ * Each sends the version on screen as `If-Match`; a refusal is said in the confirmation and [refresh] makes the page read the
  * invoice again.
  */
 @Component({
@@ -198,8 +198,8 @@ type Difference = NonNullable<SupplierInvoiceResponse['differences']>[number];
 })
 export class InvoiceDifferences {
   readonly invoice = input.required<SupplierInvoiceResponse>();
-  /** An action ran or was refused: the page reads the invoice again (with the invoice it answered, when there is one). */
-  readonly changed = output<SupplierInvoiceResponse | null>();
+  /** The page's read of the invoice, run after an action or a refusal. */
+  readonly refresh = input.required<() => Promise<void>>();
 
   private readonly api = inject(PayApi);
   private readonly confirm = inject(ConfirmDialogService);
@@ -260,6 +260,7 @@ export class InvoiceDifferences {
         icon: 'verified',
         tone: 'default'
       },
+      // write-lock-ignore: the callback runs as the `action` of run()'s confirmation
       () => this.api.authorizeSupplierInvoice({ path: { id: i.id }, header: { 'If-Match': `"${i.version}"` } }),
       (saved) => ['purchasing.differences.done.authorized', { number: saved.number, entry: saved.entry?.number ?? '' }]
     );
@@ -278,6 +279,7 @@ export class InvoiceDifferences {
         reason: { label: 'purchasing.differences.confirm.reject.reason', maxLength: VOID_REASON_LENGTH }
       },
       (reason) =>
+        // write-lock-ignore: the callback runs as the `action` of run()'s confirmation
         this.api.rejectSupplierInvoiceDifference(
           { path: { id: i.id }, header: { 'If-Match': `"${i.version}"` } },
           { reason: reason.trim() }
@@ -297,6 +299,7 @@ export class InvoiceDifferences {
         icon: 'rule',
         tone: 'default'
       },
+      // write-lock-ignore: the callback runs as the `action` of run()'s confirmation
       () => this.api.compareSupplierInvoice({ path: { id: i.id }, header: { 'If-Match': `"${i.version}"` } }),
       (saved) =>
         saved.status === 'CONTABILIZADA'
@@ -318,6 +321,7 @@ export class InvoiceDifferences {
         reason: { label: 'purchasing.differences.confirm.discard.reason', maxLength: VOID_REASON_LENGTH }
       },
       (reason) =>
+        // write-lock-ignore: the callback runs as the `action` of run()'s confirmation
         this.api.discardSupplierInvoice({ path: { id: i.id }, header: { 'If-Match': `"${i.version}"` } }, { reason: reason.trim() }),
       (saved) => ['purchasing.differences.done.discarded', { number: saved.number }]
     );
@@ -343,16 +347,16 @@ export class InvoiceDifferences {
         params: { number: i.number, order: i.purchaseOrder?.number ?? '', count: this.differences().length },
         action: async (reason) => {
           answer.saved = await firstValueFrom(request(reason));
-        }
+        },
+        refresh: () => this.refresh()()
       })
     );
     if (confirmed && answer.saved) {
       const [key, params] = done(answer.saved);
       this.toast.success(key, params);
-      this.changed.emit(answer.saved);
     } else {
       // A refusal was said in the confirmation (the differences changed, the order's revision, a 412): read it again.
-      this.changed.emit(null);
+      await this.refresh()();
     }
   }
 

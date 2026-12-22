@@ -26,7 +26,8 @@ const PAGE_SIZE = 200;
 
 /**
  * The actions on a value, the same on every tab (UC-DIM-002..004): the dialog to create or edit, inactivating after a
- * confirmation and reactivating at once, deleting after a confirmation. Each answers whether something changed, so the page reloads.
+ * confirmation and reactivating at once, deleting after a confirmation. The dialog answers whether something changed, so the page
+ * reloads; the other two take the page's read, `refresh`, and run it before the value's buttons unlock.
  */
 @Injectable()
 export class ValueActions {
@@ -47,8 +48,8 @@ export class ValueActions {
     return true;
   }
 
-  async toggle(config: KindConfig, value: DimensionValueResponse): Promise<boolean> {
-    if (this.busy()) return false;
+  async toggle(config: KindConfig, value: DimensionValueResponse, refresh: () => Promise<unknown>): Promise<void> {
+    if (this.busy()) return;
     const params = { code: value.code, name: value.name };
     if (value.active) {
       const confirmed = await firstValueFrom(
@@ -59,27 +60,28 @@ export class ValueActions {
           tone: 'warn',
           confirmLabel: 'org.dim.deactivateConfirm.confirm',
           icon: 'block',
-          action: () => this.api.updateDimensionValue({ path: { kind: config.kind, id: value.id } }, { active: false })
+          action: () => this.api.updateDimensionValue({ path: { kind: config.kind, id: value.id } }, { active: false }),
+          refresh
         })
       );
       if (confirmed) this.toast.success('org.dim.deactivated', params);
-      return confirmed;
+      return;
     }
     this.busy.set(value.id);
     try {
       await firstValueFrom(this.api.updateDimensionValue({ path: { kind: config.kind, id: value.id } }, { active: true }));
       this.toast.success('org.dim.reactivated', params);
-      return true;
+      await refresh();
     } catch (error) {
       const failure = toApiError(error);
       this.toast.error(errorKey(failure.code), failure.params);
-      return failure.code === 'VERSION_CONFLICT';
+      if (failure.code === 'VERSION_CONFLICT') await refresh();
     } finally {
       this.busy.set(null);
     }
   }
 
-  async remove(config: KindConfig, value: DimensionValueResponse): Promise<boolean> {
+  async remove(config: KindConfig, value: DimensionValueResponse, refresh: () => Promise<unknown>): Promise<void> {
     const params = { code: value.code, name: value.name };
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
@@ -90,10 +92,10 @@ export class ValueActions {
         tone: 'warn',
         confirmLabel: 'org.dim.deleteConfirm.confirm',
         icon: 'close',
-        action: () => this.api.deleteDimensionValue({ path: { kind: config.kind, id: value.id } })
+        action: () => this.api.deleteDimensionValue({ path: { kind: config.kind, id: value.id } }),
+        refresh
       })
     );
     if (confirmed) this.toast.success('org.dim.deleted', params);
-    return confirmed;
   }
 }

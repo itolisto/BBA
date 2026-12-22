@@ -331,13 +331,15 @@ export class OpeningPage {
         reason: { label: 'inventory.openingPage.confirm.reason', maxLength: REASON_LENGTH, singleLine: true },
         // BR-TRE-013: a void refused because the entry is reconciled in a closed month links to that month's reconciliation.
         errorLink: reconciledVoidLink(this.session.can('bank.read')),
+        refresh: () => this.reload(),
         action: (reason) =>
           firstValueFrom(this.api.voidStockOpening({ path: { id: o.id }, header: { 'If-Match': `"${o.version}"` } }, { reason }))
       })
     );
+    // A refusal was said in the dialog (a 412, a later movement, a closed month): the page shows what is stored now. After a
+    // success the confirmation has already read it.
     if (done) this.toast.success('inventory.openingPage.voidedToast', { number: o.number });
-    // A refusal was said in the dialog (a 412, a later movement, a closed month): the page shows what is stored now.
-    await this.reload();
+    else await this.reload();
   }
 
   private t(key: string, params?: Record<string, unknown>): string {

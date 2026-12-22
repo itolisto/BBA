@@ -119,6 +119,8 @@ export class InvitationPage implements OnInit {
   );
   private readonly formDirective = viewChild(FormGroupDirective);
   private token: string | null = null;
+  /** Set once the invitation is accepted: the link is spent, so a retry after a failed sign-in only signs in. */
+  private accepted: InvitationResponse | null = null;
 
   async ngOnInit(): Promise<void> {
     this.token = takeLinkToken();
@@ -127,6 +129,7 @@ export class InvitationPage implements OnInit {
       return;
     }
     try {
+      // write-lock-ignore: no button; the link's check runs once as the page opens and accepts nothing without a password.
       this.answered(await firstValueFrom(this.api.acceptInvitation({ token: this.token })));
     } catch (error) {
       this.refused(toApiError(error));
@@ -141,18 +144,24 @@ export class InvitationPage implements OnInit {
     this.failure.set(null);
     const password = this.form.controls.password.value;
     try {
-      const body = this.step() === 'new' ? { token: this.token, newPassword: password } : { token: this.token, currentPassword: password };
-      const answer = await firstValueFrom(this.api.acceptInvitation(body));
-      if (answer.status !== 'ACCEPTED') {
-        // A2: the step changed meanwhile (another tab set a password). Nothing was set; the other form is shown.
-        this.answered(answer);
-        this.failure.set({ key: 'web.invitation.stepChanged', params: {} });
-        return;
+      if (!this.accepted) {
+        const body =
+          this.step() === 'new' ? { token: this.token, newPassword: password } : { token: this.token, currentPassword: password };
+        const answer = await firstValueFrom(this.api.acceptInvitation(body));
+        if (answer.status !== 'ACCEPTED') {
+          // A2: the step changed meanwhile (another tab set a password). Nothing was set; the other form is shown.
+          this.answered(answer);
+          this.failure.set({ key: 'web.invitation.stepChanged', params: {} });
+          return;
+        }
+        this.accepted = answer;
       }
-      await firstValueFrom(this.session.signIn({ email: answer.email, password, tenantId: answer.tenant.id }));
+      await firstValueFrom(this.session.signIn({ email: this.accepted.email, password, tenantId: this.accepted.tenant.id }));
       await this.router.navigateByUrl('/');
     } catch (error) {
       this.refused(toApiError(error));
+      // Accepted but not signed in: the password exists now, so the form asks for it (once) instead of creating it again.
+      if (this.accepted && this.step() === 'new') this.showStep('current');
     } finally {
       this.sending.set(false);
     }
@@ -161,7 +170,11 @@ export class InvitationPage implements OnInit {
   private answered(answer: InvitationResponse): void {
     this.invitation.set(answer);
     this.email.setValue(answer.email);
-    const step: Step = answer.status === 'NEW_PASSWORD_REQUIRED' ? 'new' : 'current';
+    this.showStep(answer.status === 'NEW_PASSWORD_REQUIRED' ? 'new' : 'current');
+  }
+
+  /** The empty form of [step], with its validators; what the page says above it (`failure`) stays. */
+  private showStep(step: 'new' | 'current'): void {
     const password = this.form.controls.password;
     password.setValidators(
       step === 'new'

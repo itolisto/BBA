@@ -5,6 +5,7 @@
  *   write   a call of a generated write operation sits in ActionLock.run, in a confirmation's `action`, or in a method that
  *           returns when its own signal says it is running (`if (this.saving()) return`) and sets that signal before the call
  *   refresh a confirmation with an `action` says how the page behind it gets fresh data (`refresh`), so the old button is never live
+ *   opener  a method that opens a dialog and then reads the page again does both inside a lock, so the old buttons are never live
  *   key     an idempotency key is never renewed after a failure or because the body changed
  *
  * An exception is a comment on the line or the one above: `write-lock-ignore: <reason>`. Plain text matching on purpose, like
@@ -25,7 +26,7 @@ const files = readdirSync(join(root, 'projects'), { recursive: true })
   .map((name) => join(root, 'projects', name))
   .filter((name) => /\.ts$/.test(name) && !/\.spec\.ts$|\/api\/|node_modules/.test(name));
 
-const found = { write: [], refresh: [], key: [] };
+const found = { write: [], refresh: [], opener: [], key: [] };
 let calls = 0;
 for (const file of files) {
   const text = readFileSync(file, 'utf8');
@@ -49,6 +50,14 @@ for (const file of files) {
         calls++;
         if (!locked(node)) report('write', node, name);
       }
+      if (
+        name === 'open' &&
+        /dialog/i.test(target.getText()) &&
+        node.arguments[0] &&
+        ts.isIdentifier(node.arguments[0]) &&
+        readsAfter(node)
+      )
+        report('opener', node, node.arguments[0].text);
       if (name === 'renew' && /key/i.test(target.getText()) && renewedByHand(node)) report('key', node, node.getText());
       if (name === 'confirm' && node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0])) {
         const names = node.arguments[0].properties.map((property) => property.name?.getText());
@@ -77,6 +86,22 @@ function locked(call) {
   return false;
 }
 
+/** The page is read again after the dialog, and neither happens inside a lock. */
+function readsAfter(call) {
+  for (let node = call; node.parent; node = node.parent) {
+    const parent = node.parent;
+    if (ts.isCallExpression(parent) && /(lock\w*\.run|runFromTrigger)$/i.test(parent.expression.getText())) return false;
+    if (ts.isClassElement(parent)) {
+      const text = parent.getText();
+      return (
+        /this\.(?:re)?(?:load|read|fetch|refresh)\w*\(/.test(text.slice(call.getStart() - parent.getStart())) &&
+        !/lock\w*\.run\(/i.test(text)
+      );
+    }
+  }
+  return false;
+}
+
 function renewedByHand(call) {
   for (let node = call; node.parent; node = node.parent) {
     if (ts.isCatchClause(node.parent)) return true;
@@ -95,6 +120,7 @@ let failed = false;
 const say = {
   write: 'a write with no lock: use ActionLock.run (@bba/core) or a confirmation',
   refresh: 'a confirmation whose page stays stale: pass `refresh`',
+  opener: 'a dialog whose page is read again with its buttons live: open it and reload inside ActionLock.run',
   key: 'a request key renewed after a failure or an edit: keep it'
 };
 for (const [kind, list] of Object.entries(found)) {
@@ -103,6 +129,6 @@ for (const [kind, list] of Object.entries(found)) {
   console.error(`write-lock: ${say[kind]} (${list.length})\n  ${list.join('\n  ')}`);
 }
 console.log(
-  `write-lock: ${calls} write calls, ${found.write.length} unlocked, ${found.refresh.length} stale confirmations, ${found.key.length} wrongly renewed keys`
+  `write-lock: ${calls} write calls, ${found.write.length} unlocked, ${found.refresh.length} stale confirmations, ${found.opener.length} unlocked openers, ${found.key.length} wrongly renewed keys`
 );
 process.exit(failed ? 1 : 0);

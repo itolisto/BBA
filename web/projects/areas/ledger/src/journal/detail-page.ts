@@ -332,12 +332,15 @@ export class EntryDetailPage implements OnInit {
         // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
         errorLink: reconciledVoidLink(this.session.can('bank.read')),
         action: (reason, date) =>
-          firstValueFrom(this.api.voidJournalEntry({ path: { id: entry.id } }, { reason, reversalDate: date === entry.date ? null : date }))
+          firstValueFrom(
+            this.api.voidJournalEntry({ path: { id: entry.id } }, { reason, reversalDate: date === entry.date ? null : date })
+          ),
+        refresh: () => this.reload()
       })
       .subscribe((done) => {
         if (done) this.toast.success('ledger.detail.voided', { number: entry.number });
-        // On a refusal the dialog showed the code; either way the page shows the truth.
-        void this.reload();
+        // On a refusal the dialog showed the code; the page shows the truth.
+        else void this.reload();
       });
   }
 

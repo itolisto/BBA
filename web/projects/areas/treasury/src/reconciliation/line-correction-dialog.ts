@@ -8,7 +8,7 @@ import type { AccountResponse, CashDepositCorrectionRequest, CashSessionDeposit,
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -36,6 +36,7 @@ import {
   lineWindowEmpty,
   reconciliationError
 } from '../reconciliation-rules';
+import { RecordKeys } from '../record-keys';
 
 export interface LineCorrectionDialogData {
   readonly statementBankAccountId: string;
@@ -70,7 +71,7 @@ type Dimension = 'costCenterId' | 'businessLineId' | 'projectId';
  * shortage or an overage of the difference), the date the window's first day (the later of the line's date, the month's first day
  * and the deposit's date), changeable up to the month end or today, whichever is earlier (BR-TRE-015), and asks for the reason on one line and, for a shortage or an overage,
  * the dimensions of "Diferencias de caja". The correction is matched with the line in the same request (one line to two items for an
- * amount: the deposit's and the correction's). One `Idempotency-Key` per body.
+ * amount: the deposit's and the correction's). One `Idempotency-Key` per deposit, kept on every retry (GEN-10).
  */
 @Component({
   selector: 'bba-line-correction-dialog',
@@ -254,8 +255,7 @@ export class LineCorrectionDialog implements OnInit {
   private readonly store = inject(SessionStore);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
-  private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
+  private readonly keys = new RecordKeys();
 
   protected readonly reasonLength = REASON_LENGTH;
   protected readonly canDimensions = this.store.can('dimension.read');
@@ -480,16 +480,13 @@ export class LineCorrectionDialog implements OnInit {
       ...(amountKind && value.businessLineId ? { businessLineId: value.businessLineId } : {}),
       ...(amountKind && value.projectId ? { projectId: value.projectId } : {})
     };
-    const text = JSON.stringify({ ...body, deposit: deposit.id });
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
     try {
       const saved = await firstValueFrom(
         this.pos.correctCashDeposit(
-          { path: { id: session.id, depositId: deposit.id }, header: { 'Idempotency-Key': this.key.current() } },
+          { path: { id: session.id, depositId: deposit.id }, header: { 'Idempotency-Key': this.keys.of(deposit.id) } },
           body
         )
       );

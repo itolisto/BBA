@@ -680,6 +680,8 @@ export class AssetPage {
         icon: 'block',
         confirmLabel: 'assets.asset.confirm.confirm',
         reason: { label: 'assets.asset.confirm.reason', maxLength: LIMITS.reason },
+        // The request answers the asset as it now is: the page shows it while the confirmation is still open.
+        refresh: async () => this.load.set({ state: 'ready', asset: result.saved! }),
         action: async (reason) => {
           result.saved = await firstValueFrom(
             this.api.updateFixedAsset(
@@ -692,7 +694,6 @@ export class AssetPage {
     );
     if (done && result.saved) {
       this.toast.success('assets.asset.voided', { code: asset.code });
-      this.load.set({ state: 'ready', asset: result.saved });
     } else if (!done) {
       // A refusal is said in the dialog; a conflict leaves the page stale, so it is read again.
       void this.refreshQuietly(asset.id);
@@ -723,13 +724,13 @@ export class AssetPage {
 
   /** UC-AST-016: the authorisation ends `CANCELADO`; the page is read again either way. */
   protected async cancelSale(m: FixedAssetMovementResponse): Promise<void> {
-    await this.movementActions.cancelSale(m);
-    void this.refreshQuietly(m.asset.id);
+    const refresh = () => this.refreshQuietly(m.asset.id);
+    if (!(await this.movementActions.cancelSale(m, refresh))) void refresh();
   }
 
   protected async voidWriteOff(m: FixedAssetMovementResponse): Promise<void> {
-    await this.movementActions.voidWriteOff(m);
-    void this.refreshQuietly(m.asset.id);
+    const refresh = () => this.refreshQuietly(m.asset.id);
+    if (!(await this.movementActions.voidWriteOff(m, refresh))) void refresh();
   }
 
   private async refreshQuietly(id: string): Promise<void> {

@@ -433,16 +433,18 @@ export class RegularisationPage {
   }
 
   private async run(
-    options: ActionOptions<SupplierRegularisationResponse>,
+    options: Omit<ActionOptions<SupplierRegularisationResponse>, 'refresh'>,
     done: (saved: SupplierRegularisationResponse) => { key: string; params: Record<string, unknown> }
   ): Promise<void> {
     this.advice.set(null);
-    const answer = await confirmAndRun(this.confirm, options, (error) => shapedParams(error));
+    const answer = await confirmAndRun(this.confirm, { ...options, refresh: () => this.reload() }, (error) => shapedParams(error));
     if (answer.saved) {
       const text = done(answer.saved);
       this.toast.success(text.key, text.params);
       this.load.set({ state: 'ready', note: answer.saved });
-    } else if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
+      return;
+    }
+    if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
       this.advice.set({ key: `purchasing.regularisationPage.advice.${answer.refused.code}`, params: shapedParams(answer.refused) });
     }
     await this.reload();

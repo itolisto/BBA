@@ -6,6 +6,7 @@ import {
   lineWindowEmpty,
   lineKinds,
   matchGroups,
+  matchPairing,
   monthEnd,
   parseSignedMoney,
   suggestionReason,
@@ -453,5 +454,21 @@ describe('the IVA a card processor withholds (UC-TRE-015, BR-TRE-014 as revised;
     expect(settlementFee(10_000, 9_500)).toBe(500);
     expect(settlementFee(10_000, 9_500, 600)).toBe(-100);
     expect(settlementFee(null, 9_500, 100)).toBeNull();
+  });
+});
+
+describe('matchPairing (the key of one match, GEN-10)', () => {
+  const items = [
+    { entryId: 'e1', lineNo: 1 },
+    { entryId: 'e2', lineNo: 2 }
+  ];
+
+  it('is the same for the same lines and items picked in another order', () => {
+    expect(matchPairing(['b', 'a'], [items[1], items[0]])).toBe(matchPairing(['a', 'b'], items));
+  });
+
+  it('differs when a line or an item differs', () => {
+    expect(matchPairing(['a'], items)).not.toBe(matchPairing(['b'], items));
+    expect(matchPairing(['a'], [items[0]])).not.toBe(matchPairing(['a'], [{ entryId: 'e1', lineNo: 2 }]));
   });
 });

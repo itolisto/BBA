@@ -50,6 +50,7 @@ export class InvoiceFormPage {
   private readonly toast = inject(ToastService);
 
   protected readonly record = async (body: SupplierInvoiceRequest, key: string): Promise<void> => {
+    // write-lock-ignore: bba-invoice-form holds its saving lock from before this call until this promise settles
     const saved = await firstValueFrom(this.api.recordSupplierInvoice({ header: { 'Idempotency-Key': key } }, body));
     if (saved.entry) {
       this.toast.success('widgets.invoiceForm.done', { number: saved.number, entry: saved.entry.number });
@@ -57,6 +58,6 @@ export class InvoiceFormPage {
       // UC-PAY-003 A5 (slice 12c): it differs from its order and waits for an authorisation.
       this.toast.success('widgets.invoiceForm.waiting', { number: saved.number, count: saved.differences?.length ?? 0 });
     }
-    void this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backTo));
+    await this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backTo));
   };
 }
