@@ -279,9 +279,14 @@ const SIZE = 50;
       display: flex;
       align-items: flex-start;
       gap: var(--space-1);
+      @include bp.down(xs) {
+        flex: 1 1 100%;
+      }
     }
     .month-field {
-      flex: 0 0 22rem;
+      flex: 1 1 22rem;
+      max-width: 22rem;
+      min-width: 0;
     }
     .filter {
       flex: 0 0 14rem;

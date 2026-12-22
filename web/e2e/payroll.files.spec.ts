@@ -60,6 +60,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await page.goto('/nomina/expedientes');
       await page.getByTestId('open-file').click();
       const dialog = page.getByRole('dialog');
+      // PAY-12: the employee box is focused as the dialog opens, and its list stays closed until the person types.
+      await expect(dialog.getByRole('combobox', { name: 'Empleado' })).toBeFocused();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
       await pick(page, dialog, 'Empleado', name);
       await dialog.getByLabel('Código de empleado').fill(code);
       await dialog.getByLabel('Puesto').fill('Agente e2e');

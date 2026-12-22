@@ -25,7 +25,7 @@ Direction (ADR-0008, amended by ADR-0020 and ADR-0024): the look of the prototyp
 - [ ] Buttons are `bba-button`, never a raw `mat-*-button`; the one exception is a `mat-menu` trigger. One `filled` primary per view or dialog; labels are verbs.
 - [ ] Destructive actions go through `ConfirmDialogService` with `tone: 'warn'`, the verb in the title and on the button, the count for bulk. Posted accounting records are **voided** (a reversal), never deleted.
 - [ ] Dialogs open with `dialogSize('sm'|'md'|'lg'|'xl')`, never a raw width; more than `xl` is a page. Actions right-aligned: text Cancel, then the filled primary.
-- [ ] Page titles use `bba-page-header` (one `h1`). Record and sub-pages pass `[back]` ("Volver a <the page the user came from>", `OriginNav`, `patterns.md`); top-level pages have none.
+- [ ] Page titles use `bba-page-header` (one `h1`). Record and sub-pages pass `[back]` ("Volver a <the page the user came from>", `OriginNav`, `patterns.md`); top-level pages have none, except a list or report other pages link into, which passes `OriginNav.arrived()` (the origin or null).
 - [ ] Loading uses `bba-skeleton`/`bba-spinner` for content and `[loading]` on the button for actions; errors use `bba-error-state` with the translated code and `traceId`; empty lists use `bba-empty-state` (`variant="filtered"` when filters are active).
 - [ ] Statuses use `bba-status-tag` with a row in the tone table of `components.md`, never a locally coloured span. On a card that already carries a colour, the state is in words.
 - [ ] Amounts use `bba-amount` / `formatMoney` (es-GT, from integer cents); quantities `formatQuantity` (thousandths); dates `DD/MM/YYYY` from ISO. No `toFixed`, no browser-locale pipes.
