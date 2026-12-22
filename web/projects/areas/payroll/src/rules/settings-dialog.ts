@@ -1,13 +1,17 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { PayrollSettingsResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent } from '@bba/ui';
+import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent, formatInstant } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { ConflictNotice } from '../conflict/conflict-notice';
+import { RecordConflict, conflictRows } from '../conflict/record-conflict';
+import { settingsFields, typedSettings } from '../conflict/record-fields';
 import { DEFAULT_FREQUENCIES, EMPLOYER_IGSS_MAX, IGSS_PATTERN, LIMITS } from '../payroll-rules';
 
 export interface SettingsDialogData {
@@ -31,8 +35,8 @@ function employerIgssValidator(control: AbstractControl<string>): ValidationErro
 /**
  * "Editar política" (UC-PRL-041): the hour divisor and the default pay frequency (`QUINCENAL` or `MENSUAL`: `MENSUAL_ANTICIPO` is a
  * file's own, UC-PRL-003). The provision rates left the policy with T-PRL P2 (BR-PRL-029: the provisions are exact fractions). Replaced
- * whole at the version shown (`"0"` while the company never changed them). A `412` says so
- * and the next try sends the stored version. Closes with the saved settings.
+ * whole at the version shown (`"0"` while the company never changed them). A `412` reads them again and shows what moved; only
+ * "Sobrescribir" writes over it (GEN-11). Closes with the saved settings.
  */
 @Component({
   selector: 'bba-settings-dialog',
@@ -45,6 +49,7 @@ function employerIgssValidator(control: AbstractControl<string>): ValidationErro
     ButtonComponent,
     FieldComponent,
     SelectComponent,
+    ConflictNotice,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,6 +57,18 @@ function employerIgssValidator(control: AbstractControl<string>): ValidationErro
     <h2 mat-dialog-title>{{ 'payroll.rules.dialog.title' | translate }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
+        @if (notice(); as notice) {
+          <bba-conflict-notice
+            [seq]="notice.seq"
+            [tone]="overwriting() ? 'warning' : 'info'"
+            [text]="overwriting() ? 'payroll.conflict.changed' : 'payroll.conflict.unchanged'"
+            [when]="when()"
+            [rows]="rows()"
+            [canUseStored]="overwriting()"
+            [disabled]="saving()"
+            (useStored)="useStored()"
+          />
+        }
         <p class="text-secondary intro">{{ 'payroll.rules.policyNote' | translate }}</p>
         <div class="form-stack">
           <bba-field
@@ -90,7 +107,8 @@ function employerIgssValidator(control: AbstractControl<string>): ValidationErro
           type="submit"
           variant="filled"
           data-testid="save-settings"
-          [label]="'payroll.dialog.save' | translate"
+          [tone]="overwriting() ? 'warn' : 'default'"
+          [label]="(overwriting() ? 'payroll.conflict.overwrite' : 'payroll.dialog.save') | translate"
           [loading]="saving()"
         />
       </mat-dialog-actions>
@@ -110,6 +128,7 @@ export class SettingsDialog {
   private readonly dialogRef = inject<MatDialogRef<SettingsDialog, PayrollSettingsResponse>>(MatDialogRef);
   private readonly api = inject(PrlApi);
   private readonly translate = inject(TranslateService);
+  private readonly text = (key: string, params?: Record<string, unknown>) => this.translate.instant(key, params) as string;
 
   protected readonly frequencies: SelectOption[] = DEFAULT_FREQUENCIES.map((value) => ({
     value,
@@ -118,7 +137,6 @@ export class SettingsDialog {
   protected readonly employerIgssMax = EMPLOYER_IGSS_MAX;
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
-  private version = this.data.settings.version;
 
   protected readonly form = new FormGroup({
     hourDivisor: new FormControl(String(this.data.settings.hourDivisor), {
@@ -131,6 +149,34 @@ export class SettingsDialog {
       validators: [employerIgssValidator]
     })
   });
+
+  private readonly fields = (settings: PayrollSettingsResponse) => settingsFields(settings, this.text);
+  private readonly conflict = new RecordConflict(this.data.settings, (settings) => settings.version, this.fields);
+  private readonly typed = toSignal(this.form.valueChanges);
+  protected readonly notice = this.conflict.notice;
+  protected readonly overwriting = computed(() => this.notice()?.kind === 'changed');
+  protected readonly rows = computed(() => {
+    this.typed();
+    const notice = this.notice();
+    if (!notice) return [];
+    const yours = settingsFields(typedSettings(this.form.getRawValue()), this.text);
+    return conflictRows(notice.fields, this.fields(this.conflict.stored()), yours);
+  });
+
+  protected when(): string | null {
+    const at = this.overwriting() ? this.conflict.stored().updatedAt : null;
+    return at ? formatInstant(at) : null;
+  }
+
+  protected useStored(): void {
+    const settings = this.conflict.accept();
+    this.failure.set(null);
+    this.form.setValue({
+      hourDivisor: String(settings.hourDivisor),
+      defaultFrequency: settings.defaultFrequency,
+      employerIgssNumber: settings.employerIgssNumber ?? ''
+    });
+  }
 
   protected cancel(): void {
     if (!this.saving()) this.dialogRef.close();
@@ -147,7 +193,7 @@ export class SettingsDialog {
     try {
       const saved = await firstValueFrom(
         this.api.setPayrollSettings(
-          { header: { 'If-Match': `"${this.version}"` } },
+          { header: { 'If-Match': this.conflict.ifMatch() } },
           {
             hourDivisor: Number(v.hourDivisor.trim()),
             defaultFrequency: v.defaultFrequency as 'QUINCENAL' | 'MENSUAL',
@@ -160,9 +206,7 @@ export class SettingsDialog {
     } catch (error) {
       const failure = toApiError(error);
       if (failure.code === 'VERSION_CONFLICT') {
-        const current = Number(failure.params['current']);
-        if (Number.isInteger(current)) this.version = current;
-        this.failure.set({ key: 'payroll.rules.dialog.conflict', params: {} });
+        this.failure.set(await this.conflict.refresh(() => firstValueFrom(this.api.getPayrollSettings())));
       } else if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
           const control = this.form.get(field.field);

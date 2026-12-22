@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -8,6 +9,9 @@ import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent, formatDate, quantityText } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { ConflictNotice } from '../conflict/conflict-notice';
+import { RecordConflict, conflictRows } from '../conflict/record-conflict';
+import { correctionPatch, rowFields, typedRow } from '../conflict/record-fields';
 import { ATTENDANCE_LIMITS, hhmm, hoursToThousandths } from './attendance-rules';
 
 export interface CorrectDialogData {
@@ -17,7 +21,8 @@ export interface CorrectDialogData {
 
 /**
  * "Corregir" (UC-PRL-013): one attendance row's hours, mark, kind, times or rest day, with the reason the change needs (BR-PRL-023).
- * Only what changed is sent (a merge patch); the row's version goes as `If-Match`. An absence carries no hours, so marking one sets
+ * Only what changed is sent (a merge patch); the row's version goes as `If-Match`, and a `412` reads the row again and shows what moved
+ * (GEN-11): the patch is then taken against that row. An absence carries no hours, so marking one sets
  * them to 0. The API refuses a shift on a post the guard did not hold that day, and a second row of the same kind (`DUPLICATE`).
  */
 @Component({
@@ -31,6 +36,7 @@ export interface CorrectDialogData {
     ButtonComponent,
     FieldComponent,
     SelectComponent,
+    ConflictNotice,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +44,17 @@ export interface CorrectDialogData {
     <h2 mat-dialog-title>{{ 'payroll.attendance.correctDialog.title' | translate: { code: row.employeeCode, date: date(row.date) } }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
+        @if (notice(); as notice) {
+          <bba-conflict-notice
+            [seq]="notice.seq"
+            [tone]="overwriting() ? 'warning' : 'info'"
+            [text]="overwriting() ? 'payroll.conflict.changed' : 'payroll.conflict.unchanged'"
+            [rows]="rows()"
+            [canUseStored]="overwriting()"
+            [disabled]="saving()"
+            (useStored)="useStored()"
+          />
+        }
         <div class="form-stack">
           <bba-select
             data-testid="correct-status"
@@ -93,7 +110,8 @@ export interface CorrectDialogData {
           type="submit"
           variant="filled"
           data-testid="save-correction"
-          [label]="'payroll.attendance.correctDialog.save' | translate"
+          [tone]="overwriting() ? 'warn' : 'default'"
+          [label]="(overwriting() ? 'payroll.conflict.overwrite' : 'payroll.attendance.correctDialog.save') | translate"
           [loading]="saving()"
         />
       </mat-dialog-actions>
@@ -115,12 +133,12 @@ export class CorrectDialog {
   private readonly dialogRef = inject<MatDialogRef<CorrectDialog, boolean>>(MatDialogRef);
   private readonly api = inject(PrlApi);
   private readonly translate = inject(TranslateService);
+  private readonly text = (key: string, params?: Record<string, unknown>) => this.translate.instant(key, params) as string;
 
   protected readonly row = this.data.row;
   protected readonly limits = ATTENDANCE_LIMITS;
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
-  private version = this.row.version;
 
   protected readonly statuses: SelectOption[] = ['PRESENTE', 'AUSENCIA'].map((value) => ({
     value,
@@ -139,6 +157,38 @@ export class CorrectDialog {
     end: new FormControl(this.row.end ?? '', { nonNullable: true }),
     reason: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(ATTENDANCE_LIMITS.reason)] })
   });
+
+  private readonly fields = (row: AttendanceRowItem) => rowFields(row, this.text);
+  private readonly conflict = new RecordConflict(this.row, (row) => row.version, this.fields);
+  private readonly typed = toSignal(this.form.valueChanges);
+  protected readonly notice = this.conflict.notice;
+  protected readonly overwriting = computed(() => this.notice()?.kind === 'changed');
+  protected readonly rows = computed(() => {
+    this.typed();
+    const notice = this.notice();
+    if (!notice) return [];
+    const stored = this.conflict.stored();
+    return conflictRows(notice.fields, this.fields(stored), rowFields(typedRow(this.form.getRawValue(), stored), this.text));
+  });
+
+  protected useStored(): void {
+    const row = this.conflict.accept();
+    this.failure.set(null);
+    this.form.patchValue({
+      status: row.status,
+      kind: row.kind,
+      hours: quantityText(row.hours),
+      start: row.start ?? '',
+      end: row.end ?? ''
+    });
+  }
+
+  private async read(): Promise<AttendanceRowItem | null> {
+    const answer = await firstValueFrom(
+      this.api.getPayrollAttendance({ path: { id: this.data.period.id }, query: { employeeId: this.row.fileId } })
+    );
+    return answer.rows.find((row) => row.id === this.row.id) ?? null;
+  }
 
   protected date(iso: string): string {
     return formatDate(iso);
@@ -161,20 +211,15 @@ export class CorrectDialog {
     if (start === undefined) this.form.controls.start.setErrors({ server: { key: 'payroll.attendance.correctDialog.timeInvalid' } });
     if (end === undefined) this.form.controls.end.setErrors({ server: { key: 'payroll.attendance.correctDialog.timeInvalid' } });
     if (this.form.invalid || !v.reason.trim()) return;
-    const patch: Record<string, unknown> = { reason: v.reason.trim() };
-    if (hours !== this.row.hours) patch['hours'] = hours;
-    if (v.status !== this.row.status) patch['status'] = v.status;
-    if (v.kind !== this.row.kind) patch['kind'] = v.kind;
-    if ((start ?? null) !== (this.row.start ?? null)) patch['start'] = start;
-    if ((end ?? null) !== (this.row.end ?? null)) patch['end'] = end;
-    if (absent && this.row.restDay) patch['restDay'] = false;
+    const stored = this.conflict.stored();
+    const patch = correctionPatch(typedRow(v, stored), stored, v.reason.trim());
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
     try {
       await firstValueFrom(
         this.api.correctPayrollAttendanceRow(
-          { path: { id: this.data.period.id, rowId: this.row.id }, header: { 'If-Match': `"${this.version}"` } },
+          { path: { id: this.data.period.id, rowId: this.row.id }, header: { 'If-Match': this.conflict.ifMatch() } },
           patch as never
         )
       );
@@ -182,9 +227,7 @@ export class CorrectDialog {
     } catch (error) {
       const failure = toApiError(error);
       if (failure.code === 'VERSION_CONFLICT') {
-        const current = Number(failure.params['current']);
-        if (Number.isInteger(current)) this.version = current;
-        this.failure.set({ key: 'payroll.dialog.conflict', params: {} });
+        this.failure.set(await this.conflict.refresh(() => this.read()));
       } else if (failure.code === 'PRL_ATTENDANCE_ROW_INVALID') {
         const issue = ((failure.params['rows'] as { issue: string }[] | undefined) ?? [])[0]?.issue ?? '';
         this.failure.set({ key: `payroll.attendance.issue.${issue}`, params: {} });

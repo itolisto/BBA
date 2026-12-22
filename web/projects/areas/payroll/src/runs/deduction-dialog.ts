@@ -1,13 +1,26 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, FormRecord, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { RunDeductionResponse, RunSalaryAdvanceResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent, MoneyInputComponent, type SelectOption, SelectComponent, formatDate, formatMoney } from '@bba/ui';
+import {
+  ButtonComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  type SelectOption,
+  SelectComponent,
+  formatDate,
+  formatInstant,
+  formatMoney
+} from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { ConflictNotice } from '../conflict/conflict-notice';
+import { RecordConflict, conflictRows } from '../conflict/record-conflict';
+import { deductionFields, storedDeductions, typedDeductions } from '../conflict/record-fields';
 import { DEDUCTION_LIMITS, type AdvanceChoice, type FeeMode, deductionBody } from './deduction-rules';
 
 export interface DeductionDialogData {
@@ -20,16 +33,43 @@ export interface DeductionDialogData {
   readonly advances: readonly RunSalaryAdvanceResponse[];
 }
 
-interface AdvanceControls {
-  readonly decision: FormControl<string | null>;
-  readonly reason: FormControl<string>;
+type AdvanceControls = {
+  decision: FormControl<string | null>;
+  reason: FormControl<string>;
+};
+
+/** What the run stores of the employee, with the run's version it was read at. */
+interface Read {
+  readonly version: number;
+  readonly saved: RunDeductionResponse | null;
+  readonly advances: readonly RunSalaryAdvanceResponse[];
+}
+
+function formValues(saved: RunDeductionResponse | null) {
+  return {
+    judicial: saved?.judicialAmount || null,
+    courtOrder: saved?.courtOrder ?? '',
+    loan: saved?.loanAmount ?? null,
+    loanReference: saved?.loanReference ?? '',
+    feeMode: saved?.feeMode ?? null,
+    feeAmount: saved?.feeAmount ?? null,
+    feeReference: saved?.feeReference ?? ''
+  };
+}
+
+function advanceControls(advance: RunSalaryAdvanceResponse): FormGroup<AdvanceControls> {
+  return new FormGroup<AdvanceControls>({
+    decision: new FormControl<string | null>(advance.decision ?? null),
+    reason: new FormControl(advance.reason ?? '', { nonNullable: true })
+  });
 }
 
 /**
  * "Descuentos" of one employee of the draft settlement (UC-PRL-088, BR-PRL-058..060): the judicial amount with its court order, the
  * month's override of the loan's instalment and of the association fee, each with its document, and the decision on every salary advance
  * open for the employee (discounted whole or deferred with a reason). A save replaces the employee's whole row, so what is left empty
- * goes back to the standing value. The run's version goes as `If-Match`.
+ * goes back to the standing value. The run's version goes as `If-Match`; a `412` reads the run's rows and advances again and asks only
+ * when this employee's moved (GEN-11).
  */
 @Component({
   selector: 'bba-deduction-dialog',
@@ -43,6 +83,7 @@ interface AdvanceControls {
     FieldComponent,
     MoneyInputComponent,
     SelectComponent,
+    ConflictNotice,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,6 +91,18 @@ interface AdvanceControls {
     <h2 mat-dialog-title>{{ 'payroll.runs.deductions.dialog.title' | translate: { code: data.code } }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
+        @if (notice(); as notice) {
+          <bba-conflict-notice
+            [seq]="notice.seq"
+            [tone]="overwriting() ? 'warning' : 'info'"
+            [text]="overwriting() ? 'payroll.conflict.changed' : 'payroll.conflict.unchangedRun'"
+            [when]="when()"
+            [rows]="rows()"
+            [canUseStored]="overwriting()"
+            [disabled]="saving()"
+            (useStored)="useStored()"
+          />
+        }
         <p class="text-secondary intro" data-testid="deduction-intro">{{ 'payroll.runs.deductions.dialog.intro' | translate }}</p>
         <div class="form-stack">
           <h3 class="group">{{ 'payroll.runs.deductions.dialog.judicial' | translate }}</h3>
@@ -111,10 +164,10 @@ interface AdvanceControls {
             />
           }
 
-          @if (data.advances.length > 0) {
+          @if (advances().length > 0) {
             <h3 class="group">{{ 'payroll.runs.deductions.dialog.advances' | translate }}</h3>
             <p class="text-secondary" data-testid="advances-intro">{{ 'payroll.runs.deductions.dialog.advancesIntro' | translate }}</p>
-            @for (advance of data.advances; track advance.advanceId) {
+            @for (advance of advances(); track advance.advanceId) {
               <div class="advance" data-testid="advance-row" [attr.data-number]="advance.number">
                 <p class="advance-title">
                   <span class="mono">{{ advance.number }}</span>
@@ -165,7 +218,8 @@ interface AdvanceControls {
           type="submit"
           variant="filled"
           data-testid="save-deductions"
-          [label]="'payroll.runs.deductions.dialog.save' | translate"
+          [tone]="overwriting() ? 'warn' : 'default'"
+          [label]="(overwriting() ? 'payroll.conflict.overwrite' : 'payroll.runs.deductions.dialog.save') | translate"
           [loading]="saving()"
         />
       </mat-dialog-actions>
@@ -203,7 +257,6 @@ export class DeductionDialog {
   protected readonly limits = DEDUCTION_LIMITS;
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
-  private version = this.data.runVersion;
 
   protected readonly feeOptions: SelectOption[] = (['TASA', 'MONTO', 'NINGUNA'] as FeeMode[]).map((mode) => ({
     value: mode,
@@ -214,28 +267,80 @@ export class DeductionDialog {
     label: this.translate.instant(`payroll.runs.deductions.decisions.${decision}`)
   }));
 
-  private readonly start = this.data.saved;
+  private readonly start = formValues(this.data.saved);
   protected readonly form = new FormGroup({
-    judicial: new FormControl<number | null>(this.start?.judicialAmount || null),
-    courtOrder: new FormControl(this.start?.courtOrder ?? '', { nonNullable: true }),
-    loan: new FormControl<number | null>(this.start?.loanAmount ?? null),
-    loanReference: new FormControl(this.start?.loanReference ?? '', { nonNullable: true }),
-    feeMode: new FormControl<string | null>(this.start?.feeMode ?? null),
-    feeAmount: new FormControl<number | null>(this.start?.feeAmount ?? null),
-    feeReference: new FormControl(this.start?.feeReference ?? '', { nonNullable: true })
+    judicial: new FormControl<number | null>(this.start.judicial),
+    courtOrder: new FormControl(this.start.courtOrder, { nonNullable: true }),
+    loan: new FormControl<number | null>(this.start.loan),
+    loanReference: new FormControl(this.start.loanReference, { nonNullable: true }),
+    feeMode: new FormControl<string | null>(this.start.feeMode),
+    feeAmount: new FormControl<number | null>(this.start.feeAmount),
+    feeReference: new FormControl(this.start.feeReference, { nonNullable: true }),
+    advances: new FormRecord<FormGroup<AdvanceControls>>(
+      Object.fromEntries(this.data.advances.map((advance) => [advance.advanceId, advanceControls(advance)]))
+    )
   });
-  private readonly choices = new Map<string, AdvanceControls>(
-    this.data.advances.map((advance) => [
-      advance.advanceId,
-      {
-        decision: new FormControl<string | null>(advance.decision ?? null),
-        reason: new FormControl(advance.reason ?? '', { nonNullable: true })
-      }
-    ])
+
+  private readonly text = (key: string, params?: Record<string, unknown>) => this.translate.instant(key, params) as string;
+  private readonly fields = (record: Read) => deductionFields(storedDeductions(record.saved, record.advances), this.text);
+  private readonly conflict = new RecordConflict<Read>(
+    { version: this.data.runVersion, saved: this.data.saved, advances: this.data.advances },
+    (record) => record.version,
+    this.fields
   );
+  private readonly typed = toSignal(this.form.valueChanges);
+  protected readonly advances = computed(() => this.conflict.stored().advances);
+  protected readonly notice = this.conflict.notice;
+  protected readonly overwriting = computed(() => this.notice()?.kind === 'changed');
+  protected readonly rows = computed(() => {
+    this.typed();
+    const notice = this.notice();
+    if (!notice) return [];
+    const yours = deductionFields(typedDeductions(this.form.getRawValue(), this.advances()), this.text);
+    return conflictRows(notice.fields, this.fields(this.conflict.stored()), yours);
+  });
 
   protected choice(advanceId: string): AdvanceControls {
-    return this.choices.get(advanceId)!;
+    return this.form.controls.advances.controls[advanceId].controls;
+  }
+
+  protected when(): string | null {
+    const at = this.overwriting() ? this.conflict.stored().saved?.savedAt : null;
+    return at ? formatInstant(at) : null;
+  }
+
+  protected useStored(): void {
+    const { saved, advances } = this.conflict.accept();
+    this.failure.set(null);
+    this.form.patchValue(formValues(saved));
+    for (const advance of advances) {
+      this.form.controls.advances.controls[advance.advanceId].setValue({
+        decision: advance.decision ?? null,
+        reason: advance.reason ?? ''
+      });
+    }
+  }
+
+  private async read(): Promise<Read> {
+    // The version first: an advance read after it can only be newer, and the next press is then refused again.
+    const stored = await firstValueFrom(this.api.listRunDeductions({ path: { id: this.data.runId } }));
+    const advances = await firstValueFrom(this.api.listRunSalaryAdvances({ path: { id: this.data.runId } }));
+    return {
+      version: stored.runVersion,
+      saved: stored.deductions.find((row) => row.employeeId === this.data.employeeId) ?? null,
+      advances: advances.items.find((item) => item.employeeId === this.data.employeeId)?.advances ?? []
+    };
+  }
+
+  /** A control for each advance the run lists now; what was typed for one that stays is kept. */
+  private follow(advances: readonly RunSalaryAdvanceResponse[]): void {
+    const group = this.form.controls.advances;
+    for (const advance of advances) {
+      if (!group.contains(advance.advanceId)) group.addControl(advance.advanceId, advanceControls(advance));
+    }
+    for (const id of Object.keys(group.controls)) {
+      if (!advances.some((advance) => advance.advanceId === id)) group.removeControl(id);
+    }
   }
 
   protected money(cents: number): string {
@@ -253,7 +358,7 @@ export class DeductionDialog {
   protected async save(): Promise<void> {
     if (this.saving()) return;
     const controls = this.form.controls;
-    const open = this.data.advances.filter((advance) => !advance.claimedByRunNumber);
+    const open = this.advances().filter((advance) => !advance.claimedByRunNumber);
     const result = deductionBody({
       judicial: controls.judicial.value,
       courtOrder: controls.courtOrder.value,
@@ -263,7 +368,7 @@ export class DeductionDialog {
       feeAmount: controls.feeAmount.value,
       feeReference: controls.feeReference.value,
       advances:
-        this.data.advances.length === 0
+        this.advances().length === 0
           ? null
           : open.map((advance) => ({
               advanceId: advance.advanceId,
@@ -275,11 +380,11 @@ export class DeductionDialog {
       const key = `payroll.runs.deductions.dialog.problem.${result.problem}`;
       this.failure.set({ key, params: {} });
       if (result.field.startsWith('reason:')) {
-        const reason = this.choices.get(result.field.slice('reason:'.length))?.reason;
-        reason?.setErrors({ server: { key, params: {} } });
-        reason?.markAsTouched();
+        const reason = this.choice(result.field.slice('reason:'.length)).reason;
+        reason.setErrors({ server: { key, params: {} } });
+        reason.markAsTouched();
       } else {
-        const control = controls[result.field as keyof typeof controls];
+        const control = controls[result.field as Exclude<keyof typeof controls, 'advances'>];
         control.setErrors({ server: { key, params: {} } });
         control.markAsTouched();
       }
@@ -291,7 +396,7 @@ export class DeductionDialog {
     try {
       const saved = await firstValueFrom(
         this.api.saveRunDeductions(
-          { path: { id: this.data.runId, employeeId: this.data.employeeId }, header: { 'If-Match': `"${this.version}"` } },
+          { path: { id: this.data.runId, employeeId: this.data.employeeId }, header: { 'If-Match': this.conflict.ifMatch() } },
           result.body
         )
       );
@@ -299,9 +404,8 @@ export class DeductionDialog {
     } catch (error) {
       const failure = toApiError(error);
       if (failure.code === 'VERSION_CONFLICT') {
-        const current = Number(failure.params['current']);
-        if (Number.isInteger(current)) this.version = current;
-        this.failure.set({ key: 'payroll.dialog.conflict', params: {} });
+        this.failure.set(await this.conflict.refresh(() => this.read()));
+        this.follow(this.advances());
       } else if (failure.fieldErrors.length > 0) {
         const first = failure.fieldErrors[0];
         this.failure.set({ key: fieldErrorKey(first.code), params: first.params });

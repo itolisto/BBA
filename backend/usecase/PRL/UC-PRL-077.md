@@ -19,6 +19,8 @@
 
 **Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web).
 
+**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -60,6 +62,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `404` (another company's id included, ADR-0004); `412` with `params.current`; `428`, as `API_CONVENTIONS.md`, section 8 |
+| 2 | Web | Never an overwrite (GEN-9, GEN-11, case 3): the dialog reads the case (UC-PRL-080) again, shows it, lists what moved ("Antes" against "Ahora") and clears the outcome, keeping the note; a case no longer in `CONTABILIDAD` (E2 included) leaves "Responder" disabled with the reason. A read that fails keeps the old version |
 
 #### API Endpoint
 

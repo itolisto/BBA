@@ -100,6 +100,72 @@ test.describe('UC-PRL-115 UC-PRL-120..122 Cambios de sueldo y prestaciones', () 
     }
   });
 
+  test('TC-PRL-053-14 A change returned, corrected and sent again while it is being approved: decided again, never overwritten (GEN-11)', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const code = freshEmployeeCode();
+      const file = await openFile(page, employeeId, code);
+      fileId = file.id;
+      const asked = { effectiveFrom: '2026-11-16', support: 'Aumento por desempeño' };
+      const change = await proposeChange(page, file.id, { kind: 'SUELDO', amount: 480_000, ...asked });
+      const current = async () => (await changesOf(page, file.id))[0];
+      /** Another step on the change, at the version it holds now. */
+      const act = async (actor: typeof page, path: string, data: Record<string, unknown>, method: 'post' | 'put' = 'post') => {
+        const answer = await actor.request[method](`/api/v1/payroll/pay-changes/${change.id}${path}`, {
+          headers: await headers(actor, { 'If-Match': `"${(await current()).version}"` }),
+          data
+        });
+        expect(answer.status(), await answer.text()).toBe(200);
+      };
+
+      await finance.goto('/nomina/cambios');
+      const row = finance.locator(`tr[data-code="${code}"][data-type="PAY"]`);
+      await row.getByTestId('request-approve').click();
+      const dialog = finance.getByRole('dialog');
+      const salary = dialog.getByTestId('approve-salary').locator('input');
+      await salary.fill('4800.00');
+
+      // Returned and sent again with another amount: it stays pending at a later version.
+      await act(finance, '/return', { note: 'El monto no es el acordado' });
+      await act(page, '', { amount: 490_000, ...asked }, 'put');
+
+      await dialog.getByTestId('confirm-approve').click();
+      const notice = dialog.getByTestId('conflict-notice');
+      await expect(notice).toContainText('Otra persona cambió estos datos');
+      await expect(notice).toBeFocused();
+      await expect(notice.locator('tr[data-field="amount"] td')).toHaveText([/4,800\.00/, /4,900\.00/]);
+      await expect(dialog.getByTestId('use-stored')).toHaveCount(0);
+      await expect(dialog.getByTestId('confirm-approve')).toContainText('Aprobar');
+      await expect(salary).toHaveValue('');
+      expect((await current()).status).toBe('PENDIENTE');
+
+      // The salary typed back is compared with the amount just read: the old one is refused.
+      await salary.fill('4800.00');
+      await dialog.getByTestId('confirm-approve').click();
+      await expect(dialog.getByTestId('approve-error')).toBeVisible();
+      expect((await current()).status).toBe('PENDIENTE');
+
+      // Closed by someone else: the dialog says it can no longer be decided.
+      await salary.fill('4900.00');
+      await act(finance, '/reject', { reason: 'La gerencia no autoriza este aumento' });
+      await dialog.getByTestId('confirm-approve').click();
+      await expect(notice).toContainText('El cambio ya no está pendiente');
+      await expect(dialog.getByTestId('confirm-approve').locator('button')).toBeDisabled();
+      await expect(dialog.getByTestId('approve-blocked')).toContainText('El cambio ya no está pendiente.');
+      expect((await labourFile(page, file.id)).salaryInForce).toBe(450_000);
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
   test('TC-PRL-122-01 TC-PRL-053-11 A draft is discarded by its proposer, and the proposer cannot decide his own request', async ({
     page,
     browser

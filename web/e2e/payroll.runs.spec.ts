@@ -339,6 +339,92 @@ test.describe("UC-PRL-088 The month's deductions on the run page (RUN-4)", () =>
   });
 });
 
+// GEN-11 (UC-PRL-088 E3): the run's version is what the save is checked against, so a refused press asks only when this employee's data
+// moved. A save of deductions does not move that version by itself (only a change of the run does), so the other person's save is
+// followed here by a recomputation.
+test.describe('UC-PRL-088 Deductions saved by two people (GEN-11)', () => {
+  interface Deductions {
+    runVersion: number;
+    deductions: { employeeId: string; judicialAmount: number; courtOrder: string | null }[];
+  }
+
+  const deductionsOf = async (page: Page, runId: string): Promise<Deductions> =>
+    (await (await page.request.get(`/api/v1/payroll/runs/${runId}/deductions`)).json()) as Deductions;
+
+  /** Another person's save and recomputation through the API, while a dialog is open. */
+  async function saveJudicial(page: Page, runId: string, employeeId: string, cents: number, courtOrder: string): Promise<void> {
+    const { runVersion } = await deductionsOf(page, runId);
+    const answer = await page.request.put(`/api/v1/payroll/runs/${runId}/deductions/${employeeId}`, {
+      headers: await headers(page, { 'If-Match': `"${runVersion}"` }),
+      data: { judicialAmount: cents, courtOrder, advances: null }
+    });
+    expect(answer.status(), await answer.text()).toBe(200);
+    await runStep(page, await readRun(page, runId), 'recompute');
+  }
+
+  test("TC-PRL-088-23 another employee's save asks only to save again; the same employee's shows both values", async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador conflicto e2e ${Date.now()}`);
+    const otherId = await createVerifiedEmployee(browser, `Segundo conflicto e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    let otherFileId: string | null = null;
+    let runId: string | null = null;
+    const operations = await personPage(browser, USERS.operations);
+    try {
+      const code = freshEmployeeCode();
+      fileId = (await openFile(page, employeeId, code)).id;
+      otherFileId = (await openFile(page, otherId, freshEmployeeCode())).id;
+      const period = await openPeriod(page, ENTRIES_MONTH);
+      await validate(operations, period.id);
+      const id = await prepareOnScreen(page, ENTRIES_MONTH, period.id);
+      runId = id;
+      const row = page.getByTestId('deductions-table').locator(`[data-code="${code}"]`);
+      const own = async () => (await deductionsOf(page, id)).deductions.find((item) => item.employeeId === fileId);
+
+      // Another employee's row is saved while the dialog is open: said so, and the next press saves.
+      await row.getByTestId('deduction-edit').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByTestId('judicial-amount').locator('input').fill('500');
+      await dialog.getByTestId('court-order').locator('input').fill('Juzgado 1, oficio 1');
+      await saveJudicial(page, id, otherFileId, 10_000, 'Juzgado 2, oficio 2');
+      await dialog.getByTestId('save-deductions').click();
+      const notice = dialog.getByTestId('conflict-notice');
+      await expect(notice).toContainText('los de este empleado no cambiaron');
+      await expect(notice).toBeFocused();
+      await expect(notice.locator('table')).toHaveCount(0);
+      await expect(dialog.getByTestId('save-deductions')).toContainText('Guardar');
+      expect(await own()).toBeUndefined();
+      await dialog.getByTestId('save-deductions').click();
+      await expect(dialog).toHaveCount(0);
+      expect((await own())?.judicialAmount).toBe(50_000);
+
+      // The same employee's row is saved while the dialog is open: what moved is shown, and only "Sobrescribir" writes.
+      await page.reload();
+      await row.getByTestId('deduction-edit').click();
+      await dialog.getByTestId('judicial-amount').locator('input').fill('700');
+      await saveJudicial(page, id, fileId, 30_000, 'Juzgado 3, oficio 3');
+      await dialog.getByTestId('save-deductions').click();
+      await expect(notice).toContainText('Otra persona cambió estos datos mientras usted los editaba');
+      await expect(notice.locator('tbody tr')).toHaveCount(2);
+      await expect(notice.locator('tr[data-field="judicialAmount"] td')).toHaveText([/300\.00/, /700\.00/]);
+      await expect(notice.locator('tr[data-field="courtOrder"] td')).toHaveText(['Juzgado 3, oficio 3', 'Juzgado 1, oficio 1']);
+      expect((await own())?.judicialAmount).toBe(30_000);
+      await dialog.getByTestId('save-deductions').filter({ hasText: 'Sobrescribir' }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(await own()).toMatchObject({ judicialAmount: 70_000, courtOrder: 'Juzgado 1, oficio 1' });
+    } finally {
+      // The draft holds the month other specs prepare, so it goes even when a step above failed.
+      if (runId) await runStep(page, await readRun(page, runId), 'discard');
+      await retire(browser, page, fileId, employeeId);
+      await retire(browser, page, otherFileId, otherId);
+      await operations.context().close();
+    }
+  });
+});
+
 test.describe('UC-PRL-089 The ISR of the month on the run page (RUN-4)', () => {
   test('TC-PRL-089-07 HR types the ISR of the month of a file on the draft settlement', async ({ page, browser }) => {
     await signIn(page, USERS.hr);

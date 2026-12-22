@@ -17,6 +17,8 @@
 
 **Prototype:** `btShowMark` L12717 shows a mark; nothing is corrected.
 
+**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -57,6 +59,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | A row of another period or company `404`; `412`; `428` |
+| 2 | Web | The answer never overwrites by itself (GEN-9, GEN-11, case 1): the dialog reads the attendance row (UC-PRL-012) again and takes the version that read gave. Nothing the person edits moved: it says so and "Guardar" saves. Something moved: it lists those fields, "Guardado ahora" against "Lo que usted guardará", offers "Usar lo guardado", and only "Sobrescribir" writes over them. A read that fails keeps the old version. The patch is computed against that read, so an overwrite writes every value shown |
 
 #### API Endpoint
 

@@ -17,6 +17,8 @@
 
 **Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: a post is also taken for an `ALTA_REGISTRADA` file (a hired guard's post may start on its first day, before the run authorises the Alta); a file `BAJA` or `ALTA_RETIRADA` refuses it (`PRL_EMPLOYEE_NOT_ACTIVE`). Withdrawing an Alta (UC-PRL-105, a held case) ends the file's open post on its own start date. The database guard `payroll_post_assignment_guard` accepts `ACTIVO` and `ALTA_REGISTRADA` (migration `V20261219060500`). TC-PRL-008-05 in `PayrollRunApiTest`.
 
+**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`).
+
 **Prototype:** "Cliente base" and "Turno" of `BT_EMPLOYEES` (hard-coded).
 
 #### Main Success Scenario (Basic Flow)
@@ -60,6 +62,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `404`; `412`; `428` |
+| 2 | Web | Never an overwrite (GEN-9, GEN-11, case 3): the dialog reads the labour file (UC-PRL-005) again, shows it, lists what moved ("Antes" against "Ahora") and clears the chosen post, so the person picks it again; a file that no longer takes a post (`PRL_EMPLOYEE_NOT_ACTIVE`) leaves "Asignar" disabled with the reason. A read that fails keeps the old version |
 
 #### API Endpoint
 

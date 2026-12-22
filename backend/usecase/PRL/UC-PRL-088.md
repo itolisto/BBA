@@ -19,6 +19,8 @@
 
 **Implementation Status:** Built (T-PRL-RUN RUN-4, 2026-12-20). **Stage 3, the screen:** the "Descuentos del mes" panel of the run's page (`web/projects/areas/payroll/src/runs/run-deductions.ts`, `bba-run-deductions-panel`, with `deduction-dialog.ts` and `deduction-rules.ts`): per employee the judicial, loan, fee and ISR the run's lines hold, the advances' standing, and "Descuentos" on a draft by whoever holds `payroll.prepare`; the dialog saves the whole row and the decision on each advance listed by UC-PRL-090 (`DESCONTAR`, or `DIFERIR` with its reason; none refuses the submission). A save replaces the whole row, so the dialog starts from the row the run stores (UC-PRL-127, read with the panel), whole after a reload too; TC-PRL-088-12 (`web/e2e/payroll.runs.spec.ts`). **Stages 1 and 2 (backend):** the advances (`advances` in the body, `RunDeductionService.decide` through `SalaryAdvances`, `PRL_SALARY_ADVANCE_REFUSED`, the line `ANTICIPO_EXTRAORDINARIO`, the NOM credit to the stored account, `settle` at the payment, `release` at discard and void, `unsettle` at void; tests `RunSalaryAdvanceApiTest` in `purchasing`, which owns the advance, TC-PRL-088-08..10) and, in stage 1, the judicial deduction, the fee and loan overrides: `RunDeductionService.saveDeductions`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219062100__prl_run_deductions` (`payroll_run_deduction`, its guard); TC-PRL-088-01..07, 088-11, 088-13.
 
+**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`). Known gap (API): this `PUT` does not move the run's version, so a second save over it wins unseen; the step is reached only after a change of the run itself (a recomputation).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -49,6 +51,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `412`, `428`, `404` (a run of another company, an employee that is not in the run) |
+| 2 | Web | The answer never overwrites by itself (GEN-9, GEN-11, case 2; the version is the run's): the dialog reads the run's stored deductions (UC-PRL-127) and the salary advances (UC-PRL-090) again and takes the version that read gave. This employee's data did not move: it says so and "Guardar" saves. It moved: it lists those fields, "Guardado ahora" against "Lo que usted guardará", offers "Usar lo guardado", and only "Sobrescribir" writes over them. A read that fails keeps the old version |
 
 **E4: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-PRL-058, BR-PRL-060)
 
@@ -122,3 +125,4 @@
 | TC-PRL-088-20 | A held case answered `SUELDO_ANTERIOR` keeps the advance line | A held employee with a discounted advance and a salary change in the month; the first lot paid | Answer `SUELDO_ANTERIOR`; release; pay the complementary lot; a second line of the same advance in the case | `200`; the case's lines carry the advance whole; the decision `LIQUIDADA` by the complementary lot; a duplicate line `23505` | The advance `LIQUIDADO`; the books: 0 on its account | api |
 | TC-PRL-088-21 | A held case answered `RETIRAR_BAJA` keeps the advance line | The same, with the employee's Baja registered in the month | Answer `RETIRAR_BAJA`; release; pay the complementary lot | `200`; the decision `LIQUIDADA` | The advance `LIQUIDADO`; the books: 0 on its account | api |
 | TC-PRL-088-22 | A lot with a live discount of its employee and no line for it is refused | An approved settlement; another advance of the same employee given a live `DESCONTAR` decision of the run as the owner | The lot's proof (`payroll_lot_agrees`) | Passes before; refused after, with `check_violation` | The text: each live discount has exactly one line in the lot | db |
+| TC-PRL-088-23 | Saved by another while editing (GEN-11) | A draft settlement; the dialog open | Another employee's row saved and the run recomputed, then Guardar; the same with the same employee's row | "los de este empleado no cambiaron", saved on the next press; then the table and "Sobrescribir" | Nothing written by a refused press | e2e |
