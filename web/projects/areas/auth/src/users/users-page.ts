@@ -200,12 +200,11 @@ export class UsersPage implements OnInit {
           tone: 'warn',
           confirmLabel: 'auth.users.deactivateConfirm.confirm',
           icon: 'person_off',
-          action: () => this.api.updateUser({ path: { id: user.id } }, { active: false })
+          action: () => this.api.updateUser({ path: { id: user.id } }, { active: false }),
+          refresh: () => this.reload()
         })
       );
-      if (!confirmed) return;
-      this.toast.success('auth.users.deactivated', { name: user.name });
-      await this.reload();
+      if (confirmed) this.toast.success('auth.users.deactivated', { name: user.name });
       return;
     }
     this.busy.set(user.id);

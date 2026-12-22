@@ -612,3 +612,8 @@ export function refundFloor(advance: {
     .filter((payment) => payment.status === 'CONTABILIZADO')
     .reduce((latest, payment) => (payment.paymentDate > latest ? payment.paymentDate : latest), advance.advanceDate);
 }
+
+/** What a match pairs, whatever the order it was picked in: a retry of the same pairing keeps its `Idempotency-Key` (GEN-10). */
+export function matchPairing(lineIds: readonly string[], items: readonly { entryId: string; lineNo: number }[]): string {
+  return JSON.stringify([[...lineIds].sort(), items.map((item) => `${item.entryId}:${item.lineNo}`).sort()]);
+}

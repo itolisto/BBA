@@ -203,14 +203,14 @@ export class BackupsPage implements OnInit {
         warning: 'org.backups.confirm.warning',
         confirmLabel: 'org.backups.confirm.confirm',
         icon: 'download',
-        action: () => this.api.requestCompanyExport({ header: { 'Idempotency-Key': this.key.current() } })
+        action: () => this.api.requestCompanyExport({ header: { 'Idempotency-Key': this.key.current() } }),
+        refresh: () => this.reload()
       })
     ).catch(() => false);
     if (confirmed) {
       this.key.renew();
       this.toast.success('org.backups.started');
-    }
-    await this.reload();
+    } else await this.reload();
   }
 
   protected async download(item: CompanyExportResponse): Promise<void> {

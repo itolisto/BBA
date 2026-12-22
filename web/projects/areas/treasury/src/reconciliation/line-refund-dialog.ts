@@ -53,7 +53,8 @@ const REFERENCE_LENGTH = 40;
  * `bank.reconcile`, `advance.read` and `advance_refund.create`: the treasurer picks the paid advance the supplier gives money back
  * from (its balance at least the line's amount), the date (the line's window, not before the advance nor the payment that paid it,
  * BR-TRE-015) and the deposit's reference (the line's, editable). The refund posts its IN entry and is matched with the line in the
- * same request, through purchasing's endpoint (`@bba/api`); one `Idempotency-Key` per body.
+ * same request, through purchasing's endpoint (`@bba/api`); one `Idempotency-Key` for the
+ * dialog's life, kept on every retry (GEN-10).
  */
 @Component({
   selector: 'bba-line-refund-dialog',
@@ -175,7 +176,6 @@ export class LineRefundDialog implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly referenceLength = REFERENCE_LENGTH;
   /** BR-TRE-015: a line dated after today has an empty window; the dialog says so and records nothing until that day. */
@@ -323,9 +323,6 @@ export class LineRefundDialog implements OnInit {
       reference: value.reference.trim(),
       statementLineId: this.data.lineId
     };
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;

@@ -11,7 +11,7 @@ import type {
   SuggestionResponse
 } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, type PageOrigin, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -53,6 +53,7 @@ import {
   lineDateWindow,
   suggestionReason,
   matchGroups,
+  matchPairing,
   reconciliationError,
   reconciliationParams,
   oneChain,
@@ -67,6 +68,7 @@ import { LineCorrectionDialog, type LineCorrectionDialogData, type LineCorrectio
 import { LineRefundDialog, type LineRefundDialogData, type LineRefundResult } from './line-refund-dialog';
 import { LineReturnDialog, type LineReturnDialogData, type LineReturnResult } from './line-return-dialog';
 import { areaLabel, periodShort, periodText } from './shared';
+import { RecordKeys } from '../record-keys';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; statement: BankStatementResponse };
 type Page<T> =
@@ -169,6 +171,7 @@ export class StatementPage {
   protected readonly confirming = signal<string | null>(null);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   private generation = 0;
+  private readonly matchKeys = new RecordKeys();
 
   protected readonly view = computed<StatementView>(() => viewOf(this.vista()));
   protected readonly query = computed(() => (this.q() ?? '').trim().slice(0, 50));
@@ -475,7 +478,7 @@ export class StatementPage {
 
   // --- writes ----------------------------------------------------------------------------------------------------------------
 
-  /** UC-TRE-011: the lines and items picked, one key per request (the server's refusal stores nothing). */
+  /** UC-TRE-011: the lines and items picked. */
   protected async match(): Promise<void> {
     if (this.matching() || this.selection().problem !== null) return;
     this.matching.set(true);
@@ -493,16 +496,20 @@ export class StatementPage {
     } catch (error) {
       this.failure.set(reconciliationError(toApiError(error)));
     } finally {
-      this.matching.set(false);
       await this.reload();
+      this.matching.set(false);
     }
   }
 
-  private createMatch(lineIds: string[], items: { entryId: string; lineNo: number }[]): Promise<BankMatchResponse> {
-    const key = new IdempotencyKey();
-    return firstValueFrom(
-      this.api.createBankMatch({ path: { id: this.id() }, header: { 'Idempotency-Key': key.current() } }, { lineIds, items })
+  /** One key per pairing of lines and items: a retry of the same pairing sends it again, whatever failed (GEN-10). */
+  private async createMatch(lineIds: string[], items: { entryId: string; lineNo: number }[]): Promise<BankMatchResponse> {
+    const pairing = matchPairing(lineIds, items);
+    const match = await firstValueFrom(
+      // write-lock-ignore: called only by match, confirmSuggestion and confirmAll, each locked until the page has read again
+      this.api.createBankMatch({ path: { id: this.id() }, header: { 'Idempotency-Key': this.matchKeys.of(pairing) } }, { lineIds, items })
     );
+    this.matchKeys.forget(pairing);
+    return match;
   }
 
   /** UC-TRE-022 step 5: one pair confirmed through UC-TRE-011. */
@@ -517,8 +524,8 @@ export class StatementPage {
     } catch (error) {
       this.failure.set(reconciliationError(toApiError(error)));
     } finally {
-      this.confirming.set(null);
       await this.reload();
+      this.confirming.set(null);
     }
   }
 
@@ -539,8 +546,8 @@ export class StatementPage {
       }
     }
     if (done > 0) this.toast.success('treasury.statementPage.suggestionsConfirmed', { count: done });
-    this.confirming.set(null);
     await this.reload();
+    this.confirming.set(null);
   }
 
   private removeSuggestion(suggestion: SuggestionResponse): void {
@@ -715,14 +722,15 @@ export class StatementPage {
               { path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } },
               { lineIds: lines.map((line) => line.id), reason: reason.trim() }
             )
-          )
+          ),
+        refresh: () => {
+          this.clearSelection();
+          return this.reload();
+        }
       })
     );
-    if (done) {
-      this.toast.success('treasury.statementPage.discard.done', { count: lines.length });
-      this.clearSelection();
-    }
-    await this.reload();
+    if (done) this.toast.success('treasury.statementPage.discard.done', { count: lines.length });
+    else await this.reload();
   }
 
   /** UC-TRE-025 A1: every pending line; the statement goes too when nothing is left and it is the account's latest. */
@@ -744,14 +752,15 @@ export class StatementPage {
               { path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } },
               { all: true, reason: reason.trim() }
             )
-          )
+          ),
+        refresh: () => {
+          this.clearSelection();
+          return this.reload();
+        }
       })
     );
-    if (done) {
-      this.toast.success('treasury.statementPage.discardAll.done');
-      this.clearSelection();
-    }
-    await this.reload();
+    if (done) this.toast.success('treasury.statementPage.discardAll.done');
+    else await this.reload();
   }
 
   /** UC-TRE-023: the match's version is its own (1 while live), not the statement's the generated client would tag. */
@@ -773,11 +782,15 @@ export class StatementPage {
               { path: { id: group.statementId, matchId: group.matchId }, header: { 'If-Match': `"${LIVE_MATCH_VERSION}"` } },
               { reason: reason.trim() }
             )
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
-    if (done) this.toast.success('treasury.statementPage.unmatch.done');
-    await this.reload();
+    if (done) {
+      this.toast.success('treasury.statementPage.unmatch.done');
+      // The pairing may be matched again: that is a new request, never the replay of one whose answer was lost.
+      this.matchKeys.clear();
+    } else await this.reload();
   }
 
   /** UC-TRE-013: the dialog reads the figures again on a 412 and keeps the typed balance. */
@@ -814,11 +827,12 @@ export class StatementPage {
         action: (reason) =>
           firstValueFrom(
             this.api.reopenBankStatement({ path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } }, { reason: reason.trim() })
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('treasury.statementPage.reopen.done', { period: periodText(this.translate, s) });
-    await this.reload();
+    else await this.reload();
   }
 
   private t(key: string): string {

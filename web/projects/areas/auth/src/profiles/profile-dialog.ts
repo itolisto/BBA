@@ -208,7 +208,6 @@ export class ProfileDialog {
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }
-      if (failure.status >= 400 && failure.status < 500) this.key.renew();
       this.saving.set(false);
       this.ref.disableClose = false;
     }

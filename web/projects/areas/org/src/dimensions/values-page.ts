@@ -174,11 +174,11 @@ export class ValuesPage implements OnInit {
   }
 
   protected async toggle(value: DimensionValueResponse): Promise<void> {
-    if (await this.actions.toggle(this.config(), value)) await this.reload();
+    await this.actions.toggle(this.config(), value, () => this.reload());
   }
 
   protected async remove(value: DimensionValueResponse): Promise<void> {
-    if (await this.actions.remove(this.config(), value)) await this.reload();
+    await this.actions.remove(this.config(), value, () => this.reload());
   }
 
   private navigate(params: Record<string, string | null>): void {

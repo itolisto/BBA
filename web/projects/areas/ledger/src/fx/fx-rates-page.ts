@@ -323,10 +323,16 @@ export class FxRatesPage implements OnInit {
         icon: 'block',
         reason: { label: 'ledger.fx.void.reason', maxLength: VOID_REASON_LENGTH, singleLine: true },
         action: (reason) =>
-          firstValueFrom(this.api.voidExchangeRate({ path: { id: rate.id }, header: { 'If-Match': `"${rate.version}"` } }, { reason }))
+          firstValueFrom(this.api.voidExchangeRate({ path: { id: rate.id }, header: { 'If-Match': `"${rate.version}"` } }, { reason })),
+        refresh: () => this.readRates()
       })
     );
     if (done) this.toast.success('ledger.fx.void.toast', { date: formatDate(rate.rateDate) });
+    else await this.readRates();
+  }
+
+  /** The list and the newest rate's tile, again. */
+  private async readRates(): Promise<void> {
     await Promise.all([this.reload(), this.loadLatest()]);
   }
 

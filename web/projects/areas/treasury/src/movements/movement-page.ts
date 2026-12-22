@@ -305,12 +305,13 @@ export class MovementPage {
         // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
         errorLink: reconciledVoidLink(this.session.can('bank.read')),
         action: (reason) =>
-          firstValueFrom(this.api.voidBankMovement({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } }, { reason }))
+          firstValueFrom(this.api.voidBankMovement({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } }, { reason })),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('treasury.movementPage.voided');
     // A refusal was said in the confirmation (a 412 or a 409 means the movement changed): the page shows what is stored now.
-    await this.reload();
+    else await this.reload();
   }
 
   private bankText(account: { name: string; bankName: string; active: boolean }): string {

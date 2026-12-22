@@ -251,7 +251,6 @@ export class FundDialog implements OnInit {
       this.dialogRef.close(saved);
     } catch (error) {
       const failure = toApiError(error);
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       if (failure.code === 'VERSION_CONFLICT' && current) {
         await this.reloadBaseline(current.id);
       } else if (failure.fieldErrors.length > 0) {
