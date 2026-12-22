@@ -44,7 +44,7 @@ import { type KindConfig, USAGE_LIMIT } from './kinds';
             </th>
           }
           @if (config().kind === 'branches') {
-            <th scope="col" class="num">{{ 'org.dim.fields.establishment' | translate }}</th>
+            <th scope="col">{{ 'org.dim.fields.establishment' | translate }}</th>
           }
           <th scope="col">{{ 'org.dim.fields.state' | translate }}</th>
           <th scope="col" class="num">
@@ -80,7 +80,7 @@ import { type KindConfig, USAGE_LIMIT } from './kinds';
               }
             }
             @if (config().kind === 'branches') {
-              <td class="num mono" data-testid="value-establishment">{{ value.establishmentCode ?? '—' }}</td>
+              <td data-testid="value-establishment">{{ establishmentText(value) }}</td>
             }
             <td>
               <bba-status-tag
@@ -191,6 +191,8 @@ export class ValueTable {
   readonly canDelete = input(false);
   readonly busy = input<string | null>(null);
   /** The regions' table: each row can be chosen to show its branches. */
+  /** The company's establishments' names by code, for the branches' column: "1 · Casa matriz" (GAP-ORG-04); the code alone while unknown. */
+  readonly establishmentNames = input<Readonly<Record<string, string>>>({});
   readonly selectable = input(false);
   readonly selected = input<string | null>(null);
 
@@ -198,6 +200,13 @@ export class ValueTable {
   readonly toggle = output<DimensionValueResponse>();
   readonly remove = output<DimensionValueResponse>();
   readonly select = output<DimensionValueResponse>();
+
+  protected establishmentText(value: DimensionValueResponse): string {
+    const code = value.establishmentCode;
+    if (code === null || code === undefined) return '—';
+    const name = this.establishmentNames()[String(code)];
+    return name ? `${code} · ${name}` : String(code);
+  }
 
   protected usage(value: DimensionValueResponse): string {
     if (this.config().kind === 'regions') return formatCount(value.branchCount ?? 0);

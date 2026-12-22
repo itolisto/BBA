@@ -4,6 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { DimensionValueResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
+import { OrgApi } from '@bba/api/org';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -15,6 +16,7 @@ import {
   SwitchComponent
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
 import { KINDS, type KindConfig, nextCode } from './kinds';
 import { ValueActions, loadAll } from './value-actions';
 import { ValueTable } from './value-table';
@@ -134,6 +136,7 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
                   <bba-value-table
                     [config]="branchKind"
                     [values]="$any(branches()).values"
+                    [establishmentNames]="establishmentNames()"
                     [label]="'org.dim.branchesOf' | translate: { code: region.code, name: region.name }"
                     [canUpdate]="session.can('dimension.update')"
                     [canDelete]="session.can('dimension.delete')"
@@ -181,6 +184,7 @@ export class RegionsPage implements OnInit {
   readonly inactivos = input<string | undefined>();
 
   private readonly api = inject(DimApi);
+  private readonly org = inject(OrgApi);
   private readonly router = inject(Router);
   protected readonly actions = inject(ValueActions);
   protected readonly session = inject(SessionStore);
@@ -207,6 +211,8 @@ export class RegionsPage implements OnInit {
     const list = this.regionList();
     return list.find((region) => region.id === this.region()) ?? list[0] ?? null;
   });
+  /** The establishments' names by code, for the branches' column (GAP-ORG-04); a failure leaves the codes alone. */
+  protected readonly establishmentNames = signal<Record<string, string>>({});
   private generation = 0;
 
   ngOnInit(): void {
@@ -218,6 +224,7 @@ export class RegionsPage implements OnInit {
 
   constructor() {
     void this.reload();
+    void this.loadEstablishmentNames();
     effect(() => {
       this.current();
       untracked(() => void this.loadBranches());
@@ -230,6 +237,15 @@ export class RegionsPage implements OnInit {
       this.regions.set({ state: 'ready', values: await loadAll(this.api, 'regions') });
     } catch (error) {
       this.regions.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  private async loadEstablishmentNames(): Promise<void> {
+    try {
+      const company = await firstValueFrom(this.org.getCompany());
+      this.establishmentNames.set(Object.fromEntries(company.establishments.map((item) => [String(item.code), item.name])));
+    } catch {
+      // The column keeps the code alone.
     }
   }
 

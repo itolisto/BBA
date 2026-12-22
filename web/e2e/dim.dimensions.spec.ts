@@ -218,7 +218,7 @@ test.describe('UC-DIM-003 Change a value', () => {
       await page.getByRole('option', { name: /^1 · / }).click();
       await dialog(page).getByRole('button', { name: 'Guardar' }).click();
       await expect(page.getByText(`Sucursal ${code} guardada`)).toBeVisible();
-      await expect(row().getByTestId('value-establishment')).toHaveText('1');
+      await expect(row().getByTestId('value-establishment')).toHaveText(/^1( · .+)?$/);
 
       // "Sin establecimiento" clears it (an office that does not sell, decision 6 of slice 23a).
       await row().getByTestId('edit').click();

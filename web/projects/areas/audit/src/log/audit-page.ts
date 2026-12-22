@@ -32,7 +32,7 @@ import {
 import { EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
-import { ACTIONS, recordRoute, recordText, severityTone } from './describe';
+import { ACTIONS, recordRoute, recordText, severityReasonKey, severityTone } from './describe';
 import { EventDialog, type RecordFilter } from './event-dialog';
 
 type Load =
@@ -129,6 +129,8 @@ export class AuditPage implements OnInit {
   })).sort((a, b) => a.label.localeCompare(b.label, 'es'));
   protected readonly formatInstant = formatInstant;
   protected readonly tone = severityTone;
+  protected readonly reasonKey = (event: { severity: string; action: string }): string | null =>
+    severityReasonKey(event.severity, event.action);
   private generation = 0;
 
   protected readonly hidingSignIns = computed(() => this.sinInicios() === '1' && this.actionFilter() === null);

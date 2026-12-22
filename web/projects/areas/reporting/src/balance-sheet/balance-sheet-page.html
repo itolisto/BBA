@@ -32,8 +32,10 @@
         {{ (other.hasData ? 'reporting.compare.column' : 'reporting.compare.noData') | translate }}
         <span class="period">{{ compareText() }}</span>
       </th>
-      <th scope="col" class="num">{{ 'reporting.compare.variation' | translate }}</th>
-      <th scope="col" class="num">{{ 'reporting.compare.variationPercent' | translate }}</th>
+      @if (other.hasData) {
+        <th scope="col" class="num">{{ 'reporting.compare.variation' | translate }}</th>
+        <th scope="col" class="num">{{ 'reporting.compare.variationPercent' | translate }}</th>
+      }
     }
   </tr>
 </ng-template>
@@ -42,8 +44,10 @@
   <td class="num current">{{ formatMoney(amount) }}</td>
   @if (report.comparative) {
     <td class="num compared">{{ figure(compare?.amount) }}</td>
-    <td class="num variation">{{ figure(compare?.variation) }}</td>
-    <td class="num variation-percent">{{ variation(compare?.variationBp) }}</td>
+    @if (report.comparative.hasData) {
+      <td class="num variation">{{ figure(compare?.variation) }}</td>
+      <td class="num variation-percent">{{ variation(compare?.variationBp) }}</td>
+    }
   }
 </ng-template>
 

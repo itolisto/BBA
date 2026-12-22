@@ -1,5 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { FormControl } from '@angular/forms';
 import type { BudgetLineManagerResponse } from '@bba/api';
 import { AuthApi } from '@bba/api/auth';
 import { RepApi } from '@bba/api/rep';
@@ -10,6 +12,7 @@ import {
   CheckboxComponent,
   ErrorStateComponent,
   SpinnerComponent,
+  SwitchComponent,
   TableComponent,
   ToastService
 } from '@bba/ui';
@@ -21,7 +24,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 interface Person {
   readonly id: string;
   readonly name: string;
+  /** Whether the user's profile grants the permission to prepare segments; null when it cannot be known (no `profile.read`). */
+  readonly eligible: boolean | null;
 }
+
+/** The permission a line manager needs to prepare the segments of the line's cells (BR-REP-030). */
+const PREPARE = 'budget_segment.prepare';
 
 const PAGE = 200;
 
@@ -39,6 +47,7 @@ const PAGE = 200;
     ButtonComponent,
     CheckboxComponent,
     SpinnerComponent,
+    SwitchComponent,
     ErrorStateComponent,
     TranslatePipe
   ],
@@ -56,13 +65,18 @@ const PAGE = 200;
           } @else if (people()!.length === 0) {
             <p class="text-secondary" data-testid="no-users">{{ 'reporting.managers.noUsers' | translate }}</p>
           } @else {
+            <!-- GAP-LED-03: only the users whose profile prepares segments, unless "Ver todos"; the others stay greyed with the reason. -->
+            @if (hasIneligible()) {
+              <bba-switch data-testid="show-all-users" [label]="'reporting.managers.showAll' | translate" [control]="showAll" />
+            }
             <div class="people" role="group" [attr.aria-label]="'reporting.managers.managers' | translate">
-              @for (person of people(); track person.id) {
+              @for (person of shownPeople(); track person.id) {
                 <bba-checkbox
                   data-testid="manager-option"
                   [attr.data-user]="person.name"
-                  [label]="person.name"
+                  [label]="person.eligible === false ? person.name + ' · ' + ('reporting.managers.notEligible' | translate) : person.name"
                   [checked]="picked().has(person.id)"
+                  [disabled]="person.eligible === false && !picked().has(person.id)"
                   (checkedChange)="toggle(person.id, $event)"
                 />
               }
@@ -184,6 +198,13 @@ export class BudgetLineManagers {
   protected readonly people = signal<Person[] | null>(null);
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+  protected readonly showAll = new FormControl(false, { nonNullable: true });
+  private readonly showAllValue = toSignal(this.showAll.valueChanges, { initialValue: false });
+  protected readonly hasIneligible = computed(() => (this.people() ?? []).some((person) => person.eligible === false));
+  /** The users whose profile prepares segments (or whose profile is unknown), those already managers, and all with "Ver todos". */
+  protected readonly shownPeople = computed(() =>
+    (this.people() ?? []).filter((person) => person.eligible !== false || this.showAllValue() || this.picked().has(person.id))
+  );
   protected readonly lines = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.lines : [];
@@ -225,14 +246,24 @@ export class BudgetLineManagers {
     this.picked.set(next);
   }
 
-  /** The company's active users, read with `user.read`; the managers already set stay listed even when it is not held. */
+  /**
+   * The company's active users, read with `user.read`; the managers already set stay listed even when it is not held. Whether a user's
+   * profile grants `budget_segment.prepare` is read from the profiles with `profile.read` (ADMIN only); without it every user is offered.
+   */
   private async loadPeople(line: BudgetLineManagerResponse): Promise<void> {
-    const people = new Map<string, Person>(line.managers.map((manager) => [manager.id, { id: manager.id, name: manager.name ?? '—' }]));
+    const people = new Map<string, Person>(
+      line.managers.map((manager) => [manager.id, { id: manager.id, name: manager.name ?? '—', eligible: null }])
+    );
+    const preparing = await this.profilesThatPrepare();
     if (this.session.can('user.read')) {
       try {
         for (let page = 1; ; page++) {
           const answer = await firstValueFrom(this.auth.listUsers({ query: { page, size: PAGE } }));
-          for (const user of answer.items) if (user.status === 'ACTIVE') people.set(user.id, { id: user.id, name: user.name });
+          for (const user of answer.items) {
+            if (user.status !== 'ACTIVE') continue;
+            const eligible = preparing === null ? null : !!user.profile && preparing.has(user.profile.id);
+            people.set(user.id, { id: user.id, name: user.name, eligible });
+          }
           if (!answer.page.hasNext) break;
         }
       } catch {
@@ -240,6 +271,17 @@ export class BudgetLineManagers {
       }
     }
     this.people.set([...people.values()].sort((a, b) => a.name.localeCompare(b.name)));
+  }
+
+  /** The ids of the profiles that grant the permission to prepare segments, or null when the session cannot read the profiles. */
+  private async profilesThatPrepare(): Promise<ReadonlySet<string> | null> {
+    if (!this.session.can('profile.read')) return null;
+    try {
+      const answer = await firstValueFrom(this.auth.listProfiles());
+      return new Set(answer.items.filter((profile) => profile.permissions.includes(PREPARE)).map((profile) => profile.id));
+    } catch {
+      return null;
+    }
   }
 
   /** UC-REP-031: the whole set of the line's managers. */

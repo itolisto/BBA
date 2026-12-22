@@ -104,6 +104,7 @@
       "code": "Código",
       "product": "Producto",
       "category": "Categoría",
+      "categoryTip": "Agrupación libre para reportes; las cuentas salen de la Clase. Es «—» cuando el artículo no se agrupó.",
       "stock": "Existencia",
       "minimum": "Mínimo",
       "averageCost": "Costo promedio",

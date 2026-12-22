@@ -1,5 +1,5 @@
 import catalogue from '../../i18n/es.json';
-import { ENTITY_TYPES, hasHistory, recordRoute, recordText, severityTone, summariseAgent } from './describe';
+import { ENTITY_TYPES, hasHistory, recordRoute, recordText, severityReasonKey, severityTone, summariseAgent } from './describe';
 
 describe('the words of an audit event', () => {
   it('names the record from the summary, or by its kind alone', () => {
@@ -114,6 +114,13 @@ describe('the words of an audit event', () => {
       }, text);
     for (const kind of ENTITY_TYPES) expect(at(`entity.${kind}`), kind).toBeTruthy();
     expect(at('record.dteNumber')).toBeTruthy();
+  });
+
+  it('names why a critical event is critical, and nothing for another severity or an unlisted action', () => {
+    expect(severityReasonKey('CRITICAL', 'period.close')).toBe('audit.reason.period');
+    expect(severityReasonKey('CRITICAL', 'cash_deposit.confirm')).toBe('audit.reason.cash');
+    expect(severityReasonKey('INFO', 'cash_deposit.confirm')).toBeNull();
+    expect(severityReasonKey('CRITICAL', 'auth.sign_in')).toBeNull();
   });
 
   it('gives each severity its tone', () => {
