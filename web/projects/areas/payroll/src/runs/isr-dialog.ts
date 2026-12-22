@@ -1,13 +1,25 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { RunIsrEntryResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent, MoneyInputComponent, type SelectOption, SelectComponent, formatMoney } from '@bba/ui';
+import {
+  ButtonComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  type SelectOption,
+  SelectComponent,
+  formatInstant,
+  formatMoney
+} from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { ConflictNotice } from '../conflict/conflict-notice';
+import { RecordConflict, conflictRows } from '../conflict/record-conflict';
+import { isrFields, typedIsr } from '../conflict/record-fields';
 import { DEDUCTION_LIMITS, type IsrMode, isrBody } from './deduction-rules';
 
 export interface IsrDialogData {
@@ -21,10 +33,17 @@ export interface IsrDialogData {
   readonly saved: RunIsrEntryResponse | null;
 }
 
+/** The entry the run stores for the employee, with the run's version it was read at. */
+interface Read {
+  readonly version: number;
+  readonly entry: RunIsrEntryResponse | null;
+}
+
 /**
  * "ISR del mes" of one employee of the draft settlement (UC-PRL-089, BR-PRL-061): the ISR the run withholds when the operator, not the
  * rule, sets it. `OPERADOR` takes the amount (0 allowed) and its reference; `AUTOMATICO` goes back to the rule. A labour file whose method
- * is `OPERADOR` needs this entry in every settlement before it is sent.
+ * is `OPERADOR` needs this entry in every settlement before it is sent. The run's version goes as `If-Match`; a `412` reads the run's
+ * entries again and asks only when this employee's moved (GEN-11).
  */
 @Component({
   selector: 'bba-isr-dialog',
@@ -38,6 +57,7 @@ export interface IsrDialogData {
     FieldComponent,
     MoneyInputComponent,
     SelectComponent,
+    ConflictNotice,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,11 +65,23 @@ export interface IsrDialogData {
     <h2 mat-dialog-title>{{ 'payroll.runs.isr.dialog.title' | translate: { code: data.code } }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
+        @if (notice(); as notice) {
+          <bba-conflict-notice
+            [seq]="notice.seq"
+            [tone]="overwriting() ? 'warning' : 'info'"
+            [text]="overwriting() ? 'payroll.conflict.changed' : 'payroll.conflict.unchangedRun'"
+            [when]="when()"
+            [rows]="rows()"
+            [canUseStored]="overwriting()"
+            [disabled]="saving()"
+            (useStored)="useStored()"
+          />
+        }
         <p class="text-secondary intro" data-testid="isr-intro">
           {{ 'payroll.runs.isr.dialog.intro' | translate: { amount: money(data.isrNow) } }}
-          @if (data.saved?.estimated !== null && data.saved?.estimated !== undefined) {
+          @if (estimated() !== null) {
             <span data-testid="isr-estimated">
-              {{ 'payroll.runs.isr.dialog.estimated' | translate: { amount: money(data.saved!.estimated!) } }}
+              {{ 'payroll.runs.isr.dialog.estimated' | translate: { amount: money(estimated()!) } }}
             </span>
           }
         </p>
@@ -91,7 +123,8 @@ export interface IsrDialogData {
           type="submit"
           variant="filled"
           data-testid="save-isr"
-          [label]="'payroll.runs.isr.dialog.save' | translate"
+          [tone]="overwriting() ? 'warn' : 'default'"
+          [label]="(overwriting() ? 'payroll.conflict.overwrite' : 'payroll.runs.isr.dialog.save') | translate"
           [loading]="saving()"
         />
       </mat-dialog-actions>
@@ -115,19 +148,62 @@ export class IsrDialog {
   protected readonly limits = DEDUCTION_LIMITS;
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
-  private version = this.data.runVersion;
 
   protected readonly modeOptions: SelectOption[] = (['OPERADOR', 'AUTOMATICO'] as IsrMode[]).map((mode) => ({
     value: mode,
     label: this.translate.instant(`payroll.runs.isr.modes.${mode}`)
   }));
 
-  private readonly start = this.data.saved;
+  private readonly start = this.formValues(this.data.saved);
   protected readonly form = new FormGroup({
-    mode: new FormControl<string | null>(this.start?.mode ?? 'OPERADOR'),
-    amount: new FormControl<number | null>(this.start ? (this.start.amount ?? null) : this.data.isrNow),
-    reference: new FormControl(this.start?.reference ?? '', { nonNullable: true })
+    mode: new FormControl<string | null>(this.start.mode),
+    amount: new FormControl<number | null>(this.start.amount),
+    reference: new FormControl(this.start.reference, { nonNullable: true })
   });
+
+  private readonly text = (key: string, params?: Record<string, unknown>) => this.translate.instant(key, params) as string;
+  private readonly fields = (record: Read) => isrFields(record.entry, this.text);
+  private readonly conflict = new RecordConflict<Read>(
+    { version: this.data.runVersion, entry: this.data.saved },
+    (record) => record.version,
+    this.fields
+  );
+  private readonly typed = toSignal(this.form.valueChanges);
+  protected readonly estimated = computed(() => this.conflict.stored().entry?.estimated ?? null);
+  protected readonly notice = this.conflict.notice;
+  protected readonly overwriting = computed(() => this.notice()?.kind === 'changed');
+  protected readonly rows = computed(() => {
+    this.typed();
+    const notice = this.notice();
+    if (!notice) return [];
+    const yours = isrFields(typedIsr(this.form.getRawValue()), this.text);
+    return conflictRows(notice.fields, this.fields(this.conflict.stored()), yours);
+  });
+
+  protected when(): string | null {
+    const at = this.overwriting() ? this.conflict.stored().entry?.savedAt : null;
+    return at ? formatInstant(at) : null;
+  }
+
+  protected useStored(): void {
+    const { entry } = this.conflict.accept();
+    this.failure.set(null);
+    this.form.setValue(this.formValues(entry));
+  }
+
+  /** The stored entry's values, or with none the run's ISR line as the operator's starting figure. */
+  private formValues(entry: RunIsrEntryResponse | null) {
+    return {
+      mode: entry?.mode ?? 'OPERADOR',
+      amount: entry ? (entry.amount ?? null) : this.data.isrNow,
+      reference: entry?.reference ?? ''
+    };
+  }
+
+  private async read(): Promise<Read> {
+    const stored = await firstValueFrom(this.api.listRunDeductions({ path: { id: this.data.runId } }));
+    return { version: stored.runVersion, entry: stored.isrEntries.find((entry) => entry.employeeId === this.data.employeeId) ?? null };
+  }
 
   protected money(cents: number): string {
     return formatMoney(cents);
@@ -158,7 +234,7 @@ export class IsrDialog {
     try {
       const saved = await firstValueFrom(
         this.api.saveRunIsrEntry(
-          { path: { id: this.data.runId, employeeId: this.data.employeeId }, header: { 'If-Match': `"${this.version}"` } },
+          { path: { id: this.data.runId, employeeId: this.data.employeeId }, header: { 'If-Match': this.conflict.ifMatch() } },
           result.body
         )
       );
@@ -166,9 +242,7 @@ export class IsrDialog {
     } catch (error) {
       const failure = toApiError(error);
       if (failure.code === 'VERSION_CONFLICT') {
-        const current = Number(failure.params['current']);
-        if (Number.isInteger(current)) this.version = current;
-        this.failure.set({ key: 'payroll.dialog.conflict', params: {} });
+        this.failure.set(await this.conflict.refresh(() => this.read()));
       } else if (failure.fieldErrors.length > 0) {
         const first = failure.fieldErrors[0];
         this.failure.set({ key: fieldErrorKey(first.code), params: first.params });

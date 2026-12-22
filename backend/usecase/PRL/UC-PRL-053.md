@@ -27,6 +27,8 @@
 
 **Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the stale check and the comment; web built 2026-12-19 (V338 HR-3 stage C)): `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-11 to -13. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/approve-dialog.ts` (the salary typed back) and `changes/change-actions.ts`; e2e TC-PRL-053-03, TC-PRL-053-10). `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-01, -02, -03, -04, -05, -06, -08, -09; TC-PRL-053-07 in `PayrollConceptsRunApiTest`. The migration's guard lets `effective_from` move later together with the approval (A1). Web: "Aprobar" with an optional comment; the stale refusal is shown by its code and fields.
 
+**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -51,6 +53,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `404`; `412` with `params.current`; `428` |
+| 2 | Web | Never an overwrite (GEN-9, GEN-11, case 3): the dialog reads the change (UC-PRL-052) again, shows it, lists what moved ("Antes" against "Ahora") and clears the typed salary, which is compared with the amount just read; a change that is no longer `PENDIENTE` (E3 included) leaves "Aprobar" disabled with the reason. A read that fails keeps the old version |
 
 **E3: Not pending** (at Step 2) `PRL_CHANGE_STATUS_INVALID` (BR-PRL-042)
 
@@ -137,5 +140,6 @@ The answer is UC-PRL-051's shape with `status` `APROBADO`, `resolvedBy`, `resolv
 | TC-PRL-053-11 | The value moved since the proposal | A pending raise and a pending commission change, each with its `previous_amount`; the owner role inserts a salary row and a concept row dated between the seen row and the change's date | Approve each | `409`, `409` | `PRL_REQUEST_STALE` with `params.fields` `["amount"]`; nothing written, the changes still `PENDIENTE`; a change whose value did not move is approved (TC-PRL-053-01) | api |
 | TC-PRL-053-12 | A comment | A pending raise | Approve with a `note`; with a 301-character `note`; with a control character in it | `200`, `400`, `400` | `decisionNote` the trimmed comment; `TOO_LONG`, `INVALID_FORMAT` on `note`; the comment is not checked as a return's note (a short "ok" is kept) | api |
 | TC-PRL-053-13 | A draft or a returned change is not approved | A draft; a returned change; a discarded one | Approve each | `409` ×3 | `PRL_CHANGE_STATUS_INVALID` with `params.status` `BORRADOR`, `DEVUELTA`, `DESCARTADA`; no row written | api |
+| TC-PRL-053-14 | Changed while approving (GEN-11) | The dialog open; the change returned, corrected and sent again, then closed | Aprobar; the old salary; Aprobar after the close | The new amount shown and the typed salary cleared; then "ya no está pendiente" with "Aprobar" disabled | No overwrite offered; nothing approved | e2e |
 
 ---

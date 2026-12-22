@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import { openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
@@ -7,6 +7,32 @@ import { USERS, signIn } from './support/session';
 // reviewer signs it) and the company's own payroll policy. The policy spec puts the defaults back in `finally`.
 
 const DEFAULTS = { hourDivisor: 240, defaultFrequency: 'QUINCENAL' };
+
+interface SettingsJson {
+  version: number;
+  hourDivisor: number;
+  defaultFrequency: string;
+  employerIgssNumber?: string | null;
+}
+
+async function readSettings(page: Page): Promise<SettingsJson> {
+  return (await (await page.request.get('/api/v1/payroll/settings')).json()) as SettingsJson;
+}
+
+/** A save through the API: another person's, while a dialog is open. A held employer number is sent back as it is (BR-PRL-072). */
+async function saveSettings(page: Page, change: Partial<SettingsJson>): Promise<void> {
+  const current = await readSettings(page);
+  const answer = await page.request.put('/api/v1/payroll/settings', {
+    headers: await headers(page, { 'If-Match': `"${current.version}"` }),
+    data: {
+      hourDivisor: current.hourDivisor,
+      defaultFrequency: current.defaultFrequency,
+      employerIgssNumber: current.employerIgssNumber ?? null,
+      ...change
+    }
+  });
+  expect(answer.status()).toBe(200);
+}
 
 test.describe('UC-PRL-001, UC-PRL-002, UC-PRL-041 Reglas Guatemala', () => {
   test('TC-PRL-002-04 The legal parameters on screen', async ({ page }) => {
@@ -78,6 +104,65 @@ test.describe('UC-PRL-001, UC-PRL-002, UC-PRL-041 Reglas Guatemala', () => {
           headers: await headers(page, { 'If-Match': `"${current.version}"` }),
           data: { ...DEFAULTS, employerIgssNumber: current.employerIgssNumber ?? null }
         });
+    }
+  });
+
+  test("TC-PRL-041-08 A save over another person's change shows both values and overwrites only when asked (GEN-11)", async ({ page }) => {
+    await signIn(page, USERS.hr);
+    await page.goto('/nomina/reglas');
+    try {
+      await page.getByTestId('edit-policy').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Divisor de horas del mes').fill('232');
+      await saveSettings(page, { hourDivisor: 200 });
+
+      await dialog.getByTestId('save-settings').click();
+      const notice = dialog.getByTestId('conflict-notice');
+      await expect(notice).toContainText('Otra persona cambió estos datos mientras usted los editaba');
+      await expect(notice).toBeFocused();
+      await expect(notice.locator('tbody tr')).toHaveCount(1);
+      await expect(notice.locator('tr[data-field="hourDivisor"] td')).toHaveText(['200', '232']);
+      await expect(dialog.getByTestId('save-settings')).toContainText('Sobrescribir');
+      // Nothing was written by the refused press.
+      expect((await readSettings(page)).hourDivisor).toBe(200);
+      // What would be saved follows the form.
+      await dialog.getByLabel('Divisor de horas del mes').fill('236');
+      await expect(notice.locator('tr[data-field="hourDivisor"] td')).toHaveText(['200', '236']);
+
+      // A third save before the overwrite: the press is refused again and asks again.
+      await saveSettings(page, { hourDivisor: 208 });
+      await dialog.getByTestId('save-settings').click();
+      await expect(notice.locator('tr[data-field="hourDivisor"] td')).toHaveText(['208', '236']);
+      expect((await readSettings(page)).hourDivisor).toBe(208);
+
+      await dialog.getByTestId('save-settings').click();
+      await expect(dialog).toHaveCount(0);
+      expect((await readSettings(page)).hourDivisor).toBe(236);
+    } finally {
+      if ((await readSettings(page)).hourDivisor !== DEFAULTS.hourDivisor) await saveSettings(page, { hourDivisor: DEFAULTS.hourDivisor });
+    }
+  });
+
+  test('TC-PRL-041-09 "Usar lo guardado" keeps the other person\'s values (GEN-11)', async ({ page }) => {
+    await signIn(page, USERS.hr);
+    await page.goto('/nomina/reglas');
+    try {
+      await page.getByTestId('edit-policy').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Divisor de horas del mes').fill('232');
+      await saveSettings(page, { hourDivisor: 200 });
+
+      await dialog.getByTestId('save-settings').click();
+      await dialog.getByTestId('use-stored').click();
+      await expect(dialog.getByTestId('conflict-notice')).toHaveCount(0);
+      await expect(dialog.getByLabel('Divisor de horas del mes')).toHaveValue('200');
+      await expect(dialog.getByTestId('save-settings')).toContainText('Guardar');
+      await dialog.getByTestId('save-settings').click();
+      await expect(dialog).toHaveCount(0);
+      expect((await readSettings(page)).hourDivisor).toBe(200);
+      await expect(page.getByTestId('policy')).toContainText('200');
+    } finally {
+      if ((await readSettings(page)).hourDivisor !== DEFAULTS.hourDivisor) await saveSettings(page, { hourDivisor: DEFAULTS.hourDivisor });
     }
   });
 });

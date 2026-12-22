@@ -19,6 +19,8 @@
 
 **Implementation Status:** Built (T-PRL-RUN RUN-4 stage 1, 2026-12-20; stage 3 added the screen: "ISR del mes" on each row of the "Descuentos del mes" panel, `isr-dialog.ts`, which starts from the entry the run stores (UC-PRL-127) or, with none, from the run's ISR line, TC-PRL-089-07 in `web/e2e/payroll.runs.spec.ts`; whoever saves an ISR entry is recorded as a maker of the run, source `ISR`, BR-PRL-053, and can neither approve it nor release a held case of it): `RunDeductionService.saveIsr`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219062100__prl_run_deductions` (`payroll_run_isr_entry`, its guard); TC-PRL-089-01..06 (the screen, 089-07, is stage 3).
 
+**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`). Known gap (API): this `PUT` does not move the run's version, so a second save over it wins unseen; the step is reached only after a change of the run itself (a recomputation).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -48,6 +50,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `412`, `428`, `404` |
+| 2 | Web | The answer never overwrites by itself (GEN-9, GEN-11, case 2; the version is the run's): the dialog reads the run's stored ISR entries (UC-PRL-127) again and takes the version that read gave. This employee's data did not move: it says so and "Guardar" saves. It moved: it lists those fields, "Guardado ahora" against "Lo que usted guardará", offers "Usar lo guardado", and only "Sobrescribir" writes over them. A read that fails keeps the old version |
 
 **E4: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-PRL-061)
 

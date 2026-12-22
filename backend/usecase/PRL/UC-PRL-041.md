@@ -27,6 +27,8 @@
 
 **Implementation Status (V338 wave end, Q4):** Built 2026-12-21 (`track/prl-sec-v338`): `PayrollSettingsService.set` (the `PUT`) refuses to change or clear a held number (E4); the Alta's and the `IDENTIDAD` change's writes (`setEmployerIgss`) are not this path. No database guard: the settings row cannot tell the authorised `IDENTIDAD` write from the `PUT` (both update `employer_igss_number` as the application role), so the rule is the service's, as the Alta's once-only write is. TC-PRL-041-06 rewritten. The screen's hint (`payroll.rules.settings.employerIgssNumberHint`) says it.
 
+**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`).
+
 **Prototype:** None.
 
 #### Main Success Scenario (Basic Flow)
@@ -57,6 +59,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `412` with `params.current`; no `If-Match` `428` |
+| 2 | Web | The answer never overwrites by itself (GEN-9, GEN-11, case 1): the dialog reads the settings again and takes the version that read gave. Nothing the person edits moved: it says so and "Guardar" saves. Something moved: it lists those fields, "Guardado ahora" against "Lo que usted guardará", offers "Usar lo guardado", and only "Sobrescribir" writes over them. A read that fails keeps the old version |
 
 **E4: The employer's number is held** (at Step 3) `VALIDATION_FAILED` (BR-PRL-072)
 
@@ -85,5 +88,7 @@
 | TC-PRL-041-05 | The rates left, on screen (T-PRL P2) | Human resources signed in | "Reglas Guatemala", "Editar política" | The divisor and the default frequency only, which offers `QUINCENAL` and `MENSUAL`; a PUT with `aguinaldoBp` is refused | `UNKNOWN_FIELD` | e2e |
 | TC-PRL-041-06 | The employer's IGSS number is set while empty and held afterwards (T-PRL P4; rewritten at the V338 wave end) | A company with no number | PUT with `employerIgssNumber` `1234567`; with `12A4`; with 21 digits; with another number `7654321`; with `null`; with another number and another divisor; with `1234567` and another divisor | `200`, `400`, `400`, `400`, `400`, `400`, `200` | The number stored and audited with before and after; `INVALID_FORMAT`, `TOO_LONG`; the three refusals of a held number are `NOT_ALLOWED_VALUE` with `params.reason` `HELD` and write nothing (version and divisor unchanged, one audit event); the same number with another divisor changes the divisor | api |
 | TC-PRL-041-07 | The employer's number set by the first authorised Alta (V338 HR-1) | Settings with no number; settings holding "888" | An Alta carrying "999", approved; the same with "888" held | The number "999"; "888" kept | One `payroll_settings.update` event for the first, none for the second | api |
+| TC-PRL-041-08 | Saved by another while editing (GEN-11) | The dialog open with a new divisor; another save through the API | Guardar; a third save; Guardar; Sobrescribir | The notice lists the divisor, stored against typed; nothing written until "Sobrescribir" | The last values are the dialog's | e2e |
+| TC-PRL-041-09 | "Usar lo guardado" (GEN-11) | The same | Guardar; "Usar lo guardado"; Guardar | The form takes the stored divisor | The other person's value stays | e2e |
 
 ---
