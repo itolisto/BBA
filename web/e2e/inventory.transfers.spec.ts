@@ -44,34 +44,79 @@ test.describe('UC-INV-009..011 Request, authorise and reject transfers', () => {
       await signIn(page, USERS.purchasing2);
       await page.goto('/inventario/traslados');
       await page.getByTestId('new-transfer').click();
-      const dialog = page.locator('mat-dialog-container');
-      await choose(page, dialog.getByTestId('origin'), '0101 ASTRA Zona 12');
-      await choose(page, dialog.getByTestId('destination'), '0201 Escuintla');
-      await dialog.getByRole('combobox', { name: 'Producto' }).fill('E2E-001');
+      await expect(page).toHaveURL(/\/inventario\/traslados\/nuevo$/);
+      await choose(page, page.getByTestId('origin'), '0101 ASTRA Zona 12');
+      await choose(page, page.getByTestId('destination'), '0201 Escuintla');
+      const first = page.getByTestId('transfer-form-line').first();
+      await first.getByRole('combobox', { name: 'Producto' }).fill('E2E-001');
       await page.getByRole('option').filter({ hasText: 'E2E-001' }).click();
       // The origin's stock of the product, formatted (UC-INV-009 step 1).
       const before = (await stockByBranch(page, 'E2E-001'))['0101'] ?? 0;
-      await expect(dialog.getByTestId('available')).toContainText(
-        `Existencia en 0101 ASTRA Zona 12: ${(before / 1000).toLocaleString('es-GT')}`
-      );
+      await expect(first.getByTestId('line-available')).toContainText((before / 1000).toLocaleString('es-GT'));
       // Above the origin's stock: refused next to the field, as the API would (BR-INV-002).
-      await dialog.getByLabel('Cantidad').fill(String(before / 1000 + 1));
-      await dialog.getByLabel('Cantidad').blur();
-      await expect(dialog).toContainText('Supera la existencia disponible en el origen');
-      await dialog.getByLabel('Cantidad').fill('5');
+      await first.getByLabel('Cantidad').fill(String(before / 1000 + 1));
+      await first.getByLabel('Cantidad').blur();
+      await expect(first).toContainText('Supera la existencia disponible en el origen');
+      await first.getByLabel('Cantidad').fill('5');
       // The number comes from the API's answer, so `finally` can close the request whatever the screen shows.
       const created = page.waitForResponse(
         (response) => response.url().endsWith('/api/v1/stock-transfers') && response.request().method() === 'POST'
       );
-      await dialog.getByTestId('request-transfer').click();
+      await page.getByTestId('request-transfer').click();
       const answer = await created;
       if (answer.status() === 201) number = ((await answer.json()) as { number: string }).number;
       expect(answer.status()).toBe(201);
 
+      // The request opens the transfer's page (UC-INV-044): the number, its state and its one line.
       await expect(page.getByText(`Se solicitó el traslado ${number}.`)).toBeVisible();
+      await expect(page).toHaveURL(/\/inventario\/traslados\/[0-9a-f-]{36}$/);
+      await expect(page.getByTestId('transfer-status')).toHaveText('Pendiente');
+      await expect(page.getByTestId('transfer-line')).toHaveCount(1);
+      await page.goto(`/inventario/traslados?q=${number}`);
       const row = page.locator(`tr[data-number="${number}"]`);
       await expect(row.getByTestId('transfer-status')).toHaveText('Pendiente');
       await expect(row).toContainText('Compras Otra');
+    } finally {
+      if (number) await rejectIfPending(manager, number);
+    }
+  });
+
+  test('TC-INV-009-10 request with two lines on screen', async ({ page, browser }) => {
+    const manager = await personPage(browser, USERS.logistics2);
+    let number: string | null = null;
+    try {
+      await signIn(page, USERS.purchasing2);
+      await page.goto('/inventario/traslados/nuevo');
+      await choose(page, page.getByTestId('origin'), '0101 ASTRA Zona 12');
+      await choose(page, page.getByTestId('destination'), '0201 Escuintla');
+      for (const [index, code] of ['E2E-001', 'E2E-002'].entries()) {
+        if (index > 0) await page.getByTestId('add-line').click();
+        const line = page.getByTestId('transfer-form-line').nth(index);
+        await line.getByRole('combobox', { name: 'Producto' }).fill(code);
+        await page.getByRole('option').filter({ hasText: code }).click();
+        // The origin's stock per line (UC-INV-009 step 1).
+        await expect(line.getByTestId('line-available')).toContainText(/\d/);
+        await line.getByLabel('Cantidad').fill('1');
+      }
+      // A product once (BR-INV-043): the second line repeating the first is refused next to its field.
+      await page.getByTestId('add-line').click();
+      const third = page.getByTestId('transfer-form-line').nth(2);
+      await third.getByRole('combobox', { name: 'Producto' }).fill('E2E-001');
+      await page.getByRole('option').filter({ hasText: 'E2E-001' }).click();
+      await expect(third).toContainText('Este producto ya está en otra línea');
+      await third.getByTestId('remove-line').click();
+
+      const created = page.waitForResponse(
+        (response) => response.url().endsWith('/api/v1/stock-transfers') && response.request().method() === 'POST'
+      );
+      await page.getByTestId('request-transfer').click();
+      const answer = await created;
+      if (answer.status() === 201) number = ((await answer.json()) as { number: string }).number;
+      expect(answer.status()).toBe(201);
+
+      await expect(page.getByTestId('transfer-line')).toHaveCount(2);
+      await page.goto(`/inventario/traslados?q=${number}`);
+      await expect(page.locator(`tr[data-number="${number}"]`).getByTestId('more-lines')).toContainText('y 1 más');
     } finally {
       if (number) await rejectIfPending(manager, number);
     }
@@ -88,7 +133,7 @@ test.describe('UC-INV-009..011 Request, authorise and reject transfers', () => {
       const row = page.locator(`tr[data-number="${transfer.number}"]`);
       await row.getByTestId('approve').click();
       const dialog = page.locator('mat-dialog-container');
-      await expect(dialog).toContainText('Se moverá E2E-001 Café molido 400 g, cantidad 3 (unidad)');
+      await expect(dialog).toContainText('Se moverá E2E-001 Café molido 400 g: 3 unidad');
       await dialog.getByRole('button', { name: 'Autorizar' }).click();
       await expect(page.getByText(`Se autorizó el traslado ${transfer.number}.`)).toBeVisible();
       await expect(row.getByTestId('transfer-status')).toHaveText('Completado');
@@ -131,6 +176,29 @@ test.describe('UC-INV-009..011 Request, authorise and reject transfers', () => {
       await expect(closed.getByTestId('rejection-reason')).toHaveText('Escuintla ya recibió café esta semana.');
       await expect(closed.getByTestId('approve')).toHaveCount(0);
       await expect(closed.getByTestId('reject')).toHaveCount(0);
+    } finally {
+      await rejectIfPending(page, transfer.number);
+    }
+  });
+});
+
+test.describe('UC-INV-044 A transfer with its lines', () => {
+  test("TC-INV-044-01 the transfer's page on screen", async ({ page, browser }) => {
+    await signIn(page, USERS.logistics2);
+    const transfer = await requestTransfer(await personPage(browser, USERS.purchasing2), 'E2E-001', '0101', '0201', 2);
+    try {
+      await page.goto(`/inventario/traslados?q=${transfer.number}`);
+      await page.locator(`tr[data-number="${transfer.number}"]`).getByTestId('open-transfer').click();
+      await expect(page.getByRole('heading', { name: `Traslado ${transfer.number}`, level: 1 })).toBeVisible();
+      await expect(page.getByTestId('transfer-status')).toHaveText('Pendiente');
+      await expect(page.getByTestId('transfer-line')).toHaveCount(1);
+      await expect(page.getByTestId('transfer-line')).toContainText('E2E-001');
+      await expect(page.getByTestId('timeline')).toBeVisible();
+      // The manager did not request it: both actions; the way back is a named button.
+      await expect(page.getByTestId('approve').getByRole('button')).toBeEnabled();
+      await expect(page.getByTestId('reject').getByRole('button')).toBeEnabled();
+      await page.getByRole('button', { name: 'Volver a Traslados' }).click();
+      await expect(page).toHaveURL(/\/inventario\/traslados$/);
     } finally {
       await rejectIfPending(page, transfer.number);
     }
