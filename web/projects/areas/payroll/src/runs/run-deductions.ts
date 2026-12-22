@@ -244,10 +244,9 @@ export class RunDeductionsPanel {
   protected async reload(): Promise<void> {
     const run = this.run();
     try {
-      const [advances, stored] = await Promise.all([
-        firstValueFrom(this.api.listRunSalaryAdvances({ path: { id: run.id } })),
-        firstValueFrom(this.api.listRunDeductions({ path: { id: run.id } }))
-      ]);
+      // The rows first: an advance read after them can only be newer, and a save with the older row version is then refused (GEN-11).
+      const stored = await firstValueFrom(this.api.listRunDeductions({ path: { id: run.id } }));
+      const advances = await firstValueFrom(this.api.listRunSalaryAdvances({ path: { id: run.id } }));
       this.load.set({
         state: 'ready',
         advances: new Map(advances.items.map((item) => [item.employeeId, item])),

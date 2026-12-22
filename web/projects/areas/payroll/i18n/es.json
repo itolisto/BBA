@@ -2527,7 +2527,7 @@
       "changed": "Otra persona cambió estos datos mientras usted los editaba.",
       "unchanged": "Otra persona guardó mientras usted editaba; los datos que usted edita no cambiaron. Guarde de nuevo.",
       "unchangedPeriod": "Otra persona guardó otros datos de este período mientras usted editaba; los de este empleado no cambiaron. Guarde de nuevo.",
-      "unchangedRun": "Otra persona guardó otros datos de esta planilla mientras usted editaba; los de este empleado no cambiaron. Guarde de nuevo.",
+      "unchangedRun": "Los datos de la planilla cambiaron mientras usted editaba; los de este empleado no cambiaron. Guarde de nuevo.",
       "decide": "Otra persona cambió estos datos. Revíselos y decida de nuevo.",
       "decideSame": "Otra persona guardó cambios; los datos que se muestran aquí no cambiaron. Decida de nuevo.",
       "at": "Guardado el {{at}}.",
