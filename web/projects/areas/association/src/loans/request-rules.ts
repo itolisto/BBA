@@ -251,15 +251,6 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((parse(to) - parse(from)) / 86_400_000);
 }
 
-/** The text of one value of a history row's detail: codes, numbers, dates and amounts only (UC-ASO-043), shown as they are. */
-export function detailText(detail: unknown): string {
-  if (detail === null || typeof detail !== 'object') return '';
-  return Object.entries(detail as Record<string, unknown>)
-    .filter(([, value]) => value !== null && value !== undefined && typeof value !== 'object')
-    .map(([key, value]) => `${key}: ${String(value)}`)
-    .join(' · ');
-}
-
 /** What the "Cambiar condiciones" form holds, as the loan's own fields (UC-ASO-041). */
 export interface QuoteValues {
   readonly amount: number;

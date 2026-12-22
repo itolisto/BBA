@@ -27,9 +27,10 @@ import {
   dialogSize,
   formatInstant
 } from '@bba/ui';
+import { EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
-import { ACTIONS, actionText, recordText, severityTone } from './describe';
+import { ACTIONS, recordText, severityTone } from './describe';
 import { EventDialog, type RecordFilter } from './event-dialog';
 
 type Load =
@@ -90,6 +91,7 @@ export class AuditPage implements OnInit {
   private readonly auth = inject(AuthApi);
   private readonly dialog = inject(MatDialog);
   private readonly translate = inject(TranslateService);
+  private readonly events = inject(EventFormatter);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly files = inject(FileDownload);
@@ -111,7 +113,7 @@ export class AuditPage implements OnInit {
   }));
   protected readonly actionOptions: SelectOption[] = ACTIONS.map((value) => ({
     value,
-    label: this.translate.instant(actionText(value).key) as string
+    label: this.events.label(value).text
   })).sort((a, b) => a.label.localeCompare(b.label, 'es'));
   protected readonly formatInstant = formatInstant;
   protected readonly tone = severityTone;
@@ -182,9 +184,9 @@ export class AuditPage implements OnInit {
     }
   }
 
+  /** The action's Spanish name; a code the catalogue lacks shows as stored (the formatter never translates it). */
   protected actionLabel(action: string): string {
-    const text = actionText(action);
-    return this.translate.instant(text.key, text.params) as string;
+    return this.events.label(action).text;
   }
 
   protected recordLabel(event: AuditEventResponse): string {

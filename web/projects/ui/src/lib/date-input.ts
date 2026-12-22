@@ -9,7 +9,7 @@ import { MatInput } from '@angular/material/input';
 import { TranslatePipe } from '@ngx-translate/core';
 import { startWith, switchMap } from 'rxjs';
 import { parseDisplayDate, toIso } from './date-text';
-import type { FieldErrorText } from './field';
+import { type FieldErrorText, hasRequiredValidator } from './field';
 import { formatDate } from './format';
 
 let nextId = 0;
@@ -39,7 +39,12 @@ let nextId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>{{ label() }}</mat-label>
+      <mat-label
+        >{{ label() }}
+        @if (marked()) {
+          <span class="required-mark" aria-hidden="true">*</span>
+        }
+      </mat-label>
       <input
         matInput
         [id]="inputId"
@@ -47,6 +52,7 @@ let nextId = 0;
         inputmode="numeric"
         autocomplete="off"
         placeholder="DD/MM/AAAA"
+        [attr.aria-required]="marked() || null"
         [attr.name]="name()"
         [formControl]="text"
         [errorStateMatcher]="matcher"
@@ -85,6 +91,9 @@ let nextId = 0;
 })
 export class DateInputComponent implements DoCheck {
   readonly label = input.required<string>();
+  /** Marks the field required (the asterisk); a control with the `required` validator is marked without it. */
+  readonly required = input(false);
+  protected readonly marked = computed(() => this.required() || hasRequiredValidator(this.control()));
   /** ISO `YYYY-MM-DD`, or `''`. */
   readonly control = input.required<FormControl<string>>();
   readonly hint = input<string | null>(null);

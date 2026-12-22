@@ -1,28 +1,50 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild
+} from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonComponent } from './button';
+
+/** Which edges of a horizontally scrolling box have more to show: `start` once scrolled away from the start, `end` while the rest lies beyond the end. A sub-pixel remainder is none. */
+export function scrollEdges(scrollLeft: number, clientWidth: number, scrollWidth: number): { start: boolean; end: boolean } {
+  const room = scrollWidth - clientWidth;
+  if (room <= 1) return { start: false, end: false };
+  return { start: scrollLeft > 1, end: scrollLeft < room - 1 };
+}
 
 /**
  * A data table (components.md, "Data tables"): the `.data-table` styles in a wrapper that scrolls the table, never the page, a caption
  * for screen readers, sortable column headers (`th[bba-sort-header]`) and a previous/next pager. Rows and cells are the screen's own
  * `<thead>` and `<tbody>`, projected into the table. The sort is the API's wire form (`date`, `-date`); the screen keeps it in the URL
- * and reloads on `sortChange`, so sorting and paging always happen on the server.
+ * and reloads on `sortChange`, so sorting and paging always happen on the server. A table wider than its card scrolls inside its wrapper and
+ * draws a soft edge on the side that has more (UX audit, theme 8); `stickyFirstColumn` keeps the first column in view while the rest scrolls.
  */
 @Component({
   selector: 'bba-table',
   imports: [ButtonComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="table-wrap" [class.sticky-head]="stickyHead()">
-      <table class="data-table">
-        <caption class="sr-only">
-          {{
-            label()
-          }}
-        </caption>
-        <ng-content />
-      </table>
+    <div class="table-frame" [class.more-start]="edges().start" [class.more-end]="edges().end">
+      <div #wrap class="table-wrap" [class.sticky-head]="stickyHead()" [class.sticky-first]="stickyFirstColumn()" (scroll)="measure()">
+        <table class="data-table">
+          <caption class="sr-only">
+            {{
+              label()
+            }}
+          </caption>
+          <ng-content />
+        </table>
+      </div>
     </div>
     @if (paged()) {
       <nav class="pager" [attr.aria-label]="'ui.table.pages' | translate">
@@ -65,6 +87,8 @@ export class TableComponent {
   readonly sort = input<string | null>(null);
   /** A long table scrolls inside its wrapper and keeps its column headers in view (UC-REP-016's cells). */
   readonly stickyHead = input(false);
+  /** The first column (a document number, a name) stays at the start edge while the figures scroll. */
+  readonly stickyFirstColumn = input(false);
   /** Shows the pager when true. */
   readonly paged = input(false);
   readonly page = input(1);
@@ -72,6 +96,34 @@ export class TableComponent {
   /** The sort the user asked for: the same field again reverses the direction. */
   readonly sortChange = output<string>();
   readonly pageChange = output<number>();
+
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly wrap = viewChild<ElementRef<HTMLElement>>('wrap');
+  /** The sides of the wrapper that have more to scroll, for the edge cue. */
+  protected readonly edges = signal({ start: false, end: false });
+
+  constructor() {
+    afterNextRender(() => {
+      const box = this.wrap()?.nativeElement;
+      if (!box || typeof ResizeObserver === 'undefined') return;
+      // The table's own size changes with its rows and columns: the wrapper's width alone would miss a new row set.
+      const observer = new ResizeObserver(() => this.measure());
+      observer.observe(box);
+      const table = box.querySelector('table');
+      if (table) observer.observe(table);
+      this.destroyRef.onDestroy(() => observer.disconnect());
+      this.measure();
+    });
+  }
+
+  /** Reads the wrapper's scroll position and width, on scroll and on resize. */
+  protected measure(): void {
+    const box = this.wrap()?.nativeElement;
+    if (!box) return;
+    const next = scrollEdges(box.scrollLeft, box.clientWidth, box.scrollWidth);
+    const now = this.edges();
+    if (next.start !== now.start || next.end !== now.end) this.edges.set(next);
+  }
 
   /** Called by a sort header: ascending first, then descending. */
   toggle(field: string): void {

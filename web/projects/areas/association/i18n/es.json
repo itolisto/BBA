@@ -798,25 +798,6 @@
         "event": "Evento",
         "detail": "Detalle",
         "flagged": "Con alerta"
-      },
-      "event": {
-        "association_loan": {
-          "quote": "Cotización guardada",
-          "update": "Condiciones cambiadas",
-          "discard": "Cotización descartada",
-          "receive": "Solicitud recibida y analizada",
-          "approve": "Crédito aprobado",
-          "reject": "Crédito rechazado",
-          "promissory_issue": "Pagaré emitido",
-          "promissory_upload": "Pagaré firmado adjuntado",
-          "sign": "Firma de la liberación",
-          "release_reject": "Liberación rechazada",
-          "export": "Plan descargado"
-        },
-        "association_disbursement": {
-          "create": "Desembolso registrado",
-          "void": "Desembolso anulado"
-        }
       }
     },
     "documents": {

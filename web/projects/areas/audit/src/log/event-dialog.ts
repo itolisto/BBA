@@ -12,9 +12,10 @@ import {
   StatusTagComponent,
   formatInstant
 } from '@bba/ui';
+import { type ChangeRow, EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { actionText, changeRows, recordText, severityTone } from './describe';
+import { recordText, severityTone } from './describe';
 
 /** What the dialog answers: nothing, or the record whose history the auditor asked to see. */
 export interface RecordFilter {
@@ -79,9 +80,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <tbody>
                   @for (row of rows(); track row.field) {
                     <tr>
-                      <th scope="row" class="mono">{{ fieldLabel(row.field) | translate }}</th>
-                      <td class="mono value">{{ row.before }}</td>
-                      <td class="mono value">{{ row.after }}</td>
+                      <th scope="row" [class.mono]="!row.known">{{ row.label }}</th>
+                      <td class="value">{{ row.before }}</td>
+                      <td class="value">{{ row.after }}</td>
                     </tr>
                   }
                 </tbody>
@@ -125,22 +126,17 @@ export class EventDialog implements OnInit {
   protected readonly ref = inject<MatDialogRef<EventDialog, RecordFilter>>(MatDialogRef);
   private readonly api = inject(AudApi);
   private readonly translate = inject(TranslateService);
+  private readonly events = inject(EventFormatter);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly facts = signal<KeyValueItem[]>([]);
   protected readonly origin = signal<KeyValueItem[]>([]);
-  protected readonly rows = signal<{ field: string; before: string; after: string }[]>([]);
+  protected readonly rows = signal<ChangeRow[]>([]);
   protected readonly record = signal<RecordFilter | null>(null);
   protected readonly tone = severityTone;
 
   ngOnInit(): void {
     void this.reload();
-  }
-
-  /** A known field has a Spanish name; any other shows as stored. */
-  protected fieldLabel(field: string): string {
-    const key = `audit.field.${field}`;
-    return this.translate.instant(key) === key ? field : key;
   }
 
   protected async reload(): Promise<void> {
@@ -154,7 +150,7 @@ export class EventDialog implements OnInit {
           label: this.translate.instant('audit.columns.user') as string,
           value: event.actor.name ?? (this.translate.instant('audit.system') as string)
         },
-        { label: this.translate.instant('audit.columns.event') as string, value: t(actionText(event.action)) },
+        { label: this.translate.instant('audit.columns.event') as string, value: this.events.label(event.action).text },
         { label: this.translate.instant('audit.columns.record') as string, value: t(recordText(event.entityType, event.summary)) }
       ]);
       this.origin.set([
@@ -162,7 +158,8 @@ export class EventDialog implements OnInit {
         { label: this.translate.instant('audit.detail.userAgent') as string, value: event.userAgent ?? null },
         { label: this.translate.instant('audit.detail.trace') as string, value: event.traceId ?? null, mono: true }
       ]);
-      this.rows.set(changeRows(event.before, event.after));
+      // The audit log is the record of everything: a field the catalogue does not name shows as stored (`raw`), still with no id and no dump.
+      this.rows.set(this.events.change(event.before, event.after, { unknownFields: 'raw' }));
       this.record.set(event.entityId ? { entityType: event.entityType, entityId: event.entityId } : null);
       this.load.set({ state: 'ready', event });
     } catch (error) {

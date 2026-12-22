@@ -76,6 +76,14 @@ export type ButtonVariant = 'filled' | 'accent' | 'outlined' | 'text' | 'icon';
       --mat-button-outlined-outline-color: var(--danger);
       --mat-button-text-label-text-color: var(--danger);
     }
+    // A warn button that is not filled, in the navy header: the light red of the dark theme (ws-danger, 5.08:1 on the navy), since
+    // danger on the navy is 1.7:1 (UX audit, PARTNERS-10, SALES-17).
+    :host-context(.navy-workspace bba-page-header) button.warn.mat-mdc-outlined-button,
+    :host-context(.navy-workspace bba-page-header) button.warn.mat-mdc-button {
+      --mat-button-outlined-label-text-color: var(--ws-danger);
+      --mat-button-outlined-outline-color: var(--ws-danger);
+      --mat-button-text-label-text-color: var(--ws-danger);
+    }
     mat-progress-spinner {
       margin-inline-end: var(--space-2);
     }

@@ -1,17 +1,27 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { PageFrame } from '@bba/core';
+import { MatIcon } from '@angular/material/icon';
+import type { Origin } from './origin';
 
 /**
  * The page title (patterns.md, "Page anatomy"; V136's `.cabecera`): one h1 on a white card, an optional subtitle, key facts in
  * `[meta]` and at most one filled action in `[actions]`. Top-level pages have no back arrow and no breadcrumbs. Inside a frame that
  * shows the title (`PageFrame`, the boards' frame of ADR-0024) the header gives the frame its title and draws no h1 and no band:
- * only its subtitle, meta and actions, in a row.
+ * only its subtitle, meta and actions, in a row. `[back]` (an `Origin`, from `backTarget`, UX-2) adds one link row above the title,
+ * "Volver a <where the person came from>": a router link, never `history.back()`.
  */
 @Component({
   selector: 'bba-page-header',
+  imports: [RouterLink, MatIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.framed]': 'framed' },
   template: `
+    @if (back(); as back) {
+      <a class="back link" data-testid="page-back" [routerLink]="back.url">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ back.label }}
+      </a>
+    }
     <div class="heading">
       @if (!framed) {
         <h1 class="text-title">{{ title() }}</h1>
@@ -48,6 +58,30 @@ import { PageFrame } from '@bba/core';
     .actions {
       display: flex;
       gap: var(--space-2);
+    }
+    // The back link is a row of its own above the title: an origin label ("Volver al libro de ventas · diciembre 2026") is too long
+    // for the action slot.
+    .back {
+      flex: 1 1 100%;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      align-self: flex-start;
+      width: fit-content;
+      font-size: var(--font-size-small);
+    }
+    .back mat-icon {
+      font-size: var(--icon-md);
+      width: var(--icon-md);
+      height: var(--icon-md);
+    }
+    @media screen {
+      :host-context(.navy-workspace) .back {
+        color: var(--on-ws-header);
+        &:visited {
+          color: var(--on-ws-header);
+        }
+      }
     }
     // The navy workspace (ADR-0024, 1i): V231's flat navy header, white text; outlined actions in white on it, the filled one
     // orange (3:1 on the navy, its label dark). On screen only, as the card's band: paper prints no background.
@@ -98,6 +132,8 @@ import { PageFrame } from '@bba/core';
 export class PageHeaderComponent {
   readonly title = input.required<string>();
   readonly subtitle = input<string | null>(null);
+  /** The link back (UX-2): `backTarget(router, { url, label })` on a nested page; none on a top-level one. */
+  readonly back = input<Origin | null>(null);
 
   private readonly frame = inject(PageFrame, { optional: true });
   protected readonly framed = this.frame !== null;

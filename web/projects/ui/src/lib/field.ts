@@ -1,12 +1,16 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, input } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { type AbstractControl, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatError, MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { TranslatePipe } from '@ngx-translate/core';
 import { startWith, switchMap } from 'rxjs';
+import { InfoTipComponent } from './info-tip';
 
 let nextId = 0;
+
+/** Whether a control carries the `required` validator (the rule Material's own asterisk follows). */
+export const hasRequiredValidator = (control: AbstractControl | null | undefined): boolean => !!control?.hasValidator(Validators.required);
 
 /** The text of a field error: a translation key and its interpolation values. */
 export interface FieldErrorText {
@@ -21,11 +25,16 @@ export interface FieldErrorText {
  */
 @Component({
   selector: 'bba-field',
-  imports: [ReactiveFormsModule, MatFormField, MatLabel, MatInput, MatHint, MatError, TranslatePipe],
+  imports: [ReactiveFormsModule, MatFormField, MatLabel, MatInput, MatHint, MatError, MatSuffix, InfoTipComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>{{ label() }}</mat-label>
+      <mat-label
+        >{{ label() }}
+        @if (marked()) {
+          <span class="required-mark" aria-hidden="true">*</span>
+        }
+      </mat-label>
       @if (multiline()) {
         <textarea
           matInput
@@ -34,6 +43,7 @@ export interface FieldErrorText {
           [rows]="rows()"
           [attr.maxlength]="maxLength()"
           [attr.name]="name()"
+          [attr.aria-required]="marked() || null"
         ></textarea>
       } @else {
         <input
@@ -44,7 +54,11 @@ export interface FieldErrorText {
           [attr.autocomplete]="autocomplete()"
           [attr.inputmode]="inputMode()"
           [attr.name]="name()"
+          [attr.aria-required]="marked() || null"
         />
+      }
+      @if (infoTip(); as tip) {
+        <bba-info-tip matSuffix [text]="tip" [topic]="label()" />
       }
       @if (hint()) {
         <mat-hint>{{ hint() }}</mat-hint>
@@ -75,6 +89,14 @@ export class FieldComponent {
   readonly rows = input(3);
   readonly maxLength = input<number | null>(null);
   readonly hint = input<string | null>(null);
+  /**
+   * Marks the field required (the asterisk) although its control has no `required` validator: a rule that lives elsewhere (a date
+   * range, a field required in one mode). A control with the validator is marked by Material itself, so it is never marked twice.
+   */
+  readonly required = input(false);
+  /** An ⓘ at the field's end explaining it: a translation key (components.md, "Help"). */
+  readonly infoTip = input<string | null>(null);
+  protected readonly marked = computed(() => this.required() && !hasRequiredValidator(this.control()));
   /** Focus the input when the field first renders (the first field of a screen whose only task is this form). */
   readonly autofocus = input(false);
   protected readonly inputId = `bba-field-${nextId++}`;

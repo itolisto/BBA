@@ -3,7 +3,6 @@ import {
   type QuoteValues,
   canonicalTerms,
   daysBetween,
-  detailText,
   documentKindOf,
   documentMatchesLoan,
   freeSeats,
@@ -193,11 +192,6 @@ describe('small helpers', () => {
   it('counts whole days between two dates', () => {
     expect(daysBetween('2027-01-01', '2027-01-31')).toBe(30);
     expect(daysBetween('2027-06-01', '2027-07-14')).toBe(43);
-  });
-
-  it('shows a detail’s scalar values and leaves nested ones out', () => {
-    expect(detailText({ folio: 'SC-2026-000001', amount: 100, nested: { a: 1 }, none: null })).toBe('folio: SC-2026-000001 · amount: 100');
-    expect(detailText(null)).toBe('');
   });
 });
 
