@@ -96,6 +96,10 @@ type Panel =
           >
             <mat-icon class="icon" aria-hidden="true">{{ group.icon }}</mat-icon>
             <span class="title">{{ group.label | translate }}</span>
+            @if (badgeOf(group); as waiting) {
+              <span class="badge" data-testid="group-badge" aria-hidden="true">{{ shown(waiting) }}</span>
+              <span class="sr-only">{{ 'ui.sidenav.waiting' | translate: { count: waiting } }}</span>
+            }
             @if (current()?.group === group.id) {
               <span class="mark" aria-hidden="true"></span>
               <span class="sr-only">{{ 'ui.sidenav.currentGroup' | translate }}</span>
@@ -204,6 +208,10 @@ type Panel =
         >
           <mat-icon aria-hidden="true" [class.icon-filled]="isActive(group, entry)">{{ entry.icon }}</mat-icon>
           <span class="label">{{ entry.label | translate }}</span>
+          @if (entry.badge) {
+            <span class="badge" data-testid="menu-badge" aria-hidden="true">{{ shown(entry.badge) }}</span>
+            <span class="sr-only">{{ 'ui.sidenav.waiting' | translate: { count: entry.badge } }}</span>
+          }
         </a>
       } @else {
         <a class="item soon" role="link" aria-disabled="true" [attr.data-soon]="entry.id">
@@ -392,6 +400,21 @@ type Panel =
     .chevron {
       flex: none;
       color: var(--nav-text-muted);
+    }
+    // A count of work waiting (UX-4): a light pill with the rail's own navy for its figure, 12:1 in both themes; the figure is
+    // hidden from a screen reader, which hears the sentence beside it.
+    .badge {
+      flex: none;
+      min-width: var(--space-5);
+      box-sizing: border-box;
+      padding: 0 var(--space-2);
+      background: var(--nav-panel-heading);
+      border-radius: var(--radius-full);
+      color: var(--nav-bg);
+      font-size: var(--font-size-caption);
+      font-weight: var(--font-weight-bold);
+      line-height: var(--space-5);
+      text-align: center;
     }
     // The panel (ADR-0028): beside the rail, over the page, full height, V270's width and its shadow.
     .panel,
@@ -675,6 +698,16 @@ export class SidenavComponent {
       current = next;
       this.close(true);
     });
+  }
+
+  /** The work waiting behind a group: the sum of its entries' counts (UX-4), shown on the header, since the entries sit in the closed panel. */
+  protected badgeOf(group: RailGroup): number {
+    return flatEntries(group).reduce((sum, entry) => sum + (entry.kind === 'link' ? (entry.badge ?? 0) : 0), 0);
+  }
+
+  /** A count as it is drawn: up to 99, then "99+". */
+  protected shown(count: number): string {
+    return count > 99 ? '99+' : String(count);
   }
 
   protected toggle(group: RailGroup): void {

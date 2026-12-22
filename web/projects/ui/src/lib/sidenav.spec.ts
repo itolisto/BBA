@@ -187,3 +187,24 @@ describe('bba-sidenav: the search finds an entry by its label or by a keyword (U
     expect(await search('kardex')).toEqual([]);
   });
 });
+
+describe('bba-sidenav: the count of work waiting (UX-4)', () => {
+  it('shows it on the group header, summed, and on the entry; nothing for an entry with none', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', component: BlankPage }]), provideTranslateService()] });
+    const fixture = TestBed.createComponent(SidenavComponent);
+    fixture.componentRef.setInput('company', 'Empresa');
+    fixture.componentRef.setInput('groups', [
+      group('dashboards', [{ ...link('pending', '/por-atender'), badge: 120 }, link('home', '/tableros/inicio-ejecutivo')]),
+      group('sales', [link('invoices', '/ventas')])
+    ]);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const badges = Array.from(root.querySelectorAll('[data-testid="group-badge"]'));
+    expect(badges.map((badge) => badge.textContent?.trim())).toEqual(['99+']);
+    root.querySelector<HTMLElement>('[data-group="dashboards"] [data-group-head]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector('[data-menu="pending"] [data-testid="menu-badge"]')?.textContent?.trim()).toBe('99+');
+    expect(root.querySelector('[data-menu="home"] [data-testid="menu-badge"]')).toBeNull();
+  });
+});
