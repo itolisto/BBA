@@ -15,7 +15,7 @@
 
 **Rules:** BR-PAY-053, BR-PAY-044, BR-PAY-042, BR-PAY-020, BR-APR-001, BR-NUM-002, BR-NUM-004, BR-TRE-018
 
-**Revision UX-17 (designed 2026-12-21; BR-NUM-004; not built, **blocked on open conflict #63**):** a salary advance (kind `SUELDO`) is an employee's advance and takes its number from `AEM`, `AEM-YYYY-NNNNNN` (step 6 takes the `AEM` and `PAG` numbers); `ANT` stays the supplier's and the import's. TC-PAY-071-01 and -13 read the new prefix at the build. Provisional: placing `SUELDO` with the employees' kind is Claude's recommendation (user pre-authorised 2026-12-21).
+**Revision UX-17 (designed 2026-12-21; BR-NUM-004; not built; the split is the user's answer, BR-NUM-004 Confirmed):** a salary advance (kind `SUELDO`) is an employee's advance and takes its number from `AEM`, `AEM-YYYY-NNNNNN` (step 6 takes the `AEM` and `PAG` numbers); `ANT` stays the supplier's and the import's. TC-PAY-071-01 and -13 read the new prefix at the build. Provisional: placing `SUELDO` with the employees' kind is Claude's recommendation (user pre-authorised 2026-12-21).
 
 
 **Prototype:** V338 `salaryAdvance`, `salaryInputs`, `salaryCheck` (ASTRA338 L27738-27789), the note of the form (L27811) and its return to the batches (L28066).

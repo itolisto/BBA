@@ -13,11 +13,11 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-NUM-001, BR-NUM-002, BR-NUM-003, BR-NUM-004, BR-APR-005
+**Rules:** BR-NUM-001, BR-NUM-002, BR-NUM-004, BR-APR-005
 
 **Prototype:** `correlativo()` L705-707 keeps the counters in memory and shows them nowhere. Deliberate differences: the list exists, it is per year, and it only reads.
 
-**Revision UX-15, UX-17 (designed 2026-12-21; the user's decisions UX-15 and UX-17; BR-NUM-003, BR-NUM-004; not built, **blocked on open conflicts #63 and #64** with BR-NUM-002 (Confirmed; not edited): build only after the user confirms BR-NUM-003 and BR-NUM-004; provisional where noted, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers the series' effective `prefix` (the type's code when the company set none, BR-NUM-003), its `startNumber` (1 when none), the `nextNumber` the series will give, `given` (how many numbers it has given: 0 before the first, else `lastValue` minus `startNumber` plus 1) and `settable` (true while no number of the type and year has been given, so UC-NUM-002 may set it). `lastNumber` is the last number given with the prefix it was given under. The catalogue gains the type `AEM`, "Anticipo a empleado" (BR-NUM-004; 37 types), and `ANT` reads "Anticipo a proveedor o de importación". The web groups the rows by module with a search box (the review's ORG-02, **provisional**: Claude's recommendation; the link of "Último número" to its document is not designed, the list carries no document id), and offers "Configurar" (UC-NUM-002) on a `settable` row of a year not yet started.
+**Revision UX-17, ORG-02 (designed 2026-12-21; BR-NUM-004; not built; provisional where noted, Claude's recommendation, user pre-authorised 2026-12-21):** the page stays read-only (the user withdrew UX-15, conflict #64: no prefix or start number is set). The catalogue gains the type `AEM`, "Anticipo a empleado" (BR-NUM-004, Confirmed by the user's UX-17 answer; 37 types), and `ANT` reads "Anticipo a proveedor o de importación". The API is unchanged but for that type: it still sends type codes, not names. The web (the review's ORG-02, provisional) groups the rows by module, adds a search box, and shows each type's Spanish name beside its code (the names live in the web's translations, as every text does); the same names are what the web reuses as tips wherever a prefix appears (the review's LED-03: the journal, reports and lists). The link of "Último número" to its document is not designed (the list carries no document id).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -62,8 +62,9 @@
 ```json
 {
   "items": [
-    { "type": "AJ", "year": 2026, "prefix": "AJ", "startNumber": 1, "lastValue": 0, "lastNumber": null,
-      "nextNumber": "AJ-2026-000001", "given": 0, "settable": true },
+    { "type": "AJ", "year": 2026, "lastValue": 0, "lastNumber": null },
+    { "type": "AP", "year": 2026, "lastValue": 1, "lastNumber": "AP-2026-000001" },
+    { "type": "DI", "year": 2026, "lastValue": 418, "lastNumber": "DI-2026-000418" },
     { "type": "AP", "year": 2026, "prefix": "AP", "startNumber": 1, "lastValue": 1, "lastNumber": "AP-2026-000001",
       "nextNumber": "AP-2026-000002", "given": 1, "settable": false },
     { "type": "OC", "year": 2027, "prefix": "ORD", "startNumber": 5000, "lastValue": 0, "lastNumber": null,
@@ -86,8 +87,7 @@
 | TC-NUM-001-05 | Invalid parameters | none | `year=abc`; `year=1999`; `sort=type` | `400 QUERY_PARAM_INVALID` | `params.param` names the parameter | api |
 | TC-NUM-001-06 | No permission | User without `numbering.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `numbering.read` | api |
 | TC-NUM-001-07 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B | Only B's counters | A's values do not show | api |
-| TC-NUM-001-08 | Prefix, start number and what can still be set (revision UX-15) | `OC` set to ORD from 5000 for 2027 (UC-NUM-002); an order numbered in 2026 | `GET ?year=2027`, then `?year=2026` | `200` each | 2027: OC `prefix` `ORD`, `startNumber` 5000, `nextNumber` `ORD-2027-005000`, `given` 0, `settable` true; 2026: OC `settable` false, `given` 1; every type without a setting shows its code as `prefix` and 1 | api (designed UX-15 and UX-17, not built) |
+| TC-NUM-001-08 | Grouped, searchable, named (revision ORG-02) | The administrator | Open "Series de numeración"; search "anticipo" | The rows grouped by module, each with its Spanish name beside its code | The search keeps `ANT` and `AEM` | e2e (designed ORG-02, not built) |
 | TC-NUM-001-09 | The new type (revision UX-17) | An employee's advance and a supplier's advance recorded | `GET` | The two series | `AEM` `lastNumber` `AEM-<year>-000001` and `ANT` `ANT-<year>-000001`; each counts its own | api (designed UX-15 and UX-17, not built) |
-| TC-NUM-001-10 | The list on screen with a setting (revision UX-15) | The administrator, 2027 configured | Open the series, pick 2027 | The OC row shows ORD and its next number; a started series offers no "Configurar" | | e2e (designed UX-15, not built) |
 
 ---

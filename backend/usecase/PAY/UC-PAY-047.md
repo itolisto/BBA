@@ -15,7 +15,7 @@
 
 **Rules:** BR-PAY-045, BR-PAY-044, BR-NUM-002, BR-NUM-004
 
-**Revision UX-17 (designed 2026-12-21; the user's decision UX-17; BR-NUM-004; not built, **blocked on open conflict #63** (BR-NUM-002 Confirmed: build only after the user confirms BR-NUM-004); provisional on the placing of kinds, Claude's recommendation, user pre-authorised 2026-12-21):** the advance takes its number from the series `AEM` ("Anticipo a empleado"), `AEM-YYYY-NNNNNN`, not from `ANT` (a supplier's or an import's advance, UC-PAY-029). The step that takes the number names `AEM`; the year, the lock order and the flow do not change. An advance already numbered `ANT-…` keeps its number. A test case is added at the build: TC-PAY-047-03 (api (designed UX-17, not built)): an employee's advance recorded; its number is `AEM-<year>-000001`, a supplier's the next `ANT-<year>-…`, each counter its own.
+**Revision UX-17 (designed 2026-12-21; the user's decision UX-17; BR-NUM-004; not built; the split itself is the user's answer (BR-NUM-004 Confirmed, conflict #63 closed, 2026-12-21); provisional on the placing of kinds, Claude's recommendation, user pre-authorised 2026-12-21):** the advance takes its number from the series `AEM` ("Anticipo a empleado"), `AEM-YYYY-NNNNNN`, not from `ANT` (a supplier's or an import's advance, UC-PAY-029). The step that takes the number names `AEM`; the year, the lock order and the flow do not change. An advance already numbered `ANT-…` keeps its number. A test case is added at the build: TC-PAY-047-03 (api (designed UX-17, not built)): an employee's advance recorded; its number is `AEM-<year>-000001`, a supplier's the next `ANT-<year>-…`, each counter its own.
 
 
 **Counts:** none.
