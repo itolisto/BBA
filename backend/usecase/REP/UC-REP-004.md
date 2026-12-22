@@ -74,6 +74,13 @@
 
 **Prototype:** none (no pending-work item on any screen; checked again for the two lines of slice 12c, 2026-12-07: V136's "Inicio", `homeExecutive` L6016-6038, counts neither invoices waiting for an authorisation nor revised orders). The Panel's "Alertas de stock" (`alertasStock` L1296-1303) is its nearest element (parity table "Panel de Control").
 
+**Revision UX-4, UX-38, SHELL-10 (designed 2026-12-21; the user's decisions UX-4, "Por atender when something waits, and a total count badge on Por atender in the rail" and UX-38, "keep its entry; its count shows in Por atender"; not built; provisional on the total's definition, the read policy and `oldest`, Claude's recommendation, user pre-authorised 2026-12-21):**
+
+- **`total`.** The answer also carries `total`: the sum of the `count` of every line that is **work to decide or do** (a document waiting for the person); it leaves out the alert lines `DTE_ALERTS`, `LOW_STOCK` and `SALE_FEL_REJECTED`, which are windows of warnings, not decisions. `PAYROLL_HELD_CASE` (UX-38) and the other payroll and association lines count. The web shows `total` as the badge of the "Por atender" entry **and of the "Dashboards" group header** in the rail (the entry sits in a closed side panel, ADR-0028), hidden at 0, "99+" above 99, and lands a user on "Por atender" after sign-in when `total` is above 0 (the splash otherwise; amends ADR-0024). The badge's number is the server's `total`; the web never re-adds.
+- **When it is read.** The shell reads this endpoint (not the page alone) after sign-in and then at most once a minute while the tab is visible and on each return to it, through the `reporting` client loaded on demand (the shell's initial bundle may import `AuthApi` only, `web/CLAUDE.md`). The justification of the `COUNT`s changes from "read when the home page opens" to "read at most once a minute per open session": each count stays a bounded set under the person's permissions (BR-REP-009), and the build measures the whole read at the volume tests; if it exceeds the budget the badge reads a cached `total` per user for 60 seconds (a stored counter is not designed: every count is per person).
+- **`oldest`.** Each line also carries `oldest`, the date the oldest counted item has waited since (the submission date of its round, or the document's own date where it has no round), `null` on a line with no waiting item (`PERIOD_CLOSE_DUE`, `DTE_ALERTS`, `LOW_STOCK`) and where the count is 0. The page shows "más antiguo: DD/MM/AAAA" under the count (the review's SHELL-10). It rides the query that counts, as a `min` over the same rows.
+- **`PAYROLL_HELD_CASE` and the menu.** The line exists (UC-REP-004's table); "Casos retenidos" also gets its own menu entry under Nóminas (a web decision, UX-38), and the line's link opens it.
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -99,16 +106,17 @@
 `GET /api/v1/reports/pending`: `@AuthenticatedOnly`, synchronous, read-only.
 
 - **Parameters:** none. **Not paginated:** at most 19 lines (18 before slice 18c, 16 before slice 13a). **Sort:** fixed, the order of "The lines". No `If-Match`, no `Idempotency-Key`.
-- **Line:** `{ kind, count, waiting, since, batches }`. `waiting` is set on the approval lines and `CASH_CLOSE_REVIEW`, else `null`. `since` (a date) is set on `SALE_FEL_REJECTED` (the first day of its 30 days) and on `DTE_ALERTS` (the first day of its 90 days), else `null`. `batches` is set on `DTE_ALERTS`: `[{ id, importedAt, dateFrom, dateTo, alerts }]`, else `null`. The web builds each link from `kind` and these fields; the API sends no route and no text.
+- **Line:** `{ kind, count, waiting, since, oldest, batches }` (`oldest` since revision UX-4, above). `waiting` is set on the approval lines and `CASH_CLOSE_REVIEW`, else `null`. `since` (a date) is set on `SALE_FEL_REJECTED` (the first day of its 30 days) and on `DTE_ALERTS` (the first day of its 90 days), else `null`. `batches` is set on `DTE_ALERTS`: `[{ id, importedAt, dateFrom, dateTo, alerts }]`, else `null`. The web builds each link from `kind` and these fields; the API sends no route and no text.
 - **Counts:** `COUNT`, justified (`db/CLAUDE.md`, "Counters", rule 2): per person (segregation and permissions decide what counts), over bounded sets ("Entities", "Counts"), read when the home page opens.
 
 **Sample Response** `200`, for a user with `supplier.review` and `sale.create`
 
 ```json
-{ "lines": [
-    { "kind": "SUPPLIER_VALIDATION", "count": 2, "waiting": 3, "since": null, "batches": null },
-    { "kind": "SALE_FEL_PENDING", "count": 1, "waiting": null, "since": null, "batches": null },
-    { "kind": "SALE_FEL_REJECTED", "count": 0, "waiting": null, "since": "2026-10-31", "batches": null } ] }
+{ "total": 3,
+  "lines": [
+    { "kind": "SUPPLIER_VALIDATION", "count": 2, "waiting": 3, "since": null, "oldest": "2026-12-14", "batches": null },
+    { "kind": "SALE_FEL_PENDING", "count": 1, "waiting": null, "since": null, "oldest": "2026-12-21", "batches": null },
+    { "kind": "SALE_FEL_REJECTED", "count": 0, "waiting": null, "since": "2026-10-31", "oldest": null, "batches": null } ] }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `QUERY_PARAM_INVALID` (400).
@@ -151,5 +159,8 @@ The api tests live in `reporting`. They create the documents through their modul
 | TC-REP-004-30 | Exceptions to decide (BR-ASO-016, BR-ASO-028, BR-APR-007) | A `PENDIENTE` exception of a loan `VIGENTE` requested by O; the limit 0, then Q100,000.00; callers with `association_exception.approve`, `approve_unlimited`, and O | `exceptionsToDecide` (`ASOC_EXCEPTION_APPROVAL`) | Counts | With the limit 0 (the Junta's route) 0 of 1 for the Gerencia's code, 1 of 1 for `approve_unlimited`, 0 of 1 for O; with the limit above the loan the Gerencia's code counts it; with the loan's counter past its instalment (set as the owner: no endpoint pays it while the exception is open) the exception is for one already taken and counts in neither figure | api |
 | TC-REP-004-31 | A credit to decide counts for the Gerencia and opens the approvals page (T-ASOC S5, on screen) | A credit `EN_APROBACION` under the limit; the Gerencia's approver | Open "Por atender"; follow the line | Screen | The line `ASOC_CREDIT_APPROVAL` counts one more, no release line shows for that approver (no seat code), while the lot-cancellation and exception lines do (its codes), and the link opens "Autorizaciones de crédito" narrowed to the credits the person may decide, with the row (`reporting.home.spec.ts`) | e2e |
 | TC-REP-004-32 | No association line for no code, or for read codes alone | Credit, release and lot-cancellation rounds open in the company; a user with no code, one with codes of other modules, one with `association_loan.read`, `association_lot.read`, `association_disbursement.read`, `association_member.read` and `association_member.bank_read` only, and a holder of `association_lot.approve` | `GET` as each | `200` | No `ASOC_` line for the first three; for the holder of `association_lot.approve` and `association_lot.read` only `ASOC_LOT_CANCEL_APPROVAL`, counting the cancellation another person requested | api |
+| TC-REP-004-33 | The total (revision UX-4) | A holder of `supplier.review` with two supplier rounds to validate, one held payroll case to release, a `DTE_ALERTS` count of 4 and a `LOW_STOCK` count of 2 | `GET /reports/pending` | `200` | `total` 3: the two rounds and the held case; the alert lines are in `lines` but not in `total`; a user with nothing waiting: `total` 0 | api (designed UX-4, not built) |
+| TC-REP-004-34 | `oldest` (revision SHELL-10) | Two supplier rounds submitted on 14 and 18 December | `GET` | `200` | `oldest` `2026-12-14` on `SUPPLIER_VALIDATION`; `null` on `PERIOD_CLOSE_DUE` and the alerts and on any line of count 0 | api (designed UX-4, not built) |
+| TC-REP-004-35 | The badge in the rail (revision UX-4) | The reviewer of TC-REP-004-33 | Sign in; open another page; approve one round | The landing is "Por atender"; the badge on its entry and on the Dashboards group reads 3, then 2 within the minute | A user with nothing waiting lands on the splash and sees no badge | e2e (designed UX-4, not built) |
 
 ---
