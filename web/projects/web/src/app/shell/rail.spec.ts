@@ -102,11 +102,25 @@ describe('buildRail', () => {
     expect(treasury[treasury.length - 1]).toBe('cheque-book');
   });
 
-  it('lists a book in both groups it belongs to, as V231 does', () => {
+  it('lists a book in both groups it belongs to, as V231 does, and a statement only in Reportería (UX-10)', () => {
     const rail = buildRail(MENU, () => true, true);
-    for (const id of ['journal-book', 'general-ledger', 'balance-sheet', 'income-statement', 'trial-balance']) {
-      expect(rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id)).toEqual(['finance', 'reports']);
+    const groupsOf = (id: string) => rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id);
+    for (const id of ['journal-book', 'general-ledger']) expect(groupsOf(id)).toEqual(['finance', 'reports']);
+    for (const id of ['balance-sheet', 'income-statement', 'trial-balance', 'equity-changes', 'cash-flow-statement']) {
+      expect(groupsOf(id)).toEqual(['reports']);
     }
+  });
+
+  it('moves the entries of UX-16, UX-23 and UX-27 to their groups', () => {
+    const rail = buildRail(MENU, () => true, true);
+    const groupsOf = (id: string) => rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id);
+    expect(groupsOf('received-dtes')).toEqual(['purchases']);
+    expect(groupsOf('dte-item-map')).toEqual(['purchases']);
+    expect(groupsOf('segment-discounts')).toEqual(['pricing']);
+    expect(groupsOf('cash-terminals')).toEqual(['settings']);
+    expect(groupsOf('system-accounts')).toEqual(['settings']);
+    expect(groupsOf('credit-debit-notes')).toEqual(['receivables']);
+    expect(groupsOf('customer-notes')).toEqual(['receivables']);
   });
 });
 
@@ -146,9 +160,9 @@ describe('the rail catalogue against the real menu', () => {
       'receivables',
       'payroll-deductions',
       'customer-approvals',
-      'segment-discounts',
       'receipts',
-      'customer-notes'
+      'customer-notes',
+      'credit-debit-notes'
     ]);
     expect(ids(rail, 'sales')).not.toContain('customers');
     expect(ids(rail, 'payables')[0]).toBe('suppliers');
@@ -353,25 +367,29 @@ describe('the rail catalogue against the real menu', () => {
   });
 
   it('shows the pricing group only to a user who sees costs, each entry with its own codes (ADR-0024 1h)', () => {
-    // A reader of products without their cost sees no pricing group at all, greyed entries included.
-    expect(ids(buildRail(MENU, only('product.read'), true), 'pricing')).toEqual([]);
+    // A reader of products without their cost sees none of the cost screens, greyed entries included; since UX-27 the group still
+    // holds "Descuentos por segmento", which `product.read` opens (moved here from Cuentas por cobrar).
+    expect(ids(buildRail(MENU, only('product.read'), true), 'pricing')).toEqual(['segment-discounts']);
     expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read'), true), 'pricing')).toEqual([
       'price-integration',
       'price-history',
-      'price-lists'
+      'price-lists',
+      'segment-discounts'
     ]);
     // T-PRICE: "Modificar precios" needs `sale_price.update` too, and "Rentabilidad ABC" (`price-margins`) `report.read`.
     expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read', 'sale_price.update'), true), 'pricing')).toEqual([
       'price-batch',
       'price-integration',
       'price-history',
-      'price-lists'
+      'price-lists',
+      'segment-discounts'
     ]);
     expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read', 'report.read'), true), 'pricing')).toEqual([
       'price-integration',
       'price-history',
       'price-lists',
-      'price-margins'
+      'price-margins',
+      'segment-discounts'
     ]);
   });
 

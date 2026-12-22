@@ -21,11 +21,12 @@ export const SALES_MENU: MenuGroup = {
       icon: 'request_quote',
       route: '/ventas/notas-de-cargo-y-abono',
       permission: 'receipt.read',
-      // Slice 15c (UC-SAL-027..033): V231 has no slot for it; after the receipts in "Cuentas por cobrar".
+      // Slice 15c (UC-SAL-027..033): V231 has no slot for it; after the receipts in "Cuentas por cobrar" (the rail's catalogue places it).
       group: 'receivables'
     },
     {
-      // Slice 15d (UC-SAL-034..041): the rail's "Próximamente" entry of this id becomes this one; no shell edit.
+      // Slice 15d (UC-SAL-034..041): the rail's "Próximamente" entry of this id becomes this one; no shell edit. UX-25: the rail lists
+      // it in Cuentas por cobrar, beside "Notas de cargo y abono".
       id: 'credit-debit-notes',
       label: 'sales.menu.creditDebitNotes',
       icon: 'swap_horiz',
@@ -54,8 +55,9 @@ export const SALES_MENU: MenuGroup = {
       icon: 'point_of_sale',
       route: '/ventas/caja/terminales',
       permission: 'cash.configure',
-      // Slice 15b (D8, UC-POS-012..014): V231 has no slot for it; after the sessions in Ventas.
-      group: 'sales'
+      // Slice 15b (D8, UC-POS-012..014): V231 has no slot for it. UX-23: the rail lists it in Configuración ("Cajas", the catalogue
+      // the sessions open on), with the other setup screens.
+      group: 'settings'
     },
     {
       id: 'cash-shortages',

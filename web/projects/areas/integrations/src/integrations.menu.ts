@@ -26,7 +26,8 @@ export const INTEGRATIONS_MENU: MenuGroup = {
       route: '/integraciones/equivalencias',
       permission: 'dte_import.read',
       alsoRequires: ['product.read'],
-      group: 'finance'
+      // UX-27: the rail lists it in Compras, after the received DTEs it prefills.
+      group: 'purchases'
     }
   ]
 };

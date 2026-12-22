@@ -110,20 +110,15 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'finance',
     label: 'web.menu.group.finance',
     icon: 'bar_chart',
+    // UX-10: the financial statements live in Reportería; Finanzas keeps the operational screens (the two books stay in both, as in
+    // V231). UX-27: the received-DTE inbox and the equivalences moved to Compras.
     entries: [
-      'received-dtes',
-      // Slice 17-rest (UC-INT-013): the supplier's item equivalences, beside the DTEs they prefill.
-      'dte-item-map',
       // Slice 14f stage 4 (UC-REP-026): the IVA withheld from the company, the 14f list's "Contabilidad > Impuestos".
       'vat-withheld',
       'fx-rates',
       'new-entry',
       'journal-book',
       'general-ledger',
-      'balance-sheet',
-      'income-statement',
-      'trial-balance',
-      'equity-changes',
       'chart-of-accounts',
       'dimensions',
       'periods',
@@ -179,35 +174,35 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'purchases',
     label: 'web.menu.group.purchases',
     icon: 'shopping_cart',
-    // Slice 17-rest's two purchase reports close the group, after the documents.
-    entries: ['purchase-orders', 'imports', 'purchase-history', 'supplier-invoices', 'replenishment', 'purchases-by-supplier']
+    // Slice 17-rest's two purchase reports close the group, after the documents. UX-27: the received-DTE inbox and, slice 17-rest
+    // (UC-INT-013), the supplier's item equivalences beside the DTEs they prefill, follow the supplier invoices they feed.
+    entries: [
+      'purchase-orders',
+      'imports',
+      'purchase-history',
+      'supplier-invoices',
+      'received-dtes',
+      'dte-item-map',
+      'replenishment',
+      'purchases-by-supplier'
+    ]
   },
   {
     id: 'sales',
     label: 'web.menu.group.sales',
     icon: 'receipt_long',
-    // Ours, after the till: 15b's terminals and shortages, 12d's price changes and 21a's batch billing. 20f's payroll instalments
-    // name this group in their own entry and follow them (T-AR's A3 removes them).
-    entries: [
-      'sale-invoices',
-      'counter',
-      'quotes',
-      'credit-debit-notes',
-      'cash-desk',
-      'cash-sessions',
-      'cash-terminals',
-      'cash-shortages',
-      'price-changes',
-      'batch-billing'
-    ]
+    // Ours, after the till: 15b's shortages, 12d's price changes and 21a's batch billing. UX-23: the register catalogue "Cajas" moved to
+    // Configuración and UX-25: the fiscal notes to Cuentas por cobrar, beside the internal ones.
+    entries: ['sale-invoices', 'counter', 'quotes', 'cash-desk', 'cash-sessions', 'cash-shortages', 'price-changes', 'batch-billing']
   },
   {
     id: 'receivables',
     label: 'web.menu.group.receivables',
     icon: 'paid',
     // V270's "Descuentos por planilla" is third (T-AR); slice 15c's `customer-notes` ("Notas de cargo y abono", UC-SAL-027..033)
-    // has no V270 slot: it follows the receipts it corrects.
-    entries: ['customers', 'receivables', 'payroll-deductions', 'customer-approvals', 'segment-discounts', 'receipts', 'customer-notes']
+    // has no V270 slot: it follows the receipts it corrects. UX-25: the fiscal "Notas de crédito y débito" (slice 15d) sit beside it,
+    // each lead pointing to the other; UX-27: "Descuentos por segmento" moved to Fijación de precios.
+    entries: ['customers', 'receivables', 'payroll-deductions', 'customer-approvals', 'receipts', 'customer-notes', 'credit-debit-notes']
   },
   {
     id: 'treasury',
@@ -239,7 +234,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
     icon: 'sell',
     // Every entry is built: "Rentabilidad ABC" (N-3) under `price-margins` and "Integración de precios" (the break-even sheet) under
     // `price-integration` since T-PRICE stage 3, 12d's margins a tab of its screen; "Lista de venta" is V231's name (gap G-54).
-    entries: ['price-batch', 'price-integration', 'price-history', 'price-lists', 'price-margins']
+    // UX-27: "Descuentos por segmento" (T-PRICE stage 5) closes the group, from Cuentas por cobrar.
+    entries: ['price-batch', 'price-integration', 'price-history', 'price-lists', 'price-margins', 'segment-discounts']
   },
   {
     id: 'assets',
@@ -296,9 +292,12 @@ export const RAIL: readonly RailGroupDefinition[] = [
       'general-ledger',
       'purchase-book',
       'sales-book',
+      // UX-10: every financial statement, with the changes in equity (from Finanzas) and the cash flow statement.
       'balance-sheet',
       'income-statement',
       'trial-balance',
+      'equity-changes',
+      'cash-flow-statement',
       'result-by-region',
       'result-by-business-line'
     ]
@@ -308,7 +307,9 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'settings',
     label: 'web.menu.group.settings',
     icon: 'settings',
-    entries: ['users', 'approval-plans', 'settings-backups', 'number-series']
+    // UX-23: the register catalogue "Cajas" and UX-16: "Cuentas del sistema" join the configuration screens ("Empresa" and "Mi cuenta"
+    // follow, as built screens that name this group).
+    entries: ['users', 'approval-plans', 'settings-backups', 'number-series', 'cash-terminals', 'system-accounts']
   }
 ];
 

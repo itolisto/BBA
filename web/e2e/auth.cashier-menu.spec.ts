@@ -17,7 +17,8 @@ import { freeTerminal } from './support/terminals';
  * The cashier's menu, derived from the seeds' CAJERO codes (`cash.operate`, `sale.create`, `sale.read`, `sale_note.create`,
  * `customer.read`, `product.read`, `stock.read`, `receipt.create`, `receipt.read`, `stock_adjustment.read`,
  * `stock_adjustment.create`, `account.lookup`, `dimension.lookup`) and the area menu files: an entry needs its `permission` (or any
- * of its `anyOf`) and all of its `alsoRequires`; the price screens need `stock_cost.read`, which the cashier lacks.
+ * of its `anyOf`) and all of its `alsoRequires`; the price screens need `stock_cost.read`, which the cashier lacks, and the treasury
+ * tray `payment.read` since UX-22 (the treasury and accounting profiles only).
  */
 const CASHIER_MENU = [
   'cash-desk',
@@ -34,8 +35,7 @@ const CASHIER_MENU = [
   'sale-invoices',
   'segment-discounts',
   'stock',
-  'stock-adjustments',
-  'treasury-tray'
+  'stock-adjustments'
 ];
 
 test.describe('UC-AUTH-004 The cashier of the lookups (BR-AUTH-017)', () => {

@@ -208,8 +208,10 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'number-series',
       // 23a (UC-ORG-001..004): "Empresa", under Configuración.
       'company',
-      // 23d (UC-ORG-005..007): "Configuración y respaldos", in place of its "Próximamente".
+      // 23d (UC-ORG-005..007): "Exportar datos de la empresa" (UX-14), in place of its "Próximamente".
       'settings-backups',
+      // UX-16: "Cuentas del sistema", its own entry under Configuración.
+      'system-accounts',
       'users',
       // 23a (UC-APR-001): "Planes de autorización", under Configuración.
       'approval-plans',

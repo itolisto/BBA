@@ -4,7 +4,7 @@
       "series": "Series de numeración",
       "dimensions": "Dimensiones y centros de costo",
       "company": "Empresa",
-      "backups": "Configuración y respaldos"
+      "backups": "Exportar datos de la empresa"
     },
     "series": {
       "title": "Series de numeración",
@@ -279,7 +279,7 @@
       }
     },
     "backups": {
-      "title": "Configuración y respaldos",
+      "title": "Exportar datos de la empresa",
       "subtitle": "Una copia de los datos de la empresa para guardarla o llevarla a otro sistema",
       "loading": "Cargando respaldos…",
       "started": "El respaldo está en preparación.",

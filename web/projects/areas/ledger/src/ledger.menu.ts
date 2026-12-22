@@ -39,6 +39,16 @@ export const LEDGER_MENU: MenuGroup = {
       icon: 'event',
       route: '/contabilidad/cierre-del-ejercicio',
       permission: 'period.read'
+    },
+    {
+      // UX-16: the accountant's mapping of each automatic operation to its account was reachable only from the chart's button; it is
+      // a configuration screen, so it has its own entry under Configuración (the label is the page's own title).
+      id: 'system-accounts',
+      label: 'ledger.system.title',
+      icon: 'rule_settings',
+      route: '/contabilidad/cuentas-del-sistema',
+      permission: 'account.read',
+      group: 'settings'
     }
   ]
 };

@@ -65,8 +65,10 @@ export const TREASURY_MENU: MenuGroup = {
       label: 'treasury.menu.tray',
       icon: 'inbox',
       route: '/tesoreria/bandeja',
+      // UX-22: offered to the treasury and accounting profiles only (`payment.read`: TESORERIA, CONTADOR, FIN_GER, AUDITOR, ADMIN),
+      // no longer to whoever reads one kind of document (a cashier's `receipt.read`, a buyer's `advance.read`). The route and the
+      // endpoint keep their wider gate (UC-REP-025, BR-TRE-025): the menu is the only thing narrowed here.
       permission: 'payment.read',
-      anyOf: ['advance.read', 'receipt.read', 'cash.read', 'bank.read'],
       group: 'treasury'
     },
     // Slice 14c-3 (UC-TRE-032): V231 has no slot for the petty-cash funds, so the entry names its group.
