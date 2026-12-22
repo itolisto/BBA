@@ -136,6 +136,7 @@ const PAGE = 200;
                           variant="text"
                           size="sm"
                           data-testid="edit-managers"
+                          [disabled]="saving()"
                           [label]="'reporting.managers.edit' | translate"
                           [ariaLabel]="'reporting.managers.editLine' | translate: { code: line.businessLine.code }"
                           (clicked)="edit(line)"
@@ -229,6 +230,8 @@ export class BudgetLineManagers {
   }
 
   protected edit(line: BudgetLineManagerResponse): void {
+    // While a line saves no other editor opens: the save closes whichever is open, and its picks with it.
+    if (this.saving()) return;
     this.failure.set(null);
     this.editing.set(line);
     this.picked.set(new Set(line.managers.map((manager) => manager.id)));

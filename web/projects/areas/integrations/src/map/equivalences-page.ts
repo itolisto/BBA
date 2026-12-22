@@ -326,11 +326,13 @@ export class EquivalencesPage implements OnInit {
         tone: 'warn',
         confirmLabel: 'integrations.equivalences.remove',
         icon: 'link_off',
+        refresh: () => this.reload(),
         action: () => this.api.removeDteItemMap({ path: { id: map.id }, header: { 'If-Match': ifMatch(map.version) } })
       })
     );
+    // After a success the confirmation has already read the list again.
     if (done) this.toast.success('integrations.equivalences.removed');
-    await this.reload();
+    else await this.reload();
   }
 
   private navigate(params: Record<string, string | number | null>): void {

@@ -513,13 +513,13 @@ export class AdjustmentsPage implements OnInit {
 
   /** UC-INV-033: the adjustment's lines are read first (the list has none), then the approval's dialog. */
   protected async approve(adjustment: StockAdjustmentSummary): Promise<void> {
-    if (await this.decisions.approve(adjustment.id)) await this.refresh();
+    await this.decisions.approve(adjustment.id, () => this.refresh());
   }
 
   /** UC-INV-034: a required reason, then the request inside the confirmation. */
   protected async reject(adjustment: StockAdjustmentSummary): Promise<void> {
-    await this.decisions.reject(adjustment);
-    await this.refresh();
+    // After a success the confirmation has already read the page again.
+    if (!(await this.decisions.reject(adjustment, () => this.refresh()))) await this.refresh();
   }
 
   private async refresh(): Promise<void> {

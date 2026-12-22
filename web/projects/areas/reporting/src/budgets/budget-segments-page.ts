@@ -421,7 +421,8 @@ export class BudgetSegmentsPage implements OnInit {
       );
       this.createKey.renew();
       this.toast.success('reporting.segments.created', { number: created.number, year: created.year });
-      void this.router.navigate(segmentRoute(created.id));
+      // Stays locked until the segment's page shows.
+      await this.router.navigate(segmentRoute(created.id));
     } catch (error) {
       const failed = toApiError(error);
       this.failure.set({ key: errorKey(failed.code), params: failed.params });

@@ -388,12 +388,10 @@ export class LoadPage implements OnInit {
       const answer = await firstValueFrom(this.api.loadFixedAssets({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.key = new IdempotencyKey();
       this.toast.success(answer.count === 1 ? 'assets.load.doneOne' : 'assets.load.done', { count: answer.count });
-      void this.router.navigate(['/activos-fijos/maestro']);
+      // Stays locked until the register shows.
+      await this.router.navigate(['/activos-fijos/maestro']);
     } catch (error) {
       const failure = toApiError(error);
-      // A refusal loaded nothing, so the next try is another request. A lost answer (no envelope, a 5xx) or a load still running
-      // keeps the key: a second load is not detected by the server (UC-AST-006), so a retry must replay the first one.
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key = new IdempotencyKey();
       if (failure.fieldErrors.length > 0) {
         const { rows, rest } = withApiIssues(chosen.rows, failure.fieldErrors);
         this.chosen.set({ ...chosen, rows });

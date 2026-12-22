@@ -432,7 +432,8 @@ export class AdjustmentFormPage implements OnInit {
       const saved = await firstValueFrom(this.api.createStockAdjustment({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.key.renew();
       this.toast.success('inventory.adjustmentForm.requested', { number: saved.number });
-      void this.router.navigate(['/inventario/ajustes', saved.id]);
+      // Stays locked until the request shows.
+      await this.router.navigate(['/inventario/ajustes', saved.id]);
     } catch (error) {
       this.refused(toApiError(error));
     } finally {

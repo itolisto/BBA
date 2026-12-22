@@ -819,6 +819,7 @@ export class BatchPage implements OnInit {
         icon: 'playlist_remove',
         reason: { label: 'integrations.discard.reason', maxLength: REASON_LENGTH, singleLine: true },
         errorParams: (error) => this.refusalParams(error),
+        refresh: () => this.reload(),
         action: (reason) =>
           this.api.discardDteRow(
             { path: { id: batchId, rowId: row.id }, header: { 'If-Match': ifMatch(row.version) } },
@@ -826,8 +827,9 @@ export class BatchPage implements OnInit {
           )
       })
     );
+    // After a success the confirmation has already read the batch again.
     if (done) this.toast.success('integrations.discard.done', { dte: this.dte(row) });
-    await this.reload();
+    else await this.reload();
   }
 
   /** A refusal's params as its text reads them: the state in words. */

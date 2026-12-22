@@ -43,6 +43,7 @@ export class SessionService {
   }
 
   signIn(request: SignInRequest): Observable<SignInResponse> {
+    // write-lock-ignore: not a button; the sign-in and invitation pages, the only callers, lock their own button until the next screen.
     return this.api.signIn(request).pipe(
       tap((response) => {
         if (response.status === 'SIGNED_IN' && response.me) this.store.signedIn(response.me);
@@ -55,6 +56,7 @@ export class SessionService {
    * app at `/` once it resolves: the old company's screens, versions and drafts must not survive; the other tabs are told to do the same.
    */
   async switchCompany(request: SwitchRequest): Promise<void> {
+    // write-lock-ignore: not a button; the change-company dialog, the only caller, stays locked from the first press until it closes.
     const response = await firstValueFrom(this.api.switchCompany(request));
     if (response.status === 'SIGNED_IN' && response.me) this.store.signedIn(response.me);
     if (typeof BroadcastChannel !== 'undefined') {
@@ -79,6 +81,7 @@ export class SessionService {
   /** UC-AUTH-003: whatever the server answers, the in-memory user is dropped and the sign-in screen shown. */
   async signOut(): Promise<void> {
     try {
+      // write-lock-ignore: not a button; the shell's "Cerrar sesión", the only caller, stays loading until the sign-in screen shows.
       await firstValueFrom(this.api.signOut());
     } catch (error) {
       console.error('sign-out failed on the server', error);

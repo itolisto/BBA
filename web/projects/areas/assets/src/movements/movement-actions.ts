@@ -11,7 +11,8 @@ import { LIMITS, paddedMonthParams } from '../asset-rules';
  * its reason (UC-AST-014), "Anular baja" with its reason (UC-AST-015) and "Cancelar autorización" of a sale with its reason
  * (UC-AST-016). Each goes through a confirmation that runs the request with
  * the version on screen as `If-Match` and shows a refusal inline; none is optimistic. Each answers the movement as it now is, or null
- * when the user cancelled or the request was refused (the caller reads its list or page again).
+ * when the user cancelled or the request was refused (the caller reads its list or page again). `refresh` is that read after a
+ * success: the confirmation stays open until it ends, so the button behind it is never pressed on the old record.
  */
 @Injectable({ providedIn: 'root' })
 export class MovementActions {
@@ -21,7 +22,7 @@ export class MovementActions {
   private readonly translate = inject(TranslateService);
 
   /** UC-AST-013: a transfer moves the asset; a write-off posts its loss today and takes the asset out of the register. */
-  async approve(m: FixedAssetMovementResponse): Promise<FixedAssetMovementResponse | null> {
+  async approve(m: FixedAssetMovementResponse, refresh: () => Promise<unknown>): Promise<FixedAssetMovementResponse | null> {
     const writeOff = m.kind === 'BAJA';
     const result: { saved: FixedAssetMovementResponse | null } = { saved: null };
     const done = await firstValueFrom(
@@ -41,6 +42,7 @@ export class MovementActions {
         confirmLabel: 'assets.movement.approve.confirm',
         icon: 'task_alt',
         errorParams: (error) => paddedMonthParams(error.params),
+        refresh,
         action: async () => {
           result.saved = await firstValueFrom(
             this.api.approveFixedAssetMovement({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } })
@@ -60,7 +62,7 @@ export class MovementActions {
   }
 
   /** UC-AST-014: the movement ends `RECHAZADO` with its reason; nothing else changes. */
-  async reject(m: FixedAssetMovementResponse): Promise<FixedAssetMovementResponse | null> {
+  async reject(m: FixedAssetMovementResponse, refresh: () => Promise<unknown>): Promise<FixedAssetMovementResponse | null> {
     const result: { saved: FixedAssetMovementResponse | null } = { saved: null };
     const done = await firstValueFrom(
       this.confirm.confirm({
@@ -71,6 +73,7 @@ export class MovementActions {
         confirmLabel: 'assets.movement.reject.confirm',
         icon: 'block',
         reason: { label: 'assets.movement.reject.reason', maxLength: LIMITS.reason },
+        refresh,
         action: async (reason) => {
           result.saved = await firstValueFrom(
             this.api.rejectFixedAssetMovement({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } }, { reason: reason.trim() })
@@ -84,7 +87,7 @@ export class MovementActions {
   }
 
   /** UC-AST-015: the write-off's entry reversed on its own date and the asset `ACTIVO` again. */
-  async voidWriteOff(m: FixedAssetMovementResponse): Promise<FixedAssetMovementResponse | null> {
+  async voidWriteOff(m: FixedAssetMovementResponse, refresh: () => Promise<unknown>): Promise<FixedAssetMovementResponse | null> {
     const result: { saved: FixedAssetMovementResponse | null } = { saved: null };
     const done = await firstValueFrom(
       this.confirm.confirm({
@@ -101,6 +104,7 @@ export class MovementActions {
         confirmLabel: 'assets.movement.void.confirm',
         icon: 'undo',
         reason: { label: 'assets.movement.void.reason', maxLength: LIMITS.reason },
+        refresh,
         action: async (reason) => {
           result.saved = await firstValueFrom(
             this.api.voidFixedAssetMovement({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } }, { reason: reason.trim() })
@@ -114,7 +118,7 @@ export class MovementActions {
   }
 
   /** UC-AST-016: an approved sale authorisation nobody used ends `CANCELADO`; the asset is free to be asked for again. */
-  async cancelSale(m: FixedAssetMovementResponse): Promise<FixedAssetMovementResponse | null> {
+  async cancelSale(m: FixedAssetMovementResponse, refresh: () => Promise<unknown>): Promise<FixedAssetMovementResponse | null> {
     const result: { saved: FixedAssetMovementResponse | null } = { saved: null };
     const done = await firstValueFrom(
       this.confirm.confirm({
@@ -125,6 +129,7 @@ export class MovementActions {
         confirmLabel: 'assets.movement.cancel.confirm',
         icon: 'cancel',
         reason: { label: 'assets.movement.cancel.reason', maxLength: LIMITS.reason },
+        refresh,
         action: async (reason) => {
           result.saved = await firstValueFrom(
             this.api.cancelFixedAssetMovement({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } }, { reason: reason.trim() })

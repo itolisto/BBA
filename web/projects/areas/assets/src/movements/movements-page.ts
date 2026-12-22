@@ -577,23 +577,23 @@ export class MovementsPage implements OnInit {
   }
 
   protected async approve(m: FixedAssetMovementResponse): Promise<void> {
-    await this.actions.approve(m);
-    void this.reload();
+    // After a success the confirmation has already read the list again.
+    if (!(await this.actions.approve(m, () => this.reload()))) void this.reload();
   }
 
   protected async reject(m: FixedAssetMovementResponse): Promise<void> {
-    await this.actions.reject(m);
-    void this.reload();
+    // After a success the confirmation has already read the list again.
+    if (!(await this.actions.reject(m, () => this.reload()))) void this.reload();
   }
 
   protected async voidWriteOff(m: FixedAssetMovementResponse): Promise<void> {
-    await this.actions.voidWriteOff(m);
-    void this.reload();
+    // After a success the confirmation has already read the list again.
+    if (!(await this.actions.voidWriteOff(m, () => this.reload()))) void this.reload();
   }
 
   protected async cancelSale(m: FixedAssetMovementResponse): Promise<void> {
-    await this.actions.cancelSale(m);
-    void this.reload();
+    // After a success the confirmation has already read the list again.
+    if (!(await this.actions.cancelSale(m, () => this.reload()))) void this.reload();
   }
 
   /** A date reaches the URL only when it is complete and real, or when the box is emptied. */

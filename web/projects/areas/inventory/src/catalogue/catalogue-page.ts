@@ -469,12 +469,14 @@ export class CataloguePage {
         tone: active ? 'default' : 'warn',
         confirmLabel: `inventory.catalogue.confirm.${verb}.confirm`,
         icon: active ? 'restart_alt' : 'block',
+        refresh: () => this.reload(),
         action: () =>
           firstValueFrom(this.api.updateItemClass({ path: { id: node.id }, header: { 'If-Match': `"${node.version}"` } }, { active }))
       })
     );
+    // After a success the confirmation has already read the tree again.
     if (done) this.toast.success(`inventory.catalogue.done.${verb}`);
-    await this.reload();
+    else await this.reload();
   }
 
   private async open(data: Omit<ClassDialogData, 'nodes'>): Promise<CatalogueNode | undefined> {

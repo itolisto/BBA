@@ -67,6 +67,7 @@ export class SignInPage {
     this.sending.set(true);
     this.failure.set(null);
     const { email, password } = this.form.getRawValue();
+    // write-lock-ignore: both callers (submit, choose) return while `sending` is set, and it stays set until the landing shows.
     this.session.signIn({ email, password, tenantId }).subscribe({
       next: (response) => this.answered(response),
       error: (error: unknown) => this.refused(toApiError(error))
