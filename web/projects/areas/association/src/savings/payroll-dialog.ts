@@ -6,8 +6,8 @@ import { MatIcon } from '@angular/material/icon';
 import type { InstructionResponse, SavingResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { BannerComponent, ButtonComponent, DateInputComponent, FieldComponent, MoneyInputComponent, formatMoney } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { BannerComponent, ButtonComponent, DateInputComponent, FieldComponent, MoneyInputComponent, formatMoney, monthName } from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, map, merge, startWith } from 'rxjs';
 import { formatMonth } from '../members/member-rules';
 import { MemberPicker } from './member-picker';
@@ -46,7 +46,7 @@ export interface PayrollDialogData {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ 'association.savings.payroll.title' | translate: { month: monthText } }}</h2>
+    <h2 mat-dialog-title>{{ 'association.savings.payroll.title' | translate: { month: monthTitle } }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <div class="form-stack">
@@ -160,7 +160,10 @@ export class PayrollDialog {
   private readonly api = inject(AsoApi);
   private readonly key = new IdempotencyKey();
 
+  private readonly translate = inject(TranslateService);
   protected readonly monthText = formatMonth(this.data.month);
+  /** The month in the title as "diciembre 2026"; the sentences and tables below keep `12/2026` (PAY-20). */
+  protected readonly monthTitle = monthName(this.translate, this.data.month);
   protected readonly dates = monthDates(this.data.month, this.data.today);
 
   protected readonly form = new FormGroup({

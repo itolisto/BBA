@@ -93,6 +93,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 })
 export class GeneralLedgerPage extends DateRangePage implements OnInit {
   protected readonly origin = inject(OriginNav);
+  /** "Volver a <the page that sent the person here>" (UX-2); none when the page was reached from the menu or a bookmark. Read once. */
+  protected readonly arrivedFrom = this.origin.arrived();
   readonly cuenta = input<string | undefined>();
   readonly alcance = input<string | undefined>();
   readonly codigoDesde = input<string | undefined>();

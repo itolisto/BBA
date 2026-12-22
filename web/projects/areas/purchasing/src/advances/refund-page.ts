@@ -64,10 +64,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (refund(); as r) {
-          <a class="back link no-print" data-testid="page-back" [routerLink]="backTree">
-            <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: backTo.label } }}
-          </a>
           <bba-print-header
+            [back]="backTo"
             [title]="('purchasing.refundPage.printTitle' | translate) + ' ' + r.number"
             [subtitle]="'purchasing.refundPage.subtitle' | translate: { supplier: r.supplier.legalName, date: date(r.refundDate) }"
             [cut]="'purchasing.refundPage.printCut' | translate: { advance: r.advance.number, date: date(r.refundDate) }"

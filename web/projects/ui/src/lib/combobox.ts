@@ -251,6 +251,12 @@ export class ComboboxComponent implements DoCheck {
   /** Typing again after a choice drops the choice: the model is null until another one is picked. */
   protected typed(): void {
     this.query.set(this.text.value);
+    // With [openOnFocus] off, the first text typed opens the list itself: the trigger's own input handler ran while it was still off.
+    if (!this.openOnFocus() && this.text.value !== '') {
+      this.armed.set(true);
+      const trigger = this.trigger();
+      if (trigger && !trigger.panelOpen) trigger.openPanel();
+    }
     this.searchChange.emit(this.text.value);
     if (this.chosen !== null) {
       this.chosen = null;

@@ -20,7 +20,8 @@ import {
   dialogSize,
   formatDate,
   formatInstant,
-  formatMoney
+  formatMoney,
+  monthName
 } from '@bba/ui';
 import { EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -67,7 +68,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         @if (lot(); as lot) {
           <bba-page-header
             [title]="lot.number"
-            [subtitle]="'association.lots.detail.subtitle' | translate: { month: monthText(lot.month) }"
+            [subtitle]="'association.lots.detail.subtitle' | translate: { month: monthTitle(lot.month) }"
             [back]="back()"
           >
             <bba-status-tag
@@ -431,6 +432,11 @@ export class LotPage {
   }
   protected instant(iso: string): string {
     return formatInstant(iso);
+  }
+
+  /** A month in the subtitle as "diciembre 2026" (PAY-20). */
+  protected monthTitle(month: string): string {
+    return monthName(this.translate, month);
   }
 
   /** A month as `MM/AAAA` (never the ISO `AAAA-MM`). */

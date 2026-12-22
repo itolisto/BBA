@@ -613,7 +613,6 @@
         "intro": "Las fechas las fija el tipo: del 1 al 15, del 16 al fin de mes o el mes completo.",
         "kind": "Tipo de período",
         "month": "Mes",
-        "monthHint": "AAAA-MM, por ejemplo 2026-11.",
         "save": "Abrir"
       },
       "importDialog": {

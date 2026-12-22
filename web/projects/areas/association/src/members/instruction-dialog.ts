@@ -6,7 +6,15 @@ import { MatIcon } from '@angular/material/icon';
 import type { InstructionResponse, MemberResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent, MoneyInputComponent, type SelectOption, SelectComponent, todayInGuatemala } from '@bba/ui';
+import {
+  ButtonComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  MonthInputComponent,
+  type SelectOption,
+  SelectComponent,
+  todayInGuatemala
+} from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, map, startWith } from 'rxjs';
 import {
@@ -41,6 +49,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
     ReactiveFormsModule,
     ButtonComponent,
     FieldComponent,
+    MonthInputComponent,
     MoneyInputComponent,
     SelectComponent,
     TranslatePipe
@@ -52,12 +61,11 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
       <mat-dialog-content>
         <div class="form-stack">
           <div class="row">
-            <bba-field
-              name="effectiveMonth"
+            <bba-month-input
+              data-testid="instruction-month"
               [label]="'association.instruction.dialog.month' | translate"
-              [hint]="'association.instruction.dialog.monthHint' | translate"
+              [required]="true"
               [control]="form.controls.effectiveMonth"
-              [maxLength]="7"
             />
             <bba-select
               data-testid="instruction-state"

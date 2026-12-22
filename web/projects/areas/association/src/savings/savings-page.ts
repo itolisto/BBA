@@ -12,9 +12,9 @@ import {
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
-  FieldComponent,
   FiltersBarComponent,
   KpiTileComponent,
+  MonthInputComponent,
   PageHeaderComponent,
   type SelectOption,
   SelectComponent,
@@ -33,16 +33,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { formatMonth } from '../members/member-rules';
 import { PayrollDialog, type PayrollDialogData } from './payroll-dialog';
-import {
-  SAVING_KINDS,
-  SAVING_SORTS,
-  SAVING_STATUS_TONE,
-  type VoidState,
-  isMonth,
-  monthDates,
-  shiftMonth,
-  voidState
-} from './savings-rules';
+import { SAVING_KINDS, SAVING_SORTS, SAVING_STATUS_TONE, type VoidState, isMonth, monthDates, voidState } from './savings-rules';
 import { confirmVoidSaving } from './void-saving';
 
 type Load =
@@ -66,7 +57,7 @@ const SIZE = 50;
     PageHeaderComponent,
     ButtonComponent,
     BannerComponent,
-    FieldComponent,
+    MonthInputComponent,
     FiltersBarComponent,
     SelectComponent,
     KpiTileComponent,
@@ -105,29 +96,12 @@ const SIZE = 50;
 
     <bba-filters-bar [active]="!!kindFilter()" (clear)="clearKind()">
       <div class="month">
-        <bba-button
-          variant="text"
-          icon="chevron_left"
-          data-testid="month-previous"
-          [ariaLabel]="'association.savings.previousMonth' | translate"
-          (clicked)="goToMonth(previousMonth())"
-        />
-        <bba-field
+        <bba-month-input
           class="month-field"
-          name="mes"
           data-testid="month"
           [label]="'association.savings.month' | translate"
-          [hint]="'association.savings.monthHint' | translate"
           [control]="monthControl"
-          [maxLength]="7"
-        />
-        <bba-button
-          variant="text"
-          icon="chevron_right"
-          data-testid="month-next"
-          [ariaLabel]="'association.savings.nextMonth' | translate"
-          [disabled]="month() >= currentMonth"
-          (clicked)="goToMonth(nextMonth())"
+          [max]="currentMonth"
         />
       </div>
       <bba-select
@@ -307,7 +281,7 @@ const SIZE = 50;
       gap: var(--space-1);
     }
     .month-field {
-      flex: 0 0 11rem;
+      flex: 0 0 22rem;
     }
     .filter {
       flex: 0 0 14rem;
@@ -374,8 +348,6 @@ export class SavingsPage implements OnInit {
 
   protected readonly month = computed(() => (isMonth(this.mes()) && this.mes()! <= this.currentMonth ? this.mes()! : this.currentMonth));
   protected readonly monthText = computed(() => formatMonth(this.month()));
-  protected readonly previousMonth = computed(() => shiftMonth(this.month(), -1));
-  protected readonly nextMonth = computed(() => shiftMonth(this.month(), 1));
   protected readonly dates = computed(() => monthDates(this.month(), this.today));
   protected readonly kindFilter = computed(() => ((SAVING_KINDS as readonly string[]).includes(this.tipo() ?? '') ? this.tipo()! : null));
   protected readonly sort = computed(() => ((SAVING_SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : null));

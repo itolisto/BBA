@@ -75,7 +75,7 @@ const PAGE_SIZE = 200;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.sat.title' | translate" [subtitle]="'purchasing.sat.subtitle' | translate">
+    <bba-page-header [title]="'purchasing.sat.title' | translate" [subtitle]="'purchasing.sat.subtitle' | translate" [back]="arrivedFrom">
       <div actions>
         @if (canPrepare) {
           <bba-button
@@ -293,6 +293,8 @@ export class SatPaymentsPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   protected readonly origin = inject(OriginNav);
+  /** "Volver a <the page that sent the person here>" (UX-2); none when the page was reached from the menu or a bookmark. Read once. */
+  protected readonly arrivedFrom = this.origin.arrived();
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 

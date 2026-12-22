@@ -43,7 +43,7 @@ import { InfoTipComponent } from './info-tip';
       position: absolute;
       inset-block-start: var(--space-1);
       inset-inline-end: var(--space-1);
-      z-index: 1;
+      z-index: var(--z-base);
     }
     .tile {
       display: flex;

@@ -96,6 +96,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
             data-testid="file-employee"
             [label]="'payroll.fields.employee' | translate"
             [required]="true"
+            [openOnFocus]="false"
             [control]="form.controls.employeeId"
             [options]="employees()"
             [hint]="'payroll.dialog.employeeHint' | translate"

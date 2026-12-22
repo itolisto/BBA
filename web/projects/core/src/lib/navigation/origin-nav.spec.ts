@@ -89,6 +89,17 @@ describe('OriginNav', () => {
     expect(seen).toEqual({ ...FALLBACK, fromOrigin: false });
   });
 
+  it('says nothing is the origin of a page reached any other way, and the page when it was sent there', () => {
+    const { origin } = setup();
+    expect(origin.arrived()).toBeNull();
+    history.replaceState({ [ORIGIN_STATE_KEY]: { url: '/ventas?estado=ENVIADA', label: 'Facturas de venta' } }, '');
+    try {
+      expect(origin.arrived()).toEqual({ url: '/ventas?estado=ENVIADA', label: 'Facturas de venta' });
+    } finally {
+      history.replaceState(null, '');
+    }
+  });
+
   it('reads history.state once the navigation ended (a reload, or the browser back button, restores it)', () => {
     const { origin } = setup();
     // The test router's location is a mock that leaves `history` alone, so the entry the browser would hold is set by hand.

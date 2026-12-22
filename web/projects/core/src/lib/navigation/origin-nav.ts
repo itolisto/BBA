@@ -95,8 +95,17 @@ export class OriginNav {
    * record's parent list (the list the page's menu entry opens, with the area's own label).
    */
   back(fallback: PageOrigin): BackTarget {
-    const origin = readOrigin(this.router.currentNavigation()?.extras.state) ?? readOrigin(historyState());
+    const origin = this.arrived();
     return origin ? { ...origin, fromOrigin: true } : { ...fallback, fromOrigin: false };
+  }
+
+  /**
+   * The page this one was opened from, or null when it was reached any other way (the rail, a direct link, a reload with no state).
+   * For a top-level page that other pages link into (a list, a report): it draws "Volver a ..." only when someone sent the person
+   * there, and none otherwise, since it has no parent to fall back to. Read it once, when the page is built, like [back].
+   */
+  arrived(): PageOrigin | null {
+    return readOrigin(this.router.currentNavigation()?.extras.state) ?? readOrigin(historyState());
   }
 }
 

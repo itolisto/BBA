@@ -92,6 +92,8 @@ interface Uploaded {
               [label]="'payroll.fields.employee' | translate"
               [control]="form.controls.employeeId"
               [options]="employees()"
+              [required]="true"
+              [openOnFocus]="false"
               [serverFilter]="true"
               (searchChange)="search($event)"
             />

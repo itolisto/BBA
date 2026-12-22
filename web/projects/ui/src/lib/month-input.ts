@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, DestroyRef, DoCheck, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { startWith, switchMap } from 'rxjs';
@@ -105,7 +105,7 @@ export function monthName(translate: TranslateService, value: string): string {
     }
   `
 })
-export class MonthInputComponent {
+export class MonthInputComponent implements DoCheck {
   readonly label = input.required<string>();
   /** The ISO month `YYYY-MM`, or `''`. */
   readonly control = input.required<FormControl<string>>();
@@ -123,10 +123,20 @@ export class MonthInputComponent {
   protected readonly yearControl = new FormControl<string | null>(null);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly current = toSignal(
-    toObservable(this.control).pipe(switchMap((control) => control.valueChanges.pipe(startWith(control.value)))),
-    { initialValue: '' }
-  );
+  /** The model as the control held it when last looked at: a set made without an event (`emitEvent: false`) is found by `ngDoCheck`. */
+  private readonly current = signal('');
+
+  ngDoCheck(): void {
+    const value = this.control().value;
+    if (value !== this.current() && !this.writing) this.show(value);
+  }
+
+  private show(value: string): void {
+    this.current.set(value);
+    const match = MONTH.exec(value);
+    this.monthControl.setValue(match ? match[2] : null, { emitEvent: false });
+    this.yearControl.setValue(match ? match[1] : null, { emitEvent: false });
+  }
 
   protected readonly monthOptions = computed<SelectOption[]>(() =>
     Array.from({ length: 12 }, (_, index) => ({
@@ -152,10 +162,7 @@ export class MonthInputComponent {
         takeUntilDestroyed(this.destroyRef)
       )
       .subscribe((value) => {
-        if (this.writing) return;
-        const match = MONTH.exec(value);
-        this.monthControl.setValue(match ? match[2] : null, { emitEvent: false });
-        this.yearControl.setValue(match ? match[1] : null, { emitEvent: false });
+        if (!this.writing) this.show(value);
       });
     this.monthControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.write());
     this.yearControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.write());
@@ -169,6 +176,7 @@ export class MonthInputComponent {
     const value = month && year ? `${year}-${month}` : '';
     if (value === this.control().value) return;
     this.writing = true;
+    this.current.set(value);
     this.control().setValue(value);
     this.control().markAsDirty();
     this.writing = false;
