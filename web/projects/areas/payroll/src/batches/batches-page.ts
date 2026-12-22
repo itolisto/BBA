@@ -7,7 +7,6 @@ import type { PayrollBatchItem } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
-  BannerComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
@@ -57,7 +56,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   selector: 'bba-payroll-batches-page',
   imports: [
     RouterLink,
-    BannerComponent,
     BenefitRowActions,
     PageHeaderComponent,
     FiltersBarComponent,
@@ -73,53 +71,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header [title]="'payroll.batches.title' | translate" [subtitle]="'payroll.batches.subtitle' | translate" />
-
-    <section class="queue" data-testid="application-queue">
-      <h2 class="heading">
-        {{ 'payroll.batches.applications.title' | translate }}
-        <span class="text-secondary" data-testid="queue-count">({{ queue().length }})</span>
-      </h2>
-      @switch (queueState()) {
-        @case ('loading') {
-          <bba-spinner [label]="'payroll.batches.loading' | translate" />
-        }
-        @case ('error') {
-          <bba-error-state [error]="queueError()!" (retry)="fetchQueue()" />
-        }
-        @default {
-          @if (queue().length === 0) {
-            <bba-banner tone="info" data-testid="queue-empty">{{ 'payroll.batches.applications.empty' | translate }}</bba-banner>
-          } @else {
-            <bba-table data-testid="application-queue-table" [label]="'payroll.batches.applications.title' | translate">
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'payroll.approvals.columns.employee' | translate }}</th>
-                  <th scope="col">{{ 'payroll.benefits.columns.benefit' | translate }}</th>
-                  <th scope="col">{{ 'payroll.benefits.columns.date' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.benefits.columns.amount' | translate }}</th>
-                  <th scope="col" class="hide-sm">{{ 'payroll.benefits.columns.reference' | translate }}</th>
-                  <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (application of queue(); track application.id) {
-                  <tr data-testid="queue-row" [attr.data-code]="application.employee.code" [attr.data-benefit]="application.benefit">
-                    <td class="cell-nowrap mono">{{ application.employee.code }}</td>
-                    <td>{{ 'payroll.benefits.kind.' + application.benefit | translate }}</td>
-                    <td class="cell-nowrap">{{ date(application.date) }}</td>
-                    <td class="num" data-testid="queue-amount">{{ money(application.amount) }}</td>
-                    <td class="hide-sm">{{ application.reference }}</td>
-                    <td>
-                      <bba-benefit-row-actions kind="application" [actions]="queueSteps(application)" (act)="payApplication(application)" />
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </bba-table>
-          }
-        }
-      }
-    </section>
 
     <bba-filters-bar>
       <bba-select
@@ -144,6 +95,59 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         [emptyLabel]="'payroll.runs.filters.all' | translate"
       />
     </bba-filters-bar>
+
+    @if (queueState() === 'ready' && queue().length === 0) {
+      <p class="text-secondary queue-none" data-testid="queue-empty">{{ 'payroll.batches.applications.empty' | translate }}</p>
+    } @else {
+      <section class="queue" data-testid="application-queue">
+        <h2 class="heading">
+          {{ 'payroll.batches.applications.title' | translate }}
+          <span class="text-secondary" data-testid="queue-count">({{ queue().length }})</span>
+        </h2>
+        @switch (queueState()) {
+          @case ('loading') {
+            <bba-spinner [label]="'payroll.batches.loading' | translate" />
+          }
+          @case ('error') {
+            <bba-error-state [error]="queueError()!" (retry)="fetchQueue()" />
+          }
+          @default {
+            @if (queue().length > 0) {
+              <bba-table data-testid="application-queue-table" [label]="'payroll.batches.applications.title' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'payroll.approvals.columns.employee' | translate }}</th>
+                    <th scope="col">{{ 'payroll.benefits.columns.benefit' | translate }}</th>
+                    <th scope="col">{{ 'payroll.benefits.columns.date' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.benefits.columns.amount' | translate }}</th>
+                    <th scope="col" class="hide-sm">{{ 'payroll.benefits.columns.reference' | translate }}</th>
+                    <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (application of queue(); track application.id) {
+                    <tr data-testid="queue-row" [attr.data-code]="application.employee.code" [attr.data-benefit]="application.benefit">
+                      <td class="cell-nowrap mono">{{ application.employee.code }}</td>
+                      <td>{{ 'payroll.benefits.kind.' + application.benefit | translate }}</td>
+                      <td class="cell-nowrap">{{ date(application.date) }}</td>
+                      <td class="num" data-testid="queue-amount">{{ money(application.amount) }}</td>
+                      <td class="hide-sm">{{ application.reference }}</td>
+                      <td>
+                        <bba-benefit-row-actions
+                          kind="application"
+                          [actions]="queueSteps(application)"
+                          (act)="payApplication(application)"
+                        />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            }
+          }
+        }
+      </section>
+    }
 
     @switch (load().state) {
       @case ('loading') {
@@ -220,7 +224,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     {{ money(batch.chequeTotal) }}
                     <span class="text-secondary">({{ batch.chequeCount }})</span>
                   </td>
-                  <td class="hide-sm">{{ batch.bankAccount?.name ?? '—' }}</td>
+                  <td class="hide-sm bank">{{ batch.bankAccount?.name ?? '—' }}</td>
                   <td class="hide-sm mono">{{ batch.transferReference ?? '—' }}</td>
                   <td class="hide-sm cell-nowrap">{{ batch.paymentDate ? date(batch.paymentDate) : '—' }}</td>
                   <td class="hide-sm mono cell-nowrap" data-testid="batch-entry">{{ batch.entryNumber ?? '—' }}</td>
@@ -253,6 +257,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .heading {
       margin: 0;
       font-size: var(--font-size-subheading);
+    }
+    .bank {
+      max-inline-size: 11rem;
+    }
+    .queue-none {
+      margin: 0;
     }
     .pay {
       margin-inline-start: var(--space-2);

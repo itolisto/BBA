@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatIcon } from '@angular/material/icon';
+import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { MovementItem, MovementResponse, PayrollPeriodResponse } from '@bba/api';
@@ -49,6 +52,11 @@ const SIZE = 50;
   selector: 'bba-movements-page',
   imports: [
     RouterLink,
+    MatIcon,
+    MatButton,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
     ButtonComponent,
     EmptyStateComponent,
     ErrorStateComponent,
@@ -184,17 +192,48 @@ const SIZE = 50;
                     </td>
                     <td class="actions-col">
                       <div class="row-actions">
-                        @for (action of actionsOf(m); track action) {
-                          <bba-button
-                            size="sm"
-                            [variant]="action === 'correct' ? 'text' : 'outlined'"
-                            [tone]="action === 'discard' || action === 'withdraw' ? 'warn' : 'default'"
-                            [attr.data-testid]="'movement-' + action"
-                            [label]="'payroll.movements.actions.' + action | translate"
-                            [loading]="busy() === m.id"
+                        @let actions = actionsOf(m);
+                        @for (action of actions; track action) {
+                          @if (action === 'complete' || action === 'correct') {
+                            <bba-button
+                              size="sm"
+                              [variant]="action === 'correct' ? 'text' : 'outlined'"
+                              [attr.data-testid]="'movement-' + action"
+                              [label]="'payroll.movements.actions.' + action | translate"
+                              [loading]="busy() === m.id"
+                              [disabled]="busy() !== null"
+                              (clicked)="act(m, action)"
+                            />
+                          }
+                        }
+                        @if (actions.includes('withdraw') || actions.includes('discard')) {
+                          <button
+                            type="button"
+                            matButton="text"
+                            data-testid="movement-more"
+                            [matMenuTriggerFor]="rowMenu"
                             [disabled]="busy() !== null"
-                            (clicked)="act(m, action)"
-                          />
+                            [attr.aria-label]="'payroll.movements.moreActions' | translate: { number: m.number }"
+                          >
+                            {{ 'payroll.movements.more' | translate }}
+                            <mat-icon iconPositionEnd aria-hidden="true">expand_more</mat-icon>
+                          </button>
+                          <mat-menu #rowMenu="matMenu">
+                            @for (action of actions; track action) {
+                              @if (action === 'withdraw' || action === 'discard') {
+                                <button
+                                  type="button"
+                                  mat-menu-item
+                                  class="danger"
+                                  [attr.data-testid]="'movement-' + action"
+                                  (click)="act(m, action)"
+                                >
+                                  <mat-icon aria-hidden="true">{{ action === 'withdraw' ? 'undo' : 'delete' }}</mat-icon>
+                                  <span>{{ 'payroll.movements.actions.' + action | translate }}</span>
+                                </button>
+                              }
+                            }
+                          </mat-menu>
                         }
                       </div>
                     </td>
@@ -230,6 +269,10 @@ const SIZE = 50;
     }
     .actions-col {
       text-align: end;
+    }
+    .danger,
+    .danger mat-icon {
+      color: var(--danger);
     }
     .code {
       display: block;

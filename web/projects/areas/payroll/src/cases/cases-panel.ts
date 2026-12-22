@@ -55,7 +55,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-banner tone="info" data-testid="cases-empty">{{ 'payroll.cases.emptyBody' | translate }}</bba-banner>
           } @else {
             <bba-empty-state
-              icon="front_hand"
+              icon="person_off"
               data-testid="cases-empty"
               [title]="'payroll.cases.emptyTitle' | translate"
               [body]="'payroll.cases.emptyBody' | translate"
