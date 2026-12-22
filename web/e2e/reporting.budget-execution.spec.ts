@@ -223,7 +223,8 @@ test('TC-REP-005-08 the budget tile on the board', async ({ page, browser }) => 
   await expect(tile.getByRole('heading', { name: 'Presupuesto de ventas netas' })).toBeVisible();
   await expect(tile.getByTestId('budget-version')).toHaveText(`Versión ${inForce} en vigor`);
   const monthName = MONTHS[Number(board.to.slice(5, 7)) - 1].toLowerCase();
-  const fact = (label: string) => tile.locator('.pair', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
+  const fact = (label: string) =>
+    tile.locator('.pair', { has: page.locator('dt', { hasText: new RegExp(`^\\s*${label}\\s*$`) }) }).locator('dd');
   await expect(fact('Presupuesto anual')).toContainText(quetzales(budget.annual!));
   await expect(fact('Ejecución')).toContainText(share(budget.executionBp));
   await expect(fact('Ventas netas reales')).toContainText(quetzales(budget.actual!));

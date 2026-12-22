@@ -106,7 +106,11 @@ test.describe('UC-ASO-080 UC-ASO-081 UC-ASO-082 The ledger integration on screen
       await row(admin, saving.number).getByTestId('void').getByRole('button').click();
       const confirm = admin.getByRole('dialog');
       const undo = confirm.getByRole('button', { name: 'Anular contabilización' });
-      await expect(undo).toBeDisabled();
+      // The reason is required and the button stays enabled (UX-1): pressed without it, the field says so and nothing is voided.
+      await expect(undo).toBeEnabled();
+      await undo.click();
+      await expect(confirm.getByText('Este campo es obligatorio.')).toBeVisible();
+      await expect(confirm).toBeVisible();
       await confirm.getByLabel('Motivo').fill('Contabilizado con la cuenta equivocada');
       await undo.click();
       await expect(confirm).toHaveCount(0);

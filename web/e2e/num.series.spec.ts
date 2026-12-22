@@ -25,8 +25,9 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     // the employees EMP since slice 14b stage 4, and the advances ANT and their refunds RAN since slice 14c-1, and the batches of pre-invoices FM since slice 21a, and the import files IMP since slice 16c.
     // Slice 20d: the payroll runs NOM and their entry type PL (two more rows); slice 22: the closing entry CI (one more); slice 15c: the customer notes NRC (one more); slice 20g: the payroll contribution payments PCS (one more), slice 14d-2: the supplier regularisation notes REG (one more), and the closing entry CI (slice 22, counted above with the entry types):
     // the 32 types of the catalogue before the sprint's slices plus their 12 (ANT, CI, EMP, FM, IMP, NCC, NOM, NRC, PCS, PL, RAN, REG), forty-four.
-    // V338 HR-3: the file-change requests FI (forty-five); V338 HR-1: the personnel movements MOV (forty-six); the V338 wave end's thirteen (LOT, EXP and the association's eleven) make fifty-nine.
-    await expect(page.locator('tbody tr[data-type]')).toHaveCount(59);
+    // V338 HR-3: the file-change requests FI (forty-five); V338 HR-1: the personnel movements MOV (forty-six); the V338 wave end's thirteen (LOT, EXP and the association's eleven) make fifty-nine; UX-17: the employees' advances AEM (sixty).
+    await expect(page.locator('tbody tr[data-type]')).toHaveCount(60);
+    await expect(page.locator('tr[data-type="AEM"]')).toHaveCount(1);
     await expect(page.locator('tr[data-type="MOV"]')).toContainText('Movimiento de personal');
     await expect(page.locator('tr[data-type="LOT"]')).toContainText('Lote de pago de planilla');
     await expect(page.locator('tr[data-type="RH"]')).toContainText('Lote de retención por planilla');
