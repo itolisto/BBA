@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { EmployeeResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -158,7 +158,13 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                 <tr [attr.data-code]="employee.code">
                   <td class="mono cell-nowrap">{{ employee.code }}</td>
                   <th scope="row">
-                    <a class="name" data-testid="employee-link" [routerLink]="['/socios/empleados', employee.id]">{{ employee.name }}</a>
+                    <a
+                      class="link name"
+                      data-testid="employee-link"
+                      [routerLink]="['/socios/empleados', employee.id]"
+                      [state]="origin.from()"
+                      >{{ employee.name }}</a
+                    >
                   </th>
                   <td class="mono hide-sm">{{ employee.cui }}</td>
                   <td class="hide-sm">{{ employee.bankName ?? '—' }}</td>
@@ -201,7 +207,6 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
       }
     }
     .name {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .hide-sm {
@@ -226,6 +231,7 @@ export class EmployeesPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
 
@@ -318,7 +324,7 @@ export class EmployeesPage implements OnInit {
     );
     if (!saved) return;
     this.toast.success('partners.employees.dialog.created');
-    void this.router.navigate(['/socios/empleados', saved.id]);
+    void this.origin.open(`/socios/empleados/${saved.id}`);
   }
 
   private navigate(params: Record<string, string | number | null>): void {

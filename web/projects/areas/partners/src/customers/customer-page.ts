@@ -15,7 +15,7 @@ import type {
 import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -25,6 +25,7 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   StepperComponent,
@@ -48,6 +49,7 @@ import { ContractsDialog, type ContractsDialogData } from './contracts-dialog';
 import { CustomerDialog, type CustomerDialogData } from './customer-dialog';
 import { ACCOUNT_ROLES, STATUS_TONE, actionsOf, currentRound, missingQualifications, rejectionOf, timelineOf } from './customer-rules';
 import { StopDialog, type StopDialogData } from './stop-dialog';
+import { CustomerValidateDialog, type ValidateDialogData } from './validate-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; customer: CustomerResponse };
 type Sales = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: SaleResponse[]; more: boolean };
@@ -101,6 +103,7 @@ const REASON_LENGTH = 500;
     BannerComponent,
     StatusTagComponent,
     StepperComponent,
+    ReasonComponent,
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -113,24 +116,17 @@ const REASON_LENGTH = 500;
         <bba-spinner [label]="'partners.customers.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'partners.customers.list.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'partners.customers.page.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'partners.customers.list.title' | translate" [back]="backTo" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (customer(); as c) {
-          <bba-page-header [title]="c.legalName" [subtitle]="c.code + (c.idKind === 'CUI' ? ' · CUI ' : ' · NIT ') + c.nit">
+          <bba-page-header [title]="c.legalName" [subtitle]="c.code + (c.idKind === 'CUI' ? ' · CUI ' : ' · NIT ') + c.nit" [back]="backTo">
             <div meta>
               <bba-status-tag data-testid="customer-status" [tone]="statusTone()" [label]="'partners.status.' + c.status | translate" />
               @if (c.finalConsumer) {
                 <bba-status-tag data-testid="final-consumer" tone="info" [label]="'partners.customers.finalConsumer' | translate" />
               }
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'partners.customers.page.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -175,7 +171,7 @@ const REASON_LENGTH = 500;
                 icon="fact_check"
                 data-testid="validate"
                 [label]="'partners.page.validate' | translate"
-                [disabled]="!!barred('VALIDATE')"
+                [disabled]="!!barred('VALIDATE') || missing().length > 0"
                 (clicked)="validate()"
               />
             }
@@ -185,7 +181,7 @@ const REASON_LENGTH = 500;
                 icon="verified"
                 data-testid="approve"
                 [label]="'partners.page.approve' | translate"
-                [disabled]="!!barred('APPROVE')"
+                [disabled]="!!barred('APPROVE') || missing().length > 0"
                 (clicked)="approve()"
               />
             }
@@ -220,17 +216,43 @@ const REASON_LENGTH = 500;
               />
             }
           </div>
-          @if (barredNote(); as key) {
-            <p class="text-secondary barred" data-testid="barred">{{ key | translate }}</p>
-          }
+          <!-- UX-1: why Validar / Aprobar is disabled, beside them: segregation of duties first, then what is missing. -->
+          <bba-reason data-testid="barred" [text]="barredNote() ?? decisionReason()" />
           @if ((actions().validate || actions().approve) && missing().length > 0) {
             <bba-banner tone="info" data-testid="missing">
               <strong>{{ 'partners.page.missingTitle' | translate }}:</strong>
               @for (item of missing(); track item; let last = $last) {
                 {{ 'partners.customers.missing.' + item | translate }}{{ last ? '.' : ',' }}
               }
+              @if (can('customer.update')) {
+                <bba-button
+                  variant="text"
+                  icon="edit"
+                  data-testid="missing-edit"
+                  [label]="'partners.page.edit' | translate"
+                  (clicked)="edit()"
+                />
+              }
             </bba-banner>
           }
+
+          <div class="sections">
+            <bba-card [heading]="'partners.page.general' | translate">
+              <bba-key-value data-testid="general" [items]="general()" />
+            </bba-card>
+            <bba-card [heading]="'partners.page.fiscal' | translate">
+              <bba-key-value data-testid="fiscal" [items]="fiscal()" />
+            </bba-card>
+            <bba-card [heading]="'partners.page.accounting' | translate">
+              <bba-key-value data-testid="accounts" [items]="accounting()" />
+            </bba-card>
+            <bba-card [heading]="'partners.customers.sections.credit' | translate">
+              <bba-key-value data-testid="credit" [items]="credit()" />
+            </bba-card>
+            <bba-card [heading]="'partners.customers.sections.dimensions' | translate">
+              <bba-key-value data-testid="dimensions" [items]="dimensions()" />
+            </bba-card>
+          </div>
 
           @if (c.receivablesBalance !== null && c.receivablesBalance !== undefined) {
             <bba-card data-testid="customer-sales" [heading]="'partners.customers.sales.title' | translate">
@@ -268,6 +290,7 @@ const REASON_LENGTH = 500;
                       data-testid="customer-aging"
                       [routerLink]="['/ventas/cuentas-por-cobrar']"
                       [queryParams]="{ cliente: c.id }"
+                      [state]="origin.from()"
                       >{{ 'partners.customers.sales.aging' | translate }}</a
                     >
                   }
@@ -278,6 +301,7 @@ const REASON_LENGTH = 500;
                       data-testid="customer-statement"
                       [routerLink]="['/ventas/estado-de-cuenta']"
                       [queryParams]="{ cliente: c.id }"
+                      [state]="origin.from()"
                       >{{ 'partners.customers.sales.statement' | translate }}</a
                     >
                   }
@@ -310,7 +334,9 @@ const REASON_LENGTH = 500;
                           @for (sale of $any(sales()).items; track sale.id) {
                             <tr [attr.data-number]="sale.number">
                               <th scope="row" class="cell-nowrap">
-                                <a class="mono link" data-testid="sale-link" [routerLink]="['/ventas', sale.id]">{{ sale.number }}</a>
+                                <a class="mono link" data-testid="sale-link" [routerLink]="['/ventas', sale.id]" [state]="origin.from()">{{
+                                  sale.number
+                                }}</a>
                               </th>
                               <td class="cell-nowrap hide-xs">{{ date(sale.saleDate) }}</td>
                               <td class="hide-xs">{{ label('customers.sales.conditionValue.' + sale.condition, sale.condition) }}</td>
@@ -370,9 +396,13 @@ const REASON_LENGTH = 500;
                           @for (receipt of $any(receipts()).items; track receipt.id) {
                             <tr [attr.data-number]="receipt.number">
                               <th scope="row" class="cell-nowrap">
-                                <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]">{{
-                                  receipt.number
-                                }}</a>
+                                <a
+                                  class="mono link"
+                                  data-testid="receipt-link"
+                                  [routerLink]="['/ventas/cobros', receipt.id]"
+                                  [state]="origin.from()"
+                                  >{{ receipt.number }}</a
+                                >
                               </th>
                               <td class="cell-nowrap hide-xs">{{ date(receipt.receiptDate) }}</td>
                               <td class="hide-xs">{{ label('customers.receipts.formValue.' + receipt.form, receipt.form) }}</td>
@@ -394,6 +424,7 @@ const REASON_LENGTH = 500;
                       data-testid="all-receipts"
                       [routerLink]="['/ventas/cobros']"
                       [queryParams]="{ cliente: c.id }"
+                      [state]="origin.from()"
                       >{{ 'partners.customers.receipts.all' | translate }}</a
                     >
                   }
@@ -401,24 +432,6 @@ const REASON_LENGTH = 500;
               }
             </bba-card>
           }
-
-          <div class="sections">
-            <bba-card [heading]="'partners.page.general' | translate">
-              <bba-key-value data-testid="general" [items]="general()" />
-            </bba-card>
-            <bba-card [heading]="'partners.customers.sections.credit' | translate">
-              <bba-key-value data-testid="credit" [items]="credit()" />
-            </bba-card>
-            <bba-card [heading]="'partners.page.fiscal' | translate">
-              <bba-key-value data-testid="fiscal" [items]="fiscal()" />
-            </bba-card>
-            <bba-card [heading]="'partners.page.accounting' | translate">
-              <bba-key-value data-testid="accounts" [items]="accounting()" />
-            </bba-card>
-            <bba-card [heading]="'partners.customers.sections.dimensions' | translate">
-              <bba-key-value data-testid="dimensions" [items]="dimensions()" />
-            </bba-card>
-          </div>
 
           @if (c.segment === 'INSTITUCIONAL' || (c.contracts ?? []).length > 0) {
             <bba-card data-testid="contracts" [heading]="'partners.contracts.title' | translate">
@@ -597,7 +610,6 @@ const REASON_LENGTH = 500;
       flex-wrap: wrap;
       gap: var(--space-2);
     }
-    .barred,
     .none {
       margin: 0;
     }
@@ -641,10 +653,6 @@ const REASON_LENGTH = 500;
     }
     .amount {
       font-variant-numeric: tabular-nums;
-      font-weight: var(--font-weight-semibold);
-    }
-    .link {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .all-sales {
@@ -694,7 +702,13 @@ export class CustomerPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly session = inject(SessionStore);
+  /** UX-2: back to the page the customer was opened from, else the customer list. */
+  protected readonly backTo = this.origin.back({
+    url: '/socios/clientes',
+    label: this.translate.instant('partners.customers.list.title') as string
+  });
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly sales = signal<Sales>({ state: 'loading' });
@@ -719,6 +733,12 @@ export class CustomerPage {
   private readonly people = computed(() => peopleOf(currentRound(this.customer()!)));
   private readonly me = computed(() => this.session.me()?.user.id ?? null);
   protected readonly rejection = computed(() => rejectionOf(this.customer()!));
+  /** Why Validar and Aprobar are disabled when segregation of duties is not the cause: what the customer still lacks (UX-1). */
+  protected readonly decisionReason = computed(() => {
+    const a = this.actions();
+    const shown = (a.validate && this.can('customer.review')) || (a.approve && this.can('customer.approve'));
+    return shown && this.missing().length > 0 ? 'partners.customers.blockedMissing' : null;
+  });
   /** The first reason the user is barred from an action the page shows, said once under the actions. */
   protected readonly barredNote = computed(() => {
     const a = this.actions();
@@ -738,10 +758,10 @@ export class CustomerPage {
       number: round.number,
       status: round.status,
       steps: timelineOf(round).map<StepperStep>((item) => ({
-        label: this.t(`customers.timeline.${item.kind}`),
+        label: this.t(`timeline.${item.kind}`),
         state: item.state,
         detail: item.occurredAt
-          ? this.t('customers.timeline.by', { name: item.actor ?? this.t('round.unknownUser'), when: formatInstant(item.occurredAt) })
+          ? this.t('timeline.by', { name: item.actor ?? this.t('round.unknownUser'), when: formatInstant(item.occurredAt) })
           : null,
         note: item.reason ? this.t('round.reason', { reason: item.reason }) : null
       }))
@@ -849,7 +869,7 @@ export class CustomerPage {
 
   /** UC-SAL-009 A1 (7b-2): the receipt page with this customer chosen. */
   protected collect(): void {
-    void this.router.navigate(['/ventas/cobros/nuevo'], { queryParams: { cliente: this.id() } });
+    void this.origin.open(this.router.createUrlTree(['/ventas/cobros/nuevo'], { queryParams: { cliente: this.id() } }));
   }
 
   /** A credit customer's limit less its balance, never below 0 (UC-CLI-002 A3). */
@@ -859,7 +879,7 @@ export class CustomerPage {
 
   /** UC-SAL-003 trigger: the issue page with this customer chosen. */
   protected invoice(): void {
-    void this.router.navigate(['/ventas/nueva'], { queryParams: { cliente: this.id() } });
+    void this.origin.open(this.router.createUrlTree(['/ventas/nueva'], { queryParams: { cliente: this.id() } }));
   }
 
   /** The customer's latest sales through UC-SAL-001 (`sale.read`); a failure says so in the section and leaves the rest. */
@@ -901,10 +921,6 @@ export class CustomerPage {
     return at ? formatDate(at.slice(0, 10)) : '';
   }
 
-  protected back(): void {
-    void this.router.navigate(['/socios/clientes']);
-  }
-
   protected async reload(): Promise<void> {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
@@ -942,29 +958,45 @@ export class CustomerPage {
     await this.reload();
   }
 
-  /** UC-CLI-005: the confirmation lists the credit terms, the exemption and the accounts the customer will use. */
-  protected validate(): Promise<void> {
+  /** UC-CLI-005: the confirmation lists the credit terms, the exemption and the accounts the customer will use, one per line (PARTNERS-05). */
+  protected async validate(): Promise<void> {
     const c = this.customer()!;
     const accounts = Object.fromEntries(this.accounting().map((item, index) => [ACCOUNT_ROLES[index].ref, item.value]));
-    return this.confirmAndRun(
-      'validate',
-      'partners.customers.done.validated',
+    const items: KeyValueItem[] = [
       {
-        credit: c.creditEnabled
+        label: this.t('customers.fields.credit'),
+        value: c.creditEnabled
           ? this.t('customers.creditValue', { amount: formatMoney(c.creditLimit), days: c.creditDays })
-          : this.t('customers.cash'),
-        vat: c.vatExempt
+          : this.t('customers.cash')
+      },
+      {
+        label: this.t('customers.fields.vatCondition'),
+        value: c.vatExempt
           ? this.t('customers.confirm.exempt', {
               document: c.exemptionDocument ?? '',
               until: c.exemptionValidUntil ? formatDate(c.exemptionValidUntil) : ''
             })
-          : this.t('customers.vatMode.SUBJECT'),
-        receivables: accounts['receivablesAccount'],
-        sales: accounts['salesAccount'],
-        vatDebit: accounts['vatDebitAccount']
+          : this.t('customers.vatMode.SUBJECT')
       },
-      (id, ifMatch) => this.api.validateCustomer({ path: { id }, header: { 'If-Match': ifMatch } })
+      { label: this.t('customers.confirm.receivables'), value: accounts['receivablesAccount'] },
+      { label: this.t('customers.confirm.sales'), value: accounts['salesAccount'] },
+      { label: this.t('customers.confirm.vatDebit'), value: accounts['vatDebitAccount'] }
+    ];
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<CustomerValidateDialog, ValidateDialogData, CustomerResponse>(CustomerValidateDialog, {
+          ...dialogSize('md', { look: 'navy' }),
+          data: { customer: c, items }
+        })
+        .afterClosed()
     );
+    if (!saved) {
+      // A refusal is shown in the dialog; a stale customer is reloaded either way.
+      await this.reload();
+      return;
+    }
+    this.toast.success('partners.customers.done.validated');
+    await this.reload();
   }
 
   /** UC-CLI-006. */

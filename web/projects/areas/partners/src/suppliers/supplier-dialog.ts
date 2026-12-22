@@ -15,6 +15,7 @@ import {
   type ComboOption,
   ComboboxComponent,
   FieldComponent,
+  InfoTipComponent,
   KeyValueComponent,
   type KeyValueItem,
   MoneyInputComponent,
@@ -152,6 +153,7 @@ const PAGE_SIZE = 200;
     BannerComponent,
     ButtonComponent,
     FieldComponent,
+    InfoTipComponent,
     SelectComponent,
     SwitchComponent,
     ComboboxComponent,
@@ -275,7 +277,10 @@ const PAGE_SIZE = 200;
           </section>
 
           <section aria-labelledby="sup-fiscal">
-            <h3 class="text-section" id="sup-fiscal">{{ 'partners.page.fiscal' | translate }}</h3>
+            <h3 class="text-section" id="sup-fiscal">
+              {{ 'partners.page.fiscal' | translate
+              }}<bba-info-tip text="partners.dialog.fiscalTip" [topic]="'partners.page.fiscal' | translate" />
+            </h3>
             <div class="grid">
               @for (field of fiscalCodes; track field) {
                 <bba-select
@@ -291,7 +296,10 @@ const PAGE_SIZE = 200;
             <div class="switches">
               <bba-switch [label]="'partners.fields.isrPaidDirectly' | translate" [control]="flag('isrPaidDirectly')" />
             </div>
-            <h4 class="text-caption marks">{{ 'partners.dialog.marks' | translate }}</h4>
+            <h4 class="text-caption marks">
+              {{ 'partners.dialog.marks' | translate
+              }}<bba-info-tip text="partners.dialog.marksTip" [topic]="'partners.dialog.marks' | translate" />
+            </h4>
             <div class="switches">
               @for (field of marks; track field) {
                 <bba-switch [attr.data-field]="field" [label]="'partners.fields.' + field | translate" [control]="flag(field)" />

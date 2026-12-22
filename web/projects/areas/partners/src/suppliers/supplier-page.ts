@@ -5,7 +5,7 @@ import type { SupplierInvoiceResponse, SupplierPaymentResponse, SupplierRef, Sup
 import { CoaApi } from '@bba/api/coa';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -15,6 +15,9 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
+  StepperComponent,
+  type StepperStep,
   SpinnerComponent,
   StatusTagComponent,
   type TabLink,
@@ -29,6 +32,7 @@ import {
 import { bankName } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { timelineOf } from '../common/round-timeline';
 import { DeactivateDialog, type DeactivateDialogData } from './deactivate-dialog';
 import { SupplierDialog, type SupplierDialogData } from './supplier-dialog';
 import { SupplierDocuments } from './supplier-documents';
@@ -79,8 +83,6 @@ const REASON_LENGTH = 500;
  */
 @Component({
   selector: 'bba-supplier-page',
-  // V231's navy workspace (ADR-0024, 1i), as the supplier list.
-  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,
@@ -93,6 +95,8 @@ const REASON_LENGTH = 500;
     SupplierDtes,
     BannerComponent,
     StatusTagComponent,
+    StepperComponent,
+    ReasonComponent,
     SpinnerComponent,
     ErrorStateComponent,
     TranslatePipe
@@ -104,21 +108,14 @@ const REASON_LENGTH = 500;
         <bba-spinner [label]="'partners.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'partners.list.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'partners.page.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'partners.list.title' | translate" [back]="backTo" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (supplier(); as s) {
-          <bba-page-header [title]="s.legalName" [subtitle]="subtitle()">
+          <bba-page-header [title]="s.legalName" [subtitle]="subtitle()" [back]="backTo">
             <div meta>
               <bba-status-tag data-testid="supplier-status" [tone]="statusTone()" [label]="'partners.status.' + s.status | translate" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'partners.page.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -149,7 +146,7 @@ const REASON_LENGTH = 500;
                 icon="fact_check"
                 data-testid="validate"
                 [label]="'partners.page.validate' | translate"
-                [disabled]="!!barred('VALIDATE')"
+                [disabled]="!!barred('VALIDATE') || missing().length > 0"
                 (clicked)="validate()"
               />
             }
@@ -159,7 +156,7 @@ const REASON_LENGTH = 500;
                 icon="verified"
                 data-testid="approve"
                 [label]="'partners.page.approve' | translate"
-                [disabled]="!!barred('APPROVE')"
+                [disabled]="!!barred('APPROVE') || missing().length > 0"
                 (clicked)="approve()"
               />
             }
@@ -194,14 +191,22 @@ const REASON_LENGTH = 500;
               />
             }
           </div>
-          @if (barredNote(); as key) {
-            <p class="text-secondary barred" data-testid="barred">{{ key | translate }}</p>
-          }
+          <!-- UX-1: why Validar / Aprobar is disabled, in words beside them: segregation of duties first, then what is missing. -->
+          <bba-reason data-testid="barred" [text]="barredNote() ?? decisionReason()" />
           @if ((actions().validate || actions().approve) && missing().length > 0) {
             <bba-banner tone="info" data-testid="missing">
               <strong>{{ 'partners.page.missingTitle' | translate }}:</strong>
               @for (item of missing(); track item; let last = $last) {
                 {{ 'partners.page.missing.' + item | translate }}{{ last ? '.' : ',' }}
+              }
+              @if (can('supplier.update')) {
+                <bba-button
+                  variant="text"
+                  icon="edit"
+                  data-testid="missing-edit"
+                  [label]="'partners.page.edit' | translate"
+                  (clicked)="edit()"
+                />
               }
             </bba-banner>
           }
@@ -321,9 +326,13 @@ const REASON_LENGTH = 500;
                               @for (invoice of $any(invoices()).items; track invoice.id) {
                                 <tr [attr.data-number]="invoice.number">
                                   <th scope="row" class="cell-nowrap">
-                                    <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
-                                      invoice.number
-                                    }}</a>
+                                    <a
+                                      class="mono link"
+                                      data-testid="invoice-link"
+                                      [routerLink]="['/compras/facturas', invoice.id]"
+                                      [state]="origin.from()"
+                                      >{{ invoice.number }}</a
+                                    >
                                   </th>
                                   <td class="cell-nowrap hide-xs">{{ day(invoice.invoiceDate) }}</td>
                                   <td class="mono cell-nowrap hide-xs">{{ invoice.dteSeries }}-{{ invoice.dteNumber }}</td>
@@ -338,7 +347,9 @@ const REASON_LENGTH = 500;
                                   <td class="cell-nowrap hide-xs">
                                     @if (invoice.entry; as entry) {
                                       @if (can('journal.read')) {
-                                        <a class="mono link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                                        <a class="mono link" [routerLink]="['/contabilidad/partidas', entry.id]" [state]="origin.from()">{{
+                                          entry.number
+                                        }}</a>
                                       } @else {
                                         <span class="mono">{{ entry.number }}</span>
                                       }
@@ -406,9 +417,13 @@ const REASON_LENGTH = 500;
                                 <tr [attr.data-number]="payment.number">
                                   <td class="cell-nowrap hide-xs">{{ day(payment.paymentDate) }}</td>
                                   <th scope="row" class="cell-nowrap">
-                                    <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', payment.id]">{{
-                                      payment.number
-                                    }}</a>
+                                    <a
+                                      class="mono link"
+                                      data-testid="payment-link"
+                                      [routerLink]="['/compras/pagos', payment.id]"
+                                      [state]="origin.from()"
+                                      >{{ payment.number }}</a
+                                    >
                                   </th>
                                   <td class="hide-xs">{{ 'partners.payments.methods.' + payment.method | translate }}</td>
                                   <td class="mono hide-xs">{{ payment.reference }}</td>
@@ -423,7 +438,9 @@ const REASON_LENGTH = 500;
                                   <td class="cell-nowrap hide-xs">
                                     @if (payment.entry; as entry) {
                                       @if (can('journal.read')) {
-                                        <a class="mono link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                                        <a class="mono link" [routerLink]="['/contabilidad/partidas', entry.id]" [state]="origin.from()">{{
+                                          entry.number
+                                        }}</a>
                                       } @else {
                                         <span class="mono">{{ entry.number }}</span>
                                       }
@@ -452,26 +469,13 @@ const REASON_LENGTH = 500;
 
                 <bba-card [heading]="'partners.page.history' | translate">
                   <ol class="rounds" data-testid="history">
-                    @for (round of s.rounds ?? []; track round.number) {
+                    @for (round of rounds(); track round.number) {
                       <li class="round" [attr.data-round]="round.number">
                         <div class="round-head">
                           <span class="text-card-heading">{{ 'partners.round.title' | translate: { number: round.number } }}</span>
                           <bba-status-tag [tone]="roundTone(round.status)" [label]="'partners.round.status.' + round.status | translate" />
                         </div>
-                        <ol class="steps">
-                          @for (step of round.steps; track $index) {
-                            <li [attr.data-kind]="step.kind">
-                              <span class="when text-caption mono">{{ instant(step.occurredAt) }}</span>
-                              <span>
-                                {{ step.actor.name ?? ('partners.round.unknownUser' | translate) }} ·
-                                {{ 'partners.round.step.' + step.kind | translate }}
-                                @if (step.reason) {
-                                  <span class="text-secondary"> — {{ 'partners.round.reason' | translate: { reason: step.reason } }}</span>
-                                }
-                              </span>
-                            </li>
-                          }
-                        </ol>
+                        <bba-stepper [label]="'partners.round.title' | translate: { number: round.number }" [steps]="round.steps" />
                       </li>
                     }
                   </ol>
@@ -494,24 +498,17 @@ const REASON_LENGTH = 500;
       flex-wrap: wrap;
       gap: var(--space-2);
     }
-    .barred {
-      margin: 0;
-    }
     .sections {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
       gap: var(--space-4);
     }
-    .rounds,
-    .steps {
+    .rounds {
       list-style: none;
       margin: 0;
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: var(--space-2);
-    }
-    .rounds {
       gap: var(--space-4);
     }
     .round-head {
@@ -520,15 +517,6 @@ const REASON_LENGTH = 500;
       align-items: center;
       gap: var(--space-2);
       margin-bottom: var(--space-2);
-    }
-    .steps li {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-1) var(--space-3);
-    }
-    .when {
-      min-width: 9rem;
-      color: var(--text-secondary);
     }
     .payables-head {
       display: flex;
@@ -564,10 +552,6 @@ const REASON_LENGTH = 500;
       justify-content: flex-end;
       margin-bottom: var(--space-3);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class SupplierPage {
@@ -583,7 +567,13 @@ export class SupplierPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly session = inject(SessionStore);
+  /** UX-2: back to the page the supplier was opened from, else the supplier list. */
+  protected readonly backTo = this.origin.back({
+    url: '/socios/proveedores',
+    label: this.translate.instant('partners.list.title') as string
+  });
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly invoices = signal<Invoices>({ state: 'loading' });
@@ -613,6 +603,27 @@ export class SupplierPage {
   protected readonly rejection = computed(() => {
     const s = this.supplier()!;
     return s.rounds?.find((round) => round.number === s.round.number)?.steps.find((step) => step.kind === 'REJECT')?.reason ?? null;
+  });
+  /** Each round, newest first, as its stepper shows it (the customer's page shows the same). */
+  protected readonly rounds = computed(() =>
+    (this.supplier()!.rounds ?? []).map((round) => ({
+      number: round.number,
+      status: round.status,
+      steps: timelineOf(round).map<StepperStep>((item) => ({
+        label: this.t(`timeline.${item.kind}`),
+        state: item.state,
+        detail: item.occurredAt
+          ? this.t('timeline.by', { name: item.actor ?? this.t('round.unknownUser'), when: formatInstant(item.occurredAt) })
+          : null,
+        note: item.reason ? this.t('round.reason', { reason: item.reason }) : null
+      }))
+    }))
+  );
+  /** Why Validar and Aprobar are disabled when segregation of duties is not the cause: what the supplier still lacks (UX-1). */
+  protected readonly decisionReason = computed(() => {
+    const a = this.actions();
+    const shown = (a.validate && this.can('supplier.review')) || (a.approve && this.can('supplier.approve'));
+    return shown && this.missing().length > 0 ? 'partners.page.blockedMissing' : null;
   });
   /** The first reason the user is barred from an action the page shows, said once under the actions. */
   protected readonly barredNote = computed(() => {
@@ -714,8 +725,7 @@ export class SupplierPage {
       { label: this.t('fields.creditDays'), value: String(s.creditDays) },
       { label: this.t('fields.currency'), value: this.t(`codes.currency.${s.currency}`) },
       { label: this.t('fields.paymentMethod'), value: this.t(`codes.paymentMethod.${s.paymentMethod}`) },
-      { label: this.t('fields.bankName'), value: s.bankName ?? null },
-      { label: this.t('fields.bankCode'), value: s.bankCode ? bankName(s.bankCode) : null },
+      { label: this.t('fields.bankName'), value: this.bank(s) },
       { label: this.t('fields.bankAccountType'), value: this.t(`codes.bankAccountType.${s.bankAccountType}`) },
       { label: this.t('fields.bankAccountNumber'), value: s.bankAccountNumber ?? null, mono: true },
       { label: this.t('fields.beneficiary'), value: s.beneficiary ?? null },
@@ -761,7 +771,7 @@ export class SupplierPage {
 
   /** UC-SUP-002 A3: the record page with this supplier chosen (UC-PAY-003). */
   protected recordInvoice(): void {
-    void this.router.navigate(['/compras/facturas/nueva'], { queryParams: { proveedor: this.id() } });
+    this.go(['/compras/facturas/nueva']);
   }
 
   protected paymentTone(status: PaymentStatus) {
@@ -770,12 +780,12 @@ export class SupplierPage {
 
   /** UC-SUP-002 A4: the prepare page with this supplier chosen (UC-PAY-008 A1). */
   protected recordPayment(): void {
-    void this.router.navigate(['/compras/pagos/nuevo'], { queryParams: { proveedor: this.id() } });
+    this.go(['/compras/pagos/nuevo']);
   }
 
   /** Every payment of this supplier (UC-PAY-006 with the supplier). */
   protected openPayments(): void {
-    void this.router.navigate(['/compras/pagos'], { queryParams: { proveedor: this.id() } });
+    this.go(['/compras/pagos']);
   }
 
   /** The supplier's latest payments, for who may read them (UC-SUP-002 step 2, 6c-2). */
@@ -792,17 +802,17 @@ export class SupplierPage {
 
   /** UC-SUP-002 A3: the payables report filtered to this supplier (UC-PAY-005 A2). */
   protected openPayables(): void {
-    void this.router.navigate(['/compras/cuentas-por-pagar'], { queryParams: { proveedor: this.id() } });
+    this.go(['/compras/cuentas-por-pagar']);
   }
 
   /** UC-PAY-030: the supplier's statement of account, a route of the purchasing area. */
   protected openStatement(): void {
-    void this.router.navigate(['/compras/estado-de-cuenta'], { queryParams: { proveedor: this.id() } });
+    this.go(['/compras/estado-de-cuenta']);
   }
 
   /** Every invoice of this supplier (UC-PAY-001 with the supplier). */
   protected openInvoices(): void {
-    void this.router.navigate(['/compras/facturas'], { queryParams: { proveedor: this.id() } });
+    this.go(['/compras/facturas']);
   }
 
   /** The supplier's latest invoices, for who may read them (UC-SUP-002 step 2). */
@@ -817,13 +827,14 @@ export class SupplierPage {
     }
   }
 
+  /** A route of another area with this supplier chosen; this page is its origin (UX-2). */
+  private go(commands: string[]): void {
+    void this.origin.open(this.router.createUrlTree(commands, { queryParams: { proveedor: this.id() } }));
+  }
+
   protected stoppedOn(): string {
     const at = this.supplier()?.stoppedAt;
     return at ? formatDate(at.slice(0, 10)) : '';
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/socios/proveedores']);
   }
 
   protected async reload(): Promise<void> {
@@ -845,7 +856,7 @@ export class SupplierPage {
     const saved = await firstValueFrom(
       this.dialog
         .open<SupplierDialog, SupplierDialogData, SupplierResponse>(SupplierDialog, {
-          ...dialogSize('lg', { look: 'navy' }),
+          ...dialogSize('lg'),
           data: { supplier },
           autoFocus: 'first-tabbable'
         })
@@ -905,7 +916,7 @@ export class SupplierPage {
     const saved = await firstValueFrom(
       this.dialog
         .open<DeactivateDialog, DeactivateDialogData, SupplierResponse>(DeactivateDialog, {
-          ...dialogSize('md', { look: 'navy' }),
+          ...dialogSize('md'),
           data: { supplier: s }
         })
         .afterClosed()
@@ -966,6 +977,14 @@ export class SupplierPage {
     if (system === null) return this.t('page.systemAccountUnnamed');
     const account = system.find((item) => item.role === role)?.account;
     return account ? this.t('page.systemAccount', { code: account.code, name: account.name }) : this.t('page.noSystemAccount');
+  }
+
+  /** One bank line (PARTNERS-11): the list's name, with the typed one only when it differs. */
+  private bank(s: SupplierResponse): string | null {
+    const list = s.bankCode ? bankName(s.bankCode) : null;
+    const typed = s.bankName?.trim() || null;
+    if (list && typed && typed.toLowerCase() !== list.toLowerCase()) return this.t('fields.bankRegisteredAs', { list, typed });
+    return list ?? typed;
   }
 
   private refText(ref: SupplierRef): string {
