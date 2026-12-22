@@ -68,7 +68,7 @@
 
 #### API Endpoint
 
-`GET /api/v1/stock`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `branchId`, `low` (`true`; it leaves out inactive products, user 2026-12-09). Sort: product `code` ascending, fixed (no `sort` parameter), served by the unique `(tenant_id, code)`.
+`GET /api/v1/stock`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `branchId`, `low` (`true`; it leaves out inactive products, user 2026-12-09), `withStock` (`true`: only the products holding stock, at the branch asked for or at any; final pass 2026-12-22, INVENTORY-02: the screen opens on it, with a switch "Con existencia"; any other value is `400 QUERY_PARAM_INVALID`). Sort: product `code` ascending, fixed (no `sort` parameter), served by the unique `(tenant_id, code)`.
 
 Answer: `branches` `[{ id, code, name, active }]` (every active branch of the company in code order, plus an inactive one that holds stock; only the requested one with `branchId`), `items` `[{ product: { id, code, name, unit, minimum }, cells: [{ branchId, quantity, low }], quantity, value }]` (a branch with no stock record has `quantity` 0 and `low` false; `quantity` is the total of the cells shown; `value` needs `stock_cost.read`), `totalValue` (cents; needs `stock_cost.read`; over every matching product, not only the page) and `page`.
 
@@ -95,3 +95,4 @@ Answer: `branches` `[{ id, code, name, active }]` (every active branch of the co
 | TC-INV-006-04 | Value hidden without `stock_cost.read` | A caller with `stock.read` only | `GET /stock` | `200` | `value` and `totalValue` are `null`; quantities present | api |
 | TC-INV-006-05 | Tenant isolation | Stock in tenants A and B | `GET /stock` as a user of B | Only B's products, branches and totals | A's codes and values do not show | api |
 | TC-INV-006-06 | The low list leaves out an inactive product | Two products low at a branch, one then deactivated | `GET /stock?low=true`; then `GET /stock` | `200` | Only the active one with `low=true`; both without it (BR-INV-004, user 2026-12-09) | api |
+| TC-INV-006-07 | `withStock` | Two products with stock (one per branch) and one without | `GET /stock?withStock=true`, with `branchId`, and `withStock=no` | `200`, `200`, `400` | The two with stock, then only the one at that branch; `page.total` follows; the list without it keeps the empty one | api |

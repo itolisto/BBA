@@ -4,6 +4,8 @@
 
 **Description:** T-PRL-RUN RUN-1 (2026-12-19; V338:Q5, V338:Q6; V338 `PayrollGT` L35417, L35442-35480, L35896). A `payroll` read. The lot's `number` is `LOT-YYYY-NNNNNN` from the `LOT` counter, the year that of the run's period end (BR-PRL-051; BR-NUM-002, the user's decision of 2026-12-21 that closes conflict #44); the month, the cut and the complementary sequence are the lot's own fields (`periodMonth`, `periodKind`, `sequence`). The answer holds the lot (`id`, `number`, `sequence`, `status` `POR_PAGAR`, `PAGADO` or `ANULADO`, `amount`, `bankAccount` (`id`, name; null until the first lot's payment fixes the run's bank), the run (`id`, `number`, `kind`, period), `createdBy`/`createdAt`, the live payment (`id`, `date`, `transferReference`, `entryNumber` of NOM and `provisionEntryNumber`) once paid) and its `lines`, sorted by employee code: the employee (`id`, `code`, name), `source` (`RUN`, or `CASE` with the `heldCaseId`), `method` (`TRANSFERENCIA` or `CHEQUE`), for a transfer the `bankName`, `accountType` and `accountNumberMasked` (its last four digits only: the full number is read only by the bank file, UC-PRL-027), the cheque number once paid, and `net`. The lines are the snapshot of the submission (BR-PRL-051), never re-read from the employee's record. A lot of another company answers `404`.
 
+**Final pass (2026-12-22, PAY-05; built):** `payment` also answers `entryId` and `provisionEntryId`, the ids of the payment's entry and of the lot's PROV entry (null when the lot has none), so the page links each number to its entry; TC-PRL-074-01 asserts them.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Treasury (`payroll.pay`), reviewer, approver or any reader (`payroll.read`) |
