@@ -1,0 +1,11 @@
+[
+ {"user":"admin","href":"/contabilidad/periodos","area":"ledger","entry":"periods","pagetag":"with-closed-and-open","opener":"Reabrir","name":"reabrir-periodo"},
+ {"user":"admin","href":"/contabilidad/periodos","area":"ledger","entry":"periods","opener":"Verificaciones","name":"verificaciones-periodo"},
+ {"user":"admin","href":"/contabilidad/periodos","area":"ledger","entry":"periods","opener":"Cerrar$","name":"cerrar-periodo"},
+ {"user":"admin","href":"/bitacora","area":"audit","entry":"audit-log","opener":".","sel":"button.row-link","name":"detalle-de-evento"},
+ {"user":"admin","href":"/bitacora","area":"audit","entry":"audit-log","opener":".","sel":"button.row-link","nth":7,"name":"detalle-de-evento-8"},
+ {"user":"admin","href":"/contabilidad/cuentas-del-sistema","area":"ledger","entry":"system-accounts","opener":"Cambiar","name":"cambiar-cuenta-del-sistema"},
+ {"user":"admin","href":"/tesoreria/rubros-de-flujo","area":"treasury","entry":"cash-flow-rubros","opener":"Cambiar|Asignar rubro","name":"cambiar-rubro"},
+ {"user":"admin","href":"/ventas/caja/sesiones","area":"sales","entry":"cash-sessions","opener":"Cambiar","name":"cambiar-limite-de-diferencias"},
+ {"user":"admin","href":"/ventas/caja/terminales","area":"sales","entry":"cash-terminals","opener":"Cambiar nombre","name":"cambiar-nombre-de-caja"}
+]

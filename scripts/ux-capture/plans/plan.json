@@ -1,0 +1,975 @@
+[
+ {
+  "id": "board",
+  "href": "/tableros/junta-directiva",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "business-line-profitability",
+  "href": "/tableros/lineas-de-negocio",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "control-panel",
+  "href": "/tableros/panel-de-control",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "executive-home",
+  "href": "/tableros/inicio-ejecutivo",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "management",
+  "href": "/tableros/gerencia",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "pending",
+  "href": "/por-atender",
+  "user": "admin",
+  "area": "shell",
+  "submenu": null
+ },
+ {
+  "id": "balance-sheet",
+  "href": "/reportes/balance-general",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "chart-of-accounts",
+  "href": "/contabilidad/plan-de-cuentas",
+  "user": "admin",
+  "area": "ledger",
+  "submenu": null
+ },
+ {
+  "id": "dimensions",
+  "href": "/organizacion/dimensiones",
+  "user": "admin",
+  "area": "org",
+  "submenu": null
+ },
+ {
+  "id": "dte-item-map",
+  "href": "/integraciones/equivalencias",
+  "user": "admin",
+  "area": "integrations",
+  "submenu": null
+ },
+ {
+  "id": "equity-changes",
+  "href": "/reportes/cambios-en-el-patrimonio",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "fx-rates",
+  "href": "/contabilidad/tipos-de-cambio",
+  "user": "admin",
+  "area": "ledger",
+  "submenu": null
+ },
+ {
+  "id": "general-ledger",
+  "href": "/reportes/libro-mayor",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "income-statement",
+  "href": "/reportes/estado-de-resultados",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "journal-book",
+  "href": "/reportes/libro-diario",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "journal-register",
+  "href": "/contabilidad/partidas",
+  "user": "admin",
+  "area": "ledger",
+  "submenu": null
+ },
+ {
+  "id": "new-entry",
+  "href": "/contabilidad/nueva-partida",
+  "user": "admin",
+  "area": "ledger",
+  "submenu": null
+ },
+ {
+  "id": "periods",
+  "href": "/contabilidad/periodos",
+  "user": "admin",
+  "area": "ledger",
+  "submenu": null
+ },
+ {
+  "id": "received-dtes",
+  "href": "/integraciones/dte-recibidos",
+  "user": "admin",
+  "area": "integrations",
+  "submenu": null
+ },
+ {
+  "id": "trial-balance",
+  "href": "/reportes/balanza",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "vat-withheld",
+  "href": "/reportes/retenciones-iva-recibidas",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "year-close",
+  "href": "/contabilidad/cierre-del-ejercicio",
+  "user": "admin",
+  "area": "ledger",
+  "submenu": null
+ },
+ {
+  "id": "budget-approvals",
+  "href": "/reportes/aprobacion-presupuestaria",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "budget-control",
+  "href": "/reportes/control-presupuestario",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "budget-execution",
+  "href": "/reportes/ejecucion-y-alertas",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "budget-maintenance",
+  "href": "/reportes/mantenimiento-presupuestario",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "budget-reservations",
+  "href": "/reportes/reservas-y-compromisos",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "budget-revisions",
+  "href": "/reportes/ampliaciones-presupuestarias",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "budget-simulation",
+  "href": "/reportes/simulacion-presupuestaria",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "budgets",
+  "href": "/reportes/presupuestos",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "advances",
+  "href": "/compras/anticipos",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "employee-advances",
+  "href": "/compras/anticipos-empleados",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "employee-payments",
+  "href": "/compras/pagos-empleados",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "expense-reports",
+  "href": "/compras/liquidaciones",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "isr-withholdings",
+  "href": "/compras/retenciones-isr",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "payables",
+  "href": "/compras/cuentas-por-pagar",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "petty-cash-vouchers",
+  "href": "/compras/comprobantes-caja-chica",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "sat-payments",
+  "href": "/compras/pagos-sat",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "supplier-approvals",
+  "href": "/socios/proveedores/aprobaciones",
+  "user": "admin",
+  "area": "partners",
+  "submenu": null
+ },
+ {
+  "id": "supplier-credit-notes",
+  "href": "/compras/notas-de-credito",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "supplier-payments",
+  "href": "/compras/pagos",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "supplier-regularisations",
+  "href": "/compras/regularizaciones",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "suppliers",
+  "href": "/socios/proveedores",
+  "user": "admin",
+  "area": "partners",
+  "submenu": null
+ },
+ {
+  "id": "imports",
+  "href": "/compras/importaciones",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "purchase-history",
+  "href": "/reportes/compras/historial",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "purchase-orders",
+  "href": "/compras/ordenes",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "purchases-by-supplier",
+  "href": "/reportes/compras/por-proveedor",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "replenishment",
+  "href": "/reportes/compras/reabastecimiento",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "supplier-invoices",
+  "href": "/compras/facturas",
+  "user": "admin",
+  "area": "purchasing",
+  "submenu": null
+ },
+ {
+  "id": "batch-billing",
+  "href": "/ventas/facturacion-masiva",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "cash-desk",
+  "href": "/ventas/caja",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "cash-sessions",
+  "href": "/ventas/caja/sesiones",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "cash-shortages",
+  "href": "/ventas/caja/faltantes",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "cash-terminals",
+  "href": "/ventas/caja/terminales",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "counter",
+  "href": "/ventas/punto-de-venta",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "credit-debit-notes",
+  "href": "/ventas/notas-de-credito-y-debito",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "price-changes",
+  "href": "/ventas/cambios-de-precio",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "quotes",
+  "href": "/ventas/cotizaciones",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "sale-invoices",
+  "href": "/ventas",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "customer-approvals",
+  "href": "/socios/clientes/aprobaciones",
+  "user": "admin",
+  "area": "partners",
+  "submenu": null
+ },
+ {
+  "id": "customer-notes",
+  "href": "/ventas/notas-de-cargo-y-abono",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "customers",
+  "href": "/socios/clientes",
+  "user": "admin",
+  "area": "partners",
+  "submenu": null
+ },
+ {
+  "id": "payroll-deductions",
+  "href": "/ventas/descuentos-por-planilla",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "receipts",
+  "href": "/ventas/cobros",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "receivables",
+  "href": "/ventas/cuentas-por-cobrar",
+  "user": "admin",
+  "area": "sales",
+  "submenu": null
+ },
+ {
+  "id": "segment-discounts",
+  "href": "/inventario/descuentos",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "bank-accounts",
+  "href": "/tesoreria/cuentas-bancarias",
+  "user": "admin",
+  "area": "treasury",
+  "submenu": null
+ },
+ {
+  "id": "bank-movements",
+  "href": "/tesoreria/movimientos",
+  "user": "admin",
+  "area": "treasury",
+  "submenu": null
+ },
+ {
+  "id": "bank-reconciliation",
+  "href": "/tesoreria/conciliacion",
+  "user": "admin",
+  "area": "treasury",
+  "submenu": null
+ },
+ {
+  "id": "card-settlements",
+  "href": "/tesoreria/liquidaciones",
+  "user": "admin",
+  "area": "treasury",
+  "submenu": null
+ },
+ {
+  "id": "cash-flow",
+  "href": "/tesoreria/flujo-de-caja",
+  "user": "admin",
+  "area": "treasury",
+  "submenu": null
+ },
+ {
+  "id": "cash-flow-rubros",
+  "href": "/tesoreria/rubros-de-flujo",
+  "user": "admin",
+  "area": "treasury",
+  "submenu": null
+ },
+ {
+  "id": "deposits-in-transit",
+  "href": "/tesoreria/depositos-en-transito",
+  "user": "admin",
+  "area": "treasury",
+  "submenu": null
+ },
+ {
+  "id": "payroll-batches",
+  "href": "/nomina/lotes",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "petty-cash-funds",
+  "href": "/tesoreria/cajas-chicas",
+  "user": "admin",
+  "area": "treasury",
+  "submenu": null
+ },
+ {
+  "id": "treasury-tray",
+  "href": "/tesoreria/bandeja",
+  "user": "admin",
+  "area": "treasury",
+  "submenu": null
+ },
+ {
+  "id": "catalogue",
+  "href": "/inventario/clases",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "inventory-book",
+  "href": "/inventario/libro",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "opening-loads",
+  "href": "/inventario/carga-inicial",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "products",
+  "href": "/inventario/articulos",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "stock",
+  "href": "/inventario/existencias",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "stock-adjustments",
+  "href": "/inventario/ajustes",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "transfers",
+  "href": "/inventario/traslados",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "price-batch",
+  "href": "/inventario/precios?vista=modificar",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "price-history",
+  "href": "/inventario/precios?vista=historial",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "price-integration",
+  "href": "/inventario/precios?vista=cedula",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "price-lists",
+  "href": "/inventario/precios?vista=listas",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "price-margins",
+  "href": "/inventario/precios?vista=abc",
+  "user": "admin",
+  "area": "inventory",
+  "submenu": null
+ },
+ {
+  "id": "asset-movements",
+  "href": "/activos-fijos/movimientos",
+  "user": "admin",
+  "area": "assets",
+  "submenu": null
+ },
+ {
+  "id": "assets-book",
+  "href": "/activos-fijos/libro",
+  "user": "admin",
+  "area": "assets",
+  "submenu": null
+ },
+ {
+  "id": "assets-by-location",
+  "href": "/activos-fijos/ubicacion",
+  "user": "admin",
+  "area": "assets",
+  "submenu": null
+ },
+ {
+  "id": "depreciation",
+  "href": "/activos-fijos/depreciacion",
+  "user": "admin",
+  "area": "assets",
+  "submenu": null
+ },
+ {
+  "id": "fixed-assets",
+  "href": "/activos-fijos/maestro",
+  "user": "admin",
+  "area": "assets",
+  "submenu": null
+ },
+ {
+  "id": "attendance",
+  "href": "/nomina/asistencia",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "employees",
+  "href": "/socios/empleados",
+  "user": "admin",
+  "area": "partners",
+  "submenu": null
+ },
+ {
+  "id": "labour-files",
+  "href": "/nomina/expedientes",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "legal-rules",
+  "href": "/nomina/reglas",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "payroll",
+  "href": "/nomina/planillas",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": "work_historyProceso de grabaci\u00f3n de n\u00f3mi"
+ },
+ {
+  "id": "payroll-approvals",
+  "href": "/nomina/autorizaciones",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "payroll-changes",
+  "href": "/nomina/cambios",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "payroll-contributions",
+  "href": "/nomina/cuotas",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "payroll-entries",
+  "href": "/contabilidad/partidas?q=PL-",
+  "user": "admin",
+  "area": "ledger",
+  "submenu": null
+ },
+ {
+  "id": "payroll-hires",
+  "href": "/nomina/personal/altas",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": "work_historyProceso de grabaci\u00f3n de n\u00f3mi"
+ },
+ {
+  "id": "payroll-reports",
+  "href": "/nomina/reportes",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "payroll-settlements",
+  "href": "/nomina/liquidaciones",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "payroll-staff-control",
+  "href": "/nomina/personal/control",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": "work_historyProceso de grabaci\u00f3n de n\u00f3mi"
+ },
+ {
+  "id": "payroll-suspensions",
+  "href": "/nomina/personal/suspensiones",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": "work_historyProceso de grabaci\u00f3n de n\u00f3mi"
+ },
+ {
+  "id": "payroll-terminations",
+  "href": "/nomina/personal/bajas",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": "work_historyProceso de grabaci\u00f3n de n\u00f3mi"
+ },
+ {
+  "id": "salary-book",
+  "href": "/nomina/libro-de-salarios",
+  "user": "admin",
+  "area": "payroll",
+  "submenu": null
+ },
+ {
+  "id": "fel-queue",
+  "href": "/integraciones/cola-fel",
+  "user": "admin",
+  "area": "integrations",
+  "submenu": null
+ },
+ {
+  "id": "integrations-centre",
+  "href": "/integraciones/centro",
+  "user": "admin",
+  "area": "integrations",
+  "submenu": null
+ },
+ {
+  "id": "cash-flow-statement",
+  "href": "/reportes/flujo-de-efectivo",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "purchase-book",
+  "href": "/reportes/libro-de-compras",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "result-by-business-line",
+  "href": "/tableros/lineas-de-negocio",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "result-by-region",
+  "href": "/reportes/resultado-por-dimension?tipo=regions",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "sales-book",
+  "href": "/reportes/libro-de-ventas",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "audit-log",
+  "href": "/bitacora",
+  "user": "admin",
+  "area": "audit",
+  "submenu": null
+ },
+ {
+  "id": "control-centre",
+  "href": "/reportes/centro-de-control",
+  "user": "admin",
+  "area": "reporting",
+  "submenu": null
+ },
+ {
+  "id": "approval-plans",
+  "href": "/usuarios/planes",
+  "user": "admin",
+  "area": "auth",
+  "submenu": null
+ },
+ {
+  "id": "company",
+  "href": "/organizacion/empresa",
+  "user": "admin",
+  "area": "org",
+  "submenu": null
+ },
+ {
+  "id": "my-account",
+  "href": "/mi-cuenta",
+  "user": "admin",
+  "area": "shell",
+  "submenu": null
+ },
+ {
+  "id": "number-series",
+  "href": "/organizacion/series",
+  "user": "admin",
+  "area": "org",
+  "submenu": null
+ },
+ {
+  "id": "settings-backups",
+  "href": "/organizacion/respaldos",
+  "user": "admin",
+  "area": "org",
+  "submenu": null
+ },
+ {
+  "id": "users",
+  "href": "/usuarios",
+  "user": "admin",
+  "area": "auth",
+  "submenu": null
+ },
+ {
+  "id": "asoc-exceptions",
+  "href": "/asociacion/excepciones",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-loans",
+  "href": "/asociacion/solicitudes",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-lots",
+  "href": "/asociacion/descuentos",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-matrix",
+  "href": "/asociacion/matriz",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-members",
+  "href": "/asociacion/socios",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-mobile",
+  "href": "/asociacion/consulta-movil",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-movements",
+  "href": "/asociacion/movimientos",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-rates",
+  "href": "/asociacion/tasas",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-savings",
+  "href": "/asociacion/ahorro",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-simulator",
+  "href": "/asociacion/simulador",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-statement",
+  "href": "/asociacion/estado-de-cuenta",
+  "user": "operaciones3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-approvals",
+  "href": "/asociacion/autorizaciones",
+  "user": "gerencia3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-board",
+  "href": "/asociacion/junta-directiva",
+  "user": "gerencia3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-disbursements",
+  "href": "/asociacion/desembolsos",
+  "user": "contador3",
+  "area": "association",
+  "submenu": null
+ },
+ {
+  "id": "asoc-ledger",
+  "href": "/asociacion/integracion-contable",
+  "user": "contador3",
+  "area": "association",
+  "submenu": null
+ }
+]
