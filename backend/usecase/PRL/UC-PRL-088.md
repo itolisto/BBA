@@ -19,18 +19,18 @@
 
 **Implementation Status:** Built (T-PRL-RUN RUN-4, 2026-12-20). **Stage 3, the screen:** the "Descuentos del mes" panel of the run's page (`web/projects/areas/payroll/src/runs/run-deductions.ts`, `bba-run-deductions-panel`, with `deduction-dialog.ts` and `deduction-rules.ts`): per employee the judicial, loan, fee and ISR the run's lines hold, the advances' standing, and "Descuentos" on a draft by whoever holds `payroll.prepare`; the dialog saves the whole row and the decision on each advance listed by UC-PRL-090 (`DESCONTAR`, or `DIFERIR` with its reason; none refuses the submission). A save replaces the whole row, so the dialog starts from the row the run stores (UC-PRL-127, read with the panel), whole after a reload too; TC-PRL-088-12 (`web/e2e/payroll.runs.spec.ts`). **Stages 1 and 2 (backend):** the advances (`advances` in the body, `RunDeductionService.decide` through `SalaryAdvances`, `PRL_SALARY_ADVANCE_REFUSED`, the line `ANTICIPO_EXTRAORDINARIO`, the NOM credit to the stored account, `settle` at the payment, `release` at discard and void, `unsettle` at void; tests `RunSalaryAdvanceApiTest` in `purchasing`, which owns the advance, TC-PRL-088-08..10) and, in stage 1, the judicial deduction, the fee and loan overrides: `RunDeductionService.saveDeductions`, `RunDeductionController`, `RunDeductionChecks`, migration `V20261219062100__prl_run_deductions` (`payroll_run_deduction`, its guard); TC-PRL-088-01..07, 088-11, 088-13.
 
-**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`). Known gap (API): this `PUT` does not move the run's version, so a second save over it wins unseen; the step is reached only after a change of the run itself (a recomputation).
+**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`). Another person's save of the same row is caught by the row's own version (`expectedRowVersion` in, `rowVersion` out; `RunDeductionService.rowCheck`; TC-PRL-088-24..29).
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | Web | `PUT /api/v1/payroll/runs/{id}/deductions/{employeeId}` with `{judicialAmount, courtOrder?, loanAmount?, loanReference?, feeMode?, feeAmount?, feeReference?, advances: [{advanceId, decision, reason?}]}` and the run's `If-Match` |
-| 2 | System | Holds the period and the run `FOR NO KEY UPDATE` (RUN-1's order), checks the run is a `BORRADOR` settlement and the version (E2, E3) |
+| 1 | Web | `PUT /api/v1/payroll/runs/{id}/deductions/{employeeId}` with `{judicialAmount, courtOrder?, loanAmount?, loanReference?, feeMode?, feeAmount?, feeReference?, advances: [{advanceId, decision, reason?}], expectedRowVersion}` and the run's `If-Match` |
+| 2 | System | Holds the period and the run `FOR NO KEY UPDATE` (RUN-1's order), checks the run is a `BORRADOR` settlement and the run's version (E2, E3); then, before anything is decided or written, that the version of the employee's stored row is `expectedRowVersion`, 0 meaning no row (E3) |
 | 3 | System | Checks the amounts and the references (E4); a loan amount above the loan's balance is refused (E5) |
-| 4 | System | Replaces the employee's row; moves the row's `saved_at` after the lock (the run is stale against it) |
+| 4 | System | Replaces the employee's row and raises its version by one (a change of the decisions alone too; a save that changes nothing keeps it); moves the row's `saved_at` after the lock (the run is stale against it). The run's version does not move |
 | 5 | System | With advances sent: reads `open(the run's employees, runId)`, replaces this employee's decisions with the ones sent (each id must be one `open` returned for the employee, E6) and calls `decide(runId, runNumber, monthEnd, the whole set, actor)`; a refusal answers E7 and rolls back |
-| 6 | System | Writes the audit event; answers `200` with the run's deductions of the employee and the version of the run |
+| 6 | System | Writes the audit event; answers `200` with the run's deductions of the employee, the row's `rowVersion` (0 when nothing is stored) and the version of the run |
 
 #### Error Flows
 
@@ -50,14 +50,14 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `412`, `428`, `404` (a run of another company, an employee that is not in the run) |
-| 2 | Web | The answer never overwrites by itself (GEN-9, GEN-11, case 2; the version is the run's): the dialog reads the run's stored deductions (UC-PRL-127) and the salary advances (UC-PRL-090) again and takes the version that read gave. This employee's data did not move: it says so and "Guardar" saves. It moved: it lists those fields, "Guardado ahora" against "Lo que usted guardará", offers "Usar lo guardado", and only "Sobrescribir" writes over them. A read that fails keeps the old version |
+| 1 | System | `412` (the run's `If-Match` is stale, or `expectedRowVersion` is not the stored row's version, `params.current` that version; nothing written, even when the body equals the row), `428`, `404` (a run of another company, an employee that is not in the run) |
+| 2 | Web | The answer never overwrites by itself (GEN-9, GEN-11, case 2; two versions are sent, the run's `If-Match` and the row's `expectedRowVersion`): the dialog reads the run's stored deductions (UC-PRL-127) and the salary advances (UC-PRL-090) again and takes both versions from that read. Another employee's save is no conflict; after a recomputation this employee's data did not move: it says so and "Guardar" saves. This employee's data moved: it lists those fields, "Guardado ahora" against "Lo que usted guardará", offers "Usar lo guardado", and only "Sobrescribir" writes over them. A read that fails keeps the old versions |
 
 **E4: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-PRL-058, BR-PRL-060)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `400` field errors: an amount out of 0 to Q1,000,000.00; a court order, loan reference or fee reference outside 3 to 120 characters when an amount or an override is set; `feeMode` unknown; `feeAmount` with a mode other than `MONTO`; a reason outside 3 to 200 characters on a `DIFERIR` |
+| 1 | System | `400` field errors: an amount out of 0 to Q1,000,000.00; a court order, loan reference or fee reference outside 3 to 120 characters when an amount or an override is set; `feeMode` unknown; `feeAmount` with a mode other than `MONTO`; a reason outside 3 to 200 characters on a `DIFERIR`; `expectedRowVersion` absent (`REQUIRED`) or below 0 |
 
 **E5: A loan amount above the balance** (at Step 3) `PRL_LOAN_OVERRIDE_INVALID` (BR-PRL-060)
 
@@ -93,7 +93,7 @@
 
 #### API Endpoint
 
-`PUT /api/v1/payroll/runs/{id}/deductions/{employeeId}`: synchronous, `If-Match` the run's version.
+`PUT /api/v1/payroll/runs/{id}/deductions/{employeeId}`: synchronous, `If-Match` the run's version, and `expectedRowVersion` in the body for the employee's row (`API_CONVENTIONS.md`, section 7).
 
 **Error codes:** `VALIDATION_FAILED` (400), `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `PRL_LOAN_OVERRIDE_INVALID` (422), `PRL_SALARY_ADVANCE_REFUSED` (422), `VERSION_REQUIRED` (428).
 
@@ -125,4 +125,10 @@
 | TC-PRL-088-20 | A held case answered `SUELDO_ANTERIOR` keeps the advance line | A held employee with a discounted advance and a salary change in the month; the first lot paid | Answer `SUELDO_ANTERIOR`; release; pay the complementary lot; a second line of the same advance in the case | `200`; the case's lines carry the advance whole; the decision `LIQUIDADA` by the complementary lot; a duplicate line `23505` | The advance `LIQUIDADO`; the books: 0 on its account | api |
 | TC-PRL-088-21 | A held case answered `RETIRAR_BAJA` keeps the advance line | The same, with the employee's Baja registered in the month | Answer `RETIRAR_BAJA`; release; pay the complementary lot | `200`; the decision `LIQUIDADA` | The advance `LIQUIDADO`; the books: 0 on its account | api |
 | TC-PRL-088-22 | A lot with a live discount of its employee and no line for it is refused | An approved settlement; another advance of the same employee given a live `DESCONTAR` decision of the run as the owner | The lot's proof (`payroll_lot_agrees`) | Passes before; refused after, with `check_violation` | The text: each live discount has exactly one line in the lot | db |
-| TC-PRL-088-23 | Saved by another while editing (GEN-11) | A draft settlement; the dialog open | Another employee's row saved and the run recomputed, then Guardar; the same with the same employee's row | "los de este empleado no cambiaron", saved on the next press; then the table and "Sobrescribir" | Nothing written by a refused press | e2e |
+| TC-PRL-088-23 | Saved by another while editing (GEN-11) | A draft settlement; the dialog open | Another employee's row saved, then Guardar; the run recomputed, then Guardar; the same employee's row saved, then Guardar | Saved with no notice; "los de este empleado no cambiaron", saved on the next press; then the table and "Sobrescribir" | Nothing written by a refused press | e2e |
+| TC-PRL-088-24 | Two people who saw no row | A draft settlement | Two saves with the run's version and `expectedRowVersion` 0 | `200`; `412` | The row, the audit events and the makers unchanged | api |
+| TC-PRL-088-25 | Two people who saw the same row | A stored row | Two saves from one row version, also with the stored values; then an unchanged save with the version answered | `412`; `200` | Nothing written by a refused save; an unchanged save keeps the version; the run's version does not move | api |
+| TC-PRL-088-26 | No false conflict | Two employees | Both rows and one ISR entry saved from the same read | `200` each | | api |
+| TC-PRL-088-27 | Another preparer; a reopened period | A draft settlement | Another holder of `payroll.prepare` saves; the period is reopened and the row saved | `200` | | api |
+| TC-PRL-088-28 | No row version | A draft settlement | A body without `expectedRowVersion`, and with -1 | `400`, `REQUIRED` | Nothing written | api |
+| TC-PRL-088-29 | A stale save and the advances | A row with a discounted advance | A deferral from row version 0; then from the row's | `412`; `200` | The decision unchanged, then the row's version up with the decision alone | api |

@@ -36834,6 +36834,11 @@
             "description" : "3 to 120 characters; with a judicial amount above 0 and only then",
             "type" : [ "string", "null" ]
           },
+          "expectedRowVersion" : {
+            "description" : "The `rowVersion` of the employee's stored deductions the person saw, 0 when there was none: any other stored version answers `412`",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "feeAmount" : {
             "description" : "Cents, 0 to 100 000 000; with `MONTO` and only then",
             "format" : "int64",
@@ -36863,7 +36868,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "judicialAmount" ],
+        "required" : [ "expectedRowVersion", "judicialAmount" ],
         "type" : "object"
       },
       "RunDeductionResponse" : {
@@ -36904,6 +36909,11 @@
           "loanReference" : {
             "type" : [ "string", "null" ]
           },
+          "rowVersion" : {
+            "description" : "The row's own version, which a following save sends as `expectedRowVersion`; 0 when nothing is stored",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "runVersion" : {
             "description" : "The run's version, which a following change sends as If-Match",
             "format" : "int64",
@@ -36918,7 +36928,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "advances", "employeeId", "judicialAmount", "runVersion" ],
+        "required" : [ "advances", "employeeId", "judicialAmount", "rowVersion", "runVersion" ],
         "type" : "object"
       },
       "RunDeductionsResponse" : {
@@ -37048,6 +37058,11 @@
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
+          "expectedRowVersion" : {
+            "description" : "The `rowVersion` of the employee's stored ISR entry the person saw, 0 when there was none: any other stored version answers `412`",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "mode" : {
             "enum" : [ "AUTOMATICO", "OPERADOR" ],
             "type" : "string"
@@ -37057,7 +37072,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "mode" ],
+        "required" : [ "expectedRowVersion", "mode" ],
         "type" : "object"
       },
       "RunIsrEntryResponse" : {
@@ -37082,6 +37097,11 @@
           "reference" : {
             "type" : [ "string", "null" ]
           },
+          "rowVersion" : {
+            "description" : "The row's own version, which a following save sends as `expectedRowVersion`; 0 when nothing is stored",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "runVersion" : {
             "format" : "int64",
             "type" : "integer"
@@ -37095,7 +37115,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "employeeId", "mode", "runVersion" ],
+        "required" : [ "employeeId", "mode", "rowVersion", "runVersion" ],
         "type" : "object"
       },
       "RunLineResponse" : {

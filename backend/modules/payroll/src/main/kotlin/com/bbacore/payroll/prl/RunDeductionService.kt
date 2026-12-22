@@ -53,6 +53,7 @@ internal class RunDeductionService(
         val estimated: Long?,
         val savedBy: UUID,
         val savedAt: Instant,
+        val version: Long,
     )
 
     // ---- UC-PRL-088 ---------------------------------------------------------------------------------------------------------
@@ -67,14 +68,15 @@ internal class RunDeductionService(
     ): RunDeductionResponse {
         val run = lockDraft(runId, expectedVersion)
         val file = fileOf(run, fileId)
+        val live = storedDeduction(run.id, file.id)
+        rowCheck(live, request.expectedRowVersion) // E3
         // E5: the instalment of a month may be anything from 0 to the loan's balance now (BR-PRL-060), not only the standing range.
         val balance = activeLoanBalance(file.id)
         if (request.loanAmount != null && request.loanAmount > balance) {
             throw ApiException(PrlErrorCode.PRL_LOAN_OVERRIDE_INVALID, mapOf("balance" to balance))
         }
-        val live = storedDeduction(run.id, file.id)
         val before = live?.deduction ?: RunDeductionRequest()
-        val row = request.copy(advances = null)
+        val row = request.copy(advances = null, expectedRowVersion = 0)
         // BR-PRL-059: with advances sent, T-TRE's decisions are replaced through the seam first (inside this transaction: a refusal rolls it back).
         val advancesChanged = request.advances?.let { decide(run, file, it, session) } ?: false
         if (row != before || advancesChanged) {
@@ -145,6 +147,7 @@ internal class RunDeductionService(
             saved?.savedBy,
             saved?.savedAt,
             run.version,
+            saved?.version ?: 0,
         )
     }
 
@@ -300,7 +303,8 @@ internal class RunDeductionService(
             jdbc
                 .sql(
                     "SELECT d.id, d.payroll_employee_id, f.employee_id AS partner_id, d.judicial_amount, d.court_order, " +
-                        "d.loan_amount, d.loan_reference, d.fee_mode, d.fee_amount, d.fee_reference, d.saved_by, d.saved_at " +
+                        "d.loan_amount, d.loan_reference, d.fee_mode, d.fee_amount, d.fee_reference, d.saved_by, d.saved_at, " +
+                        "d.version " +
                         "FROM payroll_run_deduction d " +
                         "JOIN payroll_employee f ON f.tenant_id = d.tenant_id AND f.id = d.payroll_employee_id " +
                         "WHERE d.tenant_id = :tenant AND d.run_id = :run ORDER BY f.employee_code, f.id",
@@ -324,7 +328,8 @@ internal class RunDeductionService(
         val isrEntries =
             jdbc
                 .sql(
-                    "SELECT i.id, i.payroll_employee_id, i.mode, i.amount, i.reference, i.estimated, i.saved_by, i.saved_at FROM " +
+                    "SELECT i.id, i.payroll_employee_id, i.mode, i.amount, i.reference, i.estimated, i.saved_by, i.saved_at, " +
+                        "i.version FROM " +
                         "payroll_run_isr_entry i JOIN payroll_employee f ON f.tenant_id = i.tenant_id AND f.id = i.payroll_employee_id " +
                         "WHERE i.tenant_id = :tenant AND i.run_id = :run ORDER BY f.employee_code, f.id",
                 ).param("tenant", TenantContext.require())
@@ -351,6 +356,7 @@ internal class RunDeductionService(
                     stored.savedBy,
                     stored.savedAt,
                     run.version,
+                    stored.version,
                 )
             },
             isrEntries.map { (fileId, stored) ->
@@ -364,6 +370,7 @@ internal class RunDeductionService(
                     stored.savedBy,
                     stored.savedAt,
                     run.version,
+                    stored.version,
                 )
             },
         )
@@ -381,9 +388,11 @@ internal class RunDeductionService(
     ): RunIsrEntryResponse {
         val run = lockDraft(runId, expectedVersion)
         val file = fileOf(run, fileId)
-        // BR-PRL-061: AUTOMATICO is the rule's: it clears the entry (kept as a tombstone, with no amount).
-        val wanted = if (request.mode == IsrMode.OPERADOR) request else RunIsrEntryRequest(IsrMode.AUTOMATICO)
         val live = storedIsr(run.id, file.id)
+        rowCheck(live, request.expectedRowVersion) // E3
+        // BR-PRL-061: AUTOMATICO is the rule's: it clears the entry (kept as a tombstone, with no amount).
+        val wanted =
+            if (request.mode == IsrMode.OPERADOR) request.copy(expectedRowVersion = 0) else RunIsrEntryRequest(IsrMode.AUTOMATICO)
         val before = live?.isr ?: RunIsrEntryRequest(IsrMode.AUTOMATICO)
         if (wanted != before) {
             val now = clock.instant()
@@ -438,6 +447,7 @@ internal class RunDeductionService(
             saved?.savedBy,
             saved?.savedAt,
             run.version,
+            saved?.version ?: 0,
         )
     }
 
@@ -454,6 +464,18 @@ internal class RunDeductionService(
         }
         runs.versionCheck(run, expectedVersion)
         return run
+    }
+
+    /**
+     * E3: another person's save of the same row is not the run's change, so the run's version does not catch it: the save names the version of
+     * the employee's row the person saw, 0 for none. The run is held, so the row read here is the one written.
+     */
+    private fun rowCheck(
+        row: Stored?,
+        expected: Long,
+    ) {
+        val current = row?.version ?: 0
+        if (current != expected) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to current))
     }
 
     /** E3: the labour file must have a line in the run. */
@@ -491,7 +513,7 @@ internal class RunDeductionService(
         jdbc
             .sql(
                 "SELECT id, judicial_amount, court_order, loan_amount, loan_reference, fee_mode, fee_amount, fee_reference, saved_by, " +
-                    "saved_at FROM payroll_run_deduction WHERE tenant_id = :tenant AND run_id = :run AND payroll_employee_id = :file",
+                    "saved_at, version FROM payroll_run_deduction WHERE tenant_id = :tenant AND run_id = :run AND payroll_employee_id = :file",
             ).param("tenant", TenantContext.require())
             .param("run", runId)
             .param("file", fileId)
@@ -505,7 +527,8 @@ internal class RunDeductionService(
     ): Stored? =
         jdbc
             .sql(
-                "SELECT id, mode, amount, reference, estimated, saved_by, saved_at FROM payroll_run_isr_entry WHERE tenant_id = :tenant " +
+                "SELECT id, mode, amount, reference, estimated, saved_by, saved_at, version FROM payroll_run_isr_entry " +
+                    "WHERE tenant_id = :tenant " +
                     "AND run_id = :run AND payroll_employee_id = :file",
             ).param("tenant", TenantContext.require())
             .param("run", runId)
@@ -526,6 +549,7 @@ internal class RunDeductionService(
             rs.getLong("estimated").takeUnless { rs.wasNull() },
             rs.getObject("saved_by", UUID::class.java),
             rs.instant("saved_at"),
+            rs.getLong("version"),
         )
 
     private fun deductionOf(rs: ResultSet): Stored =
@@ -544,6 +568,7 @@ internal class RunDeductionService(
             null,
             rs.getObject("saved_by", UUID::class.java),
             rs.instant("saved_at"),
+            rs.getLong("version"),
         )
 
     private fun values(request: RunDeductionRequest): Map<String, Any?> =

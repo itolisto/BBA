@@ -890,20 +890,44 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     /** The clock a minute later: a save moves `saved_at` forward, and the clock of the tests stands still. */
     private fun later(seconds: Long = 60) = clock.setTo(clock.instant().plusSeconds(seconds))
 
+    private fun Company.runVersion(run: String): Int = hr.get("$runs/$run").read<Int>("$.version")
+
+    /** The version of the employee's stored row (`deductions` or `isrEntries`), 0 with none: what a person who just read it sends. */
+    private fun Company.rowVersion(
+        run: String,
+        file: String,
+        list: String,
+    ): Long =
+        JsonPath
+            .read<List<Number>>(hr.get("$runs/$run/deductions").body(), "$.$list[?(@.employeeId == '$file')].rowVersion")
+            .firstOrNull()
+            ?.toLong() ?: 0
+
+    private fun seen(
+        body: String,
+        rowVersion: Long,
+    ): String {
+        val fields = body.trim().removePrefix("{").removeSuffix("}")
+        return "{" + (if (fields.isEmpty()) "" else "$fields,") + """"expectedRowVersion":$rowVersion}"""
+    }
+
     private fun Company.deduct(
         run: String,
         file: String,
         body: String,
         client: TestClient = hr,
     ): ResultActions =
-        client.put("$runs/$run/deductions/$file", body, "\"${hr.get("$runs/$run").read<Int>("$.version")}\"").also { later() }
+        client
+            .put("$runs/$run/deductions/$file", seen(body, rowVersion(run, file, "deductions")), "\"${runVersion(run)}\"")
+            .also { later() }
 
     private fun Company.isr(
         run: String,
         file: String,
         body: String,
         client: TestClient = hr,
-    ): ResultActions = client.put("$runs/$run/isr/$file", body, "\"${hr.get("$runs/$run").read<Int>("$.version")}\"").also { later() }
+    ): ResultActions =
+        client.put("$runs/$run/isr/$file", seen(body, rowVersion(run, file, "isrEntries")), "\"${runVersion(run)}\"").also { later() }
 
     private fun Company.net(
         run: String,
@@ -1057,7 +1081,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         c.deduct(run, file, "{}", other.hr).andExpect(status().isNotFound)
         c.deduct(run, file, "{}", c.reviewer).andExpect(status().isForbidden)
         c.deduct(run, UUID.randomUUID().toString(), "{}").andExpect(status().isNotFound)
-        c.hr.put("$runs/$run/deductions/$file", "{}", "\"999\"").andExpect(status().isPreconditionFailed)
+        c.hr.put("$runs/$run/deductions/$file", seen("{}", 0), "\"999\"").andExpect(status().isPreconditionFailed)
     }
 
     @Test
@@ -1140,12 +1164,19 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         }
         assertEquals(0L, c.rows("payroll_run_isr_entry"), "nothing is written")
         val ok = """{"mode":"OPERADOR","amount":100,"reference":"Constancia 12"}"""
-        c.hr.put("$runs/$run/isr/$file", ok, "\"999\"").andExpect(status().isPreconditionFailed)
+        c.hr.put("$runs/$run/isr/$file", seen(ok, 0), "\"999\"").andExpect(status().isPreconditionFailed) // the run's version is stale
         c.isr(run, file, ok, Company().hr).andExpect(status().isNotFound)
         c.isr(run, file, ok, c.reviewer).andExpect(status().isForbidden)
+        // TC-PRL-089-05, another save: two people read the employee with no entry; the second one's save is refused.
+        val read = "\"${c.runVersion(run)}\""
+        val other = """{"mode":"OPERADOR","amount":200,"reference":"Constancia 13"}"""
+        signedIn(c.tenant, PrlPermissions.PREPARE).put("$runs/$run/isr/$file", seen(other, 0), read).andExpect(status().isOk)
+        c.hr.put("$runs/$run/isr/$file", seen(ok, 0), read).expectError(412, "VERSION_CONFLICT")
+        assertEquals(200L, c.query("SELECT amount FROM payroll_run_isr_entry") { it.getLong(1) }.single())
+        c.recomputed(run)
         c.submit(run).andExpect(status().isOk)
         c.isr(run, file, ok).expectError(409, "PRL_RUN_STATUS_INVALID")
-        assertEquals(0L, c.rows("payroll_run_isr_entry"))
+        assertEquals(200L, c.query("SELECT amount FROM payroll_run_isr_entry") { it.getLong(1) }.single(), "the row is unchanged")
     }
 
     @Test
@@ -1183,6 +1214,8 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         assertEquals("OPERADOR", read.read<String>("$.isrEntries[0].mode"))
         assertEquals(12_000, read.read<Int>("$.isrEntries[0].amount"))
         assertEquals("Constancia 127", read.read<String>("$.isrEntries[0].reference"))
+        assertEquals(1, read.read<Int>("$.deductions[0].rowVersion"))
+        assertEquals(1, read.read<Int>("$.isrEntries[0].rowVersion"))
         // TC-PRL-127-02: the second save replaces the first, one row per employee.
         c.deduct(run, first, """{"judicialAmount":0}""").andExpect(status().isOk)
         val again = c.hr.get("$runs/$run/deductions").andExpect(status().isOk)
@@ -1191,6 +1224,145 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         assertNull(JsonPath.read<String?>(again.body(), "$.deductions[0].courtOrder"))
         assertNull(JsonPath.read<Any?>(again.body(), "$.deductions[0].loanAmount"))
         assertNull(JsonPath.read<String?>(again.body(), "$.deductions[0].feeMode"))
+    }
+
+    /** What a save writes: the employees' rows, the audit events and the run's makers. */
+    private fun Company.traces(): List<Any> =
+        listOf(
+            query("SELECT coalesce(sum(judicial_amount), 0) || ':' || coalesce(sum(version), 0) FROM payroll_run_deduction") {
+                it.getString(1)
+            },
+            query("SELECT coalesce(sum(amount), 0) || ':' || coalesce(sum(version), 0) FROM payroll_run_isr_entry") { it.getString(1) },
+            query("SELECT count(*) FROM audit_event WHERE action IN ('payroll_run.deductions', 'payroll_run.isr_entry')") {
+                it.getLong(1)
+            },
+            rows("payroll_run_maker"),
+        )
+
+    private fun judicial(cents: Long) = """{"judicialAmount":$cents,"courtOrder":"Oficio 123-2026"}"""
+
+    private fun operatorIsr(cents: Long) = """{"mode":"OPERADOR","amount":$cents,"reference":"Constancia 12"}"""
+
+    @Test
+    fun `TC-PRL-088-24 two people who saw no row, TC-PRL-088-25 two who saw the same row, the second save is refused`() {
+        val c = Company()
+        val file = c.file("RD-30", salary = 5_000_000)
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val read = c.runVersion(run)
+
+        fun save(
+            cents: Long,
+            rowVersion: Long,
+        ) = c.hr.put("$runs/$run/deductions/$file", seen(judicial(cents), rowVersion), "\"$read\"")
+
+        fun refused(
+            cents: Long,
+            rowVersion: Long,
+            current: Int,
+        ) {
+            val before = c.traces()
+            save(cents, rowVersion).expectError(412, "VERSION_CONFLICT").andExpect(jsonPath("$.params.current").value(current))
+            assertEquals(before, c.traces(), "a refused save writes nothing")
+        }
+
+        save(10_000, 0)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.rowVersion").value(1))
+            .andExpect(jsonPath("$.runVersion").value(read))
+        refused(20_000, 0, current = 1)
+        refused(10_000, 0, current = 1) // the same values as stored are refused too
+        save(20_000, 1).andExpect(status().isOk).andExpect(jsonPath("$.rowVersion").value(2))
+        refused(30_000, 1, current = 2)
+        refused(30_000, 3, current = 2)
+        val before = c.traces()
+        save(20_000, 2).andExpect(status().isOk).andExpect(jsonPath("$.rowVersion").value(2))
+        assertEquals(before, c.traces(), "an unchanged save writes nothing and keeps the version")
+        assertEquals(read, c.runVersion(run), "a save does not move the run")
+        assertEquals(2, c.hr.get("$runs/$run/deductions").read<Int>("$.deductions[0].rowVersion"))
+    }
+
+    @Test
+    fun `TC-PRL-088-26 another employee's save and the same employee's ISR do not conflict`() {
+        val c = Company()
+        val first = c.file("RD-31", salary = 5_000_000)
+        val second = c.file("RD-32", salary = 5_000_000)
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val read = "\"${c.runVersion(run)}\"" // everyone read the run before any of the saves
+
+        c.hr.put("$runs/$run/deductions/$first", seen(judicial(10_000), 0), read).andExpect(status().isOk)
+        c.hr.put("$runs/$run/deductions/$second", seen(judicial(20_000), 0), read).andExpect(status().isOk)
+        c.hr
+            .put("$runs/$run/isr/$first", seen(operatorIsr(100), 0), read)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.rowVersion").value(1))
+    }
+
+    @Test
+    fun `TC-PRL-088-27 another holder of payroll prepare saves, and a draft whose period was reopened takes a save`() {
+        val c = Company()
+        val file = c.file("RD-34", salary = 5_000_000)
+        val period = c.validated("MES")
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        val colleague = signedIn(c.tenant, PrlPermissions.PREPARE)
+        c.deduct(run, file, judicial(10_000), colleague).andExpect(status().isOk)
+        c.isr(run, file, operatorIsr(100), colleague).andExpect(status().isOk)
+        val version = c.hr.get("$periods/$period/attendance").read<Int>("$.period.version")
+        c.validator
+            .post("$periods/$period/reopen", """{"reason":"Falta una novedad"}""", mapOf("If-Match" to "\"$version\""))
+            .andExpect(status().isOk)
+        c.deduct(run, file, judicial(20_000)).andExpect(status().isOk)
+        c.isr(run, file, operatorIsr(200)).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-088-28 a save without the row version it saw is refused, TC-PRL-089-09 the ISR entry's too`() {
+        val c = Company()
+        val file = c.file("RD-35", salary = 5_000_000)
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val read = "\"${c.runVersion(run)}\""
+        listOf("deductions" to judicial(10_000), "isr" to operatorIsr(100)).forEach { (path, body) ->
+            c.hr
+                .put("$runs/$run/$path/$file", body, read)
+                .expectError(400, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("expectedRowVersion"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("REQUIRED"))
+            c.hr
+                .put("$runs/$run/$path/$file", seen(body, -1), read)
+                .expectError(400, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("expectedRowVersion"))
+        }
+        assertEquals(0L, c.rows("payroll_run_deduction") + c.rows("payroll_run_isr_entry"), "nothing is written")
+    }
+
+    @Test
+    fun `TC-PRL-089-08 a second ISR entry from the same row version is refused, and a recomputation moves the row`() {
+        val c = Company()
+        val file = c.file("RD-33", salary = 5_000_000)
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val read = c.runVersion(run)
+
+        fun save(
+            cents: Long,
+            rowVersion: Long,
+        ) = c.hr.put("$runs/$run/isr/$file", seen(operatorIsr(cents), rowVersion), "\"$read\"")
+
+        save(100, 0)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.rowVersion").value(1))
+            .andExpect(jsonPath("$.runVersion").value(read))
+        var before = c.traces()
+        save(200, 0).expectError(412, "VERSION_CONFLICT")
+        assertEquals(before, c.traces(), "a refused save writes nothing")
+        save(200, 1).andExpect(status().isOk).andExpect(jsonPath("$.rowVersion").value(2))
+        before = c.traces()
+        save(300, 1).expectError(412, "VERSION_CONFLICT")
+        save(200, 2).andExpect(status().isOk).andExpect(jsonPath("$.rowVersion").value(2))
+        assertEquals(before, c.traces())
+        // The recomputation writes the rule's figure beside the entry: the row moves, and so does the run.
+        c.recomputed(run)
+        val after = c.hr.get("$runs/$run/deductions").andExpect(status().isOk)
+        assertEquals(3, after.read<Int>("$.isrEntries[0].rowVersion"))
+        assertEquals(read + 1, after.read<Int>("$.runVersion"))
     }
 
     @Test

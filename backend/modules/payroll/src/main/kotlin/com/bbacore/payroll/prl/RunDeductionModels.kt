@@ -44,6 +44,12 @@ internal data class RunDeductionRequest(
                 "employee's (an empty one clears them). Each advance must be one UC-PRL-090 lists for the employee",
     )
     val advances: List<AdvanceDecisionRequest>? = null,
+    @field:Schema(
+        requiredMode = Schema.RequiredMode.REQUIRED,
+        description =
+            "The `rowVersion` of the employee's stored deductions the person saw, 0 when there was none: any other stored version answers `412`",
+    )
+    val expectedRowVersion: Long = 0,
 )
 
 /** UC-PRL-088: the employee's deductions as stored, with the run's version (a row of defaults when none is stored). */
@@ -62,6 +68,8 @@ internal data class RunDeductionResponse(
     val savedAt: Instant?,
     @field:Schema(description = "The run's version, which a following change sends as If-Match")
     val runVersion: Long,
+    @field:Schema(description = "The row's own version, which a following save sends as `expectedRowVersion`; 0 when nothing is stored")
+    val rowVersion: Long,
 )
 
 /**
@@ -118,6 +126,12 @@ internal data class RunIsrEntryRequest(
     val amount: Long? = null,
     @field:Schema(description = "3 to 160 characters; required with `OPERADOR`")
     val reference: String? = null,
+    @field:Schema(
+        requiredMode = Schema.RequiredMode.REQUIRED,
+        description =
+            "The `rowVersion` of the employee's stored ISR entry the person saw, 0 when there was none: any other stored version answers `412`",
+    )
+    val expectedRowVersion: Long = 0,
 )
 
 /** UC-PRL-089: the employee's ISR entry as stored, with the rule's figure of the last computation. */
@@ -131,4 +145,6 @@ internal data class RunIsrEntryResponse(
     val savedBy: UUID?,
     val savedAt: Instant?,
     val runVersion: Long,
+    @field:Schema(description = "The row's own version, which a following save sends as `expectedRowVersion`; 0 when nothing is stored")
+    val rowVersion: Long,
 )
