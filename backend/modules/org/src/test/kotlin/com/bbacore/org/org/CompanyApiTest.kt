@@ -218,6 +218,70 @@ class CompanyApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-ORG-001-06 the regimes, TC-ORG-002-12 set and change them, TC-ORG-002-13 not required`() {
+        val tenant = TestTenants.create()
+        val admin = signedIn(tenant, update)
+        // A company never saved, and a first save without regimes: both null (TC-ORG-001-06, TC-ORG-002-13).
+        signedIn(tenant)
+            .get("/api/v1/company")
+            .andExpect(jsonPath("$.vatRegime").value(null as Any?))
+            .andExpect(jsonPath("$.isrRegime").value(null as Any?))
+        admin
+            .patch("/api/v1/company", firstSave, "\"0\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.vatRegime").value(null as Any?))
+            .andExpect(jsonPath("$.isrRegime").value(null as Any?))
+        assertEquals(1, auditEvents(tenant, "company.update").size)
+        assertFalse(auditEvents(tenant, "company.update")[0].after!!.contains("Regime"))
+
+        // Set both, then change the ISR one.
+        admin
+            .patch("/api/v1/company", """{"vatRegime":"GENERAL_12","isrRegime":"UTILIDADES"}""", "\"1\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.vatRegime").value("GENERAL_12"))
+            .andExpect(jsonPath("$.isrRegime").value("UTILIDADES"))
+        admin
+            .patch("/api/v1/company", """{"isrRegime":"OPCIONAL_SIMPLIFICADO"}""", "\"2\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.vatRegime").value("GENERAL_12"))
+            .andExpect(jsonPath("$.isrRegime").value("OPCIONAL_SIMPLIFICADO"))
+        val events = auditEvents(tenant, "company.update")
+        assertEquals(3, events.size)
+        assertTrue(events[1].before!!.contains("vatRegime") && events[1].after!!.contains("GENERAL_12"), events[1].after)
+        assertTrue(events[2].before!!.contains("UTILIDADES") && events[2].after!!.contains("OPCIONAL_SIMPLIFICADO"), events[2].after)
+        assertFalse(events[2].after!!.contains("vatRegime"), "only what changed")
+        // Any session reads them.
+        signedIn(tenant)
+            .get("/api/v1/company")
+            .andExpect(jsonPath("$.vatRegime").value("GENERAL_12"))
+            .andExpect(jsonPath("$.isrRegime").value("OPCIONAL_SIMPLIFICADO"))
+
+        // A value outside the list, and a clear of a regime already set: 400 NOT_ALLOWED_VALUE with `allowed`; nothing written.
+        val outside = admin.patch("/api/v1/company", """{"vatRegime":"NO_APLICA","isrRegime":"EXENTO"}""", "\"3\"")
+        outside.expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("vatRegime" to "NOT_ALLOWED_VALUE"), fieldErrors(outside))
+        assertEquals(
+            listOf("GENERAL_12", "PEQUENO", "EXENTO"),
+            JsonPath.read<List<String>>(outside.body(), "$.fieldErrors[0].params.allowed"),
+        )
+        val cleared = admin.patch("/api/v1/company", """{"isrRegime":null,"vatRegime":null}""", "\"3\"")
+        cleared.expectError(400, "VALIDATION_FAILED")
+        assertEquals(setOf("vatRegime" to "NOT_ALLOWED_VALUE", "isrRegime" to "NOT_ALLOWED_VALUE"), fieldErrors(cleared).toSet())
+        assertEquals(
+            listOf("UTILIDADES", "OPCIONAL_SIMPLIFICADO", "EXENTO"),
+            JsonPath.read<List<String>>(cleared.body(), "$.fieldErrors[?(@.field=='isrRegime')].params.allowed[*]"),
+        )
+        admin
+            .patch("/api/v1/company", """{"tradeName":"X"}""", "\"3\"")
+            .andExpect(jsonPath("$.vatRegime").value("GENERAL_12"))
+        assertEquals(4, auditEvents(tenant, "company.update").size)
+        // The same value again changes nothing (A1); the database refuses to empty a regime (BR-ORG-006).
+        admin.patch("/api/v1/company", """{"vatRegime":"GENERAL_12"}""", "\"4\"").andExpect(jsonPath("$.version").value(4))
+        assertNotNull(TestTenants.ownerAttempt(tenant, "UPDATE company_profile SET vat_regime = NULL, version = version + 1"))
+        assertNotNull(TestTenants.ownerAttempt(tenant, "UPDATE company_profile SET isr_regime = 'OTRO', version = version + 1"))
+    }
+
+    @Test
     fun `TC-ORG-002-06 stale If-Match, TC-ORG-002-07 missing If-Match`() {
         val tenant = TestTenants.create()
         val client = signedIn(tenant, update)

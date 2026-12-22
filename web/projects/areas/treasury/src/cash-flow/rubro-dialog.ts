@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -8,7 +9,7 @@ import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { BannerComponent, ButtonComponent, FieldComponent, type SelectOption, SelectComponent, SwitchComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { ACTIVITIES, CODE_LENGTH, NAME_LENGTH, type Activity, isRubroCode, rubroChanges } from './cash-flow-map-rules';
+import { ACTIVITIES, CODE_LENGTH, NAME_LENGTH, type Activity, isRubroCode, rubroChanges, rubroCodeFrom } from './cash-flow-map-rules';
 
 export interface RubroDialogData {
   /** The rubro to change, or null to create one. */
@@ -120,6 +121,9 @@ export class RubroDialog implements OnInit {
   private readonly api = inject(TreApi);
   private readonly translate = inject(TranslateService);
   private readonly key = new IdempotencyKey();
+  private readonly destroy = inject(DestroyRef);
+  /** The code follows the name until the person types one of their own. */
+  private codeEdited = false;
 
   protected readonly codeLength = CODE_LENGTH;
   protected readonly nameLength = NAME_LENGTH;
@@ -147,7 +151,12 @@ export class RubroDialog implements OnInit {
       this.form.controls.code.clearValidators();
       this.form.controls.code.updateValueAndValidity();
       this.form.setValue({ code: rubro.code, name: rubro.name, activity: rubro.activity, active: rubro.active });
+      return;
     }
+    this.form.controls.name.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((name) => {
+      if (!this.codeEdited) this.form.controls.code.setValue(rubroCodeFrom(name), { emitEvent: false });
+    });
+    this.form.controls.code.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => (this.codeEdited = true));
   }
 
   protected cancel(): void {

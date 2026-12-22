@@ -5,10 +5,18 @@ import { RouterLink } from '@angular/router';
 import type { PeriodCheckItem, PeriodResponse } from '@bba/api';
 import { PerApi } from '@bba/api/per';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
-import { ButtonComponent, SpinnerComponent, StatusTagComponent, type StatusTone, TableComponent, formatCount } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import {
+  ButtonComponent,
+  ReasonComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  type StatusTone,
+  TableComponent,
+  formatCount
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { checkLink, checkStateKey, checkTone, isKnownCheck } from './period-checks';
+import { checkLink, checkStateKey, checkTone, isKnownCheck, sortChecks } from './period-checks';
 
 /** What the periods screen hands the dialog: the month, and whether it only shows the checks or also closes the month. */
 export interface PeriodChecksDialogData {
@@ -34,6 +42,7 @@ type Checks = { state: 'loading' } | { state: 'error'; key: string } | { state: 
     RouterLink,
     TranslatePipe,
     ButtonComponent,
+    ReasonComponent,
     SpinnerComponent,
     StatusTagComponent,
     TableComponent
@@ -71,9 +80,12 @@ type Checks = { state: 'loading' } | { state: 'error'; key: string } | { state: 
                 <tr [attr.data-check]="item.code">
                   <th scope="row">
                     {{ known(item.code) ? ('ledger.periods.checks.code.' + item.code | translate) : item.code }}
+                    @if (!item.passed && item.severity === 'BLOCKING') {
+                      <bba-status-tag tone="danger" [label]="'ledger.periods.checks.blocksClose' | translate" />
+                    }
                     @if (!item.passed && link(item); as to) {
                       <a
-                        class="link"
+                        class="link check-link"
                         data-testid="check-link"
                         [routerLink]="to.route"
                         [queryParams]="to.query"
@@ -92,7 +104,10 @@ type Checks = { state: 'loading' } | { state: 'error'; key: string } | { state: 
           @for (item of items(); track item.code) {
             @if (!item.passed && item.oldestDays !== null && item.oldestDays !== undefined) {
               <p class="note text-secondary" [attr.data-oldest]="item.code">
-                {{ 'ledger.periods.checks.oldestDays' | translate: { days: item.oldestDays } }}
+                {{
+                  (item.oldestDays === 1 ? 'ledger.periods.checks.oldestDay' : 'ledger.periods.checks.oldestDays')
+                    | translate: { days: item.oldestDays }
+                }}
               </p>
             }
           }
@@ -113,6 +128,7 @@ type Checks = { state: 'loading' } | { state: 'error'; key: string } | { state: 
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       @if (data.mode === 'close') {
+        <bba-reason [text]="blocking() > 0 ? 'ledger.periods.checks.resolve' : null" [params]="{ count: blocking() }" />
         <bba-button variant="text" [label]="'ledger.periods.cancel' | translate" [disabled]="closing()" (clicked)="ref.close(false)" />
         <bba-button
           variant="filled"
@@ -120,7 +136,7 @@ type Checks = { state: 'loading' } | { state: 'error'; key: string } | { state: 
           icon="lock"
           [label]="'ledger.periods.close' | translate"
           [loading]="closing()"
-          [disabled]="checks().state === 'loading'"
+          [disabled]="checks().state === 'loading' || blocking() > 0"
           (clicked)="close()"
         />
       } @else {
@@ -134,7 +150,7 @@ type Checks = { state: 'loading' } | { state: 'error'; key: string } | { state: 
     .form-error {
       margin-top: var(--space-3);
     }
-    .link {
+    .check-link {
       display: block;
       font-weight: normal;
     }
@@ -146,11 +162,13 @@ export class PeriodChecksDialogComponent {
   private readonly api = inject(PerApi);
   private readonly session = inject(SessionStore);
 
-  protected readonly name = `${this.data.period.year}-${String(this.data.period.month).padStart(2, '0')}`;
+  private readonly translate = inject(TranslateService);
+  /** "noviembre 2026", the month in words (GAP-LED-01: the ISO "2026-11" is for the address bar, not the title). */
+  protected readonly name = `${(this.translate.instant(`ledger.month.${this.data.period.month}`) as string).toLowerCase()} ${this.data.period.year}`;
   protected readonly checks = signal<Checks>({ state: 'loading' });
   protected readonly items = computed(() => {
     const checks = this.checks();
-    return checks.state === 'ready' ? checks.items : [];
+    return checks.state === 'ready' ? sortChecks(checks.items) : [];
   });
   protected readonly blocking = computed(() => this.items().filter((item) => !item.passed && item.severity === 'BLOCKING').length);
   protected readonly warnings = computed(() => this.items().filter((item) => !item.passed && item.severity === 'WARNING').length);

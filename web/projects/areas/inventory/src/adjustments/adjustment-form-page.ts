@@ -23,6 +23,7 @@ import {
   ComboboxComponent,
   ErrorStateComponent,
   FieldComponent,
+  InfoTipComponent,
   MAX_QUANTITY,
   MoneyInputComponent,
   PageHeaderComponent,
@@ -110,7 +111,6 @@ type Line = ReturnType<typeof newLine>;
  */
 @Component({
   selector: 'bba-adjustment-form-page',
-  host: { class: 'navy-workspace' },
   imports: [
     ReactiveFormsModule,
     MatIcon,
@@ -119,6 +119,7 @@ type Line = ReturnType<typeof newLine>;
     ComboboxComponent,
     SelectComponent,
     FieldComponent,
+    InfoTipComponent,
     MoneyInputComponent,
     SpinnerComponent,
     ErrorStateComponent,

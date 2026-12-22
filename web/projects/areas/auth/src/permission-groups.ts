@@ -118,6 +118,86 @@ export const ACTIONS = [
   'verify'
 ] as const;
 
+/** The areas the matrix of profiles groups its rows under (UX-6, AUTH-06): a heading each, in this order. A resource not listed goes last, under "other". */
+export const PERMISSION_AREAS = [
+  'ledger',
+  'reporting',
+  'organization',
+  'purchasing',
+  'treasury',
+  'sales',
+  'inventory',
+  'assets',
+  'payroll',
+  'association'
+] as const;
+
+const AREA_RESOURCES: Record<(typeof PERMISSION_AREAS)[number], readonly string[]> = {
+  ledger: ['account', 'journal', 'period', 'year_close'],
+  reporting: ['report', 'budget', 'budget_availability', 'budget_reservation', 'budget_segment', 'cash_flow_map', 'cash_flow_plan'],
+  organization: ['company', 'dimension', 'numbering', 'exchange_rate', 'user', 'profile', 'approval_plan', 'audit'],
+  purchasing: [
+    'supplier',
+    'supplier_invoice',
+    'supplier_regularisation',
+    'purchase_order',
+    'advance',
+    'advance_refund',
+    'expense_report',
+    'import_file',
+    'dte_import',
+    'sat'
+  ],
+  treasury: ['payment', 'payment_setting', 'payment_reference', 'bank', 'bank_account', 'bank_movement', 'petty_cash', 'isr_withholding'],
+  sales: [
+    'customer',
+    'sale',
+    'sale_note',
+    'customer_note',
+    'billing',
+    'cash',
+    'price_override',
+    'store_credit',
+    'store_credit_matrix',
+    'receipt'
+  ],
+  inventory: [
+    'product',
+    'item_class',
+    'item_account',
+    'sale_price',
+    'stock',
+    'stock_adjustment',
+    'stock_cost',
+    'stock_opening',
+    'stock_transfer'
+  ],
+  assets: ['fixed_asset', 'depreciation'],
+  payroll: ['payroll', 'payroll_change', 'employee'],
+  association: [
+    'association_credit',
+    'association_disbursement',
+    'association_entry',
+    'association_exception',
+    'association_loan',
+    'association_lot',
+    'association_member',
+    'association_payment',
+    'association_policy',
+    'association_release',
+    'association_report',
+    'association_saving',
+    'association_settings'
+  ]
+};
+
+const AREA_OF = new Map<string, string>(
+  Object.entries(AREA_RESOURCES).flatMap(([area, resources]) => resources.map((resource) => [resource, area] as const))
+);
+
+/** The area a resource's row sits under in the matrix of profiles, or `other` for a resource this list does not know yet. */
+export const areaOf = (resource: string): string => AREA_OF.get(resource) ?? 'other';
+
 export interface PermissionGroup {
   /** The resource, as in the code (`account`); an unknown one keeps its raw text. */
   readonly resource: string;

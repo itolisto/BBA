@@ -3,26 +3,22 @@
     <bba-spinner [label]="'treasury.statementPage.loading' | translate" />
   }
   @case ('error') {
-    <bba-page-header [title]="'treasury.statements.title' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'treasury.statementPage.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header [title]="'treasury.statements.title' | translate" [back]="back()" />
     <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
   }
   @default {
     @if (statement(); as s) {
-      <bba-page-header [title]="title(s)" [subtitle]="s.bankAccount.bankName">
+      <bba-page-header [title]="title(s)" [subtitle]="s.bankAccount.bankName" [back]="back()">
         <div meta>
           <bba-status-tag data-testid="statement-status" [tone]="statusTone(s)" [label]="label('statementStatus.' + s.status, s.status)" />
         </div>
         <div actions class="header-actions">
-          <bba-button variant="text" icon="arrow_back" [label]="'treasury.statementPage.back' | translate" (clicked)="back()" />
           <a
-            class="report-link"
+            class="link report-link"
             data-testid="open-report"
             [routerLink]="['/tesoreria/conciliacion/estado']"
             [queryParams]="reportQuery(s)"
+            [state]="origin.from()"
             >{{ 'treasury.statementPage.report' | translate }}</a
           >
         </div>
@@ -54,6 +50,9 @@
             (clicked)="discardAll(s)"
           />
         </div>
+        @if (previousOpen()) {
+          <bba-reason data-testid="close-block" text="treasury.statementPage.closeBlocked" />
+        }
       }
       @if (s.status === 'CERRADO' && canApprove) {
         <div class="button-row">
@@ -68,16 +67,14 @@
         </div>
         @if (closedByMe()) {
           <!-- UC-TRE-024 E4: whoever closed the month cannot reopen it. -->
-          <p class="text-secondary text-caption note" data-testid="reopen-barred">
-            {{ 'treasury.statementPage.reopen.barred' | translate }}
-          </p>
+          <bba-reason data-testid="reopen-barred" text="treasury.statementPage.reopen.barred" />
         }
       }
 
       @if (previousOpen(); as previous) {
         <bba-banner tone="warning" data-testid="previous-open">
           {{ 'treasury.statementPage.previousOpen' | translate: { period: period(previous) } }}
-          <a action class="banner-link" [routerLink]="['/tesoreria/conciliacion', previous.id]">{{
+          <a action class="link" [routerLink]="['/tesoreria/conciliacion', previous.id]" [state]="origin.from()">{{
             'treasury.statementPage.openPrevious' | translate: { period: period(previous) }
           }}</a>
         </bba-banner>
@@ -106,7 +103,7 @@
           data-testid="figure-lines"
           [label]="'treasury.statement.linesTotal' | translate"
           [value]="'Q ' + money(s.linesTotal)"
-          [caption]="'treasury.statement.linesCaption' | translate: { count: count(s.lineCount), pending: count(s.unmatchedCount) }"
+          [caption]="linesCaption(s)"
         />
         <bba-kpi-tile
           data-testid="figure-final"
@@ -117,7 +114,11 @@
               ? ('treasury.statement.lastBalance' | translate: { amount: money(s.lastBalance) })
               : null
           "
-        />
+        >
+          @if (s.status !== 'CERRADO') {
+            <bba-info-tip text="treasury.statement.tip.computed" [topic]="'treasury.statement.computed' | translate" />
+          }
+        </bba-kpi-tile>
         <bba-kpi-tile
           data-testid="figure-book"
           [label]="'treasury.statement.bookBalance' | translate"
@@ -131,7 +132,9 @@
             'treasury.statement.outstandingBookCaption'
               | translate: { debits: money(s.outstanding.bookDebits), credits: money(s.outstanding.bookCredits) }
           "
-        />
+        >
+          <bba-info-tip text="treasury.statement.tip.outstandingBook" [topic]="'treasury.statement.outstandingBook' | translate" />
+        </bba-kpi-tile>
         <bba-kpi-tile
           data-testid="figure-outstanding-bank"
           [label]="'treasury.statement.outstandingBank' | translate"
@@ -140,8 +143,51 @@
             'treasury.statement.outstandingBankCaption'
               | translate: { credits: money(s.outstanding.bankCredits), debits: money(s.outstanding.bankDebits) }
           "
-        />
+        >
+          <bba-info-tip text="treasury.statement.tip.outstandingBank" [topic]="'treasury.statement.outstandingBank' | translate" />
+        </bba-kpi-tile>
       </div>
+
+      @if (bridge(); as b) {
+        <bba-card data-testid="statement-bridge" [heading]="'treasury.statementPage.bridge.title' | translate">
+          <dl class="bridge">
+            <div>
+              <dt>{{ 'treasury.statement.bookBalance' | translate }}</dt>
+              <dd>Q {{ money(b.bookBalance) }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'treasury.closeDialog.lessOutstandingBook' | translate }}</dt>
+              <dd>Q {{ money(b.outstandingBook) }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'treasury.closeDialog.plusOutstandingBank' | translate }}</dt>
+              <dd>Q {{ money(b.outstandingBank) }}</dd>
+            </div>
+            <div class="total">
+              <dt>
+                {{ 'treasury.closeDialog.adjustedBook' | translate }}
+                <bba-info-tip text="treasury.statementPage.bridge.tip" [topic]="'treasury.closeDialog.adjustedBook' | translate" />
+              </dt>
+              <dd data-testid="bridge-adjusted">Q {{ money(b.adjustedBook) }}</dd>
+            </div>
+            <div>
+              <dt>
+                {{ (s.status === 'CERRADO' ? 'treasury.statement.closing' : 'treasury.statementPage.bridge.lastBalance') | translate }}
+              </dt>
+              <dd data-testid="bridge-bank">{{ bankBalance(s) === null ? '—' : 'Q ' + money(bankBalance(s)) }}</dd>
+            </div>
+          </dl>
+          @if (b.bookDifference === null) {
+            <p class="text-secondary note" data-testid="bridge-pending">{{ 'treasury.statementPage.bridge.noBalance' | translate }}</p>
+          } @else if (b.bookDifference === 0) {
+            <p class="bridge-ok" data-testid="bridge-ok">{{ 'treasury.statementPage.bridge.ok' | translate }}</p>
+          } @else {
+            <p class="bridge-diff" data-testid="bridge-difference">
+              {{ 'treasury.statementPage.bridge.difference' | translate: { amount: money(b.bookDifference) } }}
+            </p>
+          }
+        </bba-card>
+      }
 
       @if (s.reopenings.length > 0) {
         <details class="history" data-testid="reopenings">
@@ -183,6 +229,7 @@
                     [loading]="suggestions()?.state === 'loading'"
                     (clicked)="suggest()"
                   />
+                  <bba-info-tip text="treasury.statementPage.tip.suggest" [topic]="'treasury.statementPage.suggest' | translate" />
                 </div>
               }
 
@@ -526,7 +573,9 @@
                                 <td>
                                   <span class="caption text-secondary show-xs">{{ date(item.date) }}</span>
                                   @if (canJournal) {
-                                    <a class="mono link" [routerLink]="['/contabilidad/partidas', item.entryId]">{{ item.entryNumber }}</a>
+                                    <a class="mono link" [routerLink]="['/contabilidad/partidas', item.entryId]" [state]="origin.from()">{{
+                                      item.entryNumber
+                                    }}</a>
                                   } @else {
                                     <span class="mono">{{ item.entryNumber }}</span>
                                   }
@@ -580,14 +629,10 @@
                     </div>
                   </dl>
                   @if (openingPicked() && selection().itemCount === 0) {
-                    <p class="text-secondary text-caption why" data-testid="opening-picked">
-                      {{ 'treasury.statementPage.openingPicked' | translate }}
-                    </p>
+                    <bba-reason data-testid="opening-picked" text="treasury.statementPage.openingPicked" />
                   }
                   @if (selection().problem; as problem) {
-                    <p class="text-secondary text-caption why" data-testid="selection-problem">
-                      {{ 'treasury.selectionProblem.' + problem | translate }}
-                    </p>
+                    <bba-reason data-testid="selection-problem" [text]="'treasury.selectionProblem.' + problem" />
                   }
                   <div class="button-row">
                     @if (selection().lineCount > 0 || selection().itemCount > 0) {
@@ -682,7 +727,7 @@
                         <td class="num cell-nowrap">{{ money(group.total) }}</td>
                         <td class="actions">
                           @if (group.statementId !== s.id) {
-                            <a class="link caption" [routerLink]="['/tesoreria/conciliacion', group.statementId]">{{
+                            <a class="link caption" [routerLink]="['/tesoreria/conciliacion', group.statementId]" [state]="origin.from()">{{
                               'treasury.statementPage.matchedIn' | translate: { period: short(group) }
                             }}</a>
                           } @else if (open() && canReconcile) {

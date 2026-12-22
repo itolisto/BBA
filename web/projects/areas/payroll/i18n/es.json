@@ -388,7 +388,7 @@
       "notActive": "El empleado no está activo."
     },
     "rules": {
-      "title": "Reglas Guatemala",
+      "title": "Parámetros de nómina",
       "subtitle": "Parámetros legales vigentes en una fecha y la política de nómina de la empresa.",
       "date": "Vigentes al",
       "loading": "Cargando parámetros…",

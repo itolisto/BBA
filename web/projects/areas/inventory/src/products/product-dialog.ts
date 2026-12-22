@@ -166,6 +166,7 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
                 [label]="'inventory.fields.category' | translate"
                 [control]="form.controls.category"
                 [maxLength]="limits.category"
+                infoTip="inventory.dialog.categoryTip"
                 name="category"
               />
               <bba-combobox
@@ -180,6 +181,7 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
                 [label]="'inventory.fields.origin' | translate"
                 [control]="form.controls.origin"
                 [options]="origins"
+                [hint]="'inventory.dialog.originHint' | translate"
               />
               <bba-field
                 [label]="'inventory.fields.unit' | translate"

@@ -16,15 +16,34 @@
   flex: 1 1 14rem;
 }
 @include bp.down(xs) {
-  .severity,
+  .severity-field,
   .action,
   .date,
   .user {
     flex: 1 1 100%;
   }
 }
-.row-link,
-.user-link {
+.severity-field {
+  display: flex;
+  align-items: center;
+  flex: 0 0 15rem;
+  gap: var(--space-1);
+  .severity {
+    flex: 1 1 auto;
+  }
+}
+.hide-sign-ins {
+  align-self: flex-start;
+}
+tr.clickable {
+  cursor: pointer;
+}
+.user-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.row-link {
   all: unset;
   cursor: pointer;
   color: var(--accent-text);
@@ -33,9 +52,6 @@
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
-}
-.user-link {
-  color: var(--text-primary);
 }
 .more {
   align-self: center;

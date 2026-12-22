@@ -1,4 +1,4 @@
-import { canDecide, checkLink, checkStateKey, checkTone, isKnownCheck, lastOpenDay, reopenLastDay } from './period-checks';
+import { sortChecks, canDecide, checkLink, checkStateKey, checkTone, isKnownCheck, lastOpenDay, reopenLastDay } from './period-checks';
 
 describe('the close checks on screen (UC-PER-006)', () => {
   it('says each state in words and tones', () => {
@@ -46,5 +46,16 @@ describe('the reopening on screen (UC-PER-004, UC-PER-005)', () => {
       pendingReopen: { id: 'r', reason: 'x', requestedAt: '', requestedBy: 'u1', requester: { id: 'u1', name: 'Ana' }, version: 0 }
     };
     expect([canDecide(pending, 'u2'), canDecide(pending, 'u1'), canDecide({ pendingReopen: null }, 'u2')]).toEqual([true, false, false]);
+  });
+});
+
+describe('the order of the checks in the close dialog', () => {
+  it('lists the blocking pending ones first, then the warnings, then the correct ones', () => {
+    const sorted = sortChecks([
+      { code: 'a', passed: true, severity: 'BLOCKING' },
+      { code: 'b', passed: false, severity: 'WARNING' },
+      { code: 'c', passed: false, severity: 'BLOCKING' }
+    ]);
+    expect(sorted.map((item) => item.code)).toEqual(['c', 'b', 'a']);
   });
 });

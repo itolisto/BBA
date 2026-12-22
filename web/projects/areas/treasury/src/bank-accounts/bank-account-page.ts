@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, BankMovementResponse, BankStatementResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -12,6 +12,7 @@ import {
   ConfirmDialogService,
   ErrorStateComponent,
   type KeyValueItem,
+  InfoTipComponent,
   KeyValueComponent,
   PageHeaderComponent,
   SpinnerComponent,
@@ -21,8 +22,7 @@ import {
   dialogSize,
   formatDate,
   formatInstant,
-  formatMoney,
-  todayInGuatemala
+  formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -61,6 +61,7 @@ const RECENT = 10;
     ButtonComponent,
     CardComponent,
     KeyValueComponent,
+    InfoTipComponent,
     BannerComponent,
     StatusTagComponent,
     SpinnerComponent,
@@ -76,25 +77,18 @@ const RECENT = 10;
         <bba-spinner [label]="'treasury.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'treasury.list.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'treasury.page.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'treasury.list.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (account(); as a) {
-          <bba-page-header [title]="a.name" [subtitle]="a.bankName + ' · ' + a.accountNumber">
+          <bba-page-header [title]="a.name" [subtitle]="a.bankName + ' · ' + a.accountNumber" [back]="back">
             <div meta>
               <bba-status-tag
                 data-testid="bank-account-state"
                 [tone]="a.active ? 'success' : 'neutral'"
                 [label]="(a.active ? 'treasury.state.active' : 'treasury.state.inactive') | translate"
               />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'treasury.page.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -158,7 +152,10 @@ const RECENT = 10;
                 <bba-key-value data-testid="ledger-account" [items]="ledger()" />
                 @if (canReport) {
                   <div class="balance" data-testid="bank-balance">
-                    <span class="text-caption text-secondary">{{ 'treasury.page.balance' | translate: { month: balanceMonth } }}</span>
+                    <span class="text-caption text-secondary"
+                      >{{ 'treasury.page.balance' | translate }}
+                      <bba-info-tip text="treasury.fields.balanceTip" [topic]="'treasury.page.balance' | translate"
+                    /></span>
                     <span class="amount">{{ balanceText() }}</span>
                   </div>
                 }
@@ -224,6 +221,7 @@ const RECENT = 10;
                                 class="mono link"
                                 data-testid="account-movement-link"
                                 [routerLink]="['/tesoreria/movimientos', movement.id]"
+                                [state]="origin.from()"
                                 >{{ movement.bankReference }}</a
                               >
                             </td>
@@ -242,10 +240,11 @@ const RECENT = 10;
                   }
                   <div>
                     <a
-                      class="all-link"
+                      class="link"
                       data-testid="all-movements"
                       [routerLink]="['/tesoreria/movimientos']"
                       [queryParams]="{ cuenta: a.id }"
+                      [state]="origin.from()"
                       >{{ 'treasury.page.allMovements' | translate }}</a
                     >
                   </div>
@@ -283,6 +282,7 @@ const RECENT = 10;
                                 class="link"
                                 data-testid="account-statement-link"
                                 [routerLink]="['/tesoreria/conciliacion', statement.id]"
+                                [state]="origin.from()"
                                 >{{ period(statement) }}</a
                               >
                             </th>
@@ -300,18 +300,20 @@ const RECENT = 10;
                   }
                   <div class="actions">
                     <a
-                      class="all-link"
+                      class="link"
                       data-testid="all-statements"
                       [routerLink]="['/tesoreria/conciliacion']"
                       [queryParams]="{ cuenta: a.id }"
+                      [state]="origin.from()"
                       >{{ 'treasury.page.allStatements' | translate }}</a
                     >
                     @if (canReconcile && (a.active || a.hasMovements)) {
                       <a
-                        class="all-link"
+                        class="link"
                         data-testid="import-statement"
                         [routerLink]="['/tesoreria/conciliacion/importar']"
                         [queryParams]="{ cuenta: a.id }"
+                        [state]="origin.from()"
                         >{{ 'treasury.statements.import' | translate }}</a
                       >
                     }
@@ -372,11 +374,6 @@ const RECENT = 10;
       flex-direction: column;
       gap: var(--space-3);
     }
-    .link,
-    .all-link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .kind-col {
       @include bp.down(xs) {
         display: none;
@@ -395,6 +392,12 @@ export class BankAccountPage {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the person came from>", the account list on a direct link (UX-2). */
+  protected readonly back = this.origin.back({
+    url: '/tesoreria/cuentas-bancarias',
+    label: this.translate.instant('treasury.list.title') as string
+  });
 
   protected readonly canUpdate = this.session.can('bank_account.update');
   protected readonly canReport = this.session.can('report.read');
@@ -406,8 +409,6 @@ export class BankAccountPage {
   protected readonly movements = signal<Movements>({ state: 'loading' });
   /** The account's balance in cents; undefined while loading, null when the read failed. */
   protected readonly balance = signal<number | null | undefined>(undefined);
-  /** The month the balance closes at, as the user reads it (`MM/YYYY`). */
-  protected readonly balanceMonth = formatDate(todayInGuatemala()).slice(3);
   protected readonly activating = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly account = computed(() => {
@@ -523,24 +524,23 @@ export class BankAccountPage {
     );
     if (!saved) return;
     this.toast.success('treasury.movementDialog.recorded', { number: saved.entry.number });
-    void this.router.navigate(['/tesoreria/movimientos', saved.id]);
+    void this.origin.open(`/tesoreria/movimientos/${saved.id}`);
   }
 
   protected instant(iso: string): string {
     return formatInstant(iso);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/tesoreria/cuentas-bancarias']);
-  }
-
   /** UC-FIN-003: the general ledger of the account the movements are posted to. */
   protected openLedger(): void {
-    void this.router.navigate(['/reportes/libro-mayor'], { queryParams: { cuenta: this.account()!.ledgerAccount.id } });
+    void this.router.navigate(['/reportes/libro-mayor'], {
+      queryParams: { cuenta: this.account()!.ledgerAccount.id },
+      state: this.origin.from()
+    });
   }
 
   protected openPayments(): void {
-    void this.router.navigate(['/compras/pagos'], { queryParams: { cuenta: this.account()!.id } });
+    void this.router.navigate(['/compras/pagos'], { queryParams: { cuenta: this.account()!.id }, state: this.origin.from() });
   }
 
   protected async reload(): Promise<void> {

@@ -1,0 +1,2749 @@
+{
+ "routes": [
+  {
+   "area": "assets",
+   "url": "/activos-fijos/maestro",
+   "component": "AssetsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "assets",
+   "url": "/activos-fijos/maestro/:id",
+   "component": "AssetPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "assets",
+   "url": "/activos-fijos/ubicacion",
+   "component": "AssetsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "assets",
+   "url": "/activos-fijos/libro",
+   "component": "BookPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "assets",
+   "url": "/activos-fijos/depreciacion",
+   "component": "DepreciationPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "assets",
+   "url": "/activos-fijos/movimientos",
+   "component": "MovementsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "assets",
+   "url": "/activos-fijos/movimientos/historial",
+   "component": "MovementsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "assets",
+   "url": "/activos-fijos/carga-inicial",
+   "component": "LoadPage",
+   "permissions": [
+    "fixed_asset.import"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/socios",
+   "component": "MembersPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/socios/:id",
+   "component": "MemberPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/tasas",
+   "component": "RatesPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/matriz",
+   "component": "MatrixPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/ahorro",
+   "component": "SavingsPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/movimientos",
+   "component": "MovementsPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/simulador",
+   "component": "SimulatorPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/solicitudes",
+   "component": "RequestsPage",
+   "permissions": [
+    "association_loan.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/solicitudes/:id",
+   "component": "RequestPage",
+   "permissions": [
+    "association_loan.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/solicitudes/:id/documento/:kind",
+   "component": "DocumentPage",
+   "permissions": [
+    "association_loan.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/autorizaciones",
+   "component": "ApprovalsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/desembolsos",
+   "component": "DisbursementsPage",
+   "permissions": [
+    "association_disbursement.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/desembolsos/:loanId/orden",
+   "component": "OrderPage",
+   "permissions": [
+    "association_disbursement.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/descuentos",
+   "component": "LotsPage",
+   "permissions": [
+    "association_lot.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/descuentos/:id",
+   "component": "LotPage",
+   "permissions": [
+    "association_lot.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/excepciones",
+   "component": "ExceptionsPage",
+   "permissions": [
+    "association_loan.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/integracion-contable",
+   "component": "PostingsPage",
+   "permissions": [
+    "association_entry.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/estado-de-cuenta",
+   "component": "StatementPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/estado-de-cuenta/:id",
+   "component": "StatementPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/consulta-movil",
+   "component": "StatementPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/consulta-movil/:id",
+   "component": "StatementPage",
+   "permissions": [
+    "association_member.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "association",
+   "url": "/asociacion/junta-directiva",
+   "component": "BoardPage",
+   "permissions": [
+    "association_report.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "audit",
+   "url": "/bitacora",
+   "component": "AuditPage",
+   "permissions": [
+    "audit.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "auth",
+   "url": "/usuarios",
+   "component": "UsersLayout",
+   "permissions": [
+    "user.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "auth",
+   "url": "/usuarios/perfiles",
+   "component": "ProfilesPage",
+   "permissions": [
+    "profile.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "auth",
+   "url": "/usuarios/planes",
+   "component": "ApprovalPlansPage",
+   "permissions": [
+    "approval_plan.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "auth",
+   "url": "/usuarios/segregacion",
+   "component": "ApprovalPlansPage",
+   "permissions": [
+    "approval_plan.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "integrations",
+   "url": "/integraciones/dte-recibidos",
+   "component": "BatchesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "integrations",
+   "url": "/integraciones/dte-recibidos/importar",
+   "component": "ImportPage",
+   "permissions": [
+    "dte_import.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "integrations",
+   "url": "/integraciones/dte-recibidos/:id",
+   "component": "BatchPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "integrations",
+   "url": "/integraciones/dte-recibidos/:id/filas/:rowId/registrar",
+   "component": "RecordPage",
+   "permissions": [
+    "dte_import.create",
+    "supplier_invoice.post"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "integrations",
+   "url": "/integraciones/centro",
+   "component": "IntegrationsCentrePage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "integrations",
+   "url": "/integraciones/cola-fel",
+   "component": "FelQueuePage",
+   "permissions": [
+    "sale.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "integrations",
+   "url": "/integraciones/equivalencias",
+   "component": "EquivalencesPage",
+   "permissions": [
+    "product.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/articulos",
+   "component": "ProductsPage",
+   "permissions": [
+    "product.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/articulos/importar",
+   "component": "ProductImportPage",
+   "permissions": [
+    "product.import"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/clases",
+   "component": "CataloguePage",
+   "permissions": [
+    "product.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/articulos/:id",
+   "component": "ProductPage",
+   "permissions": [
+    "product.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/precios",
+   "component": "PricingPage",
+   "permissions": [
+    "product.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/descuentos",
+   "component": "SegmentDiscountsPage",
+   "permissions": [
+    "product.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/existencias",
+   "component": "StockPage",
+   "permissions": [
+    "stock.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/libro",
+   "component": "InventoryBookPage",
+   "permissions": [
+    "report.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/traslados",
+   "component": "TransfersPage",
+   "permissions": [
+    "stock_transfer.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/carga-inicial",
+   "component": "OpeningsPage",
+   "permissions": [
+    "stock_cost.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/carga-inicial/nueva",
+   "component": "OpeningFormPage",
+   "permissions": [
+    "stock_opening.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/carga-inicial/:id",
+   "component": "OpeningPage",
+   "permissions": [
+    "stock_cost.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/ajustes",
+   "component": "AdjustmentsPage",
+   "permissions": [
+    "stock_adjustment.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/ajustes/nuevo",
+   "component": "AdjustmentFormPage",
+   "permissions": [
+    "stock_adjustment.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "inventory",
+   "url": "/inventario/ajustes/:id",
+   "component": "AdjustmentPage",
+   "permissions": [
+    "stock_adjustment.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "ledger",
+   "url": "/contabilidad/plan-de-cuentas",
+   "component": "ChartPage",
+   "permissions": [
+    "account.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "ledger",
+   "url": "/contabilidad/cuentas-del-sistema",
+   "component": "SystemAccountsPage",
+   "permissions": [
+    "account.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "ledger",
+   "url": "/contabilidad/partidas",
+   "component": "RegisterPage",
+   "permissions": [
+    "journal.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "ledger",
+   "url": "/contabilidad/nueva-partida",
+   "component": "EntryPage",
+   "permissions": [
+    "journal.post"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "ledger",
+   "url": "/contabilidad/partidas/:id",
+   "component": "EntryDetailPage",
+   "permissions": [
+    "journal.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "ledger",
+   "url": "/contabilidad/periodos",
+   "component": "PeriodsPage",
+   "permissions": [
+    "period.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "ledger",
+   "url": "/contabilidad/cierre-del-ejercicio",
+   "component": "YearClosePage",
+   "permissions": [
+    "period.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "ledger",
+   "url": "/contabilidad/tipos-de-cambio",
+   "component": "FxRatesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "org",
+   "url": "/organizacion/series",
+   "component": "SeriesPage",
+   "permissions": [
+    "numbering.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "org",
+   "url": "/organizacion/empresa",
+   "component": "CompanyPage",
+   "permissions": [
+    "company.update"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "org",
+   "url": "/organizacion/respaldos",
+   "component": "BackupsPage",
+   "permissions": [
+    "company.export"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "org",
+   "url": "/organizacion/dimensiones",
+   "component": "DimensionsLayout",
+   "permissions": [
+    "dimension.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "org",
+   "url": "/organizacion/sucursales",
+   "component": "RegionsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "org",
+   "url": "/organizacion/centros-de-costo",
+   "component": "ValuesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "org",
+   "url": "/organizacion/lineas-de-negocio",
+   "component": "ValuesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "org",
+   "url": "/organizacion/proyectos",
+   "component": "ValuesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/proveedores",
+   "component": "SuppliersPage",
+   "permissions": [
+    "supplier.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/proveedores/aprobaciones/por-revisar",
+   "component": "ApprovalsPage",
+   "permissions": [
+    "supplier.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/proveedores/aprobaciones/por-aprobar",
+   "component": "ApprovalsPage",
+   "permissions": [
+    "supplier.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/proveedores/:id",
+   "component": "SupplierPage",
+   "permissions": [
+    "supplier.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "partners",
+   "url": "/socios/clientes",
+   "component": "CustomersPage",
+   "permissions": [
+    "customer.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/clientes/aprobaciones/por-revisar",
+   "component": "CustomerApprovalsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/clientes/aprobaciones/por-aprobar",
+   "component": "CustomerApprovalsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/clientes/aprobaciones/lotes",
+   "component": "CustomerBatchesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/clientes/lotes/nuevo",
+   "component": "RosterLoadPage",
+   "permissions": [
+    "customer.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/clientes/lotes/:id",
+   "component": "CustomerBatchPage",
+   "permissions": [
+    "customer.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "partners",
+   "url": "/socios/clientes/depuracion",
+   "component": "CustomerCleanupPage",
+   "permissions": [
+    "customer.block"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/clientes/:id",
+   "component": "CustomerPage",
+   "permissions": [
+    "customer.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "partners",
+   "url": "/socios/empleados",
+   "component": "EmployeesPage",
+   "permissions": [
+    "employee.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "partners",
+   "url": "/socios/empleados/:id",
+   "component": "EmployeePage",
+   "permissions": [
+    "employee.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/expedientes",
+   "component": "FilesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/expedientes/:id",
+   "component": "FilePage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/cambios",
+   "component": "PayrollChangesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/liquidaciones",
+   "component": "SettlementsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/personal/control",
+   "component": "ControlPage",
+   "permissions": [
+    "payroll.read",
+    "payroll.employee"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/personal/:kind",
+   "component": "MovementsPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/reglas",
+   "component": "RulesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/cuotas",
+   "component": "ContributionsPage",
+   "permissions": [
+    "payroll.read",
+    "payroll.pay"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/reportes",
+   "component": "PayrollReportsPage",
+   "permissions": [
+    "payroll.read",
+    "payroll.payment_control"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/libro-de-salarios",
+   "component": "SalaryBookPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/planillas",
+   "component": "PayrollRunsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/planillas/:id",
+   "component": "PayrollRunPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/planillas/:id/boletas",
+   "component": "PayslipsPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/autorizaciones",
+   "component": "PayrollApprovalsPage",
+   "permissions": [
+    "payroll.read",
+    "payroll.review",
+    "payroll.approve",
+    "payroll_change.approve"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/lotes",
+   "component": "PayrollBatchesPage",
+   "permissions": [
+    "payroll.pay",
+    "payroll.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/lotes/:id",
+   "component": "PayrollLotPage",
+   "permissions": [
+    "payroll.pay",
+    "payroll.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/casos",
+   "component": "PayrollCasesPage",
+   "permissions": [
+    "payroll.read",
+    "payroll.review",
+    "payroll.approve"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "payroll",
+   "url": "/nomina/asistencia",
+   "component": "AttendancePage",
+   "permissions": [
+    "payroll.attendance",
+    "payroll.validate"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/ordenes",
+   "component": "OrdersPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/ordenes/nueva",
+   "component": "OrderFormPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/ordenes/:id",
+   "component": "OrderPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/ordenes/:id/editar",
+   "component": "OrderFormPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/facturas",
+   "component": "InvoicesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/facturas/nueva",
+   "component": "InvoiceFormPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/facturas/:id",
+   "component": "InvoicePage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/cuentas-por-pagar",
+   "component": "PayablesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/estado-de-cuenta",
+   "component": "SupplierStatementPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos",
+   "component": "PaymentsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos/nuevo",
+   "component": "PaymentFormPage",
+   "permissions": [
+    "payment.prepare"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos/registrar-y-pagar",
+   "component": "InvoiceAndPayPage",
+   "permissions": [
+    "supplier_invoice.post",
+    "payment.prepare"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos/:id",
+   "component": "PaymentPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/retenciones-isr",
+   "component": "IsrWithholdingsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos-sat",
+   "component": "SatPaymentsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos-sat/nuevo",
+   "component": "SatPaymentFormPage",
+   "permissions": [
+    "payment.prepare"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos-sat/:id",
+   "component": "SatPaymentPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/anticipos",
+   "component": "AdvancesPage",
+   "permissions": [
+    "advance.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/anticipos/reintegros/:id",
+   "component": "RefundPage",
+   "permissions": [
+    "advance.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/anticipos/:id",
+   "component": "AdvancePage",
+   "permissions": [
+    "advance.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/importaciones",
+   "component": "ImportsPage",
+   "permissions": [
+    "import_file.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/importaciones/nuevo",
+   "component": "ImportFormPage",
+   "permissions": [
+    "import_file.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/importaciones/documento",
+   "component": "ImportDocumentPage",
+   "permissions": [
+    "supplier_invoice.post"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/importaciones/:id",
+   "component": "ImportPage",
+   "permissions": [
+    "import_file.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/importaciones/:id/editar",
+   "component": "ImportFormPage",
+   "permissions": [
+    "import_file.create"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/regularizaciones",
+   "component": "RegularisationsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/regularizaciones/:id",
+   "component": "RegularisationPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/anticipos-empleados",
+   "component": "EmployeeAdvancesPage",
+   "permissions": [
+    "advance.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/anticipos-empleados/:id",
+   "component": "EmployeeAdvancePage",
+   "permissions": [
+    "advance.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos-empleados",
+   "component": "EmployeePaymentsPage",
+   "permissions": [
+    "payment.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos-empleados/nuevo",
+   "component": "EmployeePaymentFormPage",
+   "permissions": [
+    "payment.prepare"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos-empleados/anticipo-sueldo",
+   "component": "SalaryAdvanceFormPage",
+   "permissions": [
+    "payment.prepare"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos-empleados/restituir",
+   "component": "FundRestoreFormPage",
+   "permissions": [
+    "payment.prepare"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/pagos-empleados/:id",
+   "component": "EmployeePaymentPage",
+   "permissions": [
+    "payment.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/liquidaciones",
+   "component": "ExpenseReportsPage",
+   "permissions": [
+    "advance.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/liquidaciones/nueva",
+   "component": "ExpenseReportFormPage",
+   "permissions": [
+    "expense_report.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/liquidaciones/caja-chica",
+   "component": "FundReportFormPage",
+   "permissions": [
+    "expense_report.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/liquidaciones/:id",
+   "component": "ExpenseReportPage",
+   "permissions": [
+    "advance.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/comprobantes-caja-chica",
+   "component": "PettyCashVouchersPage",
+   "permissions": [
+    "petty_cash.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/comprobantes-caja-chica/nuevo",
+   "component": "PettyCashVoucherFormPage",
+   "permissions": [
+    "petty_cash.operate"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/comprobantes-caja-chica/:id",
+   "component": "PettyCashVoucherPage",
+   "permissions": [
+    "petty_cash.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/notas-de-credito",
+   "component": "CreditNotesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/notas-de-credito/nueva",
+   "component": "CreditNoteFormPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "purchasing",
+   "url": "/compras/notas-de-credito/:id",
+   "component": "CreditNotePage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "reporting",
+   "url": "/tableros/inicio-ejecutivo",
+   "component": "ExecutiveHomePage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/tableros/panel-de-control",
+   "component": "PanelPage",
+   "permissions": [
+    "report.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/tableros/junta-directiva",
+   "component": "BoardPage",
+   "permissions": [
+    "report.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/tableros/gerencia",
+   "component": "ManagementPage",
+   "permissions": [
+    "report.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/tableros/lineas-de-negocio",
+   "component": "MatrixPage",
+   "permissions": [
+    "report.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/balanza",
+   "component": "TrialBalancePage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/libro-diario",
+   "component": "JournalBookPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/libro-mayor",
+   "component": "GeneralLedgerPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/estado-de-resultados",
+   "component": "IncomeStatementPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/balance-general",
+   "component": "BalanceSheetPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/cambios-en-el-patrimonio",
+   "component": "EquityChangesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/flujo-de-efectivo",
+   "component": "CashFlowPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/libro-de-compras",
+   "component": "PurchaseBookPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/libro-de-ventas",
+   "component": "SalesBookPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/retenciones-iva-recibidas",
+   "component": "VatWithheldPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/resultado-por-dimension",
+   "component": "ResultsByDimensionPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/centro-de-control",
+   "component": "ControlsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/presupuestos",
+   "component": "BudgetsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/presupuestos/:id",
+   "component": "BudgetVersionPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/simulacion-presupuestaria",
+   "component": "BudgetSimulationPage",
+   "permissions": [
+    "budget.prepare",
+    "budget_segment.prepare"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/presupuesto-estado-de-resultados",
+   "component": "BudgetStatementPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/control-presupuestario",
+   "component": "BudgetControlPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/aprobacion-presupuestaria",
+   "component": "BudgetSegmentsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/mantenimiento-presupuestario",
+   "component": "BudgetMaintenancePage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/ampliaciones-presupuestarias",
+   "component": "BudgetSegmentsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/segmentos-presupuestarios/:id",
+   "component": "BudgetSegmentPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/reservas-y-compromisos",
+   "component": "BudgetReservationsPage",
+   "permissions": [
+    "budget.read",
+    "budget_reservation.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/ejecucion-y-alertas",
+   "component": "BudgetExecutionPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/compras/reabastecimiento",
+   "component": "ReplenishmentPage",
+   "permissions": [
+    "stock.read",
+    "purchase_order.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/compras/historial",
+   "component": "PurchaseHistoryPage",
+   "permissions": [
+    "supplier_invoice.read",
+    "product.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "reporting",
+   "url": "/reportes/compras/por-proveedor",
+   "component": "PurchasesBySupplierPage",
+   "permissions": [
+    "supplier_invoice.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas",
+   "component": "SalesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/nueva",
+   "component": "SaleFormPage",
+   "permissions": [
+    "sale.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/activos-fijos",
+   "component": "AssetSalePage",
+   "permissions": [
+    "sale.create",
+    "fixed_asset.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/cotizaciones",
+   "component": "QuotesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/cotizaciones/nueva",
+   "component": "QuoteFormPage",
+   "permissions": [
+    "sale.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/cotizaciones/:id/editar",
+   "component": "QuoteFormPage",
+   "permissions": [
+    "sale.create"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/cotizaciones/:id",
+   "component": "QuotePage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/cuentas-por-cobrar",
+   "component": "ReceivablesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/estado-de-cuenta",
+   "component": "CustomerStatementPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/cobros",
+   "component": "ReceiptsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/cobros/nuevo",
+   "component": "ReceiptFormPage",
+   "permissions": [
+    "receipt.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/cobros/:id",
+   "component": "ReceiptPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/caja",
+   "component": "CashDeskPage",
+   "permissions": [
+    "cash.operate"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/caja/sesiones",
+   "component": "CashSessionsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/caja/terminales",
+   "component": "TerminalsPage",
+   "permissions": [
+    "cash.configure"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/caja/faltantes",
+   "component": "ShortagesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/caja/:id",
+   "component": "CashSessionPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/cambios-de-precio",
+   "component": "PriceChangesPage",
+   "permissions": [
+    "price_override.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/facturacion-masiva",
+   "component": "BatchBillingPage",
+   "permissions": [
+    "billing.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/facturacion-masiva/:id",
+   "component": "BillPage",
+   "permissions": [
+    "billing.read"
+   ],
+   "parametrised": true
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/descuentos-por-planilla",
+   "component": "PayrollDeductionsPage",
+   "permissions": [
+    "store_credit.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/notas-de-cargo-y-abono",
+   "component": "CustomerNotesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/notas-de-cargo-y-abono/nueva",
+   "component": "CustomerNoteFormPage",
+   "permissions": [
+    "customer_note.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/notas-de-cargo-y-abono/:id",
+   "component": "CustomerNotePage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/notas-de-credito-y-debito",
+   "component": "SaleNotesPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/notas-de-credito-y-debito/nueva",
+   "component": "SaleNoteFormPage",
+   "permissions": [
+    "sale_note.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/notas-de-credito-y-debito/nueva-debito",
+   "component": "SaleDebitNoteFormPage",
+   "permissions": [
+    "sale_note.create"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/notas-de-credito-y-debito/:id",
+   "component": "SaleNotePage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/punto-de-venta",
+   "component": "CounterPage",
+   "permissions": [
+    "sale.create",
+    "cash.operate"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "sales",
+   "url": "/ventas/:id",
+   "component": "SalePage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/cuentas-bancarias",
+   "component": "BankAccountsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/cuentas-bancarias/:id",
+   "component": "BankAccountPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/movimientos",
+   "component": "MovementsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/movimientos/:id",
+   "component": "MovementPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/conciliacion",
+   "component": "StatementsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/conciliacion/importar",
+   "component": "ImportPage",
+   "permissions": [
+    "bank.reconcile"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/conciliacion/estado",
+   "component": "ReconciliationReportPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/conciliacion/:id",
+   "component": "StatementPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/liquidaciones",
+   "component": "SettlementsPage",
+   "permissions": [],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/depositos-en-transito",
+   "component": "DepositsPage",
+   "permissions": [
+    "bank.reconcile",
+    "cash.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/liquidaciones/:id",
+   "component": "SettlementPage",
+   "permissions": [],
+   "parametrised": true
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/rubros-de-flujo",
+   "component": "RubrosPage",
+   "permissions": [
+    "report.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/bandeja",
+   "component": "TrayPage",
+   "permissions": [
+    "payment.read",
+    "advance.read",
+    "receipt.read",
+    "cash.read",
+    "bank.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/flujo-de-caja",
+   "component": "ProjectionPage",
+   "permissions": [
+    "cash_flow_plan.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/cajas-chicas",
+   "component": "PettyCashFundsPage",
+   "permissions": [
+    "petty_cash.read"
+   ],
+   "parametrised": false
+  },
+  {
+   "area": "treasury",
+   "url": "/tesoreria/cajas-chicas/:id",
+   "component": "PettyCashFundPage",
+   "permissions": [
+    "petty_cash.read"
+   ],
+   "parametrised": true
+  }
+ ],
+ "dialogs": [
+  {
+   "area": "assets",
+   "file": "areas/assets/src/asset/asset-dialog.ts",
+   "classes": [
+    "AssetDialog"
+   ]
+  },
+  {
+   "area": "assets",
+   "file": "areas/assets/src/asset/complete-dialog.ts",
+   "classes": [
+    "CompleteDialog"
+   ]
+  },
+  {
+   "area": "assets",
+   "file": "areas/assets/src/asset/movement-dialog.ts",
+   "classes": [
+    "MovementDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/approvals/credit-approve-dialog.ts",
+   "classes": [
+    "CreditApproveDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/approvals/release-sign-dialog.ts",
+   "classes": [
+    "ReleaseSignDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/collections/exception-dialogs.ts",
+   "classes": [
+    "ExceptionRequestDialog",
+    "ExceptionDecideDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/collections/payment-dialog.ts",
+   "classes": [
+    "PaymentDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/disbursements/record-dialog.ts",
+   "classes": [
+    "RecordDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/ledger/post-dialog.ts",
+   "classes": [
+    "PostDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/loans/promissory-dialog.ts",
+   "classes": [
+    "PromissoryDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/loans/quote-dialog.ts",
+   "classes": [
+    "QuoteDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/loans/receive-dialog.ts",
+   "classes": [
+    "ReceiveDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/loans/signed-promissory-dialog.ts",
+   "classes": [
+    "SignedPromissoryDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/loans/terms-dialog.ts",
+   "classes": [
+    "TermsDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/lots/apply-dialog.ts",
+   "classes": [
+    "ApplyDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/lots/return-dialog.ts",
+   "classes": [
+    "ReturnDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/lots/send-dialog.ts",
+   "classes": [
+    "SendDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/matrix/limit-dialog.ts",
+   "classes": [
+    "LimitDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/members/bank-dialog.ts",
+   "classes": [
+    "BankDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/members/instruction-dialog.ts",
+   "classes": [
+    "InstructionDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/members/member-dialog.ts",
+   "classes": [
+    "MemberDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/rates/rate-dialog.ts",
+   "classes": [
+    "RateDialog"
+   ]
+  },
+  {
+   "area": "association",
+   "file": "areas/association/src/savings/payroll-dialog.ts",
+   "classes": [
+    "PayrollDialog"
+   ]
+  },
+  {
+   "area": "audit",
+   "file": "areas/audit/src/log/event-dialog.ts",
+   "classes": [
+    "EventDialog"
+   ]
+  },
+  {
+   "area": "auth",
+   "file": "areas/auth/src/profiles/profile-dialog.ts",
+   "classes": [
+    "ProfileDialog"
+   ]
+  },
+  {
+   "area": "auth",
+   "file": "areas/auth/src/users/user-dialog.ts",
+   "classes": [
+    "UserDialog"
+   ]
+  },
+  {
+   "area": "integrations",
+   "file": "areas/integrations/src/batch/bulk-dialog.ts",
+   "classes": [
+    "BulkDialog"
+   ]
+  },
+  {
+   "area": "integrations",
+   "file": "areas/integrations/src/map/lines-dialog.ts",
+   "classes": [
+    "LinesDialog"
+   ]
+  },
+  {
+   "area": "integrations",
+   "file": "areas/integrations/src/map/map-dialog.ts",
+   "classes": [
+    "MapDialog"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/adjustments/adjustment-approve-dialog.ts",
+   "classes": [
+    "AdjustmentApproveDialog"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/catalogue/class-dialog.ts",
+   "classes": [
+    "ClassDialog"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/pricing/branch-price-dialog.ts",
+   "classes": [
+    "BranchPriceDialog"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/pricing/light-rule-dialog.ts",
+   "classes": [
+    "LightRuleDialog"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/pricing/price-tiers-dialog.ts",
+   "classes": [
+    "PriceTiersDialog"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/pricing/segment-rate-dialog.ts",
+   "classes": [
+    "SegmentRateDialog"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/products/photo-dialog.ts",
+   "classes": [
+    "PhotoDialog"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/products/photo-viewer.ts",
+   "classes": [
+    "PhotoViewer"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/products/product-dialog.ts",
+   "classes": [
+    "ProductDialog"
+   ]
+  },
+  {
+   "area": "inventory",
+   "file": "areas/inventory/src/transfers/transfer-dialog.ts",
+   "classes": [
+    "TransferDialog"
+   ]
+  },
+  {
+   "area": "ledger",
+   "file": "areas/ledger/src/chart/account-status-dialog.ts",
+   "classes": [
+    "AccountStatusDialogComponent"
+   ]
+  },
+  {
+   "area": "ledger",
+   "file": "areas/ledger/src/chart/sub-account-dialog.ts",
+   "classes": [
+    "SubAccountDialogComponent"
+   ]
+  },
+  {
+   "area": "ledger",
+   "file": "areas/ledger/src/chart/system-accounts-page.ts",
+   "classes": [
+    "SystemAccountDialog",
+    "SystemAccountsPage"
+   ]
+  },
+  {
+   "area": "ledger",
+   "file": "areas/ledger/src/fx/rate-dialog.ts",
+   "classes": [
+    "RateDialog"
+   ]
+  },
+  {
+   "area": "ledger",
+   "file": "areas/ledger/src/periods/period-checks-dialog.ts",
+   "classes": [
+    "PeriodChecksDialogComponent"
+   ]
+  },
+  {
+   "area": "org",
+   "file": "areas/org/src/company/establishment-dialog.ts",
+   "classes": [
+    "EstablishmentDialog"
+   ]
+  },
+  {
+   "area": "org",
+   "file": "areas/org/src/dimensions/value-dialog.ts",
+   "classes": [
+    "ValueDialog"
+   ]
+  },
+  {
+   "area": "partners",
+   "file": "areas/partners/src/customers/contract-lines-dialog.ts",
+   "classes": [
+    "ContractLinesDialog"
+   ]
+  },
+  {
+   "area": "partners",
+   "file": "areas/partners/src/customers/contract-rate-dialog.ts",
+   "classes": [
+    "ContractRateDialog"
+   ]
+  },
+  {
+   "area": "partners",
+   "file": "areas/partners/src/customers/contracts-dialog.ts",
+   "classes": [
+    "ContractsDialog"
+   ]
+  },
+  {
+   "area": "partners",
+   "file": "areas/partners/src/customers/customer-dialog.ts",
+   "classes": [
+    "CustomerDialog"
+   ]
+  },
+  {
+   "area": "partners",
+   "file": "areas/partners/src/customers/stop-dialog.ts",
+   "classes": [
+    "StopDialog"
+   ]
+  },
+  {
+   "area": "partners",
+   "file": "areas/partners/src/employees/employee-dialog.ts",
+   "classes": [
+    "EmployeeDialog"
+   ]
+  },
+  {
+   "area": "partners",
+   "file": "areas/partners/src/suppliers/deactivate-dialog.ts",
+   "classes": [
+    "DeactivateDialog"
+   ]
+  },
+  {
+   "area": "partners",
+   "file": "areas/partners/src/suppliers/document-dialog.ts",
+   "classes": [
+    "DocumentDialog"
+   ]
+  },
+  {
+   "area": "partners",
+   "file": "areas/partners/src/suppliers/supplier-dialog.ts",
+   "classes": [
+    "SupplierDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/attendance/correct-dialog.ts",
+   "classes": [
+    "CorrectDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/attendance/import-dialog.ts",
+   "classes": [
+    "ImportDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/attendance/novelties-dialog.ts",
+   "classes": [
+    "NoveltiesDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/attendance/open-period-dialog.ts",
+   "classes": [
+    "OpenPeriodDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/benefits/application-dialog.ts",
+   "classes": [
+    "ApplicationDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/benefits/opening-dialog.ts",
+   "classes": [
+    "OpeningDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/benefits/pay-application-dialog.ts",
+   "classes": [
+    "PayApplicationDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/cases/answer-dialog.ts",
+   "classes": [
+    "AnswerCaseDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/changes/approve-dialog.ts",
+   "classes": [
+    "ApproveDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/changes/change-dialog.ts",
+   "classes": [
+    "ChangeDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/changes/comment-dialog.ts",
+   "classes": [
+    "CommentDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/changes/document-dialog.ts",
+   "classes": [
+    "DocumentDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/contributions/pay-dialog.ts",
+   "classes": [
+    "PayContributionDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/files/file-change-detail.ts",
+   "classes": [
+    "FileChangeDetail"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/files/file-change-dialog.ts",
+   "classes": [
+    "FileChangeDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/files/file-dialog.ts",
+   "classes": [
+    "FileDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/files/post-dialog.ts",
+   "classes": [
+    "PostDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/movements/hire-dialog.ts",
+   "classes": [
+    "HireDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/movements/movement-detail.ts",
+   "classes": [
+    "MovementDetail"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/movements/suspension-dialog.ts",
+   "classes": [
+    "SuspensionDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/movements/termination-dialog.ts",
+   "classes": [
+    "TerminationDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/rules/settings-dialog.ts",
+   "classes": [
+    "SettingsDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/runs/deduction-dialog.ts",
+   "classes": [
+    "DeductionDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/runs/isr-dialog.ts",
+   "classes": [
+    "IsrDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/runs/monthly-entry-dialog.ts",
+   "classes": [
+    "MonthlyEntryDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/runs/pay-dialog.ts",
+   "classes": [
+    "PayRunDialog"
+   ]
+  },
+  {
+   "area": "payroll",
+   "file": "areas/payroll/src/runs/prepare-dialog.ts",
+   "classes": [
+    "PrepareRunDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/advances/advance-dialog.ts",
+   "classes": [
+    "AdvanceDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/advances/refund-dialog.ts",
+   "classes": [
+    "RefundDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/employees/employee-advance-dialog.ts",
+   "classes": [
+    "EmployeeAdvanceDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/employees/salary-advance-reference-dialog.ts",
+   "classes": [
+    "SalaryAdvanceReferenceDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/imports/advance-attach-dialog.ts",
+   "classes": [
+    "AdvanceAttachDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/imports/duca-dialog.ts",
+   "classes": [
+    "DucaDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/isr/certificate-dialog.ts",
+   "classes": [
+    "CertificateDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/orders/revision-dialog.ts",
+   "classes": [
+    "RevisionDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/payments/bank-reference-dialog.ts",
+   "classes": [
+    "BankReferenceDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/payments/payment-settings-dialog.ts",
+   "classes": [
+    "PaymentSettingsDialog"
+   ]
+  },
+  {
+   "area": "purchasing",
+   "file": "areas/purchasing/src/regularisations/regularisation-dialog.ts",
+   "classes": [
+    "RegularisationDialog"
+   ]
+  },
+  {
+   "area": "reporting",
+   "file": "areas/reporting/src/cash-flow/cash-flow-lines-panel.ts",
+   "classes": [
+    "CashFlowLinesPanel"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/billing/correct-dialog.ts",
+   "classes": [
+    "CorrectDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/billing/extra-dialog.ts",
+   "classes": [
+    "ExtraDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/billing/generate-dialog.ts",
+   "classes": [
+    "GenerateDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/cash/close-session-dialog.ts",
+   "classes": [
+    "CloseSessionDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/cash/correction-dialog.ts",
+   "classes": [
+    "CorrectionDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/cash/deposit-dialog.ts",
+   "classes": [
+    "DepositDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/cash/limit-dialog.ts",
+   "classes": [
+    "LimitDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/cash/open-session-dialog.ts",
+   "classes": [
+    "OpenSessionDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/cash/repayment-dialog.ts",
+   "classes": [
+    "RepaymentDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/cash/review-dialog.ts",
+   "classes": [
+    "ReviewCloseDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/cash/terminal-dialog.ts",
+   "classes": [
+    "TerminalDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/cosign/cosign-dialog.ts",
+   "classes": [
+    "CoSignDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/notes/fee-dialog.ts",
+   "classes": [
+    "FeeDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/receipts/return-dialog.ts",
+   "classes": [
+    "ReturnDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/store-credit/apply-dialog.ts",
+   "classes": [
+    "ApplyDialog"
+   ]
+  },
+  {
+   "area": "sales",
+   "file": "areas/sales/src/store-credit/reconcile-dialog.ts",
+   "classes": [
+    "ReconcileDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/bank-accounts/bank-account-dialog.ts",
+   "classes": [
+    "BankAccountDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/cash-flow/assign-dialog.ts",
+   "classes": [
+    "AssignDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/cash-flow/rubro-dialog.ts",
+   "classes": [
+    "RubroDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/deposits/confirm-deposit-dialog.ts",
+   "classes": [
+    "ConfirmDepositDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/movements/movement-dialog.ts",
+   "classes": [
+    "MovementDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/petty-cash/fund-dialog.ts",
+   "classes": [
+    "FundDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/planning/commitment-dialog.ts",
+   "classes": [
+    "CommitmentDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/planning/plan-dialogs.ts",
+   "classes": [
+    "MoveDateDialog",
+    "ReserveDialog",
+    "CloseCommitmentDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/reconciliation/close-dialog.ts",
+   "classes": [
+    "CloseDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/reconciliation/line-correction-dialog.ts",
+   "classes": [
+    "LineCorrectionDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/reconciliation/line-refund-dialog.ts",
+   "classes": [
+    "LineRefundDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/reconciliation/line-return-dialog.ts",
+   "classes": [
+    "LineReturnDialog"
+   ]
+  },
+  {
+   "area": "treasury",
+   "file": "areas/treasury/src/settlements/settlement-dialog.ts",
+   "classes": [
+    "SettlementDialog"
+   ]
+  },
+  {
+   "area": "ui",
+   "file": "ui/src/lib/confirm-dialog.ts",
+   "classes": [
+    "ConfirmDialogComponent",
+    "ConfirmDialogService"
+   ]
+  }
+ ]
+}

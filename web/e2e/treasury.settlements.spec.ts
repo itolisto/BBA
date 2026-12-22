@@ -146,7 +146,7 @@ test.describe('UC-TRE-017 See a card settlement', () => {
       await expect(page.getByTestId('settlement-data')).toContainText(`Q ${money(sale.total)}`);
       await expect(page.getByTestId('entry-link')).toHaveText(settlement.entry.number);
       await expect(page.getByTestId('void-settlement').getByRole('button')).toBeDisabled();
-      await expect(page.getByTestId('void-barred')).toHaveText('Usted registró esta liquidación: debe anularla otra persona.');
+      await expect(page.getByTestId('void-barred')).toContainText('Usted registró esta liquidación: debe anularla otra persona.');
 
       const treasurer = await personPage(browser, USERS.treasury);
       await treasurer.goto(`/tesoreria/liquidaciones/${settlement.id}`);

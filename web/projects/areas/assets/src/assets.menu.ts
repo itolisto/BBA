@@ -15,7 +15,8 @@ export const ASSETS_MENU: MenuGroup = {
       label: 'assets.menu.register',
       icon: 'domain',
       route: '/activos-fijos/maestro',
-      permission: 'fixed_asset.read'
+      permission: 'fixed_asset.read',
+      keywords: 'web.menu.keywords.fixedAssets'
     },
     {
       id: 'assets-by-location',
@@ -37,7 +38,8 @@ export const ASSETS_MENU: MenuGroup = {
       icon: 'event',
       route: '/activos-fijos/depreciacion',
       permission: 'fixed_asset.read',
-      group: 'assets'
+      group: 'assets',
+      keywords: 'web.menu.keywords.depreciation'
     },
     {
       id: 'asset-movements',
@@ -45,7 +47,8 @@ export const ASSETS_MENU: MenuGroup = {
       icon: 'swap_horiz',
       route: '/activos-fijos/movimientos',
       permission: 'fixed_asset.read',
-      group: 'assets'
+      group: 'assets',
+      keywords: 'web.menu.keywords.assetMovements'
     }
   ]
 };

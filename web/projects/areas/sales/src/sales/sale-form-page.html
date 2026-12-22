@@ -1,8 +1,5 @@
-<bba-page-header [title]="'sales.form.title' | translate" [subtitle]="'sales.form.subtitle' | translate">
-  <div actions>
-    <bba-button variant="text" icon="arrow_back" [label]="'sales.form.back' | translate" (clicked)="back()" />
-  </div>
-</bba-page-header>
+<bba-page-header [title]="'sales.form.title' | translate" [subtitle]="'sales.form.subtitle' | translate" [back]="backTarget" />
+<bba-fel-simulated-banner />
 
 @switch (load().state) {
   @case ('loading') {
@@ -21,9 +18,15 @@
               {{ 'sales.form.fromProspect' | translate: { name: prospect.name, nit: prospect.nit ?? '—' } }}
             }
             @if (canCreateCustomer && prospectCustomerLink(); as params) {
-              <a action class="link" data-testid="quote-create-customer" routerLink="/socios/clientes" [queryParams]="params">{{
-                'sales.form.createCustomer' | translate
-              }}</a>
+              <a
+                action
+                class="link"
+                data-testid="quote-create-customer"
+                routerLink="/socios/clientes"
+                [queryParams]="params"
+                [state]="origin.from()"
+                >{{ 'sales.form.createCustomer' | translate }}</a
+              >
             }
           </bba-banner>
         }
@@ -34,6 +37,7 @@
             data-testid="sale-customer"
             [label]="'sales.sale.customer' | translate"
             [control]="customerId"
+            [required]="true"
             [options]="choiceList('customerOptions')"
             [hint]="customerInfo()"
           />
@@ -92,6 +96,7 @@
                     | translate
                 "
                 [control]="paymentReference"
+                [required]="true"
                 [maxLength]="referenceMax"
                 [hint]="'sales.form.referenceHint' | translate"
                 name="paymentReference"
@@ -109,7 +114,9 @@
         @if (sessionMissing()) {
           <bba-banner tone="warning" data-testid="session-required">
             {{ 'sales.form.sessionRequired' | translate: { branch: branchCode() } }}
-            <a action class="link" data-testid="session-required-link" routerLink="/ventas/caja">{{ 'sales.form.openDesk' | translate }}</a>
+            <a action class="link" data-testid="session-required-link" routerLink="/ventas/caja" [state]="origin.from()">{{
+              'sales.form.openDesk' | translate
+            }}</a>
           </bba-banner>
         } @else if (counted() && branchSession(); as open) {
           <p class="text-secondary text-caption note" data-testid="session-counted">
@@ -122,6 +129,7 @@
             data-testid="sale-cost-center"
             [label]="'sales.sale.costCenter' | translate"
             [control]="costCenterId"
+            [required]="summary().required.has('costCenterId')"
             [options]="choiceList('costCenterOptions')"
             [hint]="dimensionHint('costCenterId')"
           />
@@ -130,6 +138,7 @@
             data-testid="sale-business-line"
             [label]="'sales.sale.businessLine' | translate"
             [control]="businessLineId"
+            [required]="summary().required.has('businessLineId')"
             [options]="choiceList('businessLineOptions')"
             [hint]="dimensionHint('businessLineId')"
           />
@@ -138,6 +147,7 @@
             data-testid="sale-project"
             [label]="'sales.sale.project' | translate"
             [control]="projectId"
+            [required]="summary().required.has('projectId')"
             [options]="choiceList('projectOptions')"
             [hint]="dimensionHint('projectId')"
           />
@@ -179,11 +189,12 @@
                 <th scope="col" class="num col-no">{{ 'sales.line.no' | translate }}</th>
                 <th scope="col" class="col-item">{{ 'sales.line.product' | translate }}</th>
                 <th scope="col" class="num col-quantity">{{ 'sales.line.quantity' | translate }}</th>
-                <th scope="col" class="num col-price">{{ 'sales.form.unitPrice' | translate }}</th>
+                <th scope="col" class="num col-price">
+                  {{ 'sales.form.unitPrice' | translate
+                  }}<bba-info-tip text="sales.form.tip.unitPrice" [topic]="'sales.form.unitPrice' | translate" />
+                </th>
                 <th scope="col" class="num col-figure">{{ 'sales.line.amount' | translate }}</th>
                 <th scope="col" class="num col-figure">{{ 'sales.line.discount' | translate }}</th>
-                <th scope="col" class="num col-figure">{{ 'sales.line.base' | translate }}</th>
-                <th scope="col" class="num col-figure">{{ 'sales.line.vat' | translate }}</th>
                 <th scope="col" class="actions col-actions">
                   <span class="sr-only">{{ 'sales.form.lineActions' | translate }}</span>
                 </th>
@@ -234,8 +245,6 @@
                   </td>
                   <td class="num figure" data-testid="line-amount">{{ figure(index, 'amount') }}</td>
                   <td class="num figure" data-testid="line-discount">{{ figure(index, 'discount') }}</td>
-                  <td class="num figure" data-testid="line-base">{{ figure(index, 'base') }}</td>
-                  <td class="num figure" data-testid="line-vat">{{ figure(index, 'vat') }}</td>
                   <td class="actions">
                     <bba-button
                       variant="icon"
@@ -365,6 +374,7 @@
                 data-testid="sale-mixed-cash"
                 [label]="'sales.form.mixedCash' | translate"
                 [control]="mixedCash"
+                [required]="true"
                 [hint]="'sales.form.mixedHint' | translate"
                 name="mixedCash"
               />
@@ -481,7 +491,7 @@
         <div class="form-error" role="alert" data-testid="form-error">
           <span>{{ failed.key | translate: failed.params }}</span>
           @if (failed.link; as link) {
-            <a class="link" data-testid="failure-link" [routerLink]="link.route">{{ link.label | translate }}</a>
+            <a class="link" data-testid="failure-link" [routerLink]="link.route" [state]="origin.from()">{{ link.label | translate }}</a>
           }
         </div>
       }

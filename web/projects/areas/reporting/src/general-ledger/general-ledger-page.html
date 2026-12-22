@@ -4,6 +4,7 @@
   [range]="printRange()"
   [csv]="csv()"
   [prepare]="prepare"
+  [needs]="scope() === 'account' && !accountId() ? 'reporting.generalLedger.needAccount' : null"
 />
 
 <div class="filters no-print" role="search">
@@ -11,6 +12,7 @@
     class="scope"
     data-testid="scope"
     [label]="'reporting.generalLedger.scope.label' | translate"
+    [hint]="'reporting.generalLedger.scope.hint' | translate"
     [control]="scopeControl"
     [options]="scopes()"
   />
@@ -43,8 +45,11 @@
       name="codigoHasta"
     />
   }
-  <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
-  <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
+  <!-- REP-20: Desde and Hasta stay together, never one at the end of a row and the other at the start of the next. -->
+  <div class="dates">
+    <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
+    <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
+  </div>
   <bba-dimension-filter [value]="dimensions()" (changed)="setDimensions($event)" />
 </div>
 
@@ -76,7 +81,11 @@
             [body]="'reporting.generalLedger.emptyBookBody' | translate"
           />
         } @else {
-          <bba-table data-testid="general-ledger-book" [label]="('reporting.generalLedger.title' | translate) + ', ' + printRange()">
+          <bba-table
+            [stickyFirstColumn]="true"
+            data-testid="general-ledger-book"
+            [label]="('reporting.generalLedger.title' | translate) + ', ' + printRange()"
+          >
             <thead>
               <tr>
                 <th scope="col">{{ 'reporting.generalLedger.date' | translate }}</th>
@@ -126,7 +135,9 @@
                       <td class="cell-nowrap">{{ formatDate(line.date) }}</td>
                       <td class="cell-nowrap">
                         @if (session.can('journal.read')) {
-                          <a class="row-link mono" [routerLink]="['/contabilidad/partidas', line.entryId]">{{ line.number }}</a>
+                          <a class="link mono" [state]="origin.from()" [routerLink]="['/contabilidad/partidas', line.entryId]">{{
+                            line.number
+                          }}</a>
                         } @else {
                           <span class="mono">{{ line.number }}</span>
                         }
@@ -218,7 +229,11 @@
           <bba-status-tag tone="neutral" [label]="'reporting.accountInactive' | translate" data-testid="inactive-account" />
         }
       </p>
-      <bba-table data-testid="general-ledger" [label]="('reporting.generalLedger.title' | translate) + ', ' + printRange()">
+      <bba-table
+        [stickyFirstColumn]="true"
+        data-testid="general-ledger"
+        [label]="('reporting.generalLedger.title' | translate) + ', ' + printRange()"
+      >
         <thead>
           <tr>
             <th scope="col">{{ 'reporting.generalLedger.date' | translate }}</th>
@@ -244,7 +259,7 @@
               <td class="cell-nowrap">{{ formatDate(line.date) }}</td>
               <td class="cell-nowrap">
                 @if (session.can('journal.read')) {
-                  <a class="row-link mono" [routerLink]="['/contabilidad/partidas', line.entryId]">{{ line.number }}</a>
+                  <a class="link mono" [state]="origin.from()" [routerLink]="['/contabilidad/partidas', line.entryId]">{{ line.number }}</a>
                 } @else {
                   <span class="mono">{{ line.number }}</span>
                 }

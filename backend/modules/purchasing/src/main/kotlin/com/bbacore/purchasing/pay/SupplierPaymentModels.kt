@@ -64,7 +64,7 @@ internal data class PaymentLineWithholding(
 @Schema(description = "The advance an `ANTICIPO` line pays whole (BR-PAY-045, slice 14c-1)")
 internal data class PaymentAdvanceRef(
     val id: UUID,
-    @field:Schema(description = "`ANT-YYYY-NNNNNN`") val number: String,
+    @field:Schema(description = "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)") val number: String,
     val kind: AdvanceKind,
     val advanceDate: LocalDate,
     @field:Schema(description = "Cents") val amount: Long,

@@ -23,6 +23,9 @@
     "search": {
       "clear": "Borrar búsqueda"
     },
+    "pageHeader": {
+      "backTo": "Volver a {{label}}"
+    },
     "sidenav": {
       "back": "Menú principal",
       "brand": "BBA CORE",
@@ -35,7 +38,8 @@
       "results": "Resultados de búsqueda",
       "search": "Buscar módulo o reporte...",
       "searchLabel": "Buscar en el menú",
-      "soon": "Próximamente"
+      "soon": "Próximamente",
+      "waiting": "{{count}} por atender"
     },
     "switch": {
       "off": "No",

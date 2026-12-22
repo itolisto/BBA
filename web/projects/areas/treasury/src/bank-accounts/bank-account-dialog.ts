@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
 import type { BankAccountResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
@@ -16,7 +17,7 @@ import {
   SelectComponent,
   formatInstant
 } from '@bba/ui';
-import { bankOptions } from '@bba/widgets';
+import { bankName, bankOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -35,6 +36,8 @@ export interface BankAccountDialogData {
   readonly account: BankAccountResponse | null;
 }
 
+/** The bank select's last option: a bank the list does not have, named in a field of its own (TREASURY-13). */
+const OTHER_BANK = 'OTRO';
 const NAME_LENGTH = 80;
 const NUMBER_LENGTH = 30;
 const ACCOUNTS_PAGE = 200;
@@ -86,18 +89,21 @@ function accountNumberShape(control: AbstractControl<string>): ValidationErrors 
             name="name"
           />
           <div class="grid">
-            <bba-field
-              [label]="'treasury.fields.bankName' | translate"
-              [control]="form.controls.bankName"
-              [maxLength]="nameLength"
-              name="bankName"
-            />
             <bba-select
-              data-field="bankCode"
-              [label]="'treasury.fields.bankCode' | translate"
-              [control]="form.controls.bankCode"
+              data-field="bank"
+              [label]="'treasury.fields.bankName' | translate"
+              [control]="form.controls.bank"
               [options]="banks"
             />
+            @if (otherBank()) {
+              <bba-field
+                data-testid="bank-other-name"
+                [label]="'treasury.fields.otherBankName' | translate"
+                [control]="form.controls.bankName"
+                [maxLength]="nameLength"
+                name="bankName"
+              />
+            }
             <bba-select [label]="'treasury.fields.accountType' | translate" [control]="form.controls.accountType" [options]="types" />
             <bba-field
               [label]="'treasury.fields.accountNumber' | translate"
@@ -107,17 +113,25 @@ function accountNumberShape(control: AbstractControl<string>): ValidationErrors 
               [hint]="'treasury.dialog.numberHint' | translate"
               name="accountNumber"
             />
-            <bba-field [label]="'treasury.fields.currency' | translate" [control]="currency" name="currency" />
           </div>
+          <!-- A value that never changes here is text, with the reason beside it (patterns.md). -->
+          <dl class="facts" data-testid="bank-fixed">
+            <div>
+              <dt class="text-caption">{{ 'treasury.fields.currency' | translate }}</dt>
+              <dd data-testid="bank-currency">{{ 'treasury.currency.GTQ' | translate }}</dd>
+              <dd class="text-caption text-secondary">{{ 'treasury.dialog.currencyHint' | translate }}</dd>
+            </div>
+            @if (baseline()?.hasMovements) {
+              <!-- UC-TRE-004 E6 (BR-TRE-002): a bank account with movements keeps its ledger account. -->
+              <div data-testid="ledger-locked">
+                <dt class="text-caption">{{ 'treasury.fields.ledgerAccount' | translate }}</dt>
+                <dd>{{ baselineLedger() }}</dd>
+                <dd class="text-caption text-secondary">{{ 'treasury.dialog.ledgerLocked' | translate }}</dd>
+              </div>
+            }
+          </dl>
           @if (baseline()?.hasMovements) {
-            <!-- UC-TRE-004 E6 (BR-TRE-002): a bank account with movements keeps its ledger account. -->
-            <bba-field
-              data-testid="ledger-locked"
-              [label]="'treasury.fields.ledgerAccount' | translate"
-              [control]="lockedLedger"
-              [hint]="'treasury.dialog.ledgerLocked' | translate"
-              name="ledgerAccount"
-            />
+            <!-- the locked ledger account is shown above -->
           } @else if (canAccounts) {
             <bba-combobox
               data-field="ledgerAccountId"
@@ -164,6 +178,15 @@ function accountNumberShape(control: AbstractControl<string>): ValidationErrors 
     form {
       display: contents;
     }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+      gap: var(--space-3) var(--space-4);
+      margin: 0;
+    }
+    dd {
+      margin: 0;
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
@@ -188,6 +211,7 @@ export class BankAccountDialog implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
   private readonly key = new IdempotencyKey();
+  private readonly destroy = inject(DestroyRef);
 
   protected readonly nameLength = NAME_LENGTH;
   protected readonly numberLength = NUMBER_LENGTH;
@@ -198,14 +222,17 @@ export class BankAccountDialog implements OnInit {
     label: this.translate.instant(`treasury.accountType.${value}`) as string
   }));
   /** BR-PAY-042: the list of banks the bank code is picked from. */
-  protected readonly banks = bankOptions();
+  protected readonly banks: SelectOption[] = [
+    ...bankOptions(),
+    { value: OTHER_BANK, label: this.translate.instant('treasury.fields.otherBank') as string }
+  ];
   protected readonly accounts = signal<ComboOption[]>([]);
   protected readonly accountsFailed = signal(false);
 
   protected readonly form = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(NAME_LENGTH)] }),
-    bankName: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(NAME_LENGTH)] }),
-    bankCode: new FormControl<string | null>(null),
+    bank: new FormControl<string | null>(null, { validators: [Validators.required] }),
+    bankName: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(NAME_LENGTH)] }),
     accountType: new FormControl<string | null>('MONETARIA', { validators: [Validators.required] }),
     accountNumber: new FormControl('', {
       nonNullable: true,
@@ -213,35 +240,42 @@ export class BankAccountDialog implements OnInit {
     }),
     ledgerAccountId: new FormControl<string | null>(null, { validators: [Validators.required] })
   });
-  /** Quetzales only (BR-TRE-002): shown, never sent. */
-  protected readonly currency = new FormControl(
-    { value: this.translate.instant('treasury.currency.GTQ') as string, disabled: true },
-    {
-      nonNullable: true
-    }
-  );
-
-  /** The ledger account shown read-only once the bank account has movements (UC-TRE-004 E6). */
-  protected readonly lockedLedger = new FormControl({ value: '', disabled: true }, { nonNullable: true });
+  private readonly bankChoice = toSignal(this.form.controls.bank.valueChanges, { initialValue: this.form.controls.bank.value });
+  /** The bank is one the list lacks: its name is typed (and required). */
+  protected readonly otherBank = computed(() => this.bankChoice() === OTHER_BANK);
 
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly conflict = signal<{ name: string; when: string } | null>(null);
 
   ngOnInit(): void {
+    // The typed name is required only for "Otro banco".
+    this.form.controls.bank.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((choice) => {
+      const name = this.form.controls.bankName;
+      name.setValidators(
+        choice === OTHER_BANK ? [Validators.required, Validators.maxLength(NAME_LENGTH)] : [Validators.maxLength(NAME_LENGTH)]
+      );
+      name.updateValueAndValidity({ emitEvent: false });
+    });
     const account = this.baseline();
     if (account) {
+      const listed = !!account.bankCode && this.banks.some((bank) => bank.value === account.bankCode);
       this.form.setValue({
         name: account.name,
-        bankName: account.bankName,
-        bankCode: account.bankCode ?? null,
+        bank: listed ? account.bankCode! : OTHER_BANK,
+        bankName: listed ? '' : account.bankName,
         accountType: account.accountType,
         accountNumber: account.accountNumber,
         ledgerAccountId: account.ledgerAccount.id
       });
     }
-    this.lockedLedger.setValue(this.baselineLedger());
     if (this.canAccounts && !account?.hasMovements) void this.loadAccounts();
+  }
+
+  /** The control an API field error lands on: the one "Banco" select answers for the bank's name and its code. */
+  private controlOf(field: string): string {
+    if (field === 'bankCode') return 'bank';
+    return field === 'bankName' && !this.otherBank() ? 'bank' : field;
   }
 
   protected baselineLedger(): string {
@@ -259,10 +293,11 @@ export class BankAccountDialog implements OnInit {
     if (this.form.invalid) return;
     const current = this.baseline();
     const value = this.form.getRawValue();
+    const listed = value.bank !== OTHER_BANK;
     const form: BankAccountForm = {
       name: value.name,
-      bankName: value.bankName,
-      bankCode: value.bankCode,
+      bankName: listed ? bankName(value.bank) : value.bankName,
+      bankCode: listed ? value.bank : null,
       accountType: value.accountType as AccountType,
       accountNumber: value.accountNumber,
       ledgerAccountId: value.ledgerAccountId!
@@ -289,7 +324,7 @@ export class BankAccountDialog implements OnInit {
         await this.reloadBaseline(current.id);
       } else if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
-          const control = this.form.get(field.field);
+          const control = this.form.get(this.controlOf(field.field));
           control?.setErrors({ server: { key: bankFieldErrorKey(field.field, field.code), params: field.params } });
           control?.markAsTouched();
         }
@@ -307,7 +342,6 @@ export class BankAccountDialog implements OnInit {
     try {
       const fresh = await firstValueFrom(this.api.getBankAccount({ path: { id } }));
       this.baseline.set(fresh);
-      this.lockedLedger.setValue(this.baselineLedger());
       // Movements recorded meanwhile fix the ledger account (UC-TRE-004 E6): the next save keeps it.
       if (fresh.hasMovements) this.form.controls.ledgerAccountId.setValue(fresh.ledgerAccount.id);
       this.addCurrentLedger(fresh);

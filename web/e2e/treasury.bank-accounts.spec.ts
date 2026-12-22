@@ -67,9 +67,9 @@ test.describe('UC-TRE-003 and UC-TRE-004 Create and change bank accounts', () =>
       await page.getByTestId('new-bank-account').click();
       const dialog = page.locator('mat-dialog-container');
       await dialog.getByLabel('Nombre').fill(name);
-      await dialog.getByLabel('Banco', { exact: true }).fill('Banco Internacional');
-      await expect(dialog.getByLabel('Moneda')).toHaveValue('Quetzales (GTQ)');
-      await expect(dialog.getByLabel('Moneda')).toBeDisabled();
+      await dialog.locator('[data-field="bank"] mat-form-field').click();
+      await page.getByRole('option', { name: 'Banco Internacional' }).click();
+      await expect(dialog.getByTestId('bank-currency')).toHaveText('Quetzales (GTQ)');
       const number = dialog.getByLabel('Número de cuenta');
       await number.fill('12 AB');
       await dialog.getByTestId('save-bank-account').click();
@@ -102,7 +102,7 @@ test.describe('UC-TRE-003 and UC-TRE-004 Create and change bank accounts', () =>
       await page.getByTestId('edit').click();
       const dialog = page.locator('mat-dialog-container');
       await expect(dialog.getByRole('combobox', { name: 'Cuenta contable' })).toHaveValue(new RegExp(SPEC_LEDGER));
-      await dialog.getByLabel('Nombre').fill(renamed);
+      await dialog.getByLabel('Nombre', { exact: true }).fill(renamed);
       await dialog.getByTestId('save-bank-account').click();
       await expect(page.getByText('Se guardó la cuenta bancaria.')).toBeVisible();
       await expect(page.getByRole('heading', { name: renamed, level: 1 })).toBeVisible();

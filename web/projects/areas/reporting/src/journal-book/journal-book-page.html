@@ -56,7 +56,11 @@
             <dd>{{ formatMoney(book.totals.credit) }}</dd>
           </div>
         </dl>
-        <bba-table data-testid="journal-book" [label]="('reporting.journalBook.title' | translate) + ', ' + rangeText()">
+        <bba-table
+          [stickyFirstColumn]="true"
+          data-testid="journal-book"
+          [label]="('reporting.journalBook.title' | translate) + ', ' + rangeText()"
+        >
           <thead>
             <tr>
               <th scope="col">{{ 'reporting.common.code' | translate }}</th>
@@ -72,9 +76,13 @@
                 <th colspan="5" scope="rowgroup">
                   <span class="head">
                     @if (session.can('journal.read')) {
-                      <a class="row-link mono cell-nowrap" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                        entry.number
-                      }}</a>
+                      <a
+                        class="link mono cell-nowrap"
+                        data-testid="entry-link"
+                        [state]="origin.from()"
+                        [routerLink]="['/contabilidad/partidas', entry.id]"
+                        >{{ entry.number }}</a
+                      >
                     } @else {
                       <span class="mono cell-nowrap">{{ entry.number }}</span>
                     }

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { PettyCashVoucherResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -55,24 +55,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'purchasing.voucherPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.vouchers.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.voucherPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.vouchers.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (voucher(); as v) {
           <bba-page-header
+            [back]="backTo"
             [title]="'purchasing.voucherPage.title' | translate: { n: v.voucherNo, fund: v.fund.name }"
             [subtitle]="v.documentRef + ' · ' + date(v.voucherDate)"
           >
             <div meta>
               <bba-status-tag data-testid="voucher-status" [tone]="tone(v.status)" [label]="statusLabel(v.status)" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.voucherPage.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -99,9 +93,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-banner tone="info" data-testid="voucher-report">
               {{ 'purchasing.voucherPage.inReport' | translate: { number: report.number } }}
               @if (canReports) {
-                <a class="link" data-testid="voucher-report-link" [routerLink]="['/compras/liquidaciones', report.id]">{{
-                  'purchasing.voucherPage.openReport' | translate
-                }}</a>
+                <a
+                  class="link"
+                  data-testid="voucher-report-link"
+                  [routerLink]="['/compras/liquidaciones', report.id]"
+                  [state]="origin.from()"
+                  >{{ 'purchasing.voucherPage.openReport' | translate }}</a
+                >
               }
             </bba-banner>
           }
@@ -113,6 +111,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-card [heading]="'purchasing.voucherPage.charge' | translate">
               <bba-key-value data-testid="voucher-charge" [items]="charge()" />
               <bba-budget-hint [hint]="hints().get(0)" />
+              @if (hints().get(0)?.warning) {
+                <p class="text-secondary note" data-testid="budget-consequence">{{ 'purchasing.voucherPage.budgetNote' | translate }}</p>
+              }
             </bba-card>
           </div>
         }
@@ -120,6 +121,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
   `,
   styles: `
+    .note {
+      margin: var(--space-2) 0 0;
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -137,8 +141,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
     .link {
       margin-inline-start: var(--space-2);
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
     }
   `
 })
@@ -147,6 +149,12 @@ export class PettyCashVoucherPage {
 
   private readonly api = inject(PayApi);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/comprobantes-caja-chica',
+    label: this.translate.instant('purchasing.vouchers.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
   private readonly confirm = inject(ConfirmDialogService);
@@ -232,11 +240,6 @@ export class PettyCashVoucherPage {
 
   protected instant(iso: string | null | undefined): string {
     return iso ? formatInstant(iso) : '';
-  }
-
-  protected back(): void {
-    const fund = this.voucher()?.fund.id;
-    void this.router.navigate(['/compras/comprobantes-caja-chica'], { queryParams: fund ? { fondo: fund } : {} });
   }
 
   protected async reload(): Promise<void> {

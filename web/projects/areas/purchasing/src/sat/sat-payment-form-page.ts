@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, IsrPendingMonth, IsrWithholdingResponse, SatPayableDuca, SatPaymentTypeView } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -14,18 +14,20 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FieldComponent,
+  formatDate,
+  formatMoney,
   MoneyInputComponent,
   PageHeaderComponent,
-  type SelectOption,
+  ReasonComponent,
   SelectComponent,
+  type SelectOption,
   SpinnerComponent,
   TableComponent,
   ToastService,
-  formatDate,
-  formatMoney,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
   FIRST_SAT_DATE,
@@ -89,15 +91,16 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.satForm.title' | translate" [subtitle]="'purchasing.satForm.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.satForm.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [back]="backTo"
+      [title]="'purchasing.satForm.title' | translate"
+      [subtitle]="'purchasing.satForm.subtitle' | translate"
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -155,6 +158,9 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
                   />
                 }
               </div>
+              @if (monthNotOver()) {
+                <bba-banner tone="warning" data-testid="month-not-over">{{ 'purchasing.satForm.monthNotOver' | translate }}</bba-banner>
+              }
               @if (isDuca()) {
                 @if (ducas().state === 'error') {
                   <bba-error-state [compact]="true" [error]="$any(ducas()).error" (retry)="loadDucas()" />
@@ -302,7 +308,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
               <div class="form-error" role="alert" data-testid="form-error">
                 <span>{{ failed.key | translate: failed.params }}</span>
                 @if (failed.link; as link) {
-                  <a class="link" data-testid="failure-link" [routerLink]="link.route" [queryParams]="link.query">{{
+                  <a class="link" data-testid="failure-link" [routerLink]="link.route" [queryParams]="link.query" [state]="origin.from()">{{
                     link.label | translate
                   }}</a>
                 }
@@ -310,6 +316,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
             }
 
             <div class="submit">
+              <bba-reason data-testid="send-reason" [text]="blockReason()" />
               <bba-button
                 variant="filled"
                 type="submit"
@@ -384,12 +391,9 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
       flex-wrap: wrap;
       gap: var(--space-2) var(--space-4);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .submit {
       display: flex;
+      align-items: center;
       justify-content: flex-end;
     }
   `
@@ -408,6 +412,12 @@ export class SatPaymentFormPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/pagos-sat',
+    label: this.translate.instant('purchasing.sat.title') as string
+  });
 
   protected readonly today = todayInGuatemala();
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -511,7 +521,7 @@ export class SatPaymentFormPage implements OnInit {
   protected readonly monthOptions = computed<SelectOption[]>(() =>
     (this.choices()?.months ?? []).map((item) => ({
       value: monthOf(item.month),
-      label: `${monthText(monthOf(item.month))} · ${formatMoney(item.total)}`
+      label: `${monthText(monthOf(item.month))} · Q ${formatMoney(item.total)}`
     }))
   );
   protected readonly bankOptions = computed<SelectOption[]>(() =>
@@ -519,6 +529,15 @@ export class SatPaymentFormPage implements OnInit {
   );
 
   /** The chosen month with its total and count: what the API checks the body against (BR-PAY-027). */
+  /** The chosen month is the current one, which has not ended: withholdings recorded later will go in another payment (GAP-TREASURY-05). */
+  protected readonly monthNotOver = computed(() => {
+    this.monthChanges();
+    return !this.isTax() && !this.isDuca() && this.monthControl.value === monthOf(this.today);
+  });
+  /** Why "Enviar a aprobación" is not available yet: no month with pending withholdings chosen. */
+  protected readonly blockReason = computed(() =>
+    !this.isTax() && !this.isDuca() && !this.month() ? 'purchasing.satForm.blockedMonth' : null
+  );
   protected readonly month = computed(() => {
     this.monthChanges();
     const value = this.monthControl.value;
@@ -644,10 +663,6 @@ export class SatPaymentFormPage implements OnInit {
 
   protected money(cents: number): string {
     return formatMoney(cents);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/compras/pagos-sat']);
   }
 
   /** "Enviar a aprobación": checks the form, asks (the payment goes to a finance manager), then prepares it. */
@@ -818,7 +833,7 @@ export class SatPaymentFormPage implements OnInit {
       this.key.renew();
       this.sentBody = null;
       this.toast.success('purchasing.satForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/pagos-sat', saved.id]);
+      void this.router.navigate(['/compras/pagos-sat', saved.id], carryOrigin(this.backTo));
     } catch (error) {
       await this.refused(toApiError(error));
     } finally {

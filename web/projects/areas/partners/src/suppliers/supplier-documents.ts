@@ -228,8 +228,7 @@ export class SupplierDocuments {
     const result = await firstValueFrom(
       this.dialog
         .open<DocumentDialog, DocumentDialogData, DocumentDialogResult>(DocumentDialog, {
-          // Opened from the supplier's page, a navy-workspace screen (ADR-0024, 1i): its dialogs take the navy look.
-          ...dialogSize('md', { look: 'navy' }),
+          ...dialogSize('md'),
           data: { supplierId: s.id, version: s.version },
           autoFocus: 'first-tabbable'
         })

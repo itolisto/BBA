@@ -12,6 +12,7 @@ import {
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
+  InfoTipComponent,
   StatusTagComponent,
   TableComponent,
   ToastService,
@@ -44,6 +45,7 @@ const GROUPS = ['ITEM', 'CLASS', 'FAMILY', 'BUSINESS_LINE', 'SUPPLIER'] as const
     FiltersBarComponent,
     SelectComponent,
     SpinnerComponent,
+    InfoTipComponent,
     StatusTagComponent,
     TableComponent,
     TranslatePipe
@@ -113,7 +115,7 @@ const GROUPS = ['ITEM', 'CLASS', 'FAMILY', 'BUSINESS_LINE', 'SUPPLIER'] as const
               [body]="'inventory.pricing.report.emptyBody' | translate"
             />
           } @else {
-            <bba-table data-testid="abc-table" [label]="'inventory.pricing.tabs.abc' | translate">
+            <bba-table data-testid="abc-table" [stickyFirstColumn]="true" [label]="'inventory.pricing.tabs.abc' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'inventory.pricing.abc.group.' + report.groupBy | translate }}</th>
@@ -124,7 +126,10 @@ const GROUPS = ['ITEM', 'CLASS', 'FAMILY', 'BUSINESS_LINE', 'SUPPLIER'] as const
                   <th scope="col" class="num">{{ 'inventory.pricing.report.margin' | translate }}</th>
                   <th scope="col" class="num">{{ 'inventory.pricing.abc.share' | translate }}</th>
                   <th scope="col" class="num">{{ 'inventory.pricing.abc.cumulative' | translate }}</th>
-                  <th scope="col">{{ 'inventory.pricing.abc.class' | translate }}</th>
+                  <th scope="col">
+                    {{ 'inventory.pricing.abc.class' | translate }}
+                    <bba-info-tip text="inventory.pricing.abc.classTip" [topic]="'inventory.pricing.abc.class' | translate" />
+                  </th>
                 </tr>
               </thead>
               <tbody>

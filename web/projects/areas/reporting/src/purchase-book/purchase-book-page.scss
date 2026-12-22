@@ -9,17 +9,15 @@
   flex: 0 0 11rem;
 }
 .supplier {
-  min-width: 14rem;
+  min-width: 12rem;
+  // REP-01: a name wraps once at most, so the money columns it pushes right stay near the edge of the screen.
+  max-width: 18rem;
 }
 tbody .supplier {
   font-weight: var(--font-weight-regular);
 }
 .mark {
   margin-left: var(--space-1);
-  font-weight: var(--font-weight-semibold);
-}
-.link {
-  color: var(--text-primary);
   font-weight: var(--font-weight-semibold);
 }
 .footer th,

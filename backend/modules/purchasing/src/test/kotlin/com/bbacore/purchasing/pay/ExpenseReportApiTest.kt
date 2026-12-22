@@ -265,7 +265,10 @@ class ExpenseReportApiTest : AbstractApiTest() {
                     """{"employeeId":"${a.employee}","branchId":"${a.c.b1}","advanceDate":"${a.c.today()}","amount":120000,"purpose":"Viáticos"}""",
                     key(),
                 ).andExpect(status().isCreated)
-        assertTrue(created.read<String>("$.number").matches(Regex("^ANT-${a.c.today().year}-\\d{6}$")))
+        // BR-NUM-004: an employee's advance takes the series AEM, not ANT.
+        assertTrue(created.read<String>("$.number").matches(Regex("^AEM-${a.c.today().year}-\\d{6}$")))
+        assertEquals(1L, a.c.counter("AEM"))
+        assertNull(a.c.counter("ANT"), "the supplier series is not touched")
         assertEquals("PENDIENTE_PAGO", created.read<String>("$.status"))
         assertEquals("EMPLEADO", a.advanceRow(created.read("$.id"))["kind"])
         // The suppliers' advances never list it.
@@ -273,6 +276,45 @@ class ExpenseReportApiTest : AbstractApiTest() {
         val unknown =
             """{"employeeId":"${UUID.randomUUID()}","branchId":"${a.c.b1}","advanceDate":"${a.c.today()}","amount":1,"purpose":"x"}"""
         a.grantor.post(EMPLOYEE_ADVANCES, unknown, key()).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `TC-NUM-001-09 an employee's and a supplier's advance each count their own series`() {
+        val a = desk()
+        val year = a.c.today().year
+        val employeeBody =
+            """{"employeeId":"${a.employee}","branchId":"${a.c.b1}","advanceDate":"${a.c.today()}","amount":120000,"purpose":"Viáticos"}"""
+        val supplierBody =
+            """{"kind":"PROVEEDOR","supplierId":"${a.c.supplier}","branchId":"${a.c.b1}","advanceDate":"${a.c.today()}",""" +
+                """"amount":90000,"purpose":"Anticipo de repuestos"}"""
+        val supplier = a.grantor.post("/api/v1/advances", supplierBody, key()).andExpect(status().isCreated)
+        assertEquals("ANT-$year-000001", supplier.read<String>("$.number"))
+        val first = a.grantor.post(EMPLOYEE_ADVANCES, employeeBody, key()).andExpect(status().isCreated)
+        assertEquals("AEM-$year-000001", first.read<String>("$.number"))
+        val second = a.grantor.post(EMPLOYEE_ADVANCES, employeeBody, key()).andExpect(status().isCreated)
+        assertEquals("AEM-$year-000002", second.read<String>("$.number"))
+        val import = a.grantor.post("/api/v1/advances", supplierBody.replace("PROVEEDOR", "IMPORTACION"), key())
+        assertEquals("ANT-$year-000002", import.andExpect(status().isCreated).read<String>("$.number"))
+        assertEquals(2L, a.c.counter("AEM"))
+        assertEquals(2L, a.c.counter("ANT"))
+        // The series page lists both types, each with its own last number.
+        val series =
+            a.d
+                .person("numbering.read")
+                .get("/api/v1/number-series", "year" to "$year")
+                .andExpect(status().isOk)
+        assertEquals(listOf("AEM-$year-000002"), series.read<List<String>>("$.items[?(@.type=='AEM')].lastNumber"))
+        assertEquals(listOf("ANT-$year-000002"), series.read<List<String>>("$.items[?(@.type=='ANT')].lastNumber"))
+        // The database keeps a supplier's advance off the employee series (advance_number_ck).
+        val advance = a.advanceRow(supplier.read("$.id"))
+        assertEquals("PROVEEDOR", advance["kind"])
+        val copy =
+            "INSERT INTO advance (id, tenant_id, number, kind, supplier_id, branch_id, advance_date, amount, purpose, created_by, " +
+                "updated_by) SELECT uuidv7(), tenant_id, '%s', kind, supplier_id, branch_id, advance_date, amount, purpose, " +
+                "created_by, updated_by FROM advance WHERE id = '${advance["id"]}'"
+        val refused = a.c.ownerError(copy.format("AEM-$year-000009"))
+        assertTrue(refused != null && refused.contains("advance_number_ck"), "AEM is for an employee's advance only: $refused")
+        assertNull(a.c.ownerError(copy.format("ANT-$year-000009")), "the control: the same row with an ANT number is accepted")
     }
 
     @Test

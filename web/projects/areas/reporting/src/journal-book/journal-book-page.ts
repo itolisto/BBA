@@ -14,7 +14,7 @@ import {
   formatDate,
   formatMoney
 } from '@bba/ui';
-import { SessionStore, errorKey, toApiError } from '@bba/core';
+import { SessionStore, errorKey, toApiError, OriginNav } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { amountOrDash } from '../shared/amounts';
@@ -62,6 +62,7 @@ const SIZE = 50;
   styleUrl: './journal-book-page.scss'
 })
 export class JournalBookPage extends DateRangePage {
+  protected readonly origin = inject(OriginNav);
   /** The dimension filters of BR-FIN-016. */
   readonly region = input<string | undefined>();
   readonly sucursal = input<string | undefined>();

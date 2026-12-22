@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
+import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import type { BankReconciliationReport, ReconciliationGroup } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, FileDownload, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -53,6 +54,7 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
   selector: 'bba-reconciliation-report-page',
   imports: [
     RouterLink,
+    MatIcon,
     PrintHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
@@ -66,6 +68,9 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <a class="link back no-print" data-testid="page-back" [routerLink]="backTree">
+      <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: back.label } }}
+    </a>
     <bba-print-header
       [title]="'treasury.report.title' | translate"
       [subtitle]="subtitle()"
@@ -83,6 +88,7 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
         (clicked)="download()"
       />
     </bba-print-header>
+    <p class="text-secondary lead no-print" data-testid="report-lead">{{ 'treasury.report.lead' | translate }}</p>
 
     <bba-filters-bar class="no-print" [active]="false">
       <bba-select
@@ -127,7 +133,7 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
                 <bba-status-tag tone="warning" data-testid="report-draft" [label]="'treasury.report.draft' | translate" />
                 <span class="text-secondary">{{ 'treasury.report.draftNote' | translate }}</span>
               }
-              <a class="link no-print" [routerLink]="['/tesoreria/conciliacion', r.statementId]">{{
+              <a class="link no-print" [routerLink]="['/tesoreria/conciliacion', r.statementId]" [state]="origin.from()">{{
                 'treasury.report.openStatement' | translate
               }}</a>
             </div>
@@ -270,9 +276,20 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
       align-items: center;
       gap: var(--space-2) var(--space-3);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      align-self: flex-start;
+      font-size: var(--font-size-small);
+    }
+    .back mat-icon {
+      font-size: var(--icon-md);
+      width: var(--icon-md);
+      height: var(--icon-md);
+    }
+    .lead {
+      margin: 0;
     }
     .summary {
       width: 100%;
@@ -336,6 +353,13 @@ export class ReconciliationReportPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the person came from>", the reconciliation list on a direct link (UX-2). */
+  protected readonly back = this.origin.back({
+    url: '/tesoreria/conciliacion',
+    label: this.translate.instant('treasury.statements.title') as string
+  });
+  protected readonly backTree = this.router.parseUrl(this.back.url);
 
   private readonly today = todayInGuatemala();
   private readonly periods = importablePeriods(this.today);
@@ -414,6 +438,9 @@ export class ReconciliationReportPage implements OnInit {
     try {
       const accounts = await loadAllBankAccounts(this.api);
       this.accountOptions.set(accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.bankName}` })));
+      // Opened on its own (no account in the link) the report starts on the first account instead of asking for one.
+      const first = accounts[0];
+      if (!this.accountFilter() && first) this.navigate({ cuenta: first.id });
     } catch {
       this.accountOptions.set([]);
     }

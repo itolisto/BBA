@@ -51,15 +51,15 @@ dd {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
   gap: var(--space-3);
+
+  // 4 + 3 on a wide screen, not 5 + 2 (SALES-13).
+  @include bp.up(lg) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .amount {
   font-variant-numeric: tabular-nums;
-  font-weight: var(--font-weight-semibold);
-}
-
-.link {
-  color: var(--text-primary);
   font-weight: var(--font-weight-semibold);
 }
 

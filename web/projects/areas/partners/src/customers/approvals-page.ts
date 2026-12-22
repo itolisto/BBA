@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { CustomerResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SpinnerComponent,
   type TabLink,
@@ -23,12 +24,35 @@ import type { CustomerStatus } from './customer-rules';
  * The tray's tabs: "Por revisar", "Por aprobar" and, since T-AR stage 3, "Lotes" (UC-CLI-011), the roster batches; shared with
  * the batches' page.
  */
-export function customerTrayTabs(translate: TranslateService): TabLink[] {
+export function customerTrayTabs(translate: TranslateService, counts: CustomerTrayCounts = {}): TabLink[] {
+  const withCount = (key: string, count: number | undefined): string => {
+    const label = translate.instant(key) as string;
+    return count === undefined ? label : (translate.instant('partners.tray.tabCount', { label, count }) as string);
+  };
   return [
-    { id: 'review', label: translate.instant('partners.tray.review') as string, route: '/socios/clientes/aprobaciones/por-revisar' },
-    { id: 'approval', label: translate.instant('partners.tray.approval') as string, route: '/socios/clientes/aprobaciones/por-aprobar' },
+    { id: 'review', label: withCount('partners.tray.review', counts.review), route: '/socios/clientes/aprobaciones/por-revisar' },
+    { id: 'approval', label: withCount('partners.tray.approval', counts.approval), route: '/socios/clientes/aprobaciones/por-aprobar' },
     { id: 'batches', label: translate.instant('partners.batches.tab') as string, route: '/socios/clientes/aprobaciones/lotes' }
   ];
+}
+
+/** How many requests wait in each stage (PARTNERS-09): the tabs say where the work is without opening each one. */
+export interface CustomerTrayCounts {
+  readonly review?: number;
+  readonly approval?: number;
+}
+
+/** One cheap request per stage, only for its `total`; a failure leaves that tab without a count. */
+export async function loadCustomerTrayCounts(api: CliApi): Promise<CustomerTrayCounts> {
+  const total = async (stage: CustomerStatus): Promise<number | undefined> => {
+    try {
+      return (await firstValueFrom(api.listCustomers({ query: { status: [stage], size: 1 } }))).page.total ?? undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const [review, approval] = await Promise.all([total('PENDIENTE_VALIDACION'), total('PENDIENTE_APROBACION')]);
+  return { review, approval };
 }
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CustomerResponse[] };
@@ -52,6 +76,7 @@ const SIZE = 200;
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,7 +86,7 @@ const SIZE = 200;
         <bba-button variant="text" icon="badge" [label]="'partners.customers.tray.toList' | translate" (clicked)="toList()" />
       </div>
     </bba-page-header>
-    <bba-tabs [label]="'partners.tray.tabs' | translate" [tabs]="tabs">
+    <bba-tabs [label]="'partners.tray.tabs' | translate" [tabs]="tabs()">
       @switch (load().state) {
         @case ('loading') {
           <bba-spinner [label]="'partners.customers.list.loading' | translate" />
@@ -83,7 +108,10 @@ const SIZE = 200;
                   <th scope="col">{{ 'partners.list.code' | translate }}</th>
                   <th scope="col">{{ 'partners.customers.list.customer' | translate }}</th>
                   <th scope="col">{{ 'partners.list.nit' | translate }}</th>
-                  <th scope="col" class="secondary">{{ 'partners.tray.round' | translate }}</th>
+                  <th scope="col" class="secondary">
+                    {{ 'partners.tray.round' | translate
+                    }}<bba-info-tip text="partners.tray.roundTip" [topic]="'partners.tray.round' | translate" />
+                  </th>
                   <th scope="col" class="secondary">{{ 'partners.tray.updatedAt' | translate }}</th>
                 </tr>
               </thead>
@@ -92,9 +120,13 @@ const SIZE = 200;
                   <tr [attr.data-code]="customer.code">
                     <td class="mono cell-nowrap">{{ customer.code }}</td>
                     <th scope="row">
-                      <a class="name" data-testid="customer-link" [routerLink]="['/socios/clientes', customer.id]">{{
-                        customer.legalName
-                      }}</a>
+                      <a
+                        class="link name"
+                        data-testid="customer-link"
+                        [routerLink]="['/socios/clientes', customer.id]"
+                        [state]="origin.from()"
+                        >{{ customer.legalName }}</a
+                      >
                     </th>
                     <td class="mono">{{ customer.nit }}</td>
                     <td class="mono secondary">{{ customer.round?.number ?? '—' }}</td>
@@ -116,7 +148,6 @@ const SIZE = 200;
       gap: var(--space-4);
     }
     .name {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .secondary {
@@ -132,10 +163,12 @@ export class CustomerApprovalsPage {
 
   private readonly api = inject(CliApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly translate = inject(TranslateService);
 
   protected readonly load = signal<Load>({ state: 'loading' });
-  protected readonly tabs: TabLink[] = customerTrayTabs(this.translate);
+  private readonly counts = signal<CustomerTrayCounts>({});
+  protected readonly tabs = computed<TabLink[]>(() => customerTrayTabs(this.translate, this.counts()));
   private readonly stageValue = computed(() => this.stage());
   private generation = 0;
 
@@ -155,6 +188,7 @@ export class CustomerApprovalsPage {
   }
 
   protected async reload(): Promise<void> {
+    void loadCustomerTrayCounts(this.api).then((counts) => this.counts.set(counts));
     const generation = ++this.generation;
     this.load.set({ state: 'loading' });
     try {

@@ -32,6 +32,8 @@ test.describe('UC-INV-030..031 Stock adjustments', () => {
       await openMenuEntry(page, 'stock-adjustments');
       await expect(page.getByRole('heading', { name: 'Ajustes de inventario', level: 1 })).toBeVisible();
       // "Autorizaciones" filters the pending ones (the control centre's `?estado=PENDIENTE`).
+      // The tiles say what they count (INVENTORY-05): the approver's third tile reads "Por aprobar".
+      await expect(page.locator('[data-tile="autorizaciones"]')).toContainText('Por aprobar');
       await page.locator('[data-tile="autorizaciones"]').getByRole('button').click();
       await expect(page).toHaveURL(/estado=PENDIENTE/);
       const row = page.locator(`tr[data-number="${adjustment.number}"]`);

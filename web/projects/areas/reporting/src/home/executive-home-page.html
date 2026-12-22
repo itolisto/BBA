@@ -28,17 +28,26 @@
       @if (a.results) {
         <section class="section" data-testid="results" aria-labelledby="results-heading">
           <header class="section-head">
-            <h2 id="results-heading" class="text-section">{{ 'reporting.home.results' | translate }}</h2>
+            <h2 id="results-heading" class="text-section">
+              {{ 'reporting.home.results' | translate }}
+              <bba-info-tip text="reporting.figures.tips.results" [topic]="'reporting.home.results' | translate" />
+            </h2>
             @if (a.preliminary) {
               <bba-status-tag tone="warning" data-testid="preliminary" [label]="'reporting.common.preliminary' | translate" />
+              <bba-info-tip text="reporting.common.preliminaryTip" [topic]="'reporting.common.preliminary' | translate" />
             }
             <p class="text-caption range">
               {{ 'reporting.home.resultsRange' | translate: { from: date(a.from), to: date(a.to) } }}
             </p>
             @if (incomeStatement(); as income) {
-              <a class="link no-print" data-testid="see-income-statement" [routerLink]="income.route" [queryParams]="income.query">{{
-                'reporting.home.seeIncomeStatement' | translate
-              }}</a>
+              <a
+                class="link no-print"
+                data-testid="see-income-statement"
+                [state]="origin.from()"
+                [routerLink]="income.route"
+                [queryParams]="income.query"
+                >{{ 'reporting.home.seeIncomeStatement' | translate }}</a
+              >
             }
           </header>
           <ul class="tiles">
@@ -47,6 +56,7 @@
                 <bba-kpi-tile [attr.data-tile]="tile.key" [label]="tile.label" [value]="tile.value">
                   @if (levelTone(tile.level); as tone) {
                     <bba-status-tag data-testid="level" [tone]="tone" [label]="'reporting.figures.level.' + tile.level | translate" />
+                    <bba-info-tip text="reporting.figures.tips.level" [topic]="'reporting.figures.level.' + tile.level | translate" />
                   }
                 </bba-kpi-tile>
               </li>
@@ -88,9 +98,14 @@
               "
             >
               @let aging = receivablesLink(a.to, today);
-              <a class="link no-print" data-testid="see-receivables" [routerLink]="aging.route" [queryParams]="aging.query">{{
-                'reporting.home.seeReceivables' | translate
-              }}</a>
+              <a
+                class="link no-print"
+                data-testid="see-receivables"
+                [state]="origin.from()"
+                [routerLink]="aging.route"
+                [queryParams]="aging.query"
+                >{{ 'reporting.home.seeReceivables' | translate }}</a
+              >
             </bba-kpi-tile>
           </li>
         }
@@ -104,9 +119,14 @@
             >
               @if (canPayablesAging()) {
                 @let aging = payablesLink(a.to, today);
-                <a class="link no-print" data-testid="see-payables" [routerLink]="aging.route" [queryParams]="aging.query">{{
-                  'reporting.home.seePayables' | translate
-                }}</a>
+                <a
+                  class="link no-print"
+                  data-testid="see-payables"
+                  [state]="origin.from()"
+                  [routerLink]="aging.route"
+                  [queryParams]="aging.query"
+                  >{{ 'reporting.home.seePayables' | translate }}</a
+                >
               }
             </bba-kpi-tile>
           </li>
@@ -122,13 +142,18 @@
     <ul>
       @for (board of boards(); track board.id) {
         <li>
-          <a class="link" [attr.data-testid]="'see-' + board.id" [routerLink]="board.route" [queryParams]="board.query">{{
-            'reporting.home.boards.' + board.id | translate
-          }}</a>
+          <a
+            class="link"
+            [attr.data-testid]="'see-' + board.id"
+            [state]="origin.from()"
+            [routerLink]="board.route"
+            [queryParams]="board.query"
+            >{{ 'reporting.home.boards.' + board.id | translate }}</a
+          >
         </li>
       }
       <li>
-        <a class="link" data-testid="see-control-centre" [routerLink]="controlCentreLink.route">{{
+        <a class="link" data-testid="see-control-centre" [state]="origin.from()" [routerLink]="controlCentreLink.route">{{
           'reporting.home.controlCentre' | translate
         }}</a>
       </li>

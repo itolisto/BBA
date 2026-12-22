@@ -4,11 +4,7 @@
   }
   @case ('error') {
     @if (mode() === 'page') {
-      <bba-page-header [title]="'sales.cash.sessions.title' | translate">
-        <div actions>
-          <bba-button variant="text" icon="arrow_back" [label]="'sales.cash.back' | translate" (clicked)="back()" />
-        </div>
-      </bba-page-header>
+      <bba-page-header [title]="'sales.cash.sessions.title' | translate" [back]="backTarget" />
     }
     @if ($any(load()).error.status === 404) {
       <bba-empty-state
@@ -29,6 +25,7 @@
         <bba-page-header
           [title]="s.number"
           [subtitle]="'sales.cash.subtitle' | translate: { branch: s.branch.code + ' ' + s.branch.name, cashier: s.cashier.name ?? '—' }"
+          [back]="backTarget"
         >
           <div meta>
             <bba-status-tag
@@ -38,7 +35,6 @@
             />
           </div>
           <div actions class="header-actions">
-            <bba-button variant="text" icon="arrow_back" [label]="'sales.cash.back' | translate" (clicked)="back()" />
             <ng-container *ngTemplateOutlet="actions; context: { $implicit: s }" />
           </div>
         </bba-page-header>
@@ -53,9 +49,6 @@
             />
           </h2>
           <div class="header-actions">
-            <a class="link" data-testid="session-page-link" [routerLink]="['/ventas/caja', s.id]">{{
-              'sales.cash.openPage' | translate
-            }}</a>
             <ng-container *ngTemplateOutlet="actions; context: { $implicit: s }" />
           </div>
         </div>
@@ -170,7 +163,9 @@
             (s.status === 'CERRADA' ? 'sales.cash.frozen' : s.status === 'EN_REVISION' ? 'sales.cash.frozenCount' : 'sales.cash.live')
               | translate
           "
-        />
+        >
+          <bba-info-tip text="sales.cash.expectedTip" [topic]="'sales.cash.expectedCash' | translate" />
+        </bba-kpi-tile>
         <bba-kpi-tile
           data-testid="figure-card-sales"
           [label]="'sales.cash.cardSales' | translate"
@@ -183,7 +178,9 @@
             [label]="'sales.cash.toDeposit' | translate"
             [value]="'Q ' + money(s.toDeposit ?? 0)"
             [caption]="'sales.cash.toDepositHint' | translate"
-          />
+          >
+            <bba-info-tip text="sales.cash.toDepositTip" [topic]="'sales.cash.toDeposit' | translate" />
+          </bba-kpi-tile>
         }
       </section>
 
@@ -239,7 +236,7 @@
           @if (s.sales.length === 0) {
             <p class="text-secondary empty" data-testid="no-sales">{{ 'sales.cash.noSales' | translate }}</p>
           } @else {
-            <bba-table data-testid="session-sales" [label]="'sales.cash.salesTitle' | translate">
+            <bba-table data-testid="session-sales" [stickyFirstColumn]="true" [label]="'sales.cash.salesTitle' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'sales.sale.number' | translate }}</th>
@@ -256,7 +253,9 @@
                   <tr [attr.data-number]="sale.number">
                     <th scope="row" class="cell-nowrap">
                       @if (canSales) {
-                        <a class="mono link" data-testid="sale-link" [routerLink]="['/ventas', sale.id]">{{ sale.number }}</a>
+                        <a class="mono link" data-testid="sale-link" [routerLink]="['/ventas', sale.id]" [state]="origin.from()">{{
+                          sale.number
+                        }}</a>
                       } @else {
                         <span class="mono">{{ sale.number }}</span>
                       }
@@ -290,7 +289,7 @@
           @if (s.receipts.length === 0) {
             <p class="text-secondary empty" data-testid="no-receipts">{{ 'sales.cash.noReceipts' | translate }}</p>
           } @else {
-            <bba-table data-testid="session-receipts" [label]="'sales.cash.receiptsTitle' | translate">
+            <bba-table data-testid="session-receipts" [stickyFirstColumn]="true" [label]="'sales.cash.receiptsTitle' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'sales.receipt.number' | translate }}</th>
@@ -305,9 +304,13 @@
                   <tr [attr.data-number]="receipt.number">
                     <th scope="row" class="cell-nowrap">
                       @if (canReceipts) {
-                        <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]">{{
-                          receipt.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="receipt-link"
+                          [routerLink]="['/ventas/cobros', receipt.id]"
+                          [state]="origin.from()"
+                          >{{ receipt.number }}</a
+                        >
                       } @else {
                         <span class="mono">{{ receipt.number }}</span>
                       }
@@ -360,27 +363,35 @@
                   <td class="cell-nowrap hide-xs">{{ date(deposit.depositDate) }}</td>
                   <td>
                     {{
-                      deposit.bankAccount ? deposit.bankAccount.name + ' · ' + deposit.bankAccount.bankName : label('receipt.bank', 'BANK')
+                      deposit.bankAccount
+                        ? deposit.bankAccount.name + ' · ' + deposit.bankAccount.bankName
+                        : ('sales.cash.deposit.bankAccount' | translate)
                     }}
                     <span class="caption text-secondary mono slip-inline">{{ deposit.slipReference }}</span>
                   </td>
                   <td class="mono cell-nowrap hide-sm" data-testid="deposit-slip">{{ deposit.slipReference }}</td>
                   <td class="num cell-nowrap" data-testid="deposit-amount">
                     {{ money(deposit.amount) }}
-                    @if (deposit.corrections.length > 0) {
+                    @if (deposit.corrections.length > 0 && deposit.status !== 'EN_TRANSITO') {
                       <!-- Below md the credited figure goes under the amount. -->
                       <span class="caption text-secondary credited-inline">{{
                         'sales.cash.creditedShort' | translate: { amount: money(deposit.credited) }
                       }}</span>
                     }
                   </td>
-                  <td class="num cell-nowrap hide-sm" data-testid="deposit-credited">{{ money(deposit.credited) }}</td>
+                  <td class="num cell-nowrap hide-sm" data-testid="deposit-credited">
+                    @if (deposit.status === 'EN_TRANSITO') {
+                      <span class="text-secondary">{{ 'sales.cash.creditedPending' | translate }}</span>
+                    } @else {
+                      {{ money(deposit.credited) }}
+                    }
+                  </td>
                   <td class="state">
                     <bba-status-tag data-testid="deposit-status" [tone]="depositTone(deposit)" [label]="depositLabel(deposit)" />
                     <!-- Slice 14e: in transit, its age; confirmed, its live confirmation (UC-POS-021). -->
                     @if (deposit.status === 'EN_TRANSITO' && deposit.ageDays !== null && deposit.ageDays !== undefined) {
                       <span class="caption text-secondary" data-testid="deposit-transit-age">{{
-                        'sales.cash.inTransitAge' | translate: { days: deposit.ageDays }
+                        transitAgeKey(deposit.ageDays) | translate: { days: deposit.ageDays }
                       }}</span>
                     }
                     @for (confirmation of deposit.confirmations; track confirmation.id) {

@@ -12,6 +12,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   SearchComponent,
   type SelectOption,
   SelectComponent,
@@ -27,7 +28,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { userStatusTag } from '../user-status';
-import { UserDialog, type UserDialogData } from './user-dialog';
+import { UserDialog, type UserDialogData, type UserDialogResult } from './user-dialog';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: UserResponse[]; hasNext: boolean; total: number };
@@ -40,13 +41,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The company's users (UC-AUTH-005): by name, filtered by text, status and profile, all in the URL
  * (`?q=&estado=PENDING&perfil=<id>&orden=email&pagina=2`). Inviting, editing, resending an invitation and deactivating or
- * reactivating are offered by permission (UC-AUTH-007..009); the caller's own row has no "Desactivar" (BR-AUTH-009).
+ * reactivating are offered by permission (UC-AUTH-007..009); deactivating and reactivating are in the edit dialog, and the caller's own has no "Desactivar" (BR-AUTH-009).
  */
 @Component({
   selector: 'bba-users-page',
   imports: [
     ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     SelectComponent,
     TableComponent,
@@ -151,12 +153,18 @@ export class UsersPage implements OnInit {
   /** UC-AUTH-007 (no user) and UC-AUTH-008 (a user). */
   protected async edit(user: UserResponse | null): Promise<void> {
     const data: UserDialogData = { profiles: this.profiles(), user, self: user?.id === this.myId() };
-    const saved = await firstValueFrom(
+    const result = await firstValueFrom(
       this.dialog
-        .open<UserDialog, UserDialogData, UserResponse>(UserDialog, { ...dialogSize('md'), data, autoFocus: 'first-tabbable' })
+        .open<UserDialog, UserDialogData, UserDialogResult>(UserDialog, { ...dialogSize('md'), data, autoFocus: 'first-tabbable' })
         .afterClosed()
     );
-    if (!saved) return;
+    if (!result) return;
+    // Deactivating and reactivating live in the edit dialog, one step from the list (AUTH-07): the list asks first and does it.
+    if ('toggleActive' in result) {
+      await this.setActive(user!, result.toggleActive);
+      return;
+    }
+    const saved = result;
     this.toast.success(user ? 'auth.users.saved' : 'auth.users.invited', { name: saved.name, email: saved.email });
     // UC-AUTH-007 step 9: the invited user shows in the list, whatever page it would fall on, so the list searches for it.
     if (!user) this.navigate({ q: saved.email, estado: null, perfil: null, pagina: null });

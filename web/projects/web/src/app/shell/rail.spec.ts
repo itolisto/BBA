@@ -102,11 +102,66 @@ describe('buildRail', () => {
     expect(treasury[treasury.length - 1]).toBe('cheque-book');
   });
 
-  it('lists a book in both groups it belongs to, as V231 does', () => {
+  it('lists a book in both groups it belongs to, as V231 does, and a statement only in Reportería (UX-10)', () => {
     const rail = buildRail(MENU, () => true, true);
-    for (const id of ['journal-book', 'general-ledger', 'balance-sheet', 'income-statement', 'trial-balance']) {
-      expect(rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id)).toEqual(['finance', 'reports']);
+    const groupsOf = (id: string) => rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id);
+    for (const id of ['journal-book', 'general-ledger']) expect(groupsOf(id)).toEqual(['finance', 'reports']);
+    for (const id of ['balance-sheet', 'income-statement', 'trial-balance', 'equity-changes', 'cash-flow-statement']) {
+      expect(groupsOf(id)).toEqual(['reports']);
     }
+  });
+
+  it("carries each entry's keywords to the rail, and keeps the area's own label searchable under the rail's label (UX-3)", () => {
+    const rail = buildRail(MENU, () => true, true);
+    const entry = (id: string) => {
+      for (const group of rail) {
+        for (const item of group.entries) {
+          const found = item.kind === 'submenu' ? item.entries.find((child) => child.id === id) : item.id === id ? item : undefined;
+          if (found) return found;
+        }
+      }
+      return undefined;
+    };
+    const orders = entry('purchase-orders');
+    // Renamed to its page's title (UX-3): the area's own label stays searchable beside the keywords.
+    expect(orders?.kind === 'link' ? orders.keywords : null).toEqual([
+      'purchasing.menu.purchaseOrders',
+      'web.menu.keywords.purchaseOrders'
+    ]);
+    // `payroll` shows V338's "Grabación de nóminas" in the rail: the area's label ("Planillas") remains a search term.
+    const run = entry('payroll');
+    expect(run?.kind === 'link' ? run.keywords : null).toEqual(['payroll.menu.runs', 'web.menu.keywords.payroll']);
+  });
+
+  it('puts the count of "Por atender" on its entry as a badge, and none when there is nothing waiting (UX-4)', () => {
+    const entry = (rail: ReturnType<typeof buildRail>) => rail.flatMap((g) => g.entries).find((e) => e.id === 'pending');
+    const withWork = entry(buildRail(MENU, () => true, true, { pending: 7 }));
+    expect(withWork?.kind === 'link' ? withWork.badge : null).toBe(7);
+    const none = entry(buildRail(MENU, () => true, true, { pending: 0 }));
+    expect(none?.kind === 'link' ? none.badge : null).toBeUndefined();
+    const unread = entry(buildRail(MENU, () => true, true));
+    expect(unread?.kind === 'link' ? unread.badge : null).toBeUndefined();
+  });
+
+  it("names an entry by its page's title where the area's label differed (UX-3), keeping the old label as a keyword", () => {
+    const rail = buildRail(MENU, () => true, true);
+    expect(label(rail, 'purchases', 'purchase-orders')).toBe('web.menu.label.purchaseOrders');
+    expect(label(rail, 'payables', 'payables')).toBe('web.menu.label.payables');
+    expect(label(rail, 'receivables', 'receivables')).toBe('web.menu.label.receivables');
+    expect(label(rail, 'reports', 'trial-balance')).toBe('web.menu.label.trialBalance');
+    expect(label(rail, 'reports', 'result-by-business-line')).toBe('web.menu.label.resultByBusinessLine');
+  });
+
+  it('moves the entries of UX-16, UX-23 and UX-27 to their groups', () => {
+    const rail = buildRail(MENU, () => true, true);
+    const groupsOf = (id: string) => rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id);
+    expect(groupsOf('received-dtes')).toEqual(['integrations']);
+    expect(groupsOf('dte-item-map')).toEqual(['integrations']);
+    expect(groupsOf('segment-discounts')).toEqual(['pricing']);
+    expect(groupsOf('cash-terminals')).toEqual(['settings']);
+    expect(groupsOf('system-accounts')).toEqual(['settings']);
+    expect(groupsOf('credit-debit-notes')).toEqual(['receivables']);
+    expect(groupsOf('customer-notes')).toEqual(['receivables']);
   });
 });
 
@@ -146,9 +201,9 @@ describe('the rail catalogue against the real menu', () => {
       'receivables',
       'payroll-deductions',
       'customer-approvals',
-      'segment-discounts',
       'receipts',
-      'customer-notes'
+      'customer-notes',
+      'credit-debit-notes'
     ]);
     expect(ids(rail, 'sales')).not.toContain('customers');
     expect(ids(rail, 'payables')[0]).toBe('suppliers');
@@ -239,6 +294,7 @@ describe('the rail catalogue against the real menu', () => {
       'payroll-settlements',
       'payroll-batches',
       'legal-rules',
+      'payroll-held-cases',
       'employees',
       'attendance',
       'payroll-contributions'
@@ -353,25 +409,29 @@ describe('the rail catalogue against the real menu', () => {
   });
 
   it('shows the pricing group only to a user who sees costs, each entry with its own codes (ADR-0024 1h)', () => {
-    // A reader of products without their cost sees no pricing group at all, greyed entries included.
-    expect(ids(buildRail(MENU, only('product.read'), true), 'pricing')).toEqual([]);
+    // A reader of products without their cost sees none of the cost screens, greyed entries included; since UX-27 the group still
+    // holds "Descuentos por segmento", which `product.read` opens (moved here from Cuentas por cobrar).
+    expect(ids(buildRail(MENU, only('product.read'), true), 'pricing')).toEqual(['segment-discounts']);
     expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read'), true), 'pricing')).toEqual([
       'price-integration',
       'price-history',
-      'price-lists'
+      'price-lists',
+      'segment-discounts'
     ]);
     // T-PRICE: "Modificar precios" needs `sale_price.update` too, and "Rentabilidad ABC" (`price-margins`) `report.read`.
     expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read', 'sale_price.update'), true), 'pricing')).toEqual([
       'price-batch',
       'price-integration',
       'price-history',
-      'price-lists'
+      'price-lists',
+      'segment-discounts'
     ]);
     expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read', 'report.read'), true), 'pricing')).toEqual([
       'price-integration',
       'price-history',
       'price-lists',
-      'price-margins'
+      'price-margins',
+      'segment-discounts'
     ]);
   });
 

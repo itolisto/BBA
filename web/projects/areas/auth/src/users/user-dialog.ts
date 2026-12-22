@@ -4,10 +4,13 @@ import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatD
 import { MatIcon } from '@angular/material/icon';
 import type { ProfileResponse, UserResponse } from '@bba/api';
 import { AuthApi } from '@bba/api/auth';
-import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+
+/** What the dialog closes with: the saved user, or the wish to deactivate or reactivate the one it shows (the list asks first and does it). */
+export type UserDialogResult = UserResponse | { readonly toggleActive: boolean };
 
 /** What the list hands the dialog: the profiles to choose from, the user to edit (none to invite) and whether it is the caller. */
 export interface UserDialogData {
@@ -63,6 +66,19 @@ export interface UserDialogData {
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
+        @if (data.user && !data.self && canToggle) {
+          <!-- The risky action sits here, one step away from the list (AUTH-07), at the start of the row. -->
+          <bba-button
+            class="toggle"
+            variant="text"
+            [tone]="data.user.status === 'INACTIVE' ? 'default' : 'warn'"
+            [icon]="data.user.status === 'INACTIVE' ? 'how_to_reg' : 'person_off'"
+            [attr.data-testid]="data.user.status === 'INACTIVE' ? 'reactivate' : 'deactivate'"
+            [label]="(data.user.status === 'INACTIVE' ? 'auth.users.reactivate' : 'auth.users.deactivate') | translate"
+            [disabled]="saving()"
+            (clicked)="toggle()"
+          />
+        }
         <bba-button variant="text" [label]="'auth.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
@@ -81,11 +97,14 @@ export interface UserDialogData {
     .form-error {
       margin-top: var(--space-4);
     }
+    .toggle {
+      margin-inline-end: auto;
+    }
   `
 })
 export class UserDialog {
   protected readonly data = inject<UserDialogData>(MAT_DIALOG_DATA);
-  private readonly ref = inject<MatDialogRef<UserDialog, UserResponse>>(MatDialogRef);
+  private readonly ref = inject<MatDialogRef<UserDialog, UserDialogResult>>(MatDialogRef);
   private readonly api = inject(AuthApi);
   private readonly key = new IdempotencyKey();
 
@@ -105,6 +124,14 @@ export class UserDialog {
   });
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+
+  /** Whether the caller may deactivate or reactivate: `user.update`, as the list offered it. */
+  protected readonly canToggle = inject(SessionStore).can('user.update');
+
+  protected toggle(): void {
+    if (this.saving()) return;
+    this.ref.close({ toggleActive: this.data.user!.status === 'INACTIVE' });
+  }
 
   protected cancel(): void {
     if (!this.saving()) this.ref.close();

@@ -49,7 +49,7 @@ test.describe('UC-ASO-085 UC-ASO-087 The Board report and the log on screen', ()
       await board.goto('/asociacion');
       expect(await menuIds(board)).toContain('asoc-board');
       await board.goto('/asociacion/junta-directiva');
-      await expect(board.getByRole('heading', { name: 'Junta Directiva', level: 1 })).toBeVisible();
+      await expect(board.getByRole('heading', { name: 'Junta Directiva de la Asociación', level: 1 })).toBeVisible();
 
       // The tiles, then the alerts, the loans and the full log, in that order.
       for (const tile of ['tile-requests', 'tile-pending', 'tile-capital', 'tile-alerts'])
@@ -104,7 +104,7 @@ test.describe('UC-ASO-085 UC-ASO-087 The Board report and the log on screen', ()
   test('TC-ASO-085-21 the reader sees the report and cannot change anything on it', async ({ browser }) => {
     await withPeople(browser, PEOPLE, async (people) => {
       await people.reader.goto('/asociacion/junta-directiva');
-      await expect(people.reader.getByRole('heading', { name: 'Junta Directiva', level: 1 })).toBeVisible();
+      await expect(people.reader.getByRole('heading', { name: 'Junta Directiva de la Asociación', level: 1 })).toBeVisible();
       await expect(people.reader.getByTestId('tile-requests')).toBeVisible();
       await expect(people.reader.getByRole('button', { name: /Aprobar|Rechazar|Firmar|Anular/ })).toHaveCount(0);
     });

@@ -8,6 +8,7 @@ import { BannerComponent } from '@bba/ui/banner';
 import { ButtonComponent } from '@bba/ui/button';
 import { FieldComponent } from '@bba/ui/field';
 import { TranslatePipe } from '@ngx-translate/core';
+import { PendingCount } from '../shell/pending-count';
 
 type Step = 'credentials' | 'company';
 
@@ -29,6 +30,7 @@ export class SignInPage {
 
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
+  private readonly pending = inject(PendingCount);
 
   protected readonly form = new FormGroup({
     email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(254)] }),
@@ -71,14 +73,26 @@ export class SignInPage {
   }
 
   private answered(response: SignInResponse): void {
-    this.sending.set(false);
     if (response.status === 'TENANT_SELECTION_REQUIRED') {
+      this.sending.set(false);
       this.tenants.set(response.tenants ?? []);
       this.step.set('company');
       return;
     }
     this.form.reset();
-    void this.router.navigateByUrl(safeReturnUrl(this.volver()));
+    void this.land();
+  }
+
+  /**
+   * Where the person lands (UX-4, amending ADR-0024 1a): a `?volver=` path wins; with none, "Por atender" when something waits for
+   * them and the splash otherwise. The count is read before the first navigation, so the page never flashes the splash and then
+   * moves; a failed read lands on the splash.
+   */
+  private async land(): Promise<void> {
+    let target = safeReturnUrl(this.volver());
+    if (target === '/' && ((await this.pending.refresh()) ?? 0) > 0) target = '/por-atender';
+    this.sending.set(false);
+    await this.router.navigateByUrl(target);
   }
 
   private refused(error: ApiError): void {

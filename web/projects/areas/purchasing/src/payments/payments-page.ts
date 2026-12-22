@@ -7,7 +7,7 @@ import type { SupplierPaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -205,7 +205,9 @@ const PAGE_SIZE = 200;
                 <tr [attr.data-id]="payment.id" [attr.data-number]="payment.number">
                   <td class="cell-nowrap hide-xs">{{ date(payment.paymentDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', payment.id]">{{ payment.number }}</a>
+                    <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', payment.id]" [state]="origin.from()">{{
+                      payment.number
+                    }}</a>
                     <span class="caption text-secondary date-inline">{{ date(payment.paymentDate) }}</span>
                   </th>
                   <td>
@@ -226,9 +228,13 @@ const PAGE_SIZE = 200;
                   <td class="cell-nowrap hide-xs">
                     @if (payment.entry; as entry) {
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                          entry.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', entry.id]"
+                          [state]="origin.from()"
+                          >{{ entry.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                       }
@@ -279,10 +285,6 @@ const PAGE_SIZE = 200;
       display: block;
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     /* Below xl the bank account and the reference go under the supplier. */
     .wide-col {
       display: none;
@@ -319,6 +321,7 @@ export class PaymentsPage implements OnInit {
   private readonly treasury = inject(TreApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
@@ -461,7 +464,7 @@ export class PaymentsPage implements OnInit {
   }
 
   protected invoiceAndPay(): void {
-    void this.router.navigate(['/compras/pagos/registrar-y-pagar']);
+    void this.origin.open(this.router.createUrlTree(['/compras/pagos/registrar-y-pagar']));
   }
 
   /** UC-PAY-038, UC-PAY-039: the account groups an adjustment may not use. */
@@ -470,7 +473,7 @@ export class PaymentsPage implements OnInit {
   }
 
   protected create(): void {
-    void this.router.navigate(['/compras/pagos/nuevo']);
+    void this.origin.open(this.router.createUrlTree(['/compras/pagos/nuevo']));
   }
 
   private navigate(params: Record<string, string | number | null>): void {

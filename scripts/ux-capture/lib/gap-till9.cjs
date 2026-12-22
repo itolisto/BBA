@@ -1,0 +1,22 @@
+const G = require('./gaplib.cjs');
+const { C } = G;
+const A = 'sales';
+(async () => {
+  const b = await C.launch();
+  const cj = await G.session(b, 'cajero');
+  let page = cj.page;
+  await G.go(page, '/ventas/caja');
+  await page.getByRole('button', { name: /Cerrar caja/ }).first().click();
+  await page.locator('mat-dialog-container').waitFor();
+  const d = page.locator('mat-dialog-container');
+  await d.locator('bba-money-input input').first().fill('480');
+  const ta = d.locator('textarea');
+  if (await ta.count()) await ta.first().fill('Conteo de prueba UX');
+  await page.waitForTimeout(300);
+  await d.locator('mat-dialog-actions button, .mat-mdc-dialog-actions button').last().click();
+  await C.settle(page, 4000);
+  console.log('dialogs', await page.locator('mat-dialog-container').count(), G.diag().http);
+  console.log((await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 500));
+  await G.capPage(page, { area: A, entry: 'cash-desk', user: 'cajero', tag: 'closed-in-review' });
+  await b.close();
+})();

@@ -9,6 +9,7 @@ import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } fr
 import {
   BannerComponent,
   ButtonComponent,
+  ReasonComponent,
   DateInputComponent,
   FieldComponent,
   type KeyValueItem,
@@ -64,6 +65,7 @@ const REFERENCE_LENGTH = 40;
     ReactiveFormsModule,
     BannerComponent,
     ButtonComponent,
+    ReasonComponent,
     DateInputComponent,
     FieldComponent,
     KeyValueComponent,
@@ -135,6 +137,7 @@ const REFERENCE_LENGTH = 40;
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
+        <bba-reason data-testid="save-block" [text]="block()" />
         <bba-button variant="text" [label]="'treasury.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
@@ -227,6 +230,13 @@ export class LineRefundDialog implements OnInit {
   protected readonly window = computed(() => {
     const picked = this.detail();
     return picked ? documentWindow({ min: this.data.min, max: this.data.max }, refundFloor(picked)) : null;
+  });
+  /** Why "save" waits (states.md, "Disabled with a reason"): the first thing missing. */
+  protected readonly block = computed<string | null>(() => {
+    this.values();
+    if (!this.advance()) return 'treasury.dialog.block.pick';
+    if (this.form.controls.reference.value.trim() === '') return 'treasury.dialog.block.reference';
+    return null;
   });
   protected readonly ready = computed(() => {
     this.values();

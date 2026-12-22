@@ -326,7 +326,11 @@ export class CataloguePage {
     const tree = this.tree();
     const total = [...tree.byId.values()].reduce((sum, node) => sum + node.productCount, 0);
     return [
-      { id: ALL, label: this.t('catalogue.all'), detail: this.productsText(total) },
+      {
+        id: ALL,
+        label: this.t('catalogue.all'),
+        detail: this.translate.instant('inventory.catalogue.allDetail', { count: formatCount(total) }) as string
+      },
       ...tree.roots.map((root) => ({
         id: root.code,
         label: `${root.code} ${root.name}`,

@@ -61,7 +61,11 @@
             [body]="'reporting.purchasesBySupplier.noMatchBody' | translate"
           />
         } @else {
-          <bba-table data-testid="purchases-by-supplier" [label]="('reporting.purchasesBySupplier.title' | translate) + ', ' + rangeText()">
+          <bba-table
+            [stickyFirstColumn]="true"
+            data-testid="purchases-by-supplier"
+            [label]="('reporting.purchasesBySupplier.title' | translate) + ', ' + rangeText()"
+          >
             <thead>
               <tr>
                 <th scope="col" class="item">{{ 'reporting.purchaseReports.supplier' | translate }}</th>

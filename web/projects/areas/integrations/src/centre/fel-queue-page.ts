@@ -4,11 +4,12 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { FelQueueRow } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SelectComponent,
   type SelectOption,
@@ -35,6 +36,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   imports: [
     PageHeaderComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SelectComponent,
     TableComponent,
     SortHeaderComponent,
@@ -80,6 +82,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         } @else {
           <bba-table
             data-testid="queue"
+            [stickyFirstColumn]="true"
             [label]="'integrations.queue.title' | translate"
             [sort]="query().sort"
             [paged]="true"
@@ -97,7 +100,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <th scope="col" class="num">{{ 'integrations.queue.total' | translate }}</th>
                 <th bba-sort-header="attempts" [label]="'integrations.queue.attempts' | translate" class="num"></th>
                 <th scope="col">{{ 'integrations.queue.lastError' | translate }}</th>
-                <th scope="col">{{ 'integrations.queue.next' | translate }}</th>
+                <th scope="col">
+                  {{ 'integrations.queue.next' | translate }}
+                  <bba-info-tip text="integrations.queue.tip.next" [topic]="'integrations.queue.next' | translate" />
+                </th>
                 <th scope="col">{{ 'integrations.queue.since' | translate }}</th>
               </tr>
             </thead>
@@ -105,7 +111,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               @for (row of $any(load()).items; track row.saleId) {
                 <tr data-testid="queue-row" [attr.data-state]="row.state">
                   <th scope="row" class="cell-nowrap">
-                    <a class="link mono" data-testid="queue-sale" [routerLink]="['/ventas', row.saleId]">{{ row.number }}</a>
+                    <a class="link mono" data-testid="queue-sale" [routerLink]="['/ventas', row.saleId]" [state]="origin.from()">{{
+                      row.number
+                    }}</a>
                   </th>
                   <td class="cell-nowrap">{{ date(row.saleDate) }}</td>
                   <td>
@@ -146,6 +154,7 @@ export class FelQueuePage implements OnInit {
 
   private readonly api = inject(IntApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
 

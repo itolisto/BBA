@@ -1,15 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { DteItemMapResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { SupApi } from '@bba/api/sup';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
+  type ComboOption,
+  ComboboxComponent,
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   SortHeaderComponent,
@@ -20,6 +26,7 @@ import {
   dialogSize,
   formatInstant
 } from '@bba/ui';
+import { loadSuppliers } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ifMatch } from '../dte-rules';
@@ -39,7 +46,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   imports: [
     PageHeaderComponent,
     ButtonComponent,
+    ComboboxComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     TableComponent,
     SortHeaderComponent,
@@ -51,20 +60,40 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header
-      [title]="'integrations.equivalences.title' | translate"
-      [subtitle]="'integrations.equivalences.subtitle' | translate"
-    />
+    <bba-page-header [title]="'integrations.equivalences.title' | translate" [subtitle]="'integrations.equivalences.subtitle' | translate">
+      <div actions>
+        @if (canImport) {
+          <bba-button
+            variant="outlined"
+            icon="upload"
+            data-testid="import-sat"
+            [label]="'integrations.batches.import' | translate"
+            (clicked)="openImport()"
+          />
+        }
+      </div>
+    </bba-page-header>
 
     <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
       @for (key of [searchKey()]; track key) {
-        <bba-search
-          class="search"
-          data-testid="map-search-nit"
-          [label]="'integrations.equivalences.searchNit' | translate"
-          [value]="nit() ?? ''"
-          (valueChange)="filter('nit', $event)"
-        />
+        @if (canSuppliers) {
+          <bba-combobox
+            class="search"
+            data-testid="map-supplier"
+            [label]="'integrations.equivalences.supplier' | translate"
+            [control]="supplier"
+            [options]="supplierChoices()"
+            [hint]="'integrations.equivalences.supplierHint' | translate"
+          />
+        } @else {
+          <bba-search
+            class="search"
+            data-testid="map-search-nit"
+            [label]="'integrations.equivalences.searchNit' | translate"
+            [value]="nit() ?? ''"
+            (valueChange)="filter('nit', $event)"
+          />
+        }
         <bba-search
           class="search"
           data-testid="map-search"
@@ -97,6 +126,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         } @else {
           <bba-table
             data-testid="item-map"
+            [stickyFirstColumn]="true"
             [label]="'integrations.equivalences.title' | translate"
             [sort]="query().sort"
             [paged]="true"
@@ -111,7 +141,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <th scope="col">{{ 'integrations.equivalences.description' | translate }}</th>
                 <th scope="col">{{ 'integrations.equivalences.unit' | translate }}</th>
                 <th scope="col">{{ 'integrations.equivalences.item' | translate }}</th>
-                <th scope="col" class="num">{{ 'integrations.equivalences.factor' | translate }}</th>
+                <th scope="col" class="num">
+                  {{ 'integrations.equivalences.factor' | translate }}
+                  <bba-info-tip text="integrations.map.factorHint" [topic]="'integrations.equivalences.factor' | translate" />
+                </th>
                 <th bba-sort-header="updatedAt" [label]="'integrations.equivalences.updated' | translate"></th>
                 @if (canEdit) {
                   <th scope="col">
@@ -186,7 +219,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
   `
 })
-export class EquivalencesPage {
+export class EquivalencesPage implements OnInit {
   readonly nit = input<string | undefined>();
   readonly q = input<string | undefined>();
   readonly orden = input<string | undefined>();
@@ -198,8 +231,16 @@ export class EquivalencesPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly session = inject(SessionStore);
+  private readonly suppliers = inject(SupApi);
+  private readonly destroy = inject(DestroyRef);
+  private readonly origin = inject(OriginNav);
 
   protected readonly canEdit = this.session.can('dte_import.create');
+  protected readonly canImport = this.canEdit;
+  protected readonly canSuppliers = this.session.can('supplier.read');
+  /** The suppliers by NIT, the way the list is filtered (UC-INT-013); a NIT with no supplier is typed in the search when the person cannot read suppliers. */
+  protected readonly supplierChoices = signal<ComboOption[]>([]);
+  protected readonly supplier = new FormControl<string | null>(null);
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly searchKey = signal(0);
   protected readonly query = computed(() => mapListQuery({ nit: this.nit(), q: this.q(), orden: this.orden(), pagina: this.pagina() }));
@@ -213,8 +254,30 @@ export class EquivalencesPage {
     });
   }
 
+  ngOnInit(): void {
+    if (!this.canSuppliers) return;
+    this.supplier.setValue(this.nit()?.trim() || null, { emitEvent: false });
+    this.supplier.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.filter('nit', value ?? ''));
+    void this.loadSupplierChoices();
+  }
+
+  private async loadSupplierChoices(): Promise<void> {
+    try {
+      const all = await loadSuppliers(this.suppliers);
+      this.supplierChoices.set(
+        all.filter((s) => !!s.nit).map((s) => ({ value: s.nit as string, code: s.nit as string, label: s.legalName }))
+      );
+    } catch {
+      this.supplierChoices.set([]);
+    }
+  }
+
   protected instant(iso: string): string {
     return formatInstant(iso);
+  }
+
+  protected openImport(): void {
+    void this.router.navigate(['/integraciones/dte-recibidos/importar'], { state: this.origin.from() });
   }
 
   protected filter(name: 'nit' | 'q', text: string): void {
@@ -231,6 +294,7 @@ export class EquivalencesPage {
 
   protected clearFilters(): void {
     this.searchKey.update((key) => key + 1);
+    this.supplier.setValue(null, { emitEvent: false });
     this.navigate({ nit: null, q: null, pagina: null });
   }
 

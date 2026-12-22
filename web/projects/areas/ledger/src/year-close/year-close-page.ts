@@ -19,7 +19,7 @@ import {
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { statusTone } from './year-close-rules';
 
@@ -63,6 +63,7 @@ export class YearClosePage implements OnInit {
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -112,11 +113,19 @@ export class YearClosePage implements OnInit {
 
   protected request(): void {
     this.requestKey.renew();
+    const state = this.load();
+    const preview = state.state === 'ready' ? state.preview : null;
     this.confirm
       .confirm({
         title: 'ledger.yearClose.requestTitle',
         message: 'ledger.yearClose.requestMessage',
-        params: { year: this.year() },
+        // The confirmation restates what will be posted: the result and the lines of the closing entry (LED-07).
+        params: {
+          year: this.year(),
+          lines: preview ? formatCount(preview.lineCount) : '',
+          net: preview ? `Q ${formatMoney(Math.abs(preview.net))}` : '',
+          kind: this.translate.instant(preview && preview.net < 0 ? 'ledger.yearClose.loss' : 'ledger.yearClose.profit') as string
+        },
         confirmLabel: 'ledger.yearClose.request',
         icon: 'event',
         action: () =>

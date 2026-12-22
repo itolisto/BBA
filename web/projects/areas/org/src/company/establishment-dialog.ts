@@ -72,6 +72,7 @@ export interface EstablishmentDialogData {
             [emptyLabel]="'org.company.establishments.noDepartment' | translate"
           />
         </div>
+        <p class="text-secondary note">{{ 'org.company.establishments.branchesNote' | translate }}</p>
         @if (failure(); as failed) {
           <div class="form-error" role="alert" data-testid="establishment-failure">
             <mat-icon aria-hidden="true">error</mat-icon>
@@ -98,6 +99,9 @@ export interface EstablishmentDialogData {
     }
     .form-error {
       margin-top: var(--space-4);
+    }
+    .note {
+      margin: var(--space-3) 0 0;
     }
   `
 })

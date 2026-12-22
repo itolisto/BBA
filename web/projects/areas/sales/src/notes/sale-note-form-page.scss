@@ -28,6 +28,19 @@
     flex: 1 1 100%;
   }
 }
+.header .with-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.header .with-tip > bba-select,
+.header .with-tip > bba-combobox {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.header .with-tip > bba-info-tip {
+  margin-block-start: var(--space-2);
+}
 .header .refund {
   flex: 1 1 12rem;
   display: flex;
@@ -119,6 +132,7 @@
 .submit {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
 }

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { OriginNav } from '@bba/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { ByLineTable } from '@bba/api';
 import { StatusTagComponent, TableComponent, formatMoney } from '@bba/ui';
@@ -17,7 +18,7 @@ import { marginText } from './figures';
   imports: [TableComponent, RouterLink, StatusTagComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-table data-testid="by-line" [label]="label()">
+    <bba-table [stickyFirstColumn]="true" data-testid="by-line" [label]="label()">
       <thead>
         <tr>
           <th scope="col" class="line">{{ 'reporting.byLine.line' | translate }}</th>
@@ -33,7 +34,7 @@ import { marginText } from './figures';
           <tr [attr.data-line]="row.line?.code ?? 'unassigned'">
             <th scope="row" class="line">
               @if (row.line; as line) {
-                <a data-testid="line-link" [routerLink]="matrix" [queryParams]="linkQuery(line.id)"
+                <a class="link" data-testid="line-link" [state]="origin.from()" [routerLink]="matrix" [queryParams]="linkQuery(line.id)"
                   ><span class="mono code">{{ line.code }}</span
                   >{{ line.name }}</a
                 >
@@ -107,6 +108,7 @@ import { marginText } from './figures';
   `
 })
 export class BusinessLineTableComponent {
+  protected readonly origin = inject(OriginNav);
   readonly table = input.required<ByLineTable>();
   readonly period = input.required<BoardPeriod>();
   /** The section's heading, which names the table for assistive technology. */

@@ -9,6 +9,7 @@ import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
 import com.bbacore.platform.api.idempotency.Idempotency
 import com.bbacore.platform.api.request.JsonBody
+import com.bbacore.platform.api.request.Patched
 import com.bbacore.platform.api.security.AuthenticatedOnly
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
@@ -76,6 +77,8 @@ internal class CompanyController(
                 CompanyService.NIT,
                 CompanyService.FISCAL_ADDRESS,
                 CompanyService.DTE_EMAIL,
+                CompanyService.VAT_REGIME,
+                CompanyService.ISR_REGIME,
             )
         val legalName =
             fields.patchString(
@@ -98,19 +101,27 @@ internal class CompanyController(
             fields.patchString(CompanyService.FISCAL_ADDRESS, nullable = false, maxLength = ADDRESS_LENGTH, trim = true, singleLine = true)
         val dteEmail =
             fields.patchString(CompanyService.DTE_EMAIL, nullable = true, maxLength = EMAIL_LENGTH, trim = true, pattern = EMAIL)
+        val vatRegime = fields.patchString(CompanyService.VAT_REGIME, nullable = true, maxLength = REGIME_LENGTH, trim = true)
+        val isrRegime = fields.patchString(CompanyService.ISR_REGIME, nullable = true, maxLength = REGIME_LENGTH, trim = true)
+        // E7: a value outside its list (a null on a regime already set is the service's, which reads the row).
+        val regimeErrors =
+            listOfNotNull(
+                notAllowed(CompanyService.VAT_REGIME, vatRegime, CompanyService.VAT_REGIMES),
+                notAllowed(CompanyService.ISR_REGIME, isrRegime, CompanyService.ISR_REGIMES),
+            )
         // E3: the NIT's own shape, which JsonBody cannot see (BR-SUP-007).
         val nit = nitText?.value?.let { OrgNit.parse(it) }
         val nitError = nitText?.value != null && nit == null
         try {
             fields.validate() // E2
         } catch (refused: ApiException) {
-            throw withNitError(refused.fieldErrors, nitError)
+            throw withNitError(refused.fieldErrors + regimeErrors, nitError)
         }
-        if (nitError) throw withNitError(emptyList(), true)
+        if (nitError || regimeErrors.isNotEmpty()) throw withNitError(regimeErrors, nitError)
         val saved =
             company.update(
                 expectedVersion,
-                ProfilePatch(legalName?.value, tradeName, nit, fiscalAddress?.value, dteEmail),
+                ProfilePatch(legalName?.value, tradeName, nit, fiscalAddress?.value, dteEmail, vatRegime, isrRegime),
                 session,
                 withBranches(session),
             )
@@ -226,6 +237,13 @@ internal class CompanyController(
     /** UC-ORG-001: an establishment's branches are dimension values, shown only to who may read them. */
     private fun withBranches(session: CurrentSession) = DIMENSION_READ in session.permissions
 
+    private fun notAllowed(
+        field: String,
+        sent: Patched<String>?,
+        allowed: List<String>,
+    ): FieldError? =
+        sent?.value?.takeIf { it !in allowed }?.let { FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to allowed)) }
+
     private fun withNitError(
         errors: List<FieldError>,
         nitError: Boolean,
@@ -256,6 +274,9 @@ internal class CompanyController(
         const val DEPARTMENT_LENGTH = 3
         const val MIN_CODE = 1L
         const val MAX_CODE = 999L
+
+        /** Longer than any regime, so a wrong value is `NOT_ALLOWED_VALUE` from its list, not `TOO_LONG`. */
+        const val REGIME_LENGTH = 60
         val DEPARTMENT = Regex("[A-Z]{3}")
         val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
     }

@@ -25,27 +25,27 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   // (`payroll.review`) and another person approves it (`payroll.approve`); closing and paying are payroll's own checks, not steps.
   const payroll = plans.locator('[data-subject="PAYROLL"]');
   await expect(payroll.locator('[data-tier="0"] li')).toHaveCount(2);
-  await expect(payroll.locator('li[data-kind="VALIDATE"]')).toContainText('payroll.review');
-  await expect(payroll.locator('li[data-kind="APPROVE"]')).toContainText('payroll.approve');
+  await expect(payroll.locator('li[data-kind="VALIDATE"]')).toContainText('Revisar planilla');
+  await expect(payroll.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar planilla');
   const change = plans.locator('[data-subject="PAYROLL_CHANGE"]');
   await expect(change).toContainText('Cambio de pago de un empleado');
   await expect(change.locator('[data-tier="0"] li')).toHaveCount(1);
-  await expect(change.locator('li[data-kind="APPROVE"]')).toContainText('payroll_change.approve');
+  await expect(change.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar cambios de planilla');
   // V338 HR-3 (BR-PRL-077): the change of a labour file, one step by another holder of `payroll_change.approve`.
   const fileChange = plans.locator('[data-subject="PAYROLL_FILE_CHANGE"]');
   await expect(fileChange).toContainText('Cambio del expediente laboral');
   await expect(fileChange.locator('[data-tier="0"] li')).toHaveCount(1);
-  await expect(fileChange.locator('li[data-kind="APPROVE"]')).toContainText('payroll_change.approve');
+  await expect(fileChange.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar cambios de planilla');
   // T-ASOC S4 and S5: the credit (one step, `association_credit.approve`), the release (two steps, two people with a seat) and the lot's
   // cancellation (one step, `association_lot.approve`).
   const credit = plans.locator('[data-subject="ASOC_CREDIT"]');
   await expect(credit).toContainText('Crédito de un asociado');
   await expect(credit.locator('[data-tier="0"] li')).toHaveCount(1);
-  await expect(credit.locator('li[data-kind="APPROVE"]')).toContainText('association_credit.approve');
+  await expect(credit.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar créditos de la Asociación');
   await expect(plans.locator('[data-subject="ASOC_RELEASE"]')).toContainText('Liberación de un crédito aprobado');
   const lotCancel = plans.locator('[data-subject="ASOC_LOT_CANCEL"]');
   await expect(lotCancel).toContainText('Anulación de un lote de descuentos');
-  await expect(lotCancel.locator('li[data-kind="APPROVE"]')).toContainText('association_lot.approve');
+  await expect(lotCancel.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar lotes de la Asociación');
   await expect(plans.locator('[data-subject="FIXED_ASSET_MOVEMENT"]')).toContainText('Movimiento de activo fijo');
   await expect(plans.locator('[data-subject="STOCK_ADJUSTMENT"]')).toContainText('Ajuste de inventario');
   await expect(plans.locator('[data-subject="PERIOD_REOPEN"]')).toContainText('Reapertura de un período contable cerrado');
@@ -55,6 +55,15 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   await expect(plans.locator('[data-subject="STORE_CREDIT_MATRIX"]')).toContainText('Versión de la matriz de cuotas de crédito de tienda');
   await expect(page.getByRole('tab', { name: 'Usuarios', exact: true })).toHaveCount(0);
 
+  // AUTH-04, AUTH-03, AUTH-05: the header follows the tab, a step with no permission says who signs, plans sit under their module and
+  // the rule every document follows opens the page.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Planes de autorización');
+  await expect(page.getByText('Los pasos que exige cada documento antes de surtir efecto')).toBeVisible();
+  await expect(plans.locator('[data-subject="ASOC_RELEASE"]').getByTestId('unnamed-step').first()).toContainText(
+    'Presidencia, Vicepresidencia o Tesorería'
+  );
+  await expect(page.getByTestId('segregation-general')).toContainText('El administrador');
+
   // The purchase order: three tiers of its total, one step up to Q 25,000.00 since R3 (slice 12c), two above.
   const order = plans.locator('[data-subject="PURCHASE_ORDER"]');
   await expect(order.locator('[data-tier="0"]')).toContainText('Hasta Q 5,000.00');
@@ -63,11 +72,19 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   await expect(order.locator('[data-tier="0"] li')).toHaveCount(1);
   await expect(order.locator('[data-tier="1"] li')).toHaveCount(1);
   await expect(plans.locator('[data-subject="SUPPLIER_INVOICE"]')).toContainText('Cualquier monto');
-  await expect(order.locator('[data-tier="2"] li[data-kind="APPROVE"]')).toContainText('Aprobar sin límite · Órdenes de compra');
+  await expect(order.locator('[data-tier="2"] li[data-kind="APPROVE"]')).toContainText('Aprobar sin límite órdenes de compra');
   await expect(plans.locator('[data-subject="PAYMENT"]')).toContainText('Cualquier monto');
+
+  // The module filter (AUTH-05): the plans cut to one module, in the URL.
+  await expect(page.locator('[data-module="inventory"] [data-subject]')).toHaveCount(2);
+  await page.getByTestId('module-filter').getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Inventarios' }).click();
+  await expect(page).toHaveURL(/modulo=inventory/);
+  await expect(page.locator('[data-subject]')).toHaveCount(2);
 
   // Segregation: each plan's bars, then the rules every document follows.
   await page.goto('/usuarios/segregacion');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Segregación de funciones');
   const segregation = page.getByTestId('segregation');
   await expect(segregation.locator('[data-subject="PURCHASE_ORDER"] [data-bar="VALIDATOR_NOT_REJECT_AT_APPROVAL"]')).toBeVisible();
   await expect(segregation.locator('[data-subject="SUPPLIER"] [data-bar]')).toHaveCount(7);

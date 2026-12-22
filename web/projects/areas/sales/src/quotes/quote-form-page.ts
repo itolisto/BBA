@@ -15,8 +15,9 @@ import { CliApi } from '@bba/api/cli';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
+  InfoTipComponent,
   BannerComponent,
   ButtonComponent,
   type ComboOption,
@@ -138,6 +139,7 @@ type Line = ReturnType<typeof newLine>;
     RadioGroupComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -157,6 +159,12 @@ export class QuoteFormPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
+  private readonly origin = inject(OriginNav);
+  /** UX-2: the page that opened the form, read once while the route activates. */
+  private readonly opener = this.origin.back({
+    url: '/ventas/cotizaciones',
+    label: this.translate.instant('sales.quotes.title') as string
+  });
 
   protected readonly canCustomers = this.session.can('customer.read');
   protected readonly today = todayInGuatemala();
@@ -213,6 +221,11 @@ export class QuoteFormPage implements OnInit {
 
   protected readonly editing = computed(() => !!this.id());
   protected readonly number = computed(() => this.original()?.number ?? '');
+  /** "Volver": to the page that opened the form, else the quote being edited, else the list. */
+  protected readonly backTarget = computed<PageOrigin>(() => {
+    const original = this.original();
+    return this.opener.fromOrigin || !original ? this.opener : { url: `/ventas/cotizaciones/${original.id}`, label: original.number };
+  });
   protected readonly choices = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.choices : null;
@@ -472,11 +485,6 @@ export class QuoteFormPage implements OnInit {
   protected rateText(): string {
     const rate = this.summary().rate;
     return rate === null ? '' : formatQuantity(rate * 10);
-  }
-
-  protected back(): void {
-    const original = this.original();
-    void this.router.navigate(original ? ['/ventas/cotizaciones', original.id] : ['/ventas/cotizaciones']);
   }
 
   /** UC-SAL-022 E4: the refused customer's name becomes a prospect's. */

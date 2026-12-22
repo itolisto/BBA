@@ -7,7 +7,7 @@ import type { EntryResponse, EntryLineResponse } from '@bba/api';
 import { JrnApi } from '@bba/api/jrn';
 import { PosApi } from '@bba/api/pos';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, safeReturnUrl, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, safeReturnUrl, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -81,6 +81,13 @@ export class EntryDetailPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly document = inject(DOCUMENT);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the entry was opened from>" (UX-2): the Libro diario with its range, a document, the register; the register on a direct link. */
+  protected readonly backOrigin = this.origin.back({
+    url: '/contabilidad/partidas',
+    label: this.translate.instant('ledger.register.title') as string
+  });
+  protected readonly ledgerRoute = '/reportes/libro-mayor';
 
   protected readonly load = signal<Load>({ state: 'loading' });
   /**
@@ -332,6 +339,14 @@ export class EntryDetailPage implements OnInit {
         // On a refusal the dialog showed the code; either way the page shows the truth.
         void this.reload();
       });
+  }
+
+  /** The Libro mayor of an account for the entry's month (LED-05): `?cuenta=<id>&desde=<first day>&hasta=<last day>`. */
+  protected ledgerParams(accountId: string, date: string): Record<string, string> {
+    const [year, month] = date.split('-').map(Number);
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const mm = String(month).padStart(2, '0');
+    return { cuenta: accountId, desde: `${year}-${mm}-01`, hasta: `${year}-${mm}-${String(last).padStart(2, '0')}` };
   }
 
   protected goTo(id: string): void {

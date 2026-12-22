@@ -19,6 +19,10 @@ async function choose(page: Page, scope: Locator, label: string, option: string)
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
+/** Step [n] (from 1) of round [round] of the supplier's history: a `bba-stepper` per round, as the customer's page shows it. */
+const step = (page: Page, round: number, n: number): Locator =>
+  page.getByTestId('history').locator(`[data-round="${round}"] li[data-step="${n}"]`);
+
 /** A foreign tax id no other supplier of the company has in its country. */
 const freshForeignTaxId = (): string => `E2E${Date.now().toString(36).toUpperCase()}`;
 
@@ -62,11 +66,10 @@ test.describe('UC-SUP-001 and UC-SUP-002 Suppliers and their page', () => {
     await page.getByTestId('supplier-link').click();
     await expect(page.getByTestId('supplier-status')).toHaveText('Activo');
     await expect(page.getByTestId('accounts')).toContainText('Cuenta del sistema: 211010101');
-    const history = page.getByTestId('history');
-    await expect(history.locator('[data-kind]')).toHaveCount(3);
-    await expect(history.locator('[data-kind="SUBMIT"]')).toContainText('Compras Demo');
-    await expect(history.locator('[data-kind="VALIDATE"]')).toContainText('Revisor Demo');
-    await expect(history.locator('[data-kind="APPROVE"]')).toContainText('Logística Demo');
+    await expect(page.getByTestId('history').locator('[data-round="1"] li[data-step]')).toHaveCount(3);
+    await expect(step(page, 1, 1)).toContainText('Compras Demo');
+    await expect(step(page, 1, 2)).toContainText('Revisor Demo');
+    await expect(step(page, 1, 3)).toContainText('Logística Demo');
     await expect(page.getByTestId('edit')).toBeVisible();
   });
 
@@ -85,7 +88,7 @@ test.describe('UC-SUP-001 and UC-SUP-002 Suppliers and their page', () => {
       expect(figures.balances[supplier]).toBeGreaterThanOrEqual(invoice.total);
       await page.goto('/socios/proveedores');
       const tile = page.getByTestId('payables-tile');
-      await expect(tile).toContainText('Saldo CxP');
+      await expect(tile).toContainText('Saldo por pagar');
       await expect(tile).toContainText(`Q ${money(figures.total!)}`);
       // The tile shows a figure; it filters nothing.
       await expect(tile.getByRole('button')).toHaveCount(0);
@@ -139,7 +142,7 @@ test.describe('UC-SUP-001 and UC-SUP-002 Suppliers and their page', () => {
     await page.goto('/socios/proveedores?q=servicios');
     await page.getByTestId('supplier-link').click();
     await expect(page.getByTestId('supplier-status')).toHaveText('Pendiente de revisión');
-    await expect(page.getByTestId('history').locator('[data-kind="SUBMIT"]')).toBeVisible();
+    await expect(step(page, 1, 1)).toBeVisible();
     await expect(page.getByTestId('supplier-actions').locator('bba-button')).toHaveCount(0);
   });
 });
@@ -148,40 +151,11 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
   test('TC-SUP-003-01 request on screen', async ({ page }) => {
     await signIn(page, USERS.purchasing2);
     await page.goto('/socios/proveedores');
-    // V231's navy workspace (ADR-0024, 1i): the main action is the orange with its dark label (never white on it), flat and with
-    // V231's 6 px corners; the header is the flat navy. The contrast check cannot see what Material resolves, so the page is read.
-    const action = page.getByTestId('new-supplier').locator('button');
-    await expect(action).toHaveCSS('background-color', 'rgb(242, 162, 73)');
-    await expect(action).toHaveCSS('color', 'rgb(23, 51, 73)');
-    await expect(action).toHaveCSS('border-top-left-radius', '6px');
-    await expect(action).toHaveCSS('background-image', 'none');
-    await expect(page.locator('bba-page-header')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
-    // Stage 5b, V231's measured values: fields with radius 11, 36 px high (the list's select "Origen"; the search is compact).
-    await expect(page.locator('.mdc-notched-outline__leading').first()).toHaveCSS('border-top-left-radius', '11px');
-    await expect(page.getByTestId('origin-filter').locator('.mat-mdc-text-field-wrapper')).toHaveCSS('height', '36px');
+    // UX-5 (ADR-0024 amendment 2026-12-21): the suppliers are light, not the navy workspace, and so is their dialog.
+    await expect(page.locator('.navy-workspace')).toHaveCount(0);
     await page.getByTestId('new-supplier').click();
     const dialog = page.locator('mat-dialog-container');
-    // Its dialog wears the navy title band, and its confirm is the workspace's accent, the navy, not orange.
-    await expect(page.locator('.cdk-overlay-pane.navy-dialog')).toHaveCount(1);
-    await expect(dialog.locator('.mat-mdc-dialog-title')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
-    await expect(dialog.getByTestId('save-supplier').locator('button')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
-    // Fields and selects 36 px high (ADR-0024, 1i): a text field, "Razón social", and a select, "Origen" (Material's select
-    // line is 24 px, taller than the text's, and once made it 37.5 px), then every select the dialog shows.
-    await expect(
-      dialog
-        .locator('mat-form-field')
-        .filter({ has: page.getByLabel('Razón social') })
-        .locator('.mat-mdc-text-field-wrapper')
-    ).toHaveCSS('height', '36px');
-    await expect(
-      dialog
-        .locator('mat-form-field')
-        .filter({ has: page.getByRole('combobox', { name: 'Origen' }) })
-        .locator('.mat-mdc-text-field-wrapper')
-    ).toHaveCSS('height', '36px');
-    const selects = dialog.locator('mat-form-field.mat-mdc-form-field-type-mat-select .mat-mdc-text-field-wrapper');
-    expect(await selects.count()).toBeGreaterThan(1);
-    for (const select of await selects.all()) await expect(select).toHaveCSS('height', '36px');
+    await expect(page.locator('.cdk-overlay-pane.navy-dialog')).toHaveCount(0);
     const name = `Proveedor e2e ${Date.now()}`;
     await dialog.getByLabel('Razón social').fill(name);
     await dialog.getByLabel('NIT').fill(`${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
@@ -196,9 +170,7 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await expect(page.getByText('Se envió el proveedor a revisión.')).toBeVisible();
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
     await expect(page.getByTestId('supplier-status')).toHaveText('Pendiente de revisión');
-    // The status pills are square on the navy screens (stage 5b, V231's .bp137-chip, radius 4).
-    await expect(page.getByTestId('supplier-status')).toHaveCSS('border-top-left-radius', '4px');
-    await expect(page.getByTestId('history').locator('[data-kind="SUBMIT"]')).toContainText('Compras Otra');
+    await expect(step(page, 1, 1)).toContainText('Compras Otra');
   });
 
   test('TC-SUP-004-01 sensitive change on screen', async ({ page, browser }) => {
@@ -226,15 +198,15 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await signIn(page, USERS.reviewer2);
     await openMenuEntry(page, 'supplier-approvals');
     await expect(page.getByTestId('tab-review')).toHaveClass(/mdc-tab--active/);
-    // The approvals page is navy too (stage 5c): V231's tabs, the chosen one filled navy, the other outlined on white.
-    await expect(page.getByTestId('tab-review')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
-    await expect(page.getByTestId('tab-approval')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    // PARTNERS-09: each tab says how many requests wait in its stage.
+    await expect(page.getByTestId('tab-review')).toContainText(/Por revisar \(\d+\)/);
+    await expect(page.getByTestId('tab-approval')).toContainText(/Por aprobar \(\d+\)/);
     await page.getByTestId('tray').locator(`tr[data-code="${supplier.code}"]`).getByTestId('supplier-link').click();
     await page.getByTestId('validate').click();
     await page.locator('mat-dialog-container').getByRole('button', { name: 'Validar' }).click();
     await expect(page.getByText('Se validó el proveedor.')).toBeVisible();
     await expect(page.getByTestId('supplier-status')).toHaveText('Pendiente de aprobación');
-    await expect(page.getByTestId('history').locator('[data-kind="VALIDATE"]')).toContainText('Revisor Otra');
+    await expect(step(page, 1, 2)).toContainText('Revisor Otra');
     await page.goto('/socios/proveedores/aprobaciones/por-revisar');
     await expect(page.locator(`tr[data-code="${supplier.code}"]`)).toHaveCount(0);
   });
@@ -249,11 +221,10 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await page.locator('mat-dialog-container').getByRole('button', { name: 'Aprobar' }).click();
     await expect(page.getByText('Se aprobó el proveedor. Ya puede usarse en compras.')).toBeVisible();
     await expect(page.getByTestId('supplier-status')).toHaveText('Activo');
-    const steps = page.getByTestId('history').locator('[data-round="1"] [data-kind]');
-    await expect(steps).toHaveCount(3);
-    await expect(steps.nth(0)).toContainText('Compras Otra');
-    await expect(steps.nth(1)).toContainText('Revisor Otra');
-    await expect(steps.nth(2)).toContainText('Logística Otra');
+    await expect(page.getByTestId('history').locator('[data-round="1"] li[data-step]')).toHaveCount(3);
+    await expect(step(page, 1, 1)).toContainText('Compras Otra');
+    await expect(step(page, 1, 2)).toContainText('Revisor Otra');
+    await expect(step(page, 1, 3)).toContainText('Logística Otra');
   });
 
   test('TC-SUP-007-01 reject and resubmit on screen', async ({ page, browser }) => {
@@ -306,14 +277,13 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await act(page, supplier.id, 'deactivate', { status: 'BLOQUEADO', reason: 'Revisión de riesgo' });
     await page.goto(`/socios/proveedores/${supplier.id}`);
     await page.getByTestId('reactivate').click();
-    // A confirmation asked on a navy-workspace screen wears the navy look (stage 5b): the title band, the confirm in the accent.
-    await expect(page.locator('.cdk-overlay-pane.navy-dialog')).toHaveCount(1);
-    await expect(page.locator('mat-dialog-container .mat-mdc-dialog-title')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
+    // The suppliers are light (UX-5): their confirmations wear the light dialog.
+    await expect(page.locator('.cdk-overlay-pane.navy-dialog')).toHaveCount(0);
     await page.locator('mat-dialog-container').getByRole('button', { name: 'Reactivar' }).click();
     await expect(page.getByText('El proveedor quedó pendiente de revisión.')).toBeVisible();
     await expect(page.getByTestId('supplier-status')).toHaveText('Pendiente de revisión');
     await expect(page.getByTestId('stop-reason')).toHaveCount(0);
-    await expect(page.getByTestId('history').locator('[data-round="2"] [data-kind="SUBMIT"]')).toContainText('Logística Otra');
+    await expect(step(page, 2, 1)).toContainText('Logística Otra');
   });
 });
 
@@ -344,7 +314,7 @@ test.describe('Slice T-SUP: the origin, the documents and the received DTEs', ()
     await dialog.getByTestId('save-supplier').click();
     await expect(dialog.getByRole('alert')).toContainText('Elija los regímenes de ISR e IVA');
 
-    await choose(page, dialog, 'Origen', 'PE · Proveedor del exterior');
+    await choose(page, dialog, 'Origen', 'Proveedor del exterior');
     await expect(dialog.getByLabel('NIT')).toHaveCount(0);
     await expect(dialog.getByRole('combobox', { name: 'Moneda' })).toContainText('USD');
     await expect(dialog.getByRole('combobox', { name: 'Régimen de ISR' })).toContainText('No residente');
@@ -358,12 +328,12 @@ test.describe('Slice T-SUP: the origin, the documents and the received DTEs', ()
     await expect(page.getByText('Se envió el proveedor a revisión.')).toBeVisible();
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
     await expect(page.locator('bba-page-header')).toContainText(`US ${taxId}`);
-    await expect(page.locator('bba-card', { hasText: 'General' }).first()).toContainText('PE · Proveedor del exterior');
+    await expect(page.locator('bba-card', { hasText: 'General' }).first()).toContainText('Proveedor del exterior');
     await expect(page.getByTestId('accounts')).toContainText('211010105');
     await expect(page.getByTestId('tab-dtes')).toHaveCount(0);
 
     await page.getByTestId('edit').click();
-    await expect(page.locator('mat-dialog-container').getByTestId('origin-fixed')).toContainText('PE · Proveedor del exterior');
+    await expect(page.locator('mat-dialog-container').getByTestId('origin-fixed')).toContainText('Proveedor del exterior');
   });
 
   test('TC-SUP-022-05 a document attached on screen, TC-SUP-023-05 and removed', async ({ page, browser }) => {

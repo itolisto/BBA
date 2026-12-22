@@ -59,14 +59,21 @@ test('TC-AUTH-008-01 edit and deactivate on screen', async ({ page, browser }) =
     await page.getByRole('option', { name: 'Contador' }).click();
     await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(row).toContainText('Contador');
-    await row.getByTestId('deactivate').click();
+    // Deactivating and reactivating live in the edit dialog (AUTH-07), not on the row.
+    await expect(row.getByTestId('deactivate')).toHaveCount(0);
+    await row.getByRole('button', { name: 'Editar' }).click();
+    await page.getByRole('dialog').getByTestId('deactivate').click();
+    // The edit dialog closes and the list asks first.
+    await expect(page.getByRole('dialog')).toContainText('No podrá entrar a esta empresa');
     await page.getByRole('dialog').getByRole('button', { name: 'Desactivar' }).click();
     await expect(row.getByTestId('user-status')).toHaveText('Inactivo');
-    await row.getByTestId('reactivate').click();
+    await row.getByRole('button', { name: 'Editar' }).click();
+    await page.getByRole('dialog').getByTestId('reactivate').click();
     await expect(row.getByTestId('user-status')).toHaveText('Activo');
-    // The administrator's own row offers no "Desactivar" (BR-AUTH-009).
+    // The administrator's own edit dialog offers no "Desactivar" (BR-AUTH-009).
     await page.goto(`/usuarios?q=${encodeURIComponent(USERS.admin2)}`);
-    await expect(page.locator(`tr[data-email="${USERS.admin2}"]`).getByTestId('deactivate')).toHaveCount(0);
+    await page.locator(`tr[data-email="${USERS.admin2}"]`).getByRole('button', { name: 'Editar' }).click();
+    await expect(page.getByRole('dialog').getByTestId('deactivate')).toHaveCount(0);
   } finally {
     await deactivate(page, person.id);
   }
@@ -93,8 +100,12 @@ test('TC-AUTH-014-01 see the profiles', async ({ page }) => {
   await page.goto('/usuarios');
   await page.getByTestId('tab-profiles').click();
   await expect(page).toHaveURL(/\/usuarios\/perfiles$/);
-  const auditor = page.locator('bba-card[data-profile="AUDITOR"]');
-  await expect(auditor).toContainText('Bitácora');
-  await expect(auditor.locator('.group').filter({ hasText: 'Bitácora' })).toContainText('Ver');
-  await expect(page.locator('bba-card[data-profile="ADMIN"]')).toContainText('Usuarios');
+  // One card per profile, and under them the profiles side by side (AUTH-06): the auditor reads the log, the administrator holds users.
+  await expect(page.locator('bba-card[data-profile="AUDITOR"]')).toBeVisible();
+  await expect(page.locator('td[data-profile="AUDITOR"][data-resource="audit"]')).toContainText('Ver');
+  await expect(page.locator('td[data-profile="ADMIN"][data-resource="user"]')).toContainText('Crear');
+  // A code is shown to the administrator, in its own column (UX-6), and the matrix filters by name.
+  await expect(page.locator('tr[data-resource="audit"]')).toContainText('audit');
+  await page.getByRole('searchbox', { name: 'Buscar un permiso' }).fill('bitacora');
+  await expect(page.locator('tr[data-resource]')).toHaveCount(1);
 });

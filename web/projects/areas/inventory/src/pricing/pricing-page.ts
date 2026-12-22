@@ -6,10 +6,11 @@ import { Router, RouterLink } from '@angular/router';
 import type { BranchPriceResponse, BranchRef, ProductResponse, SalePriceItem, SalePriceListResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
+  InfoTipComponent,
   ErrorStateComponent,
   FiltersBarComponent,
   PageHeaderComponent,
@@ -83,6 +84,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    InfoTipComponent,
     StatusTagComponent,
     PriceHistory,
     MarginLights,
@@ -97,9 +99,10 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
     <bba-page-header [title]="'inventory.pricing.title' | translate" [subtitle]="'inventory.pricing.subtitle' | translate">
       <div meta>
         @if (rate() !== null) {
-          <span class="text-secondary" data-testid="store-rate-meta">{{
-            'inventory.pricing.rateMeta' | translate: { rate: percent(rate()) }
-          }}</span>
+          <span class="text-secondary" data-testid="store-rate-meta"
+            >{{ 'inventory.pricing.rateMeta' | translate: { rate: percent(rate()) } }}
+            <bba-info-tip text="inventory.pricing.tip.storePrice" [topic]="'inventory.pricing.list.storePrice' | translate"
+          /></span>
         }
       </div>
       <div actions>
@@ -190,6 +193,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                   }
                   <bba-table
                     data-testid="price-margins"
+                    [stickyFirstColumn]="true"
                     [label]="'inventory.pricing.tabs.margins' | translate"
                     [sort]="sort()"
                     [paged]="true"
@@ -258,8 +262,14 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                         <th bba-sort-header="code" [label]="'inventory.common.code' | translate"></th>
                         <th bba-sort-header="name" [label]="'inventory.common.product' | translate"></th>
                         <th scope="col" class="num">{{ 'inventory.pricing.list.listPrice' | translate }}</th>
-                        <th scope="col">{{ 'inventory.pricing.list.source' | translate }}</th>
-                        <th scope="col" class="num">{{ 'inventory.pricing.list.storePrice' | translate }}</th>
+                        <th scope="col">
+                          {{ 'inventory.pricing.list.source' | translate }}
+                          <bba-info-tip text="inventory.pricing.tip.source" [topic]="'inventory.pricing.list.source' | translate" />
+                        </th>
+                        <th scope="col" class="num">
+                          {{ 'inventory.pricing.list.storePrice' | translate }}
+                          <bba-info-tip text="inventory.pricing.tip.storePrice" [topic]="'inventory.pricing.list.storePrice' | translate" />
+                        </th>
                         @if (canSet) {
                           <th scope="col">
                             <span class="sr-only">{{ 'inventory.pricing.list.actions' | translate }}</span>
@@ -273,7 +283,9 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                           <td class="mono cell-nowrap">{{ item.product.code }}</td>
                           <th scope="row">
                             <span class="name-cell">
-                              <a class="name" [routerLink]="['/inventario/articulos', item.product.id]">{{ item.product.name }}</a>
+                              <a class="name link" [routerLink]="['/inventario/articulos', item.product.id]" [state]="origin.from()">{{
+                                item.product.name
+                              }}</a>
                               @if (item.product.kind === 'SERVICIO') {
                                 <bba-status-tag tone="info" [label]="'inventory.kind.SERVICIO' | translate" />
                               }
@@ -393,6 +405,7 @@ export class PricingPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 

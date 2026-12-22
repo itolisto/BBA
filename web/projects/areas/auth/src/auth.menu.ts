@@ -10,7 +10,8 @@ export const AUTH_MENU: MenuGroup = {
       label: 'auth.menu.users',
       icon: 'group',
       route: '/usuarios',
-      permission: 'user.read'
+      permission: 'user.read',
+      keywords: 'web.menu.keywords.users'
     },
     {
       // UC-APR-001: replaces the rail's "Próximamente" of the same id.
@@ -18,7 +19,8 @@ export const AUTH_MENU: MenuGroup = {
       label: 'auth.menu.approvalPlans',
       icon: 'rule',
       route: '/usuarios/planes',
-      permission: 'approval_plan.read'
+      permission: 'approval_plan.read',
+      keywords: 'web.menu.keywords.approvalPlans'
     }
   ]
 };

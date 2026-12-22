@@ -2,25 +2,27 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { SatPaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
   ErrorStateComponent,
-  type KeyValueItem,
+  formatDate,
+  formatInstant,
+  formatMoney,
+  InfoTipComponent,
   KeyValueComponent,
+  type KeyValueItem,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   StepperComponent,
   type StepperStep,
   TableComponent,
-  ToastService,
-  formatDate,
-  formatInstant,
-  formatMoney
+  ToastService
 } from '@bba/ui';
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -56,7 +58,9 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
-    TranslatePipe
+    TranslatePipe,
+    InfoTipComponent,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -65,16 +69,13 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
         <bba-spinner [label]="'purchasing.satPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.sat.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.satPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.sat.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (payment(); as p) {
           <bba-page-header
+            [back]="backTo"
             [title]="p.number"
             [subtitle]="
               p.kind === 'IMPUESTO'
@@ -85,9 +86,6 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
           >
             <div meta>
               <bba-status-tag data-testid="sat-status" [tone]="tone()" [label]="statusLabel(p.status)" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.satPage.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -158,10 +156,13 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
                   [label]="(p.reference ? 'purchasing.satPage.changeReference' : 'purchasing.satPage.completeReference') | translate"
                   (clicked)="reference(p)"
                 />
+                @if (!p.reference) {
+                  <bba-info-tip text="purchasing.satPage.referenceTip" [topic]="'purchasing.sat.reference' | translate" />
+                }
               }
             </div>
             @if (barredNote(); as key) {
-              <p class="text-secondary barred" data-testid="barred">{{ key | translate }}</p>
+              <bba-reason data-testid="barred" [text]="key" />
             }
           }
 
@@ -180,9 +181,13 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
                     <dd>
                       @if (p.entry; as entry) {
                         @if (canJournal) {
-                          <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                            entry.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="entry-link"
+                            [routerLink]="['/contabilidad/partidas', entry.id]"
+                            [state]="origin.from()"
+                            >{{ entry.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                         }
@@ -197,9 +202,13 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
                       <dt class="text-caption">{{ 'purchasing.satPage.reversal' | translate }}</dt>
                       <dd>
                         @if (canJournal) {
-                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                            reversal.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="reversal-link"
+                            [routerLink]="['/contabilidad/partidas', reversal.id]"
+                            [state]="origin.from()"
+                            >{{ reversal.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
                         }
@@ -246,9 +255,13 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
                       <td class="mono hide-xs">{{ line.withholding.supplier.nit ?? '—' }}</td>
                       <td class="mono cell-nowrap">
                         @if (canInvoices) {
-                          <a class="link" data-testid="invoice-link" [routerLink]="['/compras/facturas', line.withholding.invoice.id]">{{
-                            line.withholding.invoice.number
-                          }}</a>
+                          <a
+                            class="link"
+                            data-testid="invoice-link"
+                            [routerLink]="['/compras/facturas', line.withholding.invoice.id]"
+                            [state]="origin.from()"
+                            >{{ line.withholding.invoice.number }}</a
+                          >
                         } @else {
                           {{ line.withholding.invoice.number }}
                         }
@@ -320,10 +333,6 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
       font-variant-numeric: tabular-nums;
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .supplier-cell {
       font-weight: var(--font-weight-regular);
     }
@@ -344,6 +353,12 @@ export class SatPaymentPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/pagos-sat',
+    label: this.translate.instant('purchasing.sat.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
 
@@ -386,11 +401,13 @@ export class SatPaymentPage {
       },
       { label: this.t('payment.ledgerAccount'), value: `${p.bankLedgerAccount.code} ${p.bankLedgerAccount.name}` },
       { label: this.t('payment.method'), value: this.label(`method.${p.method}`, p.method) },
-      { label: this.t('sat.reference'), value: p.reference ?? null, mono: true },
       {
-        label: this.t('satPage.referenceSet'),
-        value: p.referenceSetAt
-          ? this.t('satPage.referenceBy', { name: p.referenceSetBy?.name ?? '', when: formatInstant(p.referenceSetAt) })
+        // One "Referencia BancaSAT": who completed it and when go beside it, not in a second field.
+        label: this.t('sat.reference'),
+        value: p.reference
+          ? p.referenceSetAt
+            ? `${p.reference} · ${this.t('satPage.referenceBy', { name: p.referenceSetBy?.name ?? '', when: formatInstant(p.referenceSetAt) })}`
+            : p.reference
           : null
       },
       { label: this.t('payment.date'), value: formatDate(p.paymentDate) },
@@ -466,10 +483,6 @@ export class SatPaymentPage {
 
   protected money(cents: number): string {
     return formatMoney(cents);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/compras/pagos-sat']);
   }
 
   protected async reload(): Promise<void> {

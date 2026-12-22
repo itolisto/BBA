@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { CustomerNoteResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -12,6 +12,7 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -46,6 +47,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   imports: [
     RouterLink,
     PageHeaderComponent,
+    ReasonComponent,
     ButtonComponent,
     BannerComponent,
     CardComponent,
@@ -58,79 +60,77 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <bba-page-header [title]="header().title" [subtitle]="header().subtitle" [back]="back">
+      @if (note(); as n) {
+        <div meta class="tags">
+          <bba-status-tag data-testid="note-status" [tone]="tone()" [label]="label('customerNoteStatus.' + n.status, n.status)" />
+        </div>
+      }
+      @if (note(); as n) {
+        <div actions>
+          @if (offers().decide) {
+            <bba-button
+              variant="filled"
+              icon="check"
+              data-testid="approve-note"
+              [label]="'sales.customerNote.approve' | translate"
+              [disabled]="offers().decideBarred"
+              [loading]="acting()"
+              (clicked)="approve(n)"
+            />
+          }
+          @if (offers().withdraw) {
+            <bba-button
+              variant="outlined"
+              icon="undo"
+              data-testid="withdraw-note"
+              [label]="'sales.customerNote.withdraw' | translate"
+              [disabled]="acting()"
+              (clicked)="withdraw(n)"
+            />
+          }
+          @if (offers().decide) {
+            <bba-button
+              variant="outlined"
+              tone="warn"
+              icon="close"
+              data-testid="reject-note"
+              [label]="'sales.customerNote.reject' | translate"
+              [disabled]="offers().decideBarred || acting()"
+              (clicked)="reject(n)"
+            />
+          }
+          @if (offers().void) {
+            <bba-button
+              variant="outlined"
+              tone="warn"
+              icon="block"
+              data-testid="void-note"
+              [label]="'sales.customerNote.void' | translate"
+              [disabled]="offers().voidBarred || acting()"
+              (clicked)="voidNote(n)"
+            />
+          }
+        </div>
+      }
+    </bba-page-header>
+
     @switch (load().state) {
       @case ('loading') {
         <bba-spinner [label]="'sales.customerNote.loading' | translate" />
       }
       @case ('error') {
-        <div>
-          <bba-button variant="text" icon="arrow_back" [label]="'sales.customerNote.back' | translate" (clicked)="back()" />
-        </div>
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (note(); as n) {
-          <bba-page-header
-            [title]="'sales.customerNote.pageTitle' | translate: { kind: label('customerNoteKind.' + n.kind, n.kind), number: n.number }"
-            [subtitle]="n.customer.legalName"
-          >
-            <div actions class="actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'sales.customerNote.back' | translate" (clicked)="back()" />
-              @if (offers().decide) {
-                <bba-button
-                  variant="outlined"
-                  tone="warn"
-                  icon="close"
-                  data-testid="reject-note"
-                  [label]="'sales.customerNote.reject' | translate"
-                  [disabled]="offers().decideBarred || acting()"
-                  (clicked)="reject(n)"
-                />
-                <bba-button
-                  variant="filled"
-                  icon="check"
-                  data-testid="approve-note"
-                  [label]="'sales.customerNote.approve' | translate"
-                  [disabled]="offers().decideBarred"
-                  [loading]="acting()"
-                  (clicked)="approve(n)"
-                />
-              }
-              @if (offers().withdraw) {
-                <bba-button
-                  variant="outlined"
-                  icon="undo"
-                  data-testid="withdraw-note"
-                  [label]="'sales.customerNote.withdraw' | translate"
-                  [disabled]="acting()"
-                  (clicked)="withdraw(n)"
-                />
-              }
-              @if (offers().void) {
-                <bba-button
-                  variant="outlined"
-                  tone="warn"
-                  icon="block"
-                  data-testid="void-note"
-                  [label]="'sales.customerNote.void' | translate"
-                  [disabled]="offers().voidBarred || acting()"
-                  (clicked)="voidNote(n)"
-                />
-              }
-            </div>
-          </bba-page-header>
-
-          <div class="tags">
-            <bba-status-tag data-testid="note-status" [tone]="tone()" [label]="label('customerNoteStatus.' + n.status, n.status)" />
-          </div>
-
           @if (offers().decide && offers().decideBarred) {
-            <!-- BR-APR-002: the requester does not decide; said in words, never only in a tooltip. -->
-            <p class="text-secondary note" data-testid="decide-barred">{{ 'sales.customerNote.decideBarred' | translate }}</p>
+            <!-- BR-APR-002: the requester does not decide; said in words beside the disabled actions. -->
+            <bba-reason data-testid="decide-barred" text="sales.customerNote.decideBarred" />
           }
           @if (offers().void && offers().voidBarred) {
             <!-- BR-APR-007 -->
-            <p class="text-secondary note" data-testid="void-barred">{{ 'sales.customerNote.voidBarred' | translate }}</p>
+            <bba-reason data-testid="void-barred" text="sales.customerNote.voidBarred" />
           }
           @switch (n.status) {
             @case ('RECHAZADA') {
@@ -191,14 +191,19 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <td class="num">{{ line.lineNo }}</td>
                     <td>
                       @if (line.documentType === 'SALE') {
-                        <a class="mono link" data-testid="application-link" [routerLink]="['/ventas', line.documentId]">{{
-                          line.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="application-link"
+                          [routerLink]="['/ventas', line.documentId]"
+                          [state]="origin.from()"
+                          >{{ line.number }}</a
+                        >
                       } @else {
                         <a
                           class="mono link"
                           data-testid="application-link"
                           [routerLink]="['/ventas/notas-de-cargo-y-abono', line.documentId]"
+                          [state]="origin.from()"
                           >{{ line.number }}</a
                         >
                       }
@@ -221,9 +226,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <dd>
                   @if (n.entry; as entry) {
                     @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                        entry.number
-                      }}</a>
+                      <a
+                        class="mono link"
+                        data-testid="entry-link"
+                        [routerLink]="['/contabilidad/partidas', entry.id]"
+                        [state]="origin.from()"
+                        >{{ entry.number }}</a
+                      >
                     } @else {
                       <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                     }
@@ -237,9 +246,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt class="text-caption">{{ 'sales.customerNote.reversal' | translate }}</dt>
                   <dd>
                     @if (canJournal) {
-                      <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                        reversal.number
-                      }}</a>
+                      <a
+                        class="mono link"
+                        data-testid="reversal-link"
+                        [routerLink]="['/contabilidad/partidas', reversal.id]"
+                        [state]="origin.from()"
+                        >{{ reversal.number }}</a
+                      >
                     } @else {
                       <span class="mono">{{ reversal.number }}</span>
                     }
@@ -263,11 +276,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
     }
     .tags {
       display: flex;
@@ -294,10 +302,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     dd {
       margin: 0;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .fee {
       margin: var(--space-3) 0 0;
     }
@@ -323,9 +327,14 @@ export class CustomerNotePage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly session = inject(SessionStore);
 
+  /** The page the note was opened from (UX-2), else the list of notes. */
+  protected readonly back = this.origin.back({
+    url: '/ventas/notas-de-cargo-y-abono',
+    label: this.translate.instant('sales.customerNotes.title') as string
+  });
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly acting = signal(false);
@@ -339,6 +348,14 @@ export class CustomerNotePage {
   protected readonly tone = computed(() => {
     const n = this.note();
     return n ? (CUSTOMER_NOTE_TONE[n.status] ?? 'neutral') : 'neutral';
+  });
+  protected readonly header = computed(() => {
+    const n = this.note();
+    if (!n) return { title: this.t('customerNote.pageTitleLoading'), subtitle: null };
+    return {
+      title: this.t('customerNote.pageTitle', { kind: this.label(`customerNoteKind.${n.kind}`, n.kind), number: n.number }),
+      subtitle: n.customer.legalName
+    };
   });
   protected readonly offers = computed(() =>
     customerNoteOffers(this.note() ?? { status: 'RETIRADA', round: { requestedBy: { id: '' } } }, {
@@ -357,7 +374,11 @@ export class CustomerNotePage {
       { label: this.t('customerNote.date'), value: formatDate(n.noteDate) },
       { label: this.t('customerNote.amount'), value: `Q ${formatMoney(n.amount)}` },
       { label: this.t('customerNote.branch'), value: `${n.branch.code} ${n.branch.name}` },
-      { label: this.t('customerNote.counterAccount'), value: `${n.counterAccount.code} ${n.counterAccount.name}`, mono: true },
+      {
+        label: this.t(n.kind === 'CARGO' ? 'customerNote.counterAccountCargo' : 'customerNote.counterAccountAbono'),
+        value: `${n.counterAccount.code} ${n.counterAccount.name}`,
+        mono: true
+      },
       ...(n.receivableAccount
         ? [
             {
@@ -413,10 +434,6 @@ export class CustomerNotePage {
 
   protected money(cents: number): string {
     return formatMoney(cents);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/ventas/notas-de-cargo-y-abono']);
   }
 
   protected async reload(): Promise<void> {

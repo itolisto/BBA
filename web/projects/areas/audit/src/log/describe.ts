@@ -280,3 +280,65 @@ export function recordText(entityType: string, summary: Record<string, unknown>)
 export function severityTone(severity: string): StatusTone {
   return severity === 'CRITICAL' ? 'danger' : severity === 'WARNING' ? 'warning' : 'neutral';
 }
+
+/** The page of each kind of record an event may name, by the route prefix its list uses; a kind not listed has no page to open. */
+const RECORD_PAGES: Readonly<Record<string, string>> = {
+  journal_entry: '/contabilidad/partidas',
+  sale: '/ventas',
+  receipt: '/ventas/cobros',
+  sale_note: '/ventas/notas-de-credito-y-debito',
+  customer_note: '/ventas/notas-de-cargo-y-abono',
+  supplier_invoice: '/compras/facturas',
+  supplier_payment: '/compras/pagos',
+  purchase_order: '/compras/ordenes',
+  supplier: '/socios/proveedores',
+  customer: '/socios/clientes',
+  employee: '/socios/empleados',
+  fixed_asset: '/activos-fijos/maestro',
+  stock_adjustment: '/inventario/ajustes',
+  product: '/inventario/articulos',
+  budget_version: '/reportes/presupuestos',
+  budget_segment: '/reportes/segmentos-presupuestarios',
+  payroll_run: '/nomina/planillas',
+  bank_account: '/tesoreria/cuentas-bancarias'
+};
+
+/** The router commands that open the record an event names (AUD-03), or null when this app has no page for its kind. */
+export function recordRoute(entityType: string, entityId: string): string[] | null {
+  const prefix = RECORD_PAGES[entityType];
+  return prefix ? [prefix, entityId] : null;
+}
+
+/** The kinds of record whose history the log keeps nothing for: a sign-in's record is its session, the log's own is the export. */
+const NO_HISTORY = ['auth_session', 'audit_log'];
+
+/** True when "Ver historial del registro" leads somewhere: the record has an id and is a kind whose events accumulate. */
+export function hasHistory(entityType: string, entityId: string | null | undefined): boolean {
+  return !!entityId && !NO_HISTORY.includes(entityType);
+}
+
+/**
+ * The browser and system of a user-agent string, "Chrome 159 · macOS" (GAP-AUD-02); null when it names neither. The full string is
+ * what the auditor may still want to read, so the dialog keeps it behind "Ver detalle técnico".
+ */
+export function summariseAgent(agent: string | null | undefined): string | null {
+  if (!agent) return null;
+  const browsers: [string, RegExp][] = [
+    ['Edge', /Edg\/(\d+)/],
+    ['Opera', /OPR\/(\d+)/],
+    ['Firefox', /Firefox\/(\d+)/],
+    ['Chrome', /Chrome\/(\d+)/],
+    ['Safari', /Version\/(\d+)[\d.]* .*Safari/]
+  ];
+  const systems: [string, RegExp][] = [
+    ['Android', /Android/],
+    ['iOS', /iPhone|iPad|iPod/],
+    ['Windows', /Windows/],
+    ['macOS', /Mac OS X|Macintosh/],
+    ['Linux', /Linux/]
+  ];
+  const browser = browsers.map(([name, pattern]) => ({ name, match: pattern.exec(agent) })).find((candidate) => candidate.match);
+  const system = systems.find(([, pattern]) => pattern.test(agent))?.[0] ?? null;
+  const left = browser ? `${browser.name} ${browser.match![1]}` : null;
+  return left && system ? `${left} · ${system}` : (left ?? system);
+}

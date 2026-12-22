@@ -6,6 +6,13 @@
   </div>
 </bba-page-header>
 
+@if (payrollView()) {
+  <bba-banner tone="info" data-testid="payroll-view">
+    {{ 'ledger.register.payrollOnly' | translate }}
+    <bba-button action variant="text" icon="close" [label]="'ledger.register.clearPayroll' | translate" (clicked)="search('')" />
+  </bba-banner>
+}
+
 <div class="filters" role="search">
   <bba-date-input class="date" [label]="'ledger.register.from' | translate" [control]="from" name="desde" />
   <bba-date-input class="date" [label]="'ledger.register.to' | translate" [control]="to" name="hasta" />
@@ -70,6 +77,10 @@
         <thead>
           <tr>
             <th bba-sort-header="number" [label]="'ledger.register.number' | translate"></th>
+            <th scope="col" class="hide-xs">
+              {{ 'ledger.register.kind' | translate }}
+              <bba-info-tip text="ledger.register.tips.prefix" [topic]="'ledger.register.kind' | translate" />
+            </th>
             <th bba-sort-header="date" [label]="'ledger.register.date' | translate"></th>
             <th scope="col" class="hide-xs">{{ 'ledger.register.concept' | translate }}</th>
             <th scope="col">{{ 'ledger.register.status' | translate }}</th>
@@ -81,19 +92,25 @@
           @for (entry of $any(load()).items; track entry.id) {
             <tr [attr.data-number]="entry.number">
               <th scope="row" class="cell-nowrap">
-                <button type="button" class="row-link mono" (click)="open(entry.id)">{{ entry.number }}</button>
+                <a class="link mono" [routerLink]="['/contabilidad/partidas', entry.id]" [state]="origin.from()">{{ entry.number }}</a>
               </th>
+              <td class="hide-xs cell-nowrap" data-testid="entry-kind">{{ kindOf(entry.number) }}</td>
               <td class="cell-nowrap">{{ formatDate(entry.date) }}</td>
-              <td class="hide-xs concept">{{ entry.concept || '—' }}</td>
+              <td class="hide-xs concept">
+                @if (entry.concept) {
+                  {{ entry.concept }}
+                } @else if (entry.origin === 'REVERSAL') {
+                  {{ 'ledger.register.reversalOf' | translate: { number: entry.reference } }}
+                } @else {
+                  —
+                }
+              </td>
               <td>
                 <div class="status">
                   <bba-status-tag
                     [tone]="entry.status === 'POSTED' ? 'success' : 'neutral'"
                     [label]="'ledger.entryStatus.' + entry.status | translate"
                   />
-                  @if (entry.origin === 'REVERSAL') {
-                    <bba-status-tag tone="info" [label]="'ledger.detail.reversalOf' | translate: { number: entry.reference }" />
-                  }
                   @if (entry.origin === 'TREASURY') {
                     <span class="origin text-secondary" data-testid="entry-origin">{{
                       'ledger.entryOrigin.' + entry.origin | translate

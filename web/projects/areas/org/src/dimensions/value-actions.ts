@@ -54,7 +54,7 @@ export class ValueActions {
       const confirmed = await firstValueFrom(
         this.confirm.confirm({
           title: 'org.dim.deactivateConfirm.title',
-          message: 'org.dim.deactivateConfirm.message',
+          message: `org.dim.deactivateConfirm.messages.${config.key}`,
           params,
           tone: 'warn',
           confirmLabel: 'org.dim.deactivateConfirm.confirm',
