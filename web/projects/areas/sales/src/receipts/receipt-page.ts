@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { ReceiptResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -13,6 +13,7 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -58,6 +59,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   imports: [
     RouterLink,
     PageHeaderComponent,
+    ReasonComponent,
     ButtonComponent,
     CardComponent,
     KeyValueComponent,
@@ -69,17 +71,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'navy-workspace' },
   template: `
     @switch (load().state) {
       @case ('loading') {
         <bba-spinner [label]="'sales.receiptPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'sales.receipts.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'sales.receiptPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'sales.receipts.title' | translate" [back]="backTarget" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
@@ -87,12 +86,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           <bba-page-header
             [title]="r.number"
             [subtitle]="'sales.receiptPage.subtitle' | translate: { customer: r.customer.legalName, date: date(r.receiptDate) }"
+            [back]="backTarget"
           >
             <div meta>
               <bba-status-tag data-testid="receipt-status" [tone]="tone()" [label]="label('receiptStatus.' + r.status, r.status)" />
             </div>
             <div actions class="header-actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'sales.receiptPage.back' | translate" (clicked)="back()" />
               @if (returnOffered(r)) {
                 <bba-button
                   variant="outlined"
@@ -136,14 +135,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </div>
           </bba-page-header>
           @if (canVoid && r.status === 'DEVUELTO' && r.return && returnVoidBarred()) {
-            <p class="text-secondary text-caption barred" data-testid="void-return-barred">
-              {{ 'sales.receiptPage.returnVoidBarred' | translate }}
-            </p>
+            <div class="barred" data-testid="void-return-barred">
+              <bba-reason text="sales.receiptPage.returnVoidBarred" />
+            </div>
           }
           @if (canVoid && r.status === 'DEVUELTO') {
-            <p class="text-secondary text-caption barred" data-testid="void-barred">{{ 'sales.receiptPage.voidReturned' | translate }}</p>
+            <div class="barred" data-testid="void-barred"><bba-reason text="sales.receiptPage.voidReturned" /></div>
           } @else if (canVoid && r.status === 'CONTABILIZADO' && recordedByMe()) {
-            <p class="text-secondary text-caption barred" data-testid="void-barred">{{ 'sales.receiptPage.voidBarred' | translate }}</p>
+            <div class="barred" data-testid="void-barred"><bba-reason text="sales.receiptPage.voidBarred" /></div>
           }
 
           @if (advice(); as advised) {
@@ -176,10 +175,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }}
               <span class="banner-extra">{{ returnReconciliation(live.reconciliation) }}</span>
               @if (canBlock) {
-                <a action class="link" data-testid="block-customer" [routerLink]="['/socios/clientes', r.customer.id]">{{
-                  (customerStopped() ? 'sales.receiptPage.customerStopped' : 'sales.receiptPage.blockCustomer')
-                    | translate: { status: customerStopped() ? label('customerStatusLower.' + r.customer.status, r.customer.status) : '' }
-                }}</a>
+                <a
+                  action
+                  class="link"
+                  data-testid="block-customer"
+                  [routerLink]="['/socios/clientes', r.customer.id]"
+                  [state]="origin.from()"
+                  >{{
+                    (customerStopped() ? 'sales.receiptPage.customerStopped' : 'sales.receiptPage.blockCustomer')
+                      | translate: { status: customerStopped() ? label('customerStatusLower.' + r.customer.status, r.customer.status) : '' }
+                  }}</a
+                >
               }
             </bba-banner>
           }
@@ -188,14 +194,22 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-card [heading]="'sales.receiptPage.data' | translate">
               <bba-key-value data-testid="receipt-data" [items]="data()" />
               @if (canCustomers) {
-                <a class="link customer-link" data-testid="customer-link" [routerLink]="['/socios/clientes', r.customer.id]">{{
-                  'sales.receiptPage.openCustomer' | translate: { code: r.customer.code }
-                }}</a>
+                <a
+                  class="link customer-link"
+                  data-testid="customer-link"
+                  [routerLink]="['/socios/clientes', r.customer.id]"
+                  [state]="origin.from()"
+                  >{{ 'sales.receiptPage.openCustomer' | translate: { code: r.customer.code } }}</a
+                >
               }
               @if (r.cashSession && canSession()) {
-                <a class="link customer-link" data-testid="session-link" [routerLink]="['/ventas/caja', r.cashSession.id]">{{
-                  'sales.receiptPage.openSession' | translate: { number: r.cashSession.number }
-                }}</a>
+                <a
+                  class="link customer-link"
+                  data-testid="session-link"
+                  [routerLink]="['/ventas/caja', r.cashSession.id]"
+                  [state]="origin.from()"
+                  >{{ 'sales.receiptPage.openSession' | translate: { number: r.cashSession.number } }}</a
+                >
               }
             </bba-card>
             <bba-card [heading]="'sales.receiptPage.accounting' | translate">
@@ -204,9 +218,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt class="text-caption">{{ 'sales.receipt.entry' | translate }}</dt>
                   <dd>
                     @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', r.entry.id]">{{
-                        r.entry.number
-                      }}</a>
+                      <a
+                        class="mono link"
+                        data-testid="entry-link"
+                        [routerLink]="['/contabilidad/partidas', r.entry.id]"
+                        [state]="origin.from()"
+                        >{{ r.entry.number }}</a
+                      >
                     } @else {
                       <span class="mono" data-testid="entry-number">{{ r.entry.number }}</span>
                     }
@@ -218,9 +236,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'sales.receipt.reversal' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                          reversal.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="reversal-link"
+                          [routerLink]="['/contabilidad/partidas', reversal.id]"
+                          [state]="origin.from()"
+                          >{{ reversal.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
                       }
@@ -258,9 +280,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <tr [attr.data-line]="application.lineNo" [attr.data-sale]="application.sale.number">
                     <th scope="row" class="invoice">
                       @if (canSales) {
-                        <a class="mono link" data-testid="sale-link" [routerLink]="['/ventas', application.sale.id]">{{
-                          application.sale.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="sale-link"
+                          [routerLink]="['/ventas', application.sale.id]"
+                          [state]="origin.from()"
+                          >{{ application.sale.number }}</a
+                        >
                       } @else {
                         <span class="mono">{{ application.sale.number }}</span>
                       }
@@ -330,9 +356,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <td class="cell-nowrap hide-xs">
                         <span class="entries">
                           @if (canJournal) {
-                            <a class="mono link" data-testid="return-entry" [routerLink]="['/contabilidad/partidas', item.entry.id]">{{
-                              item.entry.number
-                            }}</a>
+                            <a
+                              class="mono link"
+                              data-testid="return-entry"
+                              [routerLink]="['/contabilidad/partidas', item.entry.id]"
+                              [state]="origin.from()"
+                              >{{ item.entry.number }}</a
+                            >
                           } @else {
                             <span class="mono" data-testid="return-entry">{{ item.entry.number }}</span>
                           }
@@ -361,10 +391,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           <span class="caption text-secondary">{{ returnReconciliation(item.reconciliation) }}</span>
                         }
                         @if (canBank && item.statementLine; as line) {
-                          <a class="link caption" data-testid="return-line" [routerLink]="['/tesoreria/conciliacion', line.statementId]">{{
-                            'sales.receiptPage.returnLine'
-                              | translate: { month: ('ui.monthsShort.' + line.month | translate), year: line.year }
-                          }}</a>
+                          <a
+                            class="link caption"
+                            data-testid="return-line"
+                            [routerLink]="['/tesoreria/conciliacion', line.statementId]"
+                            [state]="origin.from()"
+                            >{{
+                              'sales.receiptPage.returnLine'
+                                | translate: { month: ('ui.monthsShort.' + line.month | translate), year: line.year }
+                            }}</a
+                          >
                         }
                         <!-- On a phone the entry goes under the detail. -->
                         <span class="caption text-secondary mono show-xs"
@@ -418,10 +454,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .withheld {
       display: block;
       white-space: normal;
-    }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
     }
     .customer-link {
       display: inline-block;
@@ -477,6 +509,12 @@ export class ReceiptPage {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page that opened this receipt (the list, a customer's statement, a sale), else to the receipts. Read once. */
+  protected readonly backTarget = this.origin.back({
+    url: '/ventas/cobros',
+    label: this.translate.instant('sales.receipts.title') as string
+  });
 
   protected readonly canVoid = this.session.can('receipt.void');
   protected readonly canJournal = this.session.can('journal.read');
@@ -570,11 +608,13 @@ export class ReceiptPage {
   /** "Cargar comisión al cliente": the dialog requests the cargo; its page opens when it is requested. */
   protected async openFee(r: ReceiptResponse): Promise<void> {
     const saved = await firstValueFrom(
-      this.dialog.open<FeeDialog, FeeDialogData, FeeDialogResult>(FeeDialog, { ...dialogSize('md'), data: { receipt: r } }).afterClosed()
+      this.dialog
+        .open<FeeDialog, FeeDialogData, FeeDialogResult>(FeeDialog, { ...dialogSize('md', { look: 'navy' }), data: { receipt: r } })
+        .afterClosed()
     );
     if (!saved) return;
     this.toast.success('sales.fee.done', { number: saved.number });
-    void this.router.navigate(['/ventas/notas-de-cargo-y-abono', saved.id]);
+    void this.router.navigate(['/ventas/notas-de-cargo-y-abono', saved.id], { state: this.origin.from() });
   }
 
   protected returnTone(status: ReturnStatus) {
@@ -593,7 +633,10 @@ export class ReceiptPage {
     this.advice.set(null);
     const result = await firstValueFrom(
       this.dialog
-        .open<ReturnDialog, ReturnDialogData, ReturnDialogResult>(ReturnDialog, { ...dialogSize('md'), data: { mode, receipt: r } })
+        .open<ReturnDialog, ReturnDialogData, ReturnDialogResult>(ReturnDialog, {
+          ...dialogSize('md', { look: 'navy' }),
+          data: { mode, receipt: r }
+        })
         .afterClosed()
     );
     if (!result) return;
@@ -626,10 +669,6 @@ export class ReceiptPage {
 
   protected money(cents: number): string {
     return formatMoney(cents);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/ventas/cobros']);
   }
 
   protected async reload(): Promise<void> {

@@ -44,22 +44,22 @@
   // Fixed columns: the inputs share the width instead of pushing the table wider than the page. The minimum fits the content
   // column beside the navigation at 1280 px; narrower screens scroll the table inside its frame.
   table-layout: fixed;
-  min-width: 62rem;
+  min-width: 48rem;
 }
 .lines .col-no {
   width: 2.5rem;
 }
 .lines .col-item {
-  width: 26%;
+  width: 32%;
 }
 .lines .col-quantity {
-  width: 10%;
+  width: 11%;
 }
 .lines .col-price {
-  width: 14%;
+  width: 17%;
 }
 .lines .col-figure {
-  width: 9%;
+  width: 12%;
 }
 // The long headers ("Precio unitario (IVA incluido)") wrap inside their column instead of running into the next one.
 .lines thead th {
@@ -158,10 +158,6 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
-}
-.link {
-  color: var(--text-primary);
-  font-weight: var(--font-weight-semibold);
 }
 .submit {
   display: flex;

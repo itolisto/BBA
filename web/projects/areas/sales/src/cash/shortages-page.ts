@@ -2,16 +2,18 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { CashShortageBalanceResponse, CashShortageRepaymentResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  BannerComponent,
   ButtonComponent,
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   SwitchComponent,
@@ -24,6 +26,7 @@ import {
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { REPAYMENT_REASON_LENGTH, REPAYMENT_TONE, repayableCashiers, repaymentVoidBar } from '../repayment-rules';
+import { myOpenSessions } from './cash-choices';
 import { RepaymentDialog, type RepaymentDialogData } from './repayment-dialog';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: T[] };
@@ -42,10 +45,12 @@ const PAGE_SIZE = 50;
   selector: 'bba-shortages-page',
   imports: [
     RouterLink,
+    BannerComponent,
     ButtonComponent,
     EmptyStateComponent,
     ErrorStateComponent,
     PageHeaderComponent,
+    ReasonComponent,
     SpinnerComponent,
     StatusTagComponent,
     SwitchComponent,
@@ -57,17 +62,30 @@ const PAGE_SIZE = 50;
     <bba-page-header [title]="'sales.shortages.title' | translate" [subtitle]="'sales.shortages.intro' | translate">
       @if (canSupervise) {
         <div actions>
+          <bba-reason data-testid="record-block" [text]="recordBlock()" />
           <bba-button
             variant="filled"
             icon="payments"
             data-testid="new-repayment"
             [label]="'sales.shortages.record.open' | translate"
-            [disabled]="repayable().length === 0"
+            [disabled]="recordBlock() !== null"
             (clicked)="record(null)"
           />
         </div>
       }
     </bba-page-header>
+
+    @if (noSession()) {
+      <div class="no-session" data-testid="shortages-no-session">
+        <bba-banner tone="warning">{{ 'sales.shortages.record.noSession' | translate }}</bba-banner>
+        <bba-button
+          variant="outlined"
+          icon="point_of_sale"
+          [label]="'sales.shortages.record.goToDesk' | translate"
+          (clicked)="goToDesk()"
+        />
+      </div>
+    }
 
     <section class="section" aria-labelledby="balances-title">
       <div class="section-head">
@@ -108,6 +126,7 @@ const PAGE_SIZE = 50;
                         class="link"
                         [routerLink]="['/ventas/caja/sesiones']"
                         [queryParams]="{ cargo: 'CASHIER', cajero: row.cashier.id }"
+                        [state]="origin.from()"
                         >{{ row.cashier.name ?? '—' }}</a
                       >
                     </th>
@@ -124,6 +143,7 @@ const PAGE_SIZE = 50;
                             icon="payments"
                             data-testid="repay-cashier"
                             [label]="'sales.shortages.record.short' | translate"
+                            [disabled]="noSession()"
                             (clicked)="record(row.cashier.id)"
                           />
                         }
@@ -133,6 +153,7 @@ const PAGE_SIZE = 50;
                 }
               </tbody>
             </bba-table>
+            <p class="text-secondary note" data-testid="balances-note">{{ 'sales.shortages.balancesNote' | translate }}</p>
           }
         }
       }
@@ -151,7 +172,7 @@ const PAGE_SIZE = 50;
           @if (repaymentItems().length === 0) {
             <bba-empty-state icon="receipt_long" data-testid="repayments-empty" [title]="'sales.shortages.repaymentsEmpty' | translate" />
           } @else {
-            <bba-table data-testid="shortage-repayments" [label]="'sales.shortages.repayments' | translate">
+            <bba-table data-testid="shortage-repayments" [stickyFirstColumn]="true" [label]="'sales.shortages.repayments' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'sales.shortages.number' | translate }}</th>
@@ -175,7 +196,9 @@ const PAGE_SIZE = 50;
                     <td class="cell-nowrap">{{ date(repayment.repaymentDate) }}</td>
                     <td>{{ repayment.cashier.name ?? '—' }}</td>
                     <td class="hide-sm">
-                      <a class="mono link" [routerLink]="['/ventas/caja', repayment.session.id]">{{ repayment.session.number }}</a>
+                      <a class="mono link" [routerLink]="['/ventas/caja', repayment.session.id]" [state]="origin.from()">{{
+                        repayment.session.number
+                      }}</a>
                     </td>
                     <td class="num">Q {{ money(repayment.amount) }}</td>
                     <td>
@@ -205,9 +228,13 @@ const PAGE_SIZE = 50;
                             data-testid="void-repayment"
                             [label]="'sales.shortages.void.open' | translate"
                             [disabled]="voidBar(repayment) !== null"
-                            [attr.title]="voidBar(repayment) ? ('sales.shortages.void.bar.' + voidBar(repayment) | translate) : null"
                             (clicked)="voidRepayment(repayment)"
                           />
+                          @if (voidBar(repayment); as bar) {
+                            <span class="caption text-secondary" data-testid="void-repayment-barred">{{
+                              'sales.shortages.void.bar.' + bar | translate
+                            }}</span>
+                          }
                         }
                       </td>
                     }
@@ -259,12 +286,17 @@ const PAGE_SIZE = 50;
       display: block;
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .actions {
       text-align: end;
+    }
+    .no-session {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-3);
+    }
+    .no-session bba-banner {
+      flex: 1 1 20rem;
     }
     .hide-sm {
       @include bp.down(sm) {
@@ -280,6 +312,8 @@ export class ShortagesPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly store = inject(SessionStore);
+  private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   protected readonly canSupervise = this.store.can('cash.read') && this.store.can('cash.operate');
   protected readonly canJournal = this.store.can('journal.read');
   protected readonly me = computed(() => this.store.me()?.user.id ?? null);
@@ -295,11 +329,36 @@ export class ShortagesPage implements OnInit {
   protected readonly hasMore = signal(false);
   /** The cashiers a repayment may be recorded for now: those who owe, never the reader. */
   protected readonly repayable = computed(() => repayableCashiers(this.balanceItems(), this.me()));
+  /** SALES-07: a repayment is received into the recorder's own open session; `null` until the page knows. */
+  private readonly ownSessions = signal<number | null>(null);
+  protected readonly noSession = computed(() => this.canSupervise && this.ownSessions() === 0);
+  /** The reason "Registrar reintegro" is unavailable, said beside it (UX-1). */
+  protected readonly recordBlock = computed(() =>
+    this.noSession()
+      ? 'sales.shortages.record.blockNoSession'
+      : this.balances().state === 'ready' && this.repayable().length === 0
+        ? 'sales.shortages.record.blockNobody'
+        : null
+  );
 
   ngOnInit(): void {
     this.owing.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadBalances());
     void this.loadBalances();
     void this.loadRepayments();
+    if (this.canSupervise) void this.loadOwnSessions();
+  }
+
+  private async loadOwnSessions(): Promise<void> {
+    try {
+      this.ownSessions.set((await myOpenSessions(this.api)).length);
+    } catch {
+      // Unknown: the buttons stay offered and the dialog says what is missing.
+      this.ownSessions.set(null);
+    }
+  }
+
+  protected goToDesk(): void {
+    void this.router.navigate(['/ventas/caja']);
   }
 
   protected date(iso: string): string {

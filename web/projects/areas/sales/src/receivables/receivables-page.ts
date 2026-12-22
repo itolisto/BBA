@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
+import { MatIcon } from '@angular/material/icon';
+import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { Router, RouterLink } from '@angular/router';
 import type { ReceivablesResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -16,6 +18,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   KpiTileComponent,
   PrintHeaderComponent,
   SortHeaderComponent,
@@ -65,6 +68,11 @@ const PRINT_MAX_ROWS = 5000;
   selector: 'bba-receivables-page',
   imports: [
     RouterLink,
+    MatIcon,
+    MatMenu,
+    MatMenuContent,
+    MatMenuItem,
+    MatMenuTrigger,
     PrintHeaderComponent,
     ButtonComponent,
     CardComponent,
@@ -72,6 +80,7 @@ const PRINT_MAX_ROWS = 5000;
     FiltersBarComponent,
     ComboboxComponent,
     DateInputComponent,
+    InfoTipComponent,
     KpiTileComponent,
     TableComponent,
     SortHeaderComponent,
@@ -81,6 +90,7 @@ const PRINT_MAX_ROWS = 5000;
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'navy-workspace' },
   template: `
     <bba-print-header
       [title]="'sales.receivables.title' | translate"
@@ -137,14 +147,9 @@ const PRINT_MAX_ROWS = 5000;
               [label]="'sales.receivables.total' | translate"
               [value]="'Q ' + money(a.totals.total)"
               [caption]="'sales.receivables.saleCount' | translate: { count: count(a.totals.saleCount) }"
-            />
-            @for (bucket of buckets; track bucket) {
-              <bba-kpi-tile
-                [attr.data-testid]="'tile-' + bucket"
-                [label]="'sales.receivables.bucket.' + bucket | translate"
-                [value]="'Q ' + money(a.totals[bucket])"
-              />
-            }
+            >
+              <bba-info-tip text="sales.receivables.tip.total" [topic]="'sales.receivables.total' | translate" />
+            </bba-kpi-tile>
           </div>
 
           @if (a.items.length === 0 && page() === 1) {
@@ -171,6 +176,7 @@ const PRINT_MAX_ROWS = 5000;
             <bba-table
               data-testid="receivables"
               [label]="'sales.receivables.title' | translate"
+              [stickyFirstColumn]="true"
               [sort]="sort()"
               [paged]="!whole()"
               [page]="page()"
@@ -180,12 +186,20 @@ const PRINT_MAX_ROWS = 5000;
             >
               <thead>
                 <tr>
-                  <th bba-sort-header="name" [label]="'sales.receivables.customer' | translate"></th>
+                  <th class="customer-col" bba-sort-header="name" [label]="'sales.receivables.customer' | translate"></th>
                   <th scope="col" class="hide-xs">{{ 'sales.receivables.nit' | translate }}</th>
                   <th scope="col" class="num hide-xs">{{ 'sales.receivables.invoices' | translate }}</th>
                   <th class="num" bba-sort-header="total" [label]="'sales.receivables.balance' | translate"></th>
                   @for (bucket of buckets; track bucket) {
-                    <th scope="col" class="num">{{ 'sales.receivables.column.' + bucket | translate }}</th>
+                    <th scope="col" class="num">
+                      {{ 'sales.receivables.column.' + bucket | translate }}
+                      @if (bucket === 'current' || bucket === 'due1To30') {
+                        <bba-info-tip
+                          [text]="'sales.receivables.tip.' + bucket"
+                          [topic]="'sales.receivables.bucket.' + bucket | translate"
+                        />
+                      }
+                    </th>
                   }
                   @if (canCollect || canCustomers || canStatement) {
                     <th scope="col" class="actions no-print">
@@ -203,6 +217,7 @@ const PRINT_MAX_ROWS = 5000;
                         data-testid="customer-sales-link"
                         [routerLink]="['/ventas']"
                         [queryParams]="{ cliente: row.customer.id, saldo: 'si' }"
+                        [state]="origin.from()"
                         [attr.aria-label]="'sales.receivables.openSales' | translate: { customer: row.customer.legalName }"
                         >{{ row.customer.legalName }}</a
                       >
@@ -224,25 +239,6 @@ const PRINT_MAX_ROWS = 5000;
                     @if (canCollect || canCustomers || canStatement) {
                       <td class="actions no-print">
                         <div class="row-actions">
-                          @if (canStatement) {
-                            <a
-                              class="link"
-                              data-testid="statement-link"
-                              [routerLink]="['/ventas/estado-de-cuenta']"
-                              [queryParams]="{ cliente: row.customer.id, hasta: asOfFilter() }"
-                              [attr.aria-label]="'sales.statement.linkOf' | translate: { customer: row.customer.legalName }"
-                              >{{ 'sales.statement.link' | translate }}</a
-                            >
-                          }
-                          @if (canCustomers) {
-                            <a
-                              class="link"
-                              data-testid="customer-link"
-                              [routerLink]="['/socios/clientes', row.customer.id]"
-                              [attr.aria-label]="'sales.receivables.openCustomerOf' | translate: { customer: row.customer.legalName }"
-                              >{{ 'sales.receivables.openCustomer' | translate }}</a
-                            >
-                          }
                           @if (canCollect) {
                             <bba-button
                               variant="text"
@@ -252,6 +248,18 @@ const PRINT_MAX_ROWS = 5000;
                               [ariaLabel]="'sales.receivables.collectOf' | translate: { customer: row.customer.legalName }"
                               (clicked)="collect(row.customer.id)"
                             />
+                          }
+                          @if (canCustomers || canStatement) {
+                            <!-- prettier-ignore -->
+                            <button
+                              type="button"
+                              data-testid="row-menu"
+                              mat-icon-button [matMenuTriggerFor]="rowMenu"
+                              [matMenuTriggerData]="{ row }"
+                              [attr.aria-label]="'sales.receivables.rowActions' | translate: { customer: row.customer.legalName }"
+                            >
+                              <mat-icon aria-hidden="true">expand_more</mat-icon>
+                            </button>
                           }
                         </div>
                       </td>
@@ -274,6 +282,28 @@ const PRINT_MAX_ROWS = 5000;
                 </tr>
               </tfoot>
             </bba-table>
+            <mat-menu #rowMenu="matMenu">
+              <ng-template matMenuContent let-row="row">
+                @if (canStatement) {
+                  <a
+                    mat-menu-item
+                    data-testid="statement-link"
+                    [routerLink]="['/ventas/estado-de-cuenta']"
+                    [queryParams]="{ cliente: row.customer.id, hasta: asOfFilter() }"
+                    [state]="origin.from()"
+                  >
+                    <mat-icon aria-hidden="true">receipt_long</mat-icon>
+                    <span>{{ 'sales.statement.link' | translate }}</span>
+                  </a>
+                }
+                @if (canCustomers) {
+                  <a mat-menu-item data-testid="customer-link" [routerLink]="['/socios/clientes', row.customer.id]" [state]="origin.from()">
+                    <mat-icon aria-hidden="true">badge</mat-icon>
+                    <span>{{ 'sales.receivables.openCustomer' | translate }}</span>
+                  </a>
+                }
+              </ng-template>
+            </mat-menu>
           }
         }
       }
@@ -297,19 +327,15 @@ const PRINT_MAX_ROWS = 5000;
     }
     .tiles {
       display: grid;
-      /* Three tiles a row beside the menu, all six from xl, one a row on a phone, so the figure keeps to one line. */
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: var(--space-3);
-      @include bp.up(xl) {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-      }
+      /* One total tile: the chart below already shows the buckets. */
+      grid-template-columns: minmax(0, 22rem);
       @include bp.down(xs) {
         grid-template-columns: minmax(0, 1fr);
       }
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
+    .customer-col,
+    th[scope='row'] {
+      min-width: 14rem;
     }
     th[scope='row'] {
       font-weight: var(--font-weight-regular);
@@ -357,6 +383,7 @@ export class ReceivablesPage implements OnInit {
   private readonly session = inject(SessionStore);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly today = todayInGuatemala();
   protected readonly firstDate = '2026-01-01';
@@ -475,7 +502,7 @@ export class ReceivablesPage implements OnInit {
   }
 
   protected collect(customer: string): void {
-    void this.router.navigate(['/ventas/cobros/nuevo'], { queryParams: { cliente: customer } });
+    void this.router.navigate(['/ventas/cobros/nuevo'], { queryParams: { cliente: customer }, state: this.origin.from() });
   }
 
   protected goToPage(page: number): void {

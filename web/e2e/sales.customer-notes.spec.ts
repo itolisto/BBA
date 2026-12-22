@@ -122,7 +122,7 @@ test.describe('UC-SAL-029 Request a customer note', () => {
 
       await pick(page, page.getByTestId('note-customer'), 'Cliente', CREDIT_CUSTOMER.slice(0, 20));
       await page.getByTestId('note-amount').locator('input').fill('250.00');
-      await pick(page, page.getByTestId('note-account'), 'Cuenta que se acredita', COUNTER_ACCOUNT);
+      await pick(page, page.getByTestId('note-account'), 'Cuenta contrapartida', COUNTER_ACCOUNT);
       await page.getByTestId('note-branch').locator('mat-form-field').click();
       await page.getByRole('option', { name: new RegExp(`^${BRANCH}`) }).click();
       await page.getByTestId('note-reason').getByRole('textbox').fill('Gastos de cobranza de la prueba e2e');

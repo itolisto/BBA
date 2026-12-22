@@ -206,7 +206,7 @@ test('TC-SAL-056-02 the emitter cannot apply the payment', async ({ browser }) =
     await openBatchTab(admin);
     await expect(admin.getByTestId('batch-status')).toHaveText('Emitida');
     await expect(admin.getByTestId('apply-payment').getByRole('button')).toBeDisabled();
-    await expect(admin.getByTestId('apply-barred')).toHaveText('Quien emitió la planilla no puede aplicarla');
+    await expect(admin.getByTestId('apply-barred')).toContainText('Quien emitió la planilla no puede aplicarla');
   } finally {
     await admin.context().close();
   }

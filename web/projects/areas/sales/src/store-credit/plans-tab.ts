@@ -4,13 +4,14 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { StoreCreditPlanItem, StoreCreditPlansResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   KpiTileComponent,
   type SelectOption,
   SelectComponent,
@@ -58,6 +59,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     EmptyStateComponent,
     ErrorStateComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     KpiTileComponent,
     SelectComponent,
     SortHeaderComponent,
@@ -148,8 +150,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
             <bba-table
               data-testid="plans-table"
               [label]="'sales.storeCredit.tabs.planes' | translate"
+              [stickyFirstColumn]="true"
               [sort]="sort()"
-              [paged]="true"
+              [paged]="page() > 1 || data.page.hasNext"
               [page]="page()"
               [hasNext]="data.page.hasNext"
               (sortChange)="sortBy($event)"
@@ -157,16 +160,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
             >
               <thead>
                 <tr>
-                  <th bba-sort-header="customer" [label]="'sales.storeCredit.plans.cols.customer' | translate"></th>
+                  <th class="customer-col" bba-sort-header="customer" [label]="'sales.storeCredit.plans.cols.customer' | translate"></th>
                   <th scope="col">{{ 'sales.storeCredit.plans.cols.sale' | translate }}</th>
-                  <th bba-sort-header="saleDate" class="hide-sm" [label]="'sales.storeCredit.plans.cols.date' | translate"></th>
                   <th scope="col" class="num">{{ 'sales.storeCredit.plans.cols.groceries' | translate }}</th>
                   <th scope="col" class="num">{{ 'sales.storeCredit.plans.cols.souvenirs' | translate }}</th>
-                  <th scope="col" class="num hide-sm">{{ 'sales.storeCredit.plans.cols.other' | translate }}</th>
-                  <th scope="col" class="hide-sm">{{ 'sales.storeCredit.plans.cols.turn' | translate }}</th>
-                  <th scope="col" class="num hide-sm">{{ 'sales.storeCredit.plans.cols.instalments' | translate }}</th>
-                  <th scope="col" class="hide-xs">{{ 'sales.storeCredit.plans.cols.firstMonth' | translate }}</th>
-                  <th scope="col" class="hide-sm">{{ 'sales.storeCredit.plans.cols.matrix' | translate }}</th>
                   <th scope="col">{{ 'sales.storeCredit.plans.cols.state' | translate }}</th>
                   <th scope="col">
                     <span class="sr-only">{{ 'sales.storeCredit.plans.cols.schedule' | translate }}</span>
@@ -189,31 +186,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
                     </th>
                     <td class="mono cell-nowrap">
                       @if (canOpenSale) {
-                        <a class="link" [routerLink]="['/ventas', plan.sale.id]">{{ plan.sale.number }}</a>
+                        <a class="link" [routerLink]="['/ventas', plan.sale.id]" [state]="origin.from()">{{ plan.sale.number }}</a>
                       } @else {
                         {{ plan.sale.number }}
                       }
                     </td>
-                    <td class="cell-nowrap hide-sm">{{ date(plan.sale.saleDate) }}</td>
-                    <td class="num" data-testid="plan-groceries">{{ money(plan.groceries) }}</td>
-                    <td class="num" data-testid="plan-souvenirs">{{ money(plan.souvenirs) }}</td>
-                    <td class="num hide-sm">{{ money(plan.other) }}</td>
-                    <td class="hide-sm cell-nowrap">
-                      @if (plan.turn; as turn) {
-                        {{ 'sales.storeCredit.plans.turnOf' | translate: { turn: turn } }}
-                      } @else {
-                        —
-                      }
-                    </td>
-                    <td class="num hide-sm">{{ plan.instalments ?? '—' }}</td>
-                    <td class="cell-nowrap hide-xs">{{ monthShown(plan.firstMonth) }}</td>
-                    <td class="cell-nowrap hide-sm">
-                      @if (plan.matrix; as matrix) {
-                        {{ 'sales.storeCredit.plans.matrixNumber' | translate: { number: matrix.number } }}
-                      } @else {
-                        —
-                      }
-                    </td>
+                    <td class="num cell-nowrap" data-testid="plan-groceries">{{ money(plan.groceries) }}</td>
+                    <td class="num cell-nowrap" data-testid="plan-souvenirs">{{ money(plan.souvenirs) }}</td>
                     <td>
                       <bba-status-tag [tone]="tone[plan.state]" [label]="'sales.storeCredit.planState.' + plan.state | translate" />
                     </td>
@@ -232,7 +211,51 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
                   </tr>
                   @if (isOpen(plan)) {
                     <tr class="schedule-row" data-testid="plan-schedule" [attr.data-sale]="plan.sale.number">
-                      <td colspan="12">
+                      <td colspan="6">
+                        <dl class="facts" data-testid="plan-facts">
+                          <div>
+                            <dt class="text-caption">{{ 'sales.storeCredit.plans.cols.date' | translate }}</dt>
+                            <dd>{{ date(plan.sale.saleDate) }}</dd>
+                          </div>
+                          <div>
+                            <dt class="text-caption">{{ 'sales.storeCredit.plans.cols.other' | translate }}</dt>
+                            <dd class="num-inline">{{ money(plan.other) }}</dd>
+                          </div>
+                          <div>
+                            <dt class="text-caption">
+                              {{ 'sales.storeCredit.plans.cols.turn' | translate
+                              }}<bba-info-tip
+                                text="sales.storeCredit.plans.tip.turn"
+                                [topic]="'sales.storeCredit.plans.cols.turn' | translate"
+                              />
+                            </dt>
+                            <dd>
+                              @if (plan.turn; as turn) {
+                                {{ 'sales.storeCredit.plans.turnOf' | translate: { turn: turn } }}
+                              } @else {
+                                —
+                              }
+                            </dd>
+                          </div>
+                          <div>
+                            <dt class="text-caption">{{ 'sales.storeCredit.plans.cols.instalments' | translate }}</dt>
+                            <dd>{{ plan.instalments ?? '—' }}</dd>
+                          </div>
+                          <div>
+                            <dt class="text-caption">{{ 'sales.storeCredit.plans.cols.firstMonth' | translate }}</dt>
+                            <dd>{{ monthShown(plan.firstMonth) }}</dd>
+                          </div>
+                          <div>
+                            <dt class="text-caption">{{ 'sales.storeCredit.plans.cols.matrix' | translate }}</dt>
+                            <dd>
+                              @if (plan.matrix; as matrix) {
+                                {{ 'sales.storeCredit.plans.matrixNumber' | translate: { number: matrix.number } }}
+                              } @else {
+                                —
+                              }
+                            </dd>
+                          </div>
+                        </dl>
                         <p class="schedule-head">
                           {{
                             'sales.storeCredit.plans.dueInMonth'
@@ -328,9 +351,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     .caption {
       display: block;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
+    .customer-col,
+    th[scope='row'] {
+      min-width: 14rem;
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+      gap: var(--space-2) var(--space-4);
+      margin: 0 0 var(--space-3);
+    }
+    .facts dd {
+      margin: 0;
     }
     .actions {
       text-align: end;
@@ -348,16 +380,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     .schedule {
       max-width: 40rem;
     }
-    .hide-xs {
-      @include bp.down(xs) {
-        display: none;
-      }
-    }
-    .hide-sm {
-      @include bp.down(sm) {
-        display: none;
-      }
-    }
   `
 })
 export class PlansTab implements OnInit {
@@ -372,6 +394,7 @@ export class PlansTab implements OnInit {
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
   protected readonly tone = PLAN_TONE;
   /** The reader of the plans may lack `sale.read`: then the invoice's number is text, not a link to a page the guard would refuse. */
   protected readonly canOpenSale = this.session.can('sale.read');

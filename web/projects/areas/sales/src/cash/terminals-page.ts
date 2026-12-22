@@ -2,11 +2,13 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { MatIcon } from '@angular/material/icon';
+import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { RouterLink } from '@angular/router';
 import type { CashTerminalResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -36,13 +38,17 @@ const PAGE_SIZE = 200;
  * "Cajas" (slice 15b, D8; UC-POS-012..014, `cash.configure`): the company's cash terminals by code, filtered by branch, each with
  * its status and the open session that holds it. "Nueva caja" creates one at a branch; on each row "Cambiar nombre" renames it and
  * "Desactivar" or "Activar" changes its status, confirmed first. A terminal is never deleted, and one a session holds (open or
- * waiting for its close's review) is not deactivated (`POS_TERMINAL_IN_USE`, shown in the confirmation). In V231's navy workspace.
+ * waiting for its close's review) is not deactivated (`POS_TERMINAL_IN_USE`, shown in the confirmation). The row's actions live in
+ * a menu (SALES-14), sorted by branch then code; the page is light (UX-5).
  */
 @Component({
   selector: 'bba-terminals-page',
-  // V231's navy workspace (ADR-0024), as the other administration screens it restyled.
-  host: { class: 'navy-workspace' },
   imports: [
+    MatIcon,
+    MatMenu,
+    MatMenuContent,
+    MatMenuItem,
+    MatMenuTrigger,
     RouterLink,
     ButtonComponent,
     EmptyStateComponent,
@@ -120,7 +126,7 @@ const PAGE_SIZE = 200;
                   </td>
                   <td data-testid="terminal-session">
                     @if (terminal.openSession; as held) {
-                      <a class="mono link" [routerLink]="['/ventas/caja', held.id]">{{ held.number }}</a>
+                      <a class="mono link" [routerLink]="['/ventas/caja', held.id]" [state]="origin.from()">{{ held.number }}</a>
                       <span class="caption text-secondary">{{ held.cashier.name ?? '—' }}</span>
                     } @else if (terminal.busy) {
                       {{ 'sales.terminals.busy' | translate }}
@@ -130,22 +136,17 @@ const PAGE_SIZE = 200;
                   </td>
                   @if (canConfigure) {
                     <td class="actions">
-                      <bba-button
-                        variant="outlined"
-                        size="sm"
-                        icon="edit"
-                        data-testid="rename-terminal"
-                        [label]="'sales.terminals.rename' | translate"
-                        (clicked)="rename(terminal)"
-                      />
-                      <bba-button
-                        variant="text"
-                        size="sm"
-                        [icon]="terminal.status === 'ACTIVA' ? 'block' : 'check_circle'"
-                        data-testid="toggle-terminal"
-                        [label]="(terminal.status === 'ACTIVA' ? 'sales.terminals.deactivate' : 'sales.terminals.activate') | translate"
-                        (clicked)="toggle(terminal)"
-                      />
+                      <!-- prettier-ignore -->
+                      <button
+                        type="button"
+                        data-testid="terminal-menu"
+                        mat-button [matMenuTriggerFor]="rowMenu"
+                        [matMenuTriggerData]="{ terminal }"
+                        [attr.aria-label]="'sales.terminals.rowActions' | translate: { code: terminal.code }"
+                      >
+                        {{ 'sales.terminals.actions' | translate }}
+                        <mat-icon iconPositionEnd aria-hidden="true">expand_more</mat-icon>
+                      </button>
                     </td>
                   }
                 </tr>
@@ -153,6 +154,18 @@ const PAGE_SIZE = 200;
             </tbody>
           </bba-table>
           <p class="text-secondary note">{{ 'sales.terminals.note' | translate }}</p>
+          <mat-menu #rowMenu="matMenu">
+            <ng-template matMenuContent let-terminal="terminal">
+              <button type="button" mat-menu-item data-testid="rename-terminal" (click)="rename(terminal)">
+                <mat-icon aria-hidden="true">edit</mat-icon>
+                <span>{{ 'sales.terminals.rename' | translate }}</span>
+              </button>
+              <button type="button" mat-menu-item data-testid="toggle-terminal" (click)="toggle(terminal)">
+                <mat-icon aria-hidden="true">{{ terminal.status === 'ACTIVA' ? 'block' : 'check_circle' }}</mat-icon>
+                <span>{{ (terminal.status === 'ACTIVA' ? 'sales.terminals.deactivate' : 'sales.terminals.activate') | translate }}</span>
+              </button>
+            </ng-template>
+          </mat-menu>
         }
       }
     }
@@ -179,14 +192,8 @@ const PAGE_SIZE = 200;
       display: block;
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
+      text-align: end;
     }
     .hide-sm {
       @include bp.down(sm) {
@@ -197,6 +204,7 @@ const PAGE_SIZE = 200;
 })
 export class TerminalsPage implements OnInit {
   private readonly api = inject(PosApi);
+  protected readonly origin = inject(OriginNav);
   private readonly dim = inject(DimApi);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
@@ -235,8 +243,10 @@ export class TerminalsPage implements OnInit {
     const branchId = this.branch.value || undefined;
     try {
       const answer = await firstValueFrom(this.api.listCashTerminals({ query: { ...(branchId ? { branchId } : {}), size: PAGE_SIZE } }));
-      this.items.set(answer.items);
-      this.load.set({ state: 'ready', items: answer.items });
+      // By branch, then code: the code repeats in every branch, so one branch's registers stay together (SALES-14).
+      const items = [...answer.items].sort((a, b) => a.branch.code.localeCompare(b.branch.code) || a.code.localeCompare(b.code));
+      this.items.set(items);
+      this.load.set({ state: 'ready', items });
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
@@ -282,7 +292,7 @@ export class TerminalsPage implements OnInit {
     return firstValueFrom(
       this.dialog
         .open<TerminalDialog, TerminalDialogData, CashTerminalResponse>(TerminalDialog, {
-          ...dialogSize('sm', { look: 'navy' }),
+          ...dialogSize('sm'),
           data,
           autoFocus: 'first-tabbable'
         })

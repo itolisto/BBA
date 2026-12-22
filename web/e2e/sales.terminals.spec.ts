@@ -35,17 +35,20 @@ test.describe('UC-POS-013 Create a cash terminal', () => {
     await expect(row.getByTestId('terminal-session')).toHaveText('Libre');
 
     // "Cambiar nombre".
-    await row.getByTestId('rename-terminal').getByRole('button').click();
+    await row.getByTestId('terminal-menu').click();
+    await page.getByTestId('rename-terminal').click();
     await dialog.getByTestId('terminal-name').locator('input').fill('Caja de prueba renombrada');
     await dialog.getByTestId('save-terminal').getByRole('button').click();
     await expect(dialog).toHaveCount(0);
     await expect(row.getByTestId('terminal-name-cell')).toHaveText('Caja de prueba renombrada');
 
     // "Desactivar", then "Activar": the spec leaves it active, as it found the seeded ones.
-    await row.getByTestId('toggle-terminal').getByRole('button').click();
+    await row.getByTestId('terminal-menu').click();
+    await page.getByTestId('toggle-terminal').click();
     await confirmDialog(page, 'Desactivar');
     await expect(row.getByTestId('terminal-status')).toHaveText('Inactiva');
-    await row.getByTestId('toggle-terminal').getByRole('button').click();
+    await row.getByTestId('terminal-menu').click();
+    await page.getByTestId('toggle-terminal').click();
     await confirmDialog(page, 'Activar');
     await expect(row.getByTestId('terminal-status')).toHaveText('Activa');
 

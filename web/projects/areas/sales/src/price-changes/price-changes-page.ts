@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { SalePriceChangeView } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   type ComboOption,
   ComboboxComponent,
@@ -113,6 +113,7 @@ const SIZE = 50;
         } @else {
           <bba-table
             data-testid="price-changes"
+            [stickyFirstColumn]="true"
             [label]="'sales.priceChanges.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -140,7 +141,9 @@ const SIZE = 50;
                   <td class="cell-nowrap">{{ date(change.sale.saleDate) }}</td>
                   <th scope="row" class="cell-nowrap">
                     @if (canSales) {
-                      <a class="mono link" data-testid="change-sale" [routerLink]="['/ventas', change.sale.id]">{{ change.sale.number }}</a>
+                      <a class="mono link" data-testid="change-sale" [routerLink]="['/ventas', change.sale.id]" [state]="origin.from()">{{
+                        change.sale.number
+                      }}</a>
                     } @else {
                       <span class="mono">{{ change.sale.number }}</span>
                     }
@@ -212,10 +215,6 @@ const SIZE = 50;
       font-size: var(--font-size-caption);
       font-weight: var(--font-weight-regular);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .hide-sm {
       @include bp.down(sm) {
         display: none;
@@ -244,6 +243,7 @@ export class PriceChangesPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly canBranches = canLookUpDimensions((code) => this.session.can(code));
   protected readonly canSales = this.session.can('sale.read');

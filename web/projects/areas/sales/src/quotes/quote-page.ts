@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import type { QuoteResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -39,6 +40,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   selector: 'bba-quote-page',
   imports: [
     RouterLink,
+    MatIcon,
     PrintHeaderComponent,
     ButtonComponent,
     CardComponent,
@@ -56,20 +58,22 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'sales.quotePage.loading' | translate" />
       }
       @case ('error') {
-        <div class="no-print">
-          <bba-button variant="text" icon="arrow_back" [label]="'sales.quotePage.back' | translate" (clicked)="back()" />
-        </div>
+        <a class="back link no-print" data-testid="page-back" [routerLink]="backTree">
+          <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: backTarget.label } }}
+        </a>
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (quote(); as q) {
+          <a class="back link no-print" data-testid="page-back" [routerLink]="backTree">
+            <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: backTarget.label } }}
+          </a>
           <bba-print-header
             [title]="('sales.quotePage.printTitle' | translate) + ' ' + q.number"
             [subtitle]="'sales.quotePage.subtitle' | translate: { party: partyName(q), date: date(q.quoteDate) }"
             [cut]="'sales.quotePage.printCut' | translate: { date: date(q.quoteDate), until: date(q.validUntil) }"
           >
             <ng-container actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'sales.quotePage.back' | translate" (clicked)="back()" />
               @if (canWrite && open()) {
                 <bba-button
                   variant="outlined"
@@ -109,7 +113,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           } @else if (q.sale; as sale) {
             <p class="note" data-testid="quote-converted">
               {{ 'sales.quotePage.convertedNote' | translate }}
-              <a class="mono link" data-testid="quote-sale-link" [routerLink]="['/ventas', sale.id]">{{ sale.number }}</a>
+              <a class="mono link cell-nowrap" data-testid="quote-sale-link" [routerLink]="['/ventas', sale.id]" [state]="origin.from()">{{
+                sale.number
+              }}</a>
             </p>
           } @else if (q.status === 'VENCIDA') {
             <p class="note text-secondary" data-testid="quote-expired">
@@ -201,7 +207,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <ul class="sales">
                 @for (sale of q.sales ?? []; track sale.id) {
                   <li>
-                    <a class="mono link" [routerLink]="['/ventas', sale.id]">{{ sale.number }}</a>
+                    <a class="mono link cell-nowrap" [routerLink]="['/ventas', sale.id]" [state]="origin.from()">{{ sale.number }}</a>
                     <span class="text-secondary">{{ date(sale.saleDate) }} · Q {{ money(sale.total) }}</span>
                     <bba-status-tag [tone]="felTone(sale.felStatus)" [label]="label('felStatus.' + sale.felStatus, sale.felStatus)" />
                   </li>
@@ -242,9 +248,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .caption {
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      align-self: flex-start;
     }
     .closing {
       display: flex;
@@ -313,6 +321,13 @@ export class QuotePage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page that opened the quote (the list, a sale), else to the quotes. Read once. */
+  protected readonly backTarget = this.origin.back({
+    url: '/ventas/cotizaciones',
+    label: this.translate.instant('sales.quotes.title') as string
+  });
+  protected readonly backTree = this.router.parseUrl(this.backTarget.url);
 
   protected readonly canWrite = this.session.can('sale.create');
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -394,16 +409,12 @@ export class QuotePage {
     return formatQuantity(hundredths * 10);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/ventas/cotizaciones']);
-  }
-
   protected edit(q: QuoteResponse): void {
-    void this.router.navigate(['/ventas/cotizaciones', q.id, 'editar']);
+    void this.router.navigate(['/ventas/cotizaciones', q.id, 'editar'], { state: this.origin.from() });
   }
 
   protected convert(q: QuoteResponse): void {
-    void this.router.navigate(['/ventas/nueva'], { queryParams: { cotizacion: q.id } });
+    void this.router.navigate(['/ventas/nueva'], { queryParams: { cotizacion: q.id }, state: this.origin.from() });
   }
 
   protected async reload(): Promise<void> {
