@@ -433,7 +433,8 @@ test.describe('UC-REP-004 The period lines (slice 13a)', () => {
       await signIn(finance, USERS.finance);
       const counted = async (): Promise<number> => {
         await finance.goto('/por-atender');
-        await expect(finance.getByTestId('pending')).toBeVisible();
+        // The card shows before its lines are read: without them the count would read as 0.
+        await expect(finance.getByTestId('pending').locator('ul.lines, [data-testid="pending-nothing"]')).toBeVisible();
         const line = finance.getByTestId('pending').locator('li[data-kind="PAYROLL_CHANGE_APPROVAL"]');
         return (await line.count()) === 0 ? 0 : Number(await line.getByTestId('pending-count').innerText());
       };

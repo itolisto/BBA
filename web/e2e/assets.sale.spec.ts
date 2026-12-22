@@ -60,6 +60,8 @@ test.describe('UC-AST-011 and UC-SAL-003 A14: the sale of a fixed asset', () => 
       await page.getByTestId('authorise-sale').click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toContainText(`Solicitar autorización de venta de ${asset.code}`);
+      // The dialog focuses its first field once it has opened; typing before that can land in the wrong field.
+      await expect(dialog.getByTestId('movement-price').getByRole('textbox')).toBeFocused();
       await dialog.getByTestId('movement-price').getByRole('textbox').fill('4500');
       await dialog.getByTestId('movement-reason').getByRole('textbox').fill('Prueba e2e: equipo de reemplazo');
       await dialog.getByTestId('movement-save').click();
