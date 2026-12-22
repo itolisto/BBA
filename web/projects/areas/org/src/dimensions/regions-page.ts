@@ -1,9 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { DimensionValueResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
-import { ButtonComponent, EmptyStateComponent, ErrorStateComponent, SpinnerComponent } from '@bba/ui';
+import {
+  ButtonComponent,
+  EmptyStateComponent,
+  ErrorStateComponent,
+  FiltersBarComponent,
+  SearchComponent,
+  SpinnerComponent,
+  SwitchComponent
+} from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { KINDS, type KindConfig, nextCode } from './kinds';
 import { ValueActions, loadAll } from './value-actions';
@@ -14,14 +24,50 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
 /**
  * "Regiones y sucursales" (UC-DIM-001 A1, UC-DIM-002..004): the regions with their number of branches, and the branches of the
  * region chosen (`?region=<id>`, the first one by default). A branch is created inside its region, with its code beginning with
- * the region's (BR-ORG-001, BR-DIM-003).
+ * the region's (BR-ORG-001, BR-DIM-003). The toolbar is the other tabs': a search and "Ver inactivos" (`?q=&inactivos=1`) over the regions, and
+ * the tab's one filled button, "Nueva sucursal" once a region is chosen (GAP-ORG-01).
  */
 @Component({
   selector: 'bba-regions-page',
-  imports: [ButtonComponent, SpinnerComponent, ErrorStateComponent, EmptyStateComponent, ValueTable, TranslatePipe],
+  imports: [
+    ButtonComponent,
+    FiltersBarComponent,
+    SearchComponent,
+    SwitchComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    EmptyStateComponent,
+    ValueTable,
+    TranslatePipe
+  ],
   providers: [ValueActions],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
+      <bba-search class="search" [label]="'org.dim.search' | translate" [value]="q() ?? ''" (valueChange)="search($event)" />
+      <bba-switch [label]="'org.dim.showInactive' | translate" [control]="inactive" />
+      <div actions>
+        @if (session.can('dimension.create')) {
+          <bba-button
+            [variant]="current() ? 'outlined' : 'filled'"
+            icon="add"
+            data-testid="new-region"
+            [label]="'org.dim.kinds.region.new' | translate"
+            (clicked)="createRegion()"
+          />
+          @if (current(); as region) {
+            <bba-button
+              variant="filled"
+              icon="add"
+              data-testid="new-branch"
+              [label]="'org.dim.kinds.branch.new' | translate"
+              (clicked)="createBranch(region)"
+            />
+          }
+        }
+      </div>
+    </bba-filters-bar>
+
     @switch (regions().state) {
       @case ('loading') {
         <bba-spinner [label]="'org.dim.loading' | translate" />
@@ -33,22 +79,17 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
         <section class="block" aria-labelledby="regions-heading">
           <div class="block-head">
             <h2 id="regions-heading" class="text-title">{{ 'org.dim.kinds.region.plural' | translate }}</h2>
-            @if (session.can('dimension.create')) {
-              <bba-button
-                variant="outlined"
-                icon="add"
-                data-testid="new-region"
-                [label]="'org.dim.kinds.region.new' | translate"
-                (clicked)="createRegion()"
-              />
-            }
           </div>
           @if (regionList().length === 0) {
-            <bba-empty-state
-              icon="account_tree"
-              [title]="'org.dim.kinds.region.emptyTitle' | translate"
-              [body]="'org.dim.emptyBody' | translate"
-            />
+            @if (filtered()) {
+              <bba-empty-state variant="filtered" (clearFilters)="clearFilters()" />
+            } @else {
+              <bba-empty-state
+                icon="account_tree"
+                [title]="'org.dim.kinds.region.emptyTitle' | translate"
+                [body]="'org.dim.emptyBody' | translate"
+              />
+            }
           } @else {
             <bba-value-table
               [config]="regionKind"
@@ -73,15 +114,6 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
               <h2 id="branches-heading" class="text-title">
                 {{ 'org.dim.branchesOf' | translate: { code: region.code, name: region.name } }}
               </h2>
-              @if (session.can('dimension.create')) {
-                <bba-button
-                  variant="outlined"
-                  icon="add"
-                  data-testid="new-branch"
-                  [label]="'org.dim.kinds.branch.new' | translate"
-                  (clicked)="createBranch(region)"
-                />
-              }
             </div>
             <p class="text-secondary">{{ 'org.dim.branchCodeNote' | translate }}</p>
             @switch (branches().state) {
@@ -119,6 +151,9 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
     }
   `,
   styles: `
+    .search {
+      flex: 1 1 16rem;
+    }
     :host,
     .block {
       display: flex;
@@ -140,27 +175,46 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
     }
   `
 })
-export class RegionsPage {
+export class RegionsPage implements OnInit {
   readonly region = input<string | undefined>();
+  readonly q = input<string | undefined>();
+  readonly inactivos = input<string | undefined>();
 
   private readonly api = inject(DimApi);
   private readonly router = inject(Router);
   protected readonly actions = inject(ValueActions);
   protected readonly session = inject(SessionStore);
+  private readonly destroy = inject(DestroyRef);
 
   protected readonly regionKind = KINDS.regions;
   protected readonly branchKind = KINDS.branches;
   protected readonly regions = signal<Load<DimensionValueResponse[]>>({ state: 'loading' });
   protected readonly branches = signal<Load<DimensionValueResponse[]>>({ state: 'loading' });
+  protected readonly inactive = new FormControl(false, { nonNullable: true });
+  protected readonly showInactive = computed(() => this.inactivos() === '1');
+  protected readonly filtered = computed(() => !!this.q());
+  /** The regions the toolbar leaves: the active ones unless "Ver inactivos", and those whose code or name has the search text. */
   protected readonly regionList = computed(() => {
     const regions = this.regions();
-    return regions.state === 'ready' ? regions.values : [];
+    if (regions.state !== 'ready') return [];
+    const needle = (this.q() ?? '').trim().toLowerCase();
+    return regions.values.filter(
+      (region) =>
+        (this.showInactive() || region.active) && (needle === '' || `${region.code} ${region.name}`.toLowerCase().includes(needle))
+    );
   });
   protected readonly current = computed(() => {
     const list = this.regionList();
     return list.find((region) => region.id === this.region()) ?? list[0] ?? null;
   });
   private generation = 0;
+
+  ngOnInit(): void {
+    this.inactive.setValue(this.showInactive(), { emitEvent: false });
+    this.inactive.valueChanges
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe((value) => this.navigate({ inactivos: value ? '1' : null }));
+  }
 
   constructor() {
     void this.reload();
@@ -190,6 +244,18 @@ export class RegionsPage {
     } catch (error) {
       if (generation === this.generation) this.branches.set({ state: 'error', error: toApiError(error) });
     }
+  }
+
+  protected search(text: string): void {
+    this.navigate({ q: text.trim() === '' ? null : text.trim() });
+  }
+
+  protected clearFilters(): void {
+    this.navigate({ q: null });
+  }
+
+  private navigate(params: Record<string, string | null>): void {
+    void this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
   }
 
   protected choose(region: DimensionValueResponse): void {
