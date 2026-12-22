@@ -117,6 +117,25 @@ class SupplierRegularisationApiTest : AbstractApiTest() {
         ) = """{"regularisationId":"$note","amount":$amount}"""
     }
 
+    /** BR-APR-008: the list and the page mark the note the session requested, and the server still refuses it (UC-PAY-057). */
+    @Test
+    fun `TC-PAY-057-04 barred marks the notes the session requested and still refuses them`() {
+        val a = Desk()
+        val c = a.c
+        val both = a.signer(c.tenant, arrayOf(INV_READ, REQUEST, APPROVE))
+        val own = a.request(a.body("ABONO", 700), by = both).andExpect(status().isCreated).read<String>("$.id")
+        val role = { by: TestClient -> by.get(NOTES).read<List<String?>>("$.items[?(@.id == '$own')].barred.role").singleOrNull() }
+
+        assertEquals("SUBMITTER", role(both))
+        assertNull(role(a.approver), "another approver may decide it")
+        assertNull(role(a.requester), "no approving code: the permission's reason, not this field's")
+        assertEquals("SUBMITTER", both.get("$NOTES/$own").read<String>("$.barred.role"))
+        a.approve(own, by = both).refused(422, "APR_SEGREGATION_OF_DUTIES")
+        both.post("$NOTES/$own/reject", """{"reason":"Propia"}""", ifMatch(a.version(own))).refused(422, "APR_SEGREGATION_OF_DUTIES")
+        a.approve(own).andExpect(status().isOk)
+        assertNull(role(both), "a posted note waits for nothing")
+    }
+
     @Test
     fun `TC-PAY-054-01 an ABONO note is requested, approved by another person and posted to the payables`() {
         val a = Desk()

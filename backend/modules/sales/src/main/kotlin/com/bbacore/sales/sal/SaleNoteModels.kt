@@ -1,5 +1,6 @@
 package com.bbacore.sales.sal
 
+import com.bbacore.approval.api.Barred
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -130,6 +131,10 @@ internal data class SaleNoteResponse(
     val createdBy: UUID,
     val updatedAt: Instant,
     val updatedBy: UUID?,
+    @field:Schema(
+        description = "BR-APR-008: why segregation of duties keeps the session from authorising this pending note; null when it does not",
+    )
+    val barred: Barred?,
 )
 
 @Schema(description = "A note's request: the sale, why, when, how it is refunded and the lines (none for a total annulment)")

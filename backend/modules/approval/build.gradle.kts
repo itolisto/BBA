@@ -9,4 +9,5 @@ plugins {
 dependencies {
     implementation(project(":modules:kernel"))
     implementation(project(":modules:platform"))
+    implementation(project(":modules:auth"))
 }

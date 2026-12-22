@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.approval.api.Barred
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -59,6 +60,8 @@ internal data class EmployeePaymentResponse(
     val preparedBy: InvoicePerson,
     @field:Schema(description = "Who approved or rejected it; null while pending") val decidedBy: InvoicePerson?,
     val decidedAt: Instant?,
+    @field:Schema(description = "BR-APR-008: why segregation of duties keeps the session from deciding this payment; null when it does not")
+    val barred: Barred?,
     val version: Long,
 )
 

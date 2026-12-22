@@ -1,5 +1,6 @@
 package com.bbacore.association.api
 
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -9,7 +10,16 @@ import java.util.UUID
 data class AssociationPendingCount(
     val count: Long,
     val waiting: Long?,
-)
+) {
+    /**
+     * UC-REP-004's `oldest`: the business date the oldest counted item has waited since, null when nothing is counted. No part of the
+     * count's identity, so two counts compare by what they count.
+     */
+    var oldest: LocalDate? = null
+        private set
+
+    fun since(oldest: LocalDate?): AssociationPendingCount = also { it.oldest = oldest }
+}
 
 /**
  * UC-REP-004's association lines (T-ASOC S5, BR-REP-008, BR-REP-009), read through this `api` by `reporting`. Declared by `association`,

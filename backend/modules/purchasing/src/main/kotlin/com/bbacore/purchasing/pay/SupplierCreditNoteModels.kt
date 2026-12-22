@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.approval.api.Barred
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -67,6 +68,12 @@ internal data class SupplierCreditNoteResponse(
     val recordedBy: InvoicePerson,
     val updatedAt: Instant,
     val updatedBy: UUID?,
+    @field:Schema(
+        description =
+            "BR-APR-008: always null. A credit note is posted when recorded and never waits for a decision (no approval round); " +
+                "the bar on its void is the recorder's (BR-APR-007), not this field's",
+    )
+    val barred: Barred? = null,
 )
 
 @Schema(description = "A line of the body of UC-PAY-050")

@@ -6,6 +6,7 @@ import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.approval.api.segregationOfDuties
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
@@ -104,6 +105,7 @@ internal class PurchaseOrderService(
     fun list(
         request: ListRequest,
         filter: OrderFilter,
+        session: CurrentSession,
     ): ListResponse<PurchaseOrderResponse> {
         val conditions = mutableListOf("tenant_id = :tenant")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -166,12 +168,15 @@ internal class PurchaseOrderService(
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> row(rs) }
                 .list()
-        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(responses(rows.take(request.size), session), PageInfo(size = request.size, hasNext = rows.size > request.size))
     }
 
     /** UC-PUR-002. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): PurchaseOrderResponse = detail(find(id, lock = false) ?: throw notFound())
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): PurchaseOrderResponse = detail(find(id, lock = false) ?: throw notFound(), session)
 
     /** UC-PUR-003. Runs in the transaction of the idempotent request. */
     @Transactional
@@ -214,7 +219,7 @@ internal class PurchaseOrderService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-PUR-004: the header and the lines replaced as a whole. */
@@ -246,7 +251,7 @@ internal class PurchaseOrderService(
             )
         }
         val stored = lines(listOf(id)).getValue(id)
-        if (same(row, command, stored)) return detail(row) // A1: nothing changes
+        if (same(row, command, stored)) return detail(row, session) // A1: nothing changes
         val refs = references(command) // E2
         if (refs.errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refs.errors)
 
@@ -280,7 +285,7 @@ internal class PurchaseOrderService(
                 after = mapOf("number" to row.number) + changed.associateWith { after[it] },
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-PUR-005. */
@@ -333,7 +338,7 @@ internal class PurchaseOrderService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /**
@@ -375,7 +380,7 @@ internal class PurchaseOrderService(
                 after = mapOf("number" to row.number, "approvalLevel" to row.approvalLevel, "status" to status.name),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /**
@@ -414,7 +419,7 @@ internal class PurchaseOrderService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-PUR-008 E1, first: neither permission learns nothing about the order. */
@@ -476,7 +481,7 @@ internal class PurchaseOrderService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-PUR-009 E1, first: neither permission learns nothing about the order. */
@@ -540,7 +545,7 @@ internal class PurchaseOrderService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------------------------
@@ -909,14 +914,17 @@ internal class PurchaseOrderService(
         )
 
     /** One order with its lines and its rounds (UC-PUR-002; also the answer of every write). */
-    private fun detail(row: Row): PurchaseOrderResponse {
+    private fun detail(
+        row: Row,
+        session: CurrentSession,
+    ): PurchaseOrderResponse {
         val stored = lines(listOf(row.id)).getValue(row.id)
         val found = products.find(stored.mapNotNull { it.productId }.distinct())
         val history = approvals.history(Subject(SubjectType.PURCHASE_ORDER, row.id))
         val billed = billed(listOf(row.id)).getValue(row.id)
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
         val cells = lineCells.resolve(row.costCenterId, row.businessLineId, stored.map { CellLine(it.kind, it.productId, it.accountId) })
-        return responses(listOf(row)).single().copy(
+        return responses(listOf(row), session).single().copy(
             lines =
                 stored.mapIndexed { index, line ->
                     OrderLineView(
@@ -1080,7 +1088,10 @@ internal class PurchaseOrderService(
             }.list()
 
     /** The answers of [rows], with what they name read in one call per kind of reference. */
-    private fun responses(rows: List<Row>): List<PurchaseOrderResponse> {
+    private fun responses(
+        rows: List<Row>,
+        session: CurrentSession,
+    ): List<PurchaseOrderResponse> {
         if (rows.isEmpty()) return emptyList()
         val supplierMap = suppliers.find(rows.map { it.supplierId }.distinct())
         val values =
@@ -1092,6 +1103,15 @@ internal class PurchaseOrderService(
                 ),
             )
         val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.mapNotNull { it.roundId })
+
+        // BR-APR-008 (UX-19): an order waiting for a decision the session may give, from which segregation bars it (BR-APR-002).
+        val open =
+            approvals.openAmong(
+                rows
+                    .filter { it.status == OrderStatus.PENDIENTE_REVISION || it.status == OrderStatus.PENDIENTE_AUTORIZACION }
+                    .mapNotNull { it.roundId },
+                session.userId,
+            )
         val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.cancelledBy }).toSet())
         val pending = pendingRevisions(rows.map { it.id })
 
@@ -1141,7 +1161,31 @@ internal class PurchaseOrderService(
                 updatedBy = row.updatedBy,
                 revisionNo = row.revisionNo,
                 pendingRevision = pending[row.id],
+                barred =
+                    open.barredFor(row.roundId) {
+                        mayDecide(row, rounds[row.roundId]?.stepCount ?: 0, session.permissions)
+                    },
             )
+        }
+    }
+
+    /**
+     * Whether [permissions] hold the permission of the step an open order waits for (R3's table, [awaitingOf]): the review's alone,
+     * the authorisation's alone (and the unlimited one at level 3), or either for a one-step level-1 round (UC-PUR-006, UC-PUR-007).
+     */
+    private fun mayDecide(
+        row: Row,
+        stepCount: Int,
+        permissions: Set<String>,
+    ): Boolean {
+        val review = PurPermissions.PURCHASE_ORDER_REVIEW in permissions
+        val approve =
+            PurPermissions.PURCHASE_ORDER_APPROVE in permissions &&
+                (row.approvalLevel != UNLIMITED_LEVEL || PurPermissions.PURCHASE_ORDER_APPROVE_UNLIMITED in permissions)
+        return when (awaitingOf(row.status, stepCount, row.approvalLevel)) {
+            OrderAwaiting.REVIEW -> review || (stepCount == 1 && approve)
+            OrderAwaiting.AUTHORIZATION -> approve
+            null -> false
         }
     }
 

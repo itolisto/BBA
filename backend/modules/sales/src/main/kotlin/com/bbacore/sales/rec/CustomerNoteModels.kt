@@ -1,5 +1,6 @@
 package com.bbacore.sales.rec
 
+import com.bbacore.approval.api.Barred
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -155,6 +156,8 @@ internal data class CustomerNoteResponse(
     val reason: String,
     val fee: NoteFeeRef?,
     val round: NoteRoundRef,
+    @field:Schema(description = "BR-APR-008: why segregation of duties keeps the session from deciding this note; null when it does not")
+    val barred: Barred?,
     val entry: NoteEntryRef?,
     val reversal: NoteEntryRef?,
     val voidReason: String?,

@@ -5,6 +5,7 @@ import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -110,6 +111,7 @@ internal class SupplierRegularisationService(
     fun list(
         request: ListRequest,
         filter: RegularisationFilter,
+        session: CurrentSession,
     ): ListResponse<SupplierRegularisationResponse> {
         val conditions = mutableListOf("n.tenant_id = :tenant")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -159,12 +161,15 @@ internal class SupplierRegularisationService(
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> row(rs) }
                 .list()
-        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(responses(rows.take(request.size), session), PageInfo(size = request.size, hasNext = rows.size > request.size))
     }
 
     /** UC-PAY-058. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): SupplierRegularisationResponse = responses(listOf(find(id, lock = false) ?: throw notFound())).single()
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): SupplierRegularisationResponse = responses(listOf(find(id, lock = false) ?: throw notFound()), session).single()
 
     // ---- UC-PAY-054 ---------------------------------------------------------------------------------------------------------------
 
@@ -244,7 +249,7 @@ internal class SupplierRegularisationService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-PAY-055 ---------------------------------------------------------------------------------------------------------------
@@ -348,7 +353,7 @@ internal class SupplierRegularisationService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-PAY-056 ---------------------------------------------------------------------------------------------------------------
@@ -375,7 +380,7 @@ internal class SupplierRegularisationService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-PAY-059 ---------------------------------------------------------------------------------------------------------------
@@ -421,7 +426,7 @@ internal class SupplierRegularisationService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
@@ -542,7 +547,10 @@ internal class SupplierRegularisationService(
             .toMap()
 
     /** The answers of [rows], with what they name read in one call per kind of reference. */
-    private fun responses(rows: List<Row>): List<SupplierRegularisationResponse> {
+    private fun responses(
+        rows: List<Row>,
+        session: CurrentSession,
+    ): List<SupplierRegularisationResponse> {
         if (rows.isEmpty()) return emptyList()
         val supplierMap = suppliers.find(rows.map { it.supplierId }.distinct())
         val accountMap = accounts.find((rows.map { it.accountId } + rows.mapNotNull { it.sideAccountId }).distinct())
@@ -556,6 +564,10 @@ internal class SupplierRegularisationService(
         val businessLines = dimensionsOf(DimensionKind.BUSINESS_LINE) { it.businessLineId }
         val projects = dimensionsOf(DimensionKind.PROJECT) { it.projectId }
         val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.map { it.roundId })
+
+        // BR-APR-008 (UX-19): a note waiting for an approval the session may give, from which segregation bars it (BR-APR-002).
+        val open = approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
+        val mayApprove = PayPermissions.SUPPLIER_REGULARISATION_APPROVE in session.permissions
         val entries = postings.states(rows.mapNotNull { it.entryId })
         val held = heldOf(rows.filter { it.status == RegularisationStatus.CONTABILIZADA }.map { it.id })
         val people =
@@ -600,6 +612,7 @@ internal class SupplierRegularisationService(
                 requestedBy = InvoicePerson(row.createdBy, people[row.createdBy]),
                 decidedBy = if (decided) round.closedBy?.let { InvoicePerson(it, people[it]) } else null,
                 decidedAt = if (decided) round.closedAt else null,
+                barred = open.barredFor(row.roundId) { mayApprove },
                 entry = entry?.let { InvoiceEntryRef(it.id, it.number, it.status) },
                 reversal = entry?.reversalId?.let { InvoiceReversalRef(it, checkNotNull(entry.reversalNumber)) },
                 voidReason = row.voidReason,

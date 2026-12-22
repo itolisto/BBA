@@ -1,9 +1,11 @@
 package com.bbacore.purchasing.pay
 
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.Barred
 import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -96,7 +98,10 @@ internal class EmployeePaymentService(
 
     /** UC-PAY-006 as revised: one employee payment, with the advances it pays. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): EmployeePaymentResponse = response(find(id, lock = false) ?: throw notFound())
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): EmployeePaymentResponse = response(find(id, lock = false) ?: throw notFound(), session)
 
     /** UC-PAY-008 as revised, in the transaction of the idempotent request. */
     @Transactional
@@ -248,7 +253,7 @@ internal class EmployeePaymentService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-PAY-009 as revised. */
@@ -350,7 +355,7 @@ internal class EmployeePaymentService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-PAY-011 as revised. */
@@ -383,7 +388,7 @@ internal class EmployeePaymentService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-PAY-010 as revised: by another person than its preparer; the advances go back to waiting for payment. */
@@ -447,7 +452,7 @@ internal class EmployeePaymentService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
@@ -591,7 +596,7 @@ internal class EmployeePaymentService(
                 after = mapOf("number" to row.number, "reference" to reference, "setAt" to now.toString()),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     private fun pending(
@@ -658,12 +663,22 @@ internal class EmployeePaymentService(
             .optional()
             .orElse(null)
 
-    private fun response(row: Row): EmployeePaymentResponse = responses(listOf(row)).single()
+    private fun response(
+        row: Row,
+        session: CurrentSession,
+    ): EmployeePaymentResponse = responses(listOf(row), session).single()
 
     /** The rows' answers, the employees, rounds and people read together for the page. */
-    private fun responses(rows: List<Row>): List<EmployeePaymentResponse> {
+    private fun responses(
+        rows: List<Row>,
+        session: CurrentSession,
+    ): List<EmployeePaymentResponse> {
         val people = employees.byIds(rows.map { it.employeeId }.distinct())
         val rounds = approvals.summaries(rows.map { it.roundId })
+
+        // BR-APR-008 (UX-19): a payment waiting for an approval the session may give, from which segregation bars it (BR-APR-002).
+        val open = approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
+        val mayApprove = PayPermissions.PAYMENT_APPROVE in session.permissions
         val names =
             actors.namesOf(
                 (rows.map { it.createdBy } + rounds.values.mapNotNull { it.closedBy }).toSet(),
@@ -685,6 +700,7 @@ internal class EmployeePaymentService(
                 InvoicePerson(row.createdBy, names[row.createdBy]),
                 if (decided) round.closedBy?.let { InvoicePerson(it, names[it]) } else null,
                 if (decided) round.closedAt else null,
+                open.barredFor(row.roundId) { mayApprove },
             )
         }
     }
@@ -694,6 +710,7 @@ internal class EmployeePaymentService(
     fun list(
         request: ListRequest,
         filter: EmployeePaymentFilter,
+        session: CurrentSession,
     ): ListResponse<EmployeePaymentResponse> {
         val conditions = mutableListOf("p.tenant_id = :tenant", "p.payee_kind = 'EMPLOYEE'")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -744,7 +761,7 @@ internal class EmployeePaymentService(
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> rowOf(rs) }
                 .list()
-        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(responses(rows.take(request.size), session), PageInfo(size = request.size, hasNext = rows.size > request.size))
     }
 
     private fun rowOf(rs: ResultSet): Row =
@@ -773,6 +790,7 @@ internal class EmployeePaymentService(
         preparedBy: InvoicePerson,
         decidedBy: InvoicePerson?,
         decidedAt: Instant?,
+        barred: Barred?,
     ): EmployeePaymentResponse {
         val ids = linesOf(row.id)
         val views = salaryStates.of(ids)
@@ -814,6 +832,7 @@ internal class EmployeePaymentService(
             preparedBy = preparedBy,
             decidedBy = decidedBy,
             decidedAt = decidedAt,
+            barred = barred,
             version = row.version,
         )
     }

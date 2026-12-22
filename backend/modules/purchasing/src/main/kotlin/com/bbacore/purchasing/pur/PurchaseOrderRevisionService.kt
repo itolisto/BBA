@@ -216,7 +216,7 @@ internal class PurchaseOrderRevisionService(
                     ),
             ),
         )
-        return orders.get(orderId)
+        return orders.get(orderId, session)
     }
 
     /** UC-PUR-012: a one-step round of a level-1 revision is approved by the review, which applies it; a two-step round is validated. */
@@ -253,7 +253,7 @@ internal class PurchaseOrderRevisionService(
             revision,
             mapOf("status" to status.name, "approvalLevel" to revision.approvalLevel),
         )
-        return orders.get(orderId)
+        return orders.get(orderId, session)
     }
 
     /** UC-PUR-013: the authorisation of a validated two-step round, or the single step of a one-step round; applies the revision. */
@@ -280,7 +280,7 @@ internal class PurchaseOrderRevisionService(
             revision,
             mapOf("status" to RevisionStatus.APROBADA.name, "total" to revision.total, "orderStatus" to applied.name),
         )
-        return orders.get(orderId)
+        return orders.get(orderId, session)
     }
 
     /** UC-PUR-014: rejects a pending revision with [reason]; the order stays as it was. The permission follows the step (E1). */
@@ -330,7 +330,7 @@ internal class PurchaseOrderRevisionService(
             mapOf("status" to RevisionStatus.RECHAZADA.name, "reason" to reason),
             AuditSeverity.WARNING,
         )
-        return orders.get(orderId)
+        return orders.get(orderId, session)
     }
 
     /** UC-PUR-015: its proposer withdraws a pending revision; its round is withdrawn with it (ADR-0017, amendment 5). */
@@ -349,7 +349,7 @@ internal class PurchaseOrderRevisionService(
         approvals.withdraw(checkNotNull(revision.roundId), session.userId)
         transition(revision, RevisionStatus.RETIRADA, session)
         write(session, "purchase_order.revision.withdraw", revision, mapOf("status" to RevisionStatus.RETIRADA.name), AuditSeverity.WARNING)
-        return orders.get(orderId)
+        return orders.get(orderId, session)
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------------------------

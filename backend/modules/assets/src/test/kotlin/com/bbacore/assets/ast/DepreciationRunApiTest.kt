@@ -265,6 +265,43 @@ class DepreciationRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-AST-008-06 voidable and the blocking month`() {
+        val k = Company()
+        k.c.asset("COMP", acquired = LocalDate.of(2026, 4, 2), cost = 1_200_000, start = "2026-04")
+        val april = k.runId(4)
+        val may = k.runId(5)
+        val both = signedIn(k.tenant, ASSET_READ, DEP_POST, DEP_VOID)
+        val june = UUID.fromString(k.generate(6, by = both).andExpect(status().isCreated).read("$.id"))
+        // June is the latest; April and May each have a later live month, June (UC-AST-009 E5).
+        k.c.admin
+            .get(runs)
+            .andExpect(jsonPath("$.items[0].id").value(june.toString()))
+            .andExpect(jsonPath("$.items[0].voidable").value(true))
+            .andExpect(jsonPath("$.items[0].blockingMonth").doesNotExist())
+            .andExpect(jsonPath("$.items[1].voidable").value(false))
+            .andExpect(jsonPath("$.items[1].blockingMonth.year").value(2026))
+            .andExpect(jsonPath("$.items[1].blockingMonth.month").value(6))
+            .andExpect(jsonPath("$.items[2].voidable").value(false))
+            .andExpect(jsonPath("$.items[2].blockingMonth.month").value(6))
+        // The flag only describes: the server still refuses what it marks (E5), and the generator's own void (E4, BR-APR-007).
+        k.void(may).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("AST_RUN_NOT_LATEST"))
+        k.void(april).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("AST_RUN_NOT_LATEST"))
+        k.void(june, by = both).andExpect(status().isUnprocessableEntity).andExpect(jsonPath("$.code").value("JRN_VOID_BY_AUTHOR"))
+        // The generator's own run is voidable for the list; the author's bar is the session's, not folded in.
+        both.get(runs).andExpect(jsonPath("$.items[0].voidable").value(true))
+        k.void(june).andExpect(status().isOk).andExpect(jsonPath("$.voidable").value(false))
+        k.c.admin
+            .get(runs)
+            .andExpect(jsonPath("$.items[0].status").value("ANULADA"))
+            .andExpect(jsonPath("$.items[0].voidable").value(false))
+            .andExpect(jsonPath("$.items[0].blockingMonth").doesNotExist())
+            .andExpect(jsonPath("$.items[1].voidable").value(true))
+            .andExpect(jsonPath("$.items[1].blockingMonth").doesNotExist())
+            .andExpect(jsonPath("$.items[2].voidable").value(false))
+            .andExpect(jsonPath("$.items[2].blockingMonth.month").value(5))
+    }
+
+    @Test
     fun `TC-AST-008-05 a month the calendar has reached waits while its period still says FUTURE`() {
         // Slice 13b: a started month opens at its first posting or check, or at night (BR-PER-006), so its row may still say FUTURE.
         val k = Company()

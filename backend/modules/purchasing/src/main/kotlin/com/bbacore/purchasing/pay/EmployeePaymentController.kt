@@ -321,13 +321,16 @@ internal class EmployeePaymentController(
         description = "`paymentDate`, `number`, `bankAmount`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<EmployeePaymentResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<EmployeePaymentResponse> {
         val list = listSpec.parse(request.parameterMap)
         val statuses = list.filter(STATUS).map { value -> PaymentStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
         val from = dateOf(list, FROM)
         val to = dateOf(list, TO)
         checkRange(from, to)
-        return payments.list(list, EmployeePaymentFilter(uuidParam(list, EMPLOYEE_ID), statuses, from, to, textParam(list)))
+        return payments.list(list, EmployeePaymentFilter(uuidParam(list, EMPLOYEE_ID), statuses, from, to, textParam(list)), session)
     }
 
     @RequiresPermission(PayPermissions.PAYMENT_READ)
@@ -335,7 +338,8 @@ internal class EmployeePaymentController(
     @Operation(operationId = "getEmployeePayment", summary = "UC-PAY-061: See a payment to an employee")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<EmployeePaymentResponse> = answer(payments.get(uuidOf(id)))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<EmployeePaymentResponse> = answer(payments.get(uuidOf(id), session))
 
     @RequiresPermission(PayPermissions.PAYMENT_PREPARE)
     @PostMapping(EMPLOYEE_PAYMENTS)

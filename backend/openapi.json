@@ -1475,6 +1475,9 @@
       },
       "ApprovalPlan" : {
         "properties" : {
+          "inUse" : {
+            "type" : "boolean"
+          },
           "module" : {
             "type" : "string"
           },
@@ -1508,7 +1511,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "module", "rules", "segregation", "subjectType", "submitPermissions", "tiers" ],
+        "required" : [ "inUse", "module", "rules", "segregation", "subjectType", "submitPermissions", "tiers" ],
         "type" : "object"
       },
       "ApprovalRoundsRow" : {
@@ -4705,6 +4708,17 @@
         "required" : [ "accountNumber", "accountType", "bankCode", "bankName", "verified" ],
         "type" : "object"
       },
+      "Barred" : {
+        "description" : "BR-APR-008: the role BR-APR-002 bars the session's user as on this row's open round",
+        "properties" : {
+          "role" : {
+            "enum" : [ "SUBMITTER", "EDITOR", "VALIDATOR" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "role" ],
+        "type" : "object"
+      },
       "BatchBankAccount" : {
         "properties" : {
           "id" : {
@@ -5738,6 +5752,21 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "BlockingMonth" : {
+        "description" : "The latest month in which an asset of a run has a live depreciation after the run's own (UC-AST-009 E5)",
+        "properties" : {
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "month", "year" ],
         "type" : "object"
       },
       "BoardBudget" : {
@@ -8294,6 +8323,13 @@
       "BudgetVersionItem" : {
         "description" : "UC-REP-010: one version of the year",
         "properties" : {
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "basedOn" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/BudgetVersionRef"
@@ -13514,6 +13550,13 @@
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "branch" : {
             "$ref" : "#/components/schemas/NoteDimensionRef"
           },
@@ -13752,6 +13795,13 @@
             "description" : "Read only, derived: `segment` is SOCIO (BR-SAL-024's associate discount at the till); kept until the segment discount replaces its readers",
             "type" : "boolean"
           },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "batchId" : {
             "description" : "BR-CLI-014: the roster batch that loaded the customer, or null",
             "format" : "uuid",
@@ -13943,6 +13993,11 @@
           "version" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "waitingSince" : {
+            "description" : "The date the open round began, null when no round is open (UX-6: \"Esperando desde\")",
+            "format" : "date",
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "associate", "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "idKind", "legalName", "nit", "segment", "status", "updatedAt", "vatExempt", "vatWithholdingAgent", "version" ],
@@ -13958,13 +14013,24 @@
             "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
             "type" : "string"
           },
-          "submittedBy" : {
-            "format" : "uuid",
+          "submittedAt" : {
+            "description" : "The date the round was opened, in the company's zone (UX-6)",
+            "format" : "date",
             "type" : [ "string", "null" ]
           },
+          "submittedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RoundActor"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "validatedBy" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RoundActor"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
         "required" : [ "number", "status" ],
@@ -14435,6 +14501,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "blockingMonth" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BlockingMonth"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -14473,6 +14546,10 @@
           "voidReason" : {
             "type" : [ "string", "null" ]
           },
+          "voidable" : {
+            "description" : "Whether a void would not be refused for a later month (UC-AST-009 E5): false for a voided run and while a later month blocks it; the author's bar (BR-APR-007) is the session's and is not folded in",
+            "type" : "boolean"
+          },
           "voidedAt" : {
             "format" : "date-time",
             "type" : [ "string", "null" ]
@@ -14489,7 +14566,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "assetCount", "createdAt", "createdBy", "entry", "id", "month", "status", "total", "version", "year" ],
+        "required" : [ "assetCount", "createdAt", "createdBy", "entry", "id", "month", "status", "total", "version", "voidable", "year" ],
         "type" : "object"
       },
       "DepreciationRunVoidRequest" : {
@@ -16674,6 +16751,13 @@
           "bankAmount" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
           },
           "decidedAt" : {
             "format" : "date-time",
@@ -30834,6 +30918,11 @@
             "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "BUDGET_SEGMENT_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_CHANGE_APPROVAL", "PAYROLL_LOT_TO_PAY", "PAYROLL_HELD_CASE", "ASOC_CREDIT_APPROVAL", "ASOC_RELEASE_SIGNATURE", "ASOC_DISBURSEMENT_TO_RECORD", "ASOC_LOT_TO_APPLY", "ASOC_LOT_CANCEL_APPROVAL", "ASOC_EXCEPTION_APPROVAL", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
+          "oldest" : {
+            "description" : "The date the oldest counted item has waited since (an approval line: its round's submission; else the document's own date), in the company's zone; null when nothing is counted and on PERIOD_CLOSE_DUE, DTE_ALERTS and LOW_STOCK (UX-4, SHELL-10)",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "since" : {
             "description" : "SALE_FEL_REJECTED: the first of its 30 days; DTE_ALERTS: the first of its 90 days; PERIOD_CLOSE_DUE: the first day of the month to close, when its count is 1; else null",
             "format" : "date",
@@ -30900,9 +30989,14 @@
               "$ref" : "#/components/schemas/PendingLine"
             },
             "type" : "array"
+          },
+          "total" : {
+            "description" : "The sum of `count` over the lines that are work to decide or do: every line but DTE_ALERTS, LOW_STOCK and SALE_FEL_REJECTED, which are windows of warnings (UX-4); the badge of the rail",
+            "format" : "int64",
+            "type" : "integer"
           }
         },
-        "required" : [ "lines" ],
+        "required" : [ "lines", "total" ],
         "type" : "object"
       },
       "PeriodCheckItem" : {
@@ -33831,6 +33925,13 @@
             "description" : "BR-PUR-001: 1 up to Q5,000.00, 2 up to Q25,000.00, 3 above",
             "format" : "int32",
             "type" : "integer"
+          },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
           },
           "branch" : {
             "$ref" : "#/components/schemas/OrderDimensionRef"
@@ -38019,6 +38120,13 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "base" : {
             "description" : "Cents",
             "format" : "int64",
@@ -39307,6 +39415,13 @@
           "bankLedgerAccount" : {
             "$ref" : "#/components/schemas/InvoiceAccountRef",
             "description" : "The account the entry credits, read at preparation (BR-PAY-018)"
+          },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
           },
           "createdAt" : {
             "format" : "date-time",
@@ -41399,6 +41514,13 @@
             "format" : "date",
             "type" : [ "string", "null" ]
           },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "branch" : {
             "$ref" : "#/components/schemas/BranchRef"
           },
@@ -41521,6 +41643,13 @@
           "appliedOn" : {
             "format" : "date",
             "type" : [ "string", "null" ]
+          },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
           },
           "branch" : {
             "$ref" : "#/components/schemas/BranchRef"
@@ -43169,6 +43298,13 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "baseTotal" : {
             "description" : "Cents",
             "format" : "int64",
@@ -43666,6 +43802,13 @@
             "description" : "Cents: the payable part less its posted payments (BR-PAY-013); 0 once voided",
             "format" : "int64",
             "type" : "integer"
+          },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
           },
           "base" : {
             "description" : "Cents",
@@ -44183,6 +44326,13 @@
             "description" : "The bank's lot of an ACH or ELECTRONICO payment, given with a late reference (UC-PAY-025)",
             "type" : [ "string", "null" ]
           },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -44473,6 +44623,13 @@
             "description" : "Cents",
             "format" : "int64",
             "type" : "integer"
+          },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
           },
           "branch" : {
             "$ref" : "#/components/schemas/InvoiceDimensionRef"
@@ -44773,6 +44930,13 @@
           "bankVerified" : {
             "type" : "boolean"
           },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "beneficiary" : {
             "type" : [ "string", "null" ]
           },
@@ -44959,6 +45123,11 @@
           "version" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "waitingSince" : {
+            "description" : "The date the open round began, null when no round is open (UX-6: \"Esperando desde\")",
+            "format" : "date",
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "bankAccountType", "bankVerified", "code", "conflictOfInterestReviewed", "country", "createdAt", "creditDays", "creditLimit", "currency", "dueDiligenceDone", "fiscalVerified", "id", "isrPaidDirectly", "isrRegime", "isrWithholdingMode", "legalDocsReviewed", "legalName", "origin", "paymentMethod", "round", "status", "updatedAt", "usualPurchaseType", "vatRegime", "version" ],
@@ -44974,13 +45143,24 @@
             "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
             "type" : "string"
           },
-          "submittedBy" : {
-            "format" : "uuid",
+          "submittedAt" : {
+            "description" : "The date the round was opened, in the company's zone (UX-6)",
+            "format" : "date",
             "type" : [ "string", "null" ]
           },
+          "submittedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RoundActor"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "validatedBy" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RoundActor"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
         "required" : [ "number", "status" ],
@@ -45392,6 +45572,13 @@
       "TransferResponse" : {
         "description" : "A stock transfer (UC-INV-008..011)",
         "properties" : {
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "completedOn" : {
             "format" : "date",
             "type" : [ "string", "null" ]

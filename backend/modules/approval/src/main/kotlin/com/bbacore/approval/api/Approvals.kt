@@ -2,7 +2,10 @@ package com.bbacore.approval.api
 
 import com.bbacore.kernel.ErrorCode
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.time.BusinessDate
+import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -195,6 +198,8 @@ data class RoundSummary(
     val closedBy: UUID? = null,
     val closedAt: Instant? = null,
     val reason: String? = null,
+    /** When the round was opened: a queue's "Esperando desde" (UX-6). */
+    val openedAt: Instant? = null,
 )
 
 data class ApprovalStep(
@@ -230,11 +235,21 @@ data class OpenRound(
     val barredAs: RoundRole?,
 )
 
-/** How many open rounds wait at a step ([waiting]) and how many of them one person may take ([count]). */
+/**
+ * How many open rounds wait at a step ([waiting]) and how many of them one person may take ([count]). [oldest] (UC-REP-004's `oldest`,
+ * UX-4) is the business date the oldest counted item has waited since, null when nothing is counted; it is no part of the count's
+ * identity, so two counts compare by what they count, as they always have.
+ */
 data class PendingCount(
     val count: Int,
     val waiting: Int,
-)
+) {
+    var oldest: LocalDate? = null
+        private set
+
+    /** This count, noting the date its oldest counted item has waited since. */
+    fun since(oldest: LocalDate?): PendingCount = also { it.oldest = oldest }
+}
 
 /** The rounds of [type] at the step [next] among these: all of them, and those segregation does not bar the person from. */
 fun List<OpenRound>.pending(
@@ -242,7 +257,34 @@ fun List<OpenRound>.pending(
     next: StepKind,
 ): PendingCount {
     val at = filter { it.subject.type == type && it.next == next }
-    return PendingCount(count = at.count { it.barredAs == null }, waiting = at.size)
+    val mine = at.filter { it.barredAs == null }
+    return PendingCount(count = mine.size, waiting = at.size).since(mine.minOfOrNull { it.openedAt }?.let(::openedOn))
+}
+
+/** The business date of [openedAt], in the company's zone. */
+fun openedOn(openedAt: Instant): LocalDate = openedAt.atZone(BusinessDate.ZONE).toLocalDate()
+
+/**
+ * BR-APR-008 (UX-19): why segregation of duties keeps the person from deciding a row, when it does. A courtesy for a list, which shows
+ * the row marked instead of hiding it; the server still refuses the action (BR-APR-002), never this flag. [role] is the role
+ * [RoundRole] names, the one the engine's own refusal carries.
+ */
+@Schema(description = "BR-APR-008: the role BR-APR-002 bars the session's user as on this row's open round")
+data class Barred(
+    val role: RoundRole,
+)
+
+/**
+ * The [Barred] marks of the rows whose open rounds are [open] (from [Approvals.openAmong]): a row is marked when its round is open, the
+ * session holds the permission of the step it waits at ([mayAt]: the codes of that step, so a person without them is told so by the
+ * missing action, not by a bar) and segregation bars them from that step. A row whose round is not open, or is not in [open], is not.
+ */
+fun Map<UUID, OpenRound>.barredFor(
+    roundId: UUID?,
+    mayAt: (StepKind) -> Boolean,
+): Barred? {
+    val round = roundId?.let { this[it] } ?: return null
+    return round.barredAs?.takeIf { mayAt(round.next) }?.let { Barred(it) }
 }
 
 /**
@@ -312,6 +354,16 @@ interface Approvals {
         types: Set<SubjectType>,
         actor: UUID,
     ): List<OpenRound>
+
+    /**
+     * Of the rounds [roundIds], those still open, each at its next step with the role that bars [actor] from it, by the rule [open]
+     * applies (BR-APR-008: a list marks its rows). A read, nothing locked; a page of rounds, through the primary key. A round that
+     * is closed, or unknown to the company, is missing.
+     */
+    fun openAmong(
+        roundIds: Collection<UUID>,
+        actor: UUID,
+    ): Map<UUID, OpenRound>
 }
 
 /** Who a person is in a round, the reason segregation bars them (`params.role` of `APR_SEGREGATION_OF_DUTIES`). */

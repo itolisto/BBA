@@ -5,6 +5,7 @@ import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -229,6 +230,7 @@ internal class SupplierPaymentService(
     fun list(
         request: ListRequest,
         filter: PaymentFilter,
+        session: CurrentSession,
     ): ListResponse<SupplierPaymentResponse> {
         val conditions = mutableListOf("tenant_id = :tenant", "payee_kind = 'SUPPLIER'") // an employee's payment is served apart
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -287,15 +289,15 @@ internal class SupplierPaymentService(
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> row(rs) }
                 .list()
-        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(responses(rows.take(request.size), session), PageInfo(size = request.size, hasNext = rows.size > request.size))
     }
 
     /** UC-PAY-007. The payee only for [permissions] holding `payment.prepare` or `payment.approve`, and only while pending. */
     @Transactional(readOnly = true)
     fun get(
         id: UUID,
-        permissions: Set<String>,
-    ): SupplierPaymentResponse = detail(find(id, lock = false) ?: throw notFound(), permissions)
+        session: CurrentSession,
+    ): SupplierPaymentResponse = detail(find(id, lock = false) ?: throw notFound(), session)
 
     // ---- UC-PAY-008 ---------------------------------------------------------------------------------------------------------------
 
@@ -554,7 +556,7 @@ internal class SupplierPaymentService(
                     ),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     // ---- UC-PAY-009 ---------------------------------------------------------------------------------------------------------------
@@ -779,7 +781,7 @@ internal class SupplierPaymentService(
                     ),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     // ---- UC-PAY-011 ---------------------------------------------------------------------------------------------------------------
@@ -811,7 +813,7 @@ internal class SupplierPaymentService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     // ---- UC-PAY-010 ---------------------------------------------------------------------------------------------------------------
@@ -885,7 +887,7 @@ internal class SupplierPaymentService(
                     ),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     // ---- UC-PAY-025 ---------------------------------------------------------------------------------------------------------------
@@ -935,7 +937,7 @@ internal class SupplierPaymentService(
                 after = mapOf("number" to row.number, "reference" to reference, "lot" to lot, "setAt" to now.toString()),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
@@ -1731,8 +1733,9 @@ internal class SupplierPaymentService(
     /** One payment with its lines and, while pending and for who prepares or approves payments, its payee (UC-PAY-007). */
     private fun detail(
         row: Row,
-        permissions: Set<String>,
+        session: CurrentSession,
     ): SupplierPaymentResponse {
+        val permissions = session.permissions
         val stored = lines(row.id)
         val invoices = invoiceRows(stored.mapNotNull { it.invoiceId }, lock = false)
         val advanceRefs = advanceRefs(stored.mapNotNull { it.advanceId })
@@ -1746,7 +1749,7 @@ internal class SupplierPaymentService(
             } else {
                 null
             }
-        return responses(listOf(row)).single().copy(
+        return responses(listOf(row), session).single().copy(
             lines =
                 stored.map { line ->
                     val invoice = line.invoiceId?.let { invoices.getValue(it) }
@@ -1795,12 +1798,19 @@ internal class SupplierPaymentService(
     }
 
     /** The answers of [rows], with what they name read in one call per kind of reference. */
-    private fun responses(rows: List<Row>): List<SupplierPaymentResponse> {
+    private fun responses(
+        rows: List<Row>,
+        session: CurrentSession,
+    ): List<SupplierPaymentResponse> {
         if (rows.isEmpty()) return emptyList()
         val supplierMap = suppliers.find(rows.map { it.supplierId }.distinct())
         val banks = bankAccounts.find(rows.map { it.bankAccountId }.distinct())
         val ledger = accounts.find(rows.map { it.bankLedgerAccountId }.distinct())
         val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.map { it.roundId })
+
+        // BR-APR-008 (UX-19): a payment waiting for an approval the session may give, from which segregation bars it (BR-APR-002).
+        val open = approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
+        val mayApprove = PayPermissions.PAYMENT_APPROVE in session.permissions
         val entries = postings.states(rows.mapNotNull { it.entryId })
         val people =
             actors.namesOf(
@@ -1847,6 +1857,7 @@ internal class SupplierPaymentService(
                 preparedBy = InvoicePerson(row.createdBy, people[row.createdBy]),
                 decidedBy = if (decided) round.closedBy?.let { InvoicePerson(it, people[it]) } else null,
                 decidedAt = if (decided) round.closedAt else null,
+                barred = open.barredFor(row.roundId) { mayApprove },
                 entry = entry?.let { InvoiceEntryRef(it.id, it.number, it.status) },
                 reversal = entry?.reversalId?.let { InvoiceReversalRef(it, checkNotNull(entry.reversalNumber)) },
                 voidReason = row.voidReason,

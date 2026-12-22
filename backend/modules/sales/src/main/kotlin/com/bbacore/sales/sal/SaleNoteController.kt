@@ -94,7 +94,10 @@ internal class SaleNoteController(
         description = "`noteDate`, `number`, `total`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<SaleNoteResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<SaleNoteResponse> {
         val list = listSpec.parse(request.parameterMap)
         val types = list.filter(TYPE).map { value -> SaleNoteType.entries.firstOrNull { it.name == value } ?: throw invalid(TYPE) }
         val statuses = list.filter(STATUS).map { value -> SaleNoteStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
@@ -109,7 +112,7 @@ internal class SaleNoteController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return notes.list(list, SaleNoteFilter(types, statuses, sale, customer, branch, from, to, q))
+        return notes.list(list, SaleNoteFilter(types, statuses, sale, customer, branch, from, to, q), session)
     }
 
     @RequiresPermission(SalPermissions.SALE_READ)
@@ -117,7 +120,8 @@ internal class SaleNoteController(
     @Operation(operationId = "getSaleNote", summary = "UC-SAL-035: See a sale's fiscal note")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<SaleNoteResponse> = answer(notes.get(uuid(id)))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SaleNoteResponse> = answer(notes.get(uuid(id), session))
 
     @RequiresPermission(SalPermissions.SALE_NOTE_CREATE)
     @PostMapping("$PATH/credit")
@@ -206,7 +210,7 @@ internal class SaleNoteController(
         val version = IfMatch.parse(ifMatch)
         notes.authorize(noteId, version, session)
         fel.attempt(TenantContext.require(), noteId) // step 8: after the commit, once; the worker retries
-        return answer(notes.get(noteId))
+        return answer(notes.get(noteId, session))
     }
 
     @RequiresPermission(SalPermissions.SALE_NOTE_AUTHORIZE)
@@ -259,7 +263,7 @@ internal class SaleNoteController(
         val reason = reason(body)
         notes.requestVoid(noteId, version, reason, session)
         fel.attempt(TenantContext.require(), noteId) // step 5: once after the commit; the worker retries
-        return answer(notes.get(noteId))
+        return answer(notes.get(noteId, session))
     }
 
     /** UC-SAL-039 E2, UC-SAL-041 E2: a reason of 1 to 500 characters, nothing else. */

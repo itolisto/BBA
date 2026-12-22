@@ -76,7 +76,7 @@ internal class JdbcApprovals(
                 .single()
         check(steps in subject.type.stepCounts) { "a ${subject.type} round of $steps steps" }
         insertStep(id, StepKind.SUBMIT, actor, null)
-        return RoundSummary(id, number, RoundStatus.OPEN, steps, actor, null)
+        return RoundSummary(id, number, RoundStatus.OPEN, steps, actor, null, openedAt = now)
     }
 
     override fun recordEdit(
@@ -143,7 +143,7 @@ internal class JdbcApprovals(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT r.id, r.number, r.status, r.step_count, " +
+                "SELECT r.id, r.number, r.status, r.step_count, r.opened_at, " +
                     "(SELECT s.actor_id FROM approval_step s " +
                     "WHERE s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind = 'SUBMIT') AS submitted_by, " +
                     "(SELECT s.actor_id FROM approval_step s " +
@@ -165,6 +165,7 @@ internal class JdbcApprovals(
                     rs.getObject("closed_by", UUID::class.java),
                     rs.instantOrNull("closed_at"),
                     rs.getString("reason"),
+                    rs.instantOrNull("opened_at"),
                 )
             }.list()
             .associateBy { it.id }
@@ -218,7 +219,30 @@ internal class JdbcApprovals(
         actor: UUID,
     ): List<OpenRound> {
         if (types.isEmpty()) return emptyList()
+        return openRounds(
+            "r.subject_type = ANY(:types)",
+            actor,
+        ) { it.param("types", SqlArrayValue("text", *types.map { type -> type.name }.toTypedArray())) }
+    }
 
+    override fun openAmong(
+        roundIds: Collection<UUID>,
+        actor: UUID,
+    ): Map<UUID, OpenRound> {
+        if (roundIds.isEmpty()) return emptyMap()
+        return openRounds("r.id = ANY(:ids)", actor) { it.param("ids", SqlArrayValue("uuid", *roundIds.distinct().toTypedArray())) }
+            .associateBy { it.roundId }
+    }
+
+    /**
+     * The open rounds [condition] picks (on `approval_round` aliased `r`), each at its next step with whether segregation bars [actor]:
+     * the one read behind [open] and [openAmong], so a list's mark and the action's refusal come from the same rule.
+     */
+    private fun openRounds(
+        condition: String,
+        actor: UUID,
+        bind: (JdbcClient.StatementSpec) -> JdbcClient.StatementSpec,
+    ): List<OpenRound> {
         class Row(
             val id: UUID,
             val subject: Subject,
@@ -227,24 +251,24 @@ internal class JdbcApprovals(
             val step: Pair<StepKind, UUID>?,
         )
         val rows =
-            jdbc
-                .sql(
-                    "SELECT r.id, r.subject_type, r.subject_id, r.step_count, r.opened_at, s.kind, s.actor_id " +
-                        "FROM approval_round r LEFT JOIN approval_step s " +
-                        "ON s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind IN ('SUBMIT', 'EDIT', 'VALIDATE') " +
-                        "WHERE r.tenant_id = :tenant AND r.status = 'OPEN' AND r.subject_type = ANY(:types) " +
-                        "ORDER BY r.subject_type, r.opened_at, r.id, s.occurred_at, s.id",
-                ).param("tenant", TenantContext.require())
-                .param("types", SqlArrayValue("text", *types.map { it.name }.toTypedArray()))
-                .query { rs, _ ->
-                    Row(
-                        id = rs.getObject("id", UUID::class.java),
-                        subject = Subject(SubjectType.valueOf(rs.getString("subject_type")), rs.getObject("subject_id", UUID::class.java)),
-                        stepCount = rs.getInt("step_count"),
-                        openedAt = checkNotNull(rs.instantOrNull("opened_at")),
-                        step = rs.getString("kind")?.let { StepKind.valueOf(it) to rs.getObject("actor_id", UUID::class.java) },
-                    )
-                }.list()
+            bind(
+                jdbc
+                    .sql(
+                        "SELECT r.id, r.subject_type, r.subject_id, r.step_count, r.opened_at, s.kind, s.actor_id " +
+                            "FROM approval_round r LEFT JOIN approval_step s " +
+                            "ON s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind IN ('SUBMIT', 'EDIT', 'VALIDATE') " +
+                            "WHERE r.tenant_id = :tenant AND r.status = 'OPEN' AND $condition " +
+                            "ORDER BY r.subject_type, r.opened_at, r.id, s.occurred_at, s.id",
+                    ).param("tenant", TenantContext.require()),
+            ).query { rs, _ ->
+                Row(
+                    id = rs.getObject("id", UUID::class.java),
+                    subject = Subject(SubjectType.valueOf(rs.getString("subject_type")), rs.getObject("subject_id", UUID::class.java)),
+                    stepCount = rs.getInt("step_count"),
+                    openedAt = checkNotNull(rs.instantOrNull("opened_at")),
+                    step = rs.getString("kind")?.let { StepKind.valueOf(it) to rs.getObject("actor_id", UUID::class.java) },
+                )
+            }.list()
         // The rows come grouped by round in the statement's order; LinkedHashMap keeps it.
         return rows.groupBy { it.id }.values.map { steps ->
             val round = steps.first()

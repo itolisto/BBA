@@ -329,7 +329,7 @@ class SupplierApiTest : AbstractApiTest() {
                 .andExpect(jsonPath("$.creditLimit").value(0))
                 .andExpect(jsonPath("$.round.number").value(1))
                 .andExpect(jsonPath("$.round.status").value("OPEN"))
-                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+                .andExpect(jsonPath("$.round.submittedBy.id").value(caller))
         val id = UUID.fromString(answer.read<String>("$.id"))
         val steps =
             TestTenants.query(
@@ -748,7 +748,7 @@ class SupplierApiTest : AbstractApiTest() {
                 .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
                 .andExpect(jsonPath("$.round.number").value(2))
                 .andExpect(jsonPath("$.round.status").value("OPEN"))
-                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+                .andExpect(jsonPath("$.round.submittedBy.id").value(caller))
             val rounds =
                 TestTenants.query(
                     c.tenant,
@@ -946,7 +946,7 @@ class SupplierApiTest : AbstractApiTest() {
                 .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
                 .andExpect(jsonPath("$.$mark").value(true))
                 .andExpect(jsonPath("$.round.number").value(2))
-                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+                .andExpect(jsonPath("$.round.submittedBy.id").value(caller))
             assertTrue(auditEvents(c.tenant, "supplier.update").last().after!!.contains("\"restartsApproval\": true"), mark)
         }
         // A mark switched on during a round opens a new round instead of recording an edit.
@@ -1076,7 +1076,7 @@ class SupplierApiTest : AbstractApiTest() {
             .validate(id)
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("PENDIENTE_APROBACION"))
-            .andExpect(jsonPath("$.round.validatedBy").value(reviewer))
+            .andExpect(jsonPath("$.round.validatedBy.id").value(reviewer))
             .andExpect(jsonPath("$.version").value(2))
         assertEquals(1, auditEvents(c.tenant, "supplier.validate").size)
         val active = c.active()
@@ -1284,6 +1284,65 @@ class SupplierApiTest : AbstractApiTest() {
         assertEquals(PendingCount(0, 0), c.pendingFor(approver, StepKind.APPROVE))
     }
 
+    /** The list's row of [id] as [by] sees it (UC-SUP-001), `barred` and `round` included. */
+    private fun row(
+        by: TestClient,
+        id: String,
+    ): Map<String, Any?> = by.get(path, "size" to "200").read<List<Map<String, Any?>>>("$.items[?(@.id=='$id')]").single()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun Map<String, Any?>.barredRole(): String? = (this["barred"] as Map<String, Any?>?)?.get("role") as String?
+
+    /**
+     * BR-APR-008 (UX-19), UX-6: the list marks a row the session holds the permission for and segregation of duties bars it from, by
+     * the very rule that refuses the action; the refusal stays (BR-APR-002), and a row the session lacks the permission for is not
+     * marked. The round's people come with their names and the queue says since when it waits.
+     */
+    @Test
+    fun `TC-SUP-001-14 barred marks what segregation keeps the session from, the server still refuses`() {
+        val c = Company()
+        val today = LocalDate.now(clock.withZone(ZoneId.of("America/Guatemala"))).toString()
+        val submitter = c.admin
+        val editor = signedIn(c.tenant, READ, UPDATE, REVIEW, APPROVE)
+        val validator = signedIn(c.tenant, READ, REVIEW, APPROVE)
+        val id = c.request(by = submitter)
+        editor.patch("$path/$id", """{"phone":"1"}""", "\"${c.version(id)}\"").andExpect(status().isOk)
+
+        // At the validation: the submitter and the editor are marked, the others are not; no permission, no mark.
+        assertEquals("SUBMITTER", row(submitter, id).barredRole())
+        assertEquals("EDITOR", row(editor, id).barredRole())
+        assertNull(row(validator, id).barredRole())
+        assertNull(row(c.reviewer, id).barredRole())
+        assertNull(row(c.assistant, id).barredRole(), "no permission to validate: the missing action says so, not a bar")
+        assertNull(row(c.manager, id).barredRole(), "the approver cannot validate: not a bar of segregation")
+        // The round's people by name, and since when it waits (UX-6).
+        val round = row(validator, id)["round"] as Map<*, *>
+        assertEquals(c.idOf(submitter), (round["submittedBy"] as Map<*, *>)["id"])
+        assertEquals("Usuario de prueba", (round["submittedBy"] as Map<*, *>)["name"])
+        assertNull(round["validatedBy"])
+        assertEquals(today, round["submittedAt"])
+        assertEquals(today, row(validator, id)["waitingSince"])
+        // The mark never replaces the control: the server still refuses what the list marks.
+        c.validate(id, by = submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c.validate(id, by = editor).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.validate(id, by = validator).andExpect(status().isOk)
+
+        // At the approval: the validator is marked too, and the validator's name is on the round.
+        assertEquals("SUBMITTER", row(submitter, id).barredRole())
+        assertEquals("EDITOR", row(editor, id).barredRole())
+        assertEquals("VALIDATOR", row(validator, id).barredRole())
+        assertNull(row(c.manager, id).barredRole())
+        assertNull(row(c.reviewer, id).barredRole(), "the reviewer cannot approve: no permission, no bar")
+        assertEquals(c.idOf(validator), ((row(c.manager, id)["round"] as Map<*, *>)["validatedBy"] as Map<*, *>)["id"])
+        c.approve(id, by = validator).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("VALIDATOR"))
+        c.approve(id, by = c.manager).andExpect(status().isOk)
+
+        // Decided, the row waits for nothing: no mark, no date.
+        assertNull(row(submitter, id).barredRole())
+        assertNull(row(validator, id)["waitingSince"])
+        assertEquals(today, (row(validator, id)["round"] as Map<*, *>)["submittedAt"])
+    }
+
     @Test
     fun `TC-SUP-006-03 three people`() {
         val c = Company()
@@ -1465,7 +1524,7 @@ class SupplierApiTest : AbstractApiTest() {
             .post("$path/$blocked/reactivate", null, ifMatch(c.version(blocked)))
             .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
             .andExpect(jsonPath("$.round.number").value(2))
-            .andExpect(jsonPath("$.round.submittedBy").value(manager))
+            .andExpect(jsonPath("$.round.submittedBy.id").value(manager))
         val reviewingManager = c.admin
         c.validate(blocked, by = reviewingManager).andExpect(status().isOk)
         assertEquals(

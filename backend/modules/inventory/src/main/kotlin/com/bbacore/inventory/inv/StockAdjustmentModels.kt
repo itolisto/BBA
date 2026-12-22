@@ -1,5 +1,6 @@
 package com.bbacore.inventory.inv
 
+import com.bbacore.approval.api.Barred
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -92,6 +93,8 @@ internal data class StockAdjustmentSummary(
     val appliedOn: LocalDate?,
     val rejectionReason: String?,
     @field:Schema(description = "Null unless applied with a value, and without `journal.read`") val entry: AdjustmentEntryRef?,
+    @field:Schema(description = "BR-APR-008: why segregation of duties keeps the session from deciding this row; null when it does not")
+    val barred: Barred?,
     val version: Long,
     val createdAt: Instant,
     val updatedAt: Instant,
@@ -141,6 +144,8 @@ internal data class StockAdjustmentResponse(
     @field:Schema(description = "Null unless applied with a value, and without `journal.read`") val entry: AdjustmentEntryRef?,
     @field:Schema(description = "Whether the caller sees the values, so a hidden value is told from one not set") val canSeeValues: Boolean,
     val round: AdjustmentRound,
+    @field:Schema(description = "BR-APR-008: why segregation of duties keeps the session from deciding this row; null when it does not")
+    val barred: Barred?,
     val lines: List<StockAdjustmentLineResponse>,
     val version: Long,
     val createdAt: Instant,
