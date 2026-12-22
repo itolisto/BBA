@@ -2,14 +2,14 @@
 
 ## Module Overview
 
-The number series of a tenant: one counter per type and year gives each document or code its number `TIPO-YYYY-NNNNNN` in the transaction that creates it (BR-NUM-001, BR-NUM-002). Taking a number is not an endpoint: it is a call from the module that writes the document (`numbering.api.NumberSequences`), inside that module's transaction. This module's one use case is the read-only list of the series, for support and audit. Backend module `numbering`; web area `org` (`web/CLAUDE.md`, "Workspace layout").
+The number series of a tenant: one counter per type and year gives each document or code its number `TIPO-YYYY-NNNNNN` in the transaction that creates it (BR-NUM-001, BR-NUM-002). Taking a number is not an endpoint: it is a call from the module that writes the document (`numbering.api.NumberSequences`), inside that module's transaction. This module's one use case is the read-only list of the series, for support and audit. The UX audit's UX-15 (an administrator setting prefix and start number per year) was designed and withdrawn on 2026-12-21: the user kept BR-NUM-001 and BR-NUM-002 as they are (conflict #64); UC-NUM-002 and BR-NUM-003 are Retired. Backend module `numbering`; web area `org` (`web/CLAUDE.md`, "Workspace layout").
 
 Written 2026-11-18 (user decisions: every type by year, six digits, a read-only list, permission `numbering.read`).
 
 Not written yet, with where each belongs:
 
 - Taking a number: each document's own use case (UC-JRN-001 and UC-JRN-004 today).
-- Changing a prefix or a counter: not offered. The database refuses any change of a counter but +1 (migration `num_number_sequence`).
+- Changing a prefix or a counter: not offered, and the user withdrew it on 2026-12-21 (UX-15, conflict #64). The database refuses any change of a counter but +1 (migration `num_number_sequence`).
 
 ## Entities
 
@@ -48,7 +48,8 @@ Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearParti
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-NUM-001 | List the number series of a year | `GET /api/v1/number-series` | `numbering.read` | BR-NUM-001, BR-NUM-002, BR-APR-005 |
+| UC-NUM-001 | List the number series of a year | `GET /api/v1/number-series` | `numbering.read` | BR-NUM-001, BR-NUM-002, BR-NUM-004, BR-APR-005 |
+| UC-NUM-002 | Retired 2026-12-21, id never reused (endpoint removed): was "Set the prefix and the start number of a series" (UX-15, withdrawn) | `PUT /api/v1/number-series/{type}/{year}` | `numbering.read` | BR-APR-005 |
 
 ---
 
@@ -56,11 +57,14 @@ Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearParti
 
 - [UC-NUM-001: List the number series of a year](NUM/UC-NUM-001.md)
 
+- [UC-NUM-002: Retired: Set the prefix and the start number of a series](NUM/UC-NUM-002.md)
+
 ## Implementation Status
 
 | UC | Status |
 |---|---|
-| UC-NUM-001 | Implemented (backend and web) |
+| UC-NUM-001 | Implemented (backend and web); revision UX-17 and ORG-02 (the type `AEM`; the page grouped by module, searchable, with the types' Spanish names, web): designed 2026-12-21, not built |
+| UC-NUM-002 | Retired 2026-12-21 (UX-15 withdrawn by the user, conflict #64 decided: the rule wins); never built |
 
 ## Error Codes Used
 

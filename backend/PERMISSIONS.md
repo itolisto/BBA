@@ -595,7 +595,7 @@ The import files' codes (slice 16c, the 16 list's Design, taken under the user's
 | `AUDITOR` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `ADMIN` | `import_file.read`, `import_file.create`, `import_file.close`, `import_file.approve` | Provisional (standing decision of 2026-12-11, to report) |
 
-The cash-flow planning codes (slice 14g, the 14g list's permissions, taken under the user's standing decision of 2026-12-11): `cash_flow_plan.read` to `TESORERIA`, `CONTADOR` and `FIN_GER`; `cash_flow_plan.update` to `TESORERIA` and `FIN_GER`; both to `ADMIN`. The treasury tray (UC-REP-025) has no code of its own: each kind of row needs its own document's read code. Seeded with the slice (`db/seeds/020_demo_profiles.sql`).
+The cash-flow planning codes (slice 14g, the 14g list's permissions, taken under the user's standing decision of 2026-12-11): `cash_flow_plan.read` to `TESORERIA`, `CONTADOR` and `FIN_GER`; `cash_flow_plan.update` to `TESORERIA` and `FIN_GER`; both to `ADMIN`. The treasury tray (UC-REP-025) has no code of its own: it opens only for a holder of `payment.read` or `bank.read` (the user's UX audit decision UX-22, 2026-12-21: limited to the treasury and accounting profiles, which hold one or both; the cashier and the buyers hold neither; designed, not built), and each kind of row then needs its own document's read code. Seeded with the slice (`db/seeds/020_demo_profiles.sql`).
 
 | Profile | Adds | Status |
 |---|---|---|

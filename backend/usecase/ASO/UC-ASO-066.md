@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** The lot `APLICADO` (version one higher); one `LOTE` payment per loan, each loan's standing moved, `PAGADO` where it reached zero; `association_lot.apply` in the audit and the log.
 
-**Rules:** BR-ASO-023, BR-ASO-026, BR-ASO-029
+**Rules:** BR-ASO-023, BR-ASO-026, BR-ASO-029, BR-AUD-005
+
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** the lot it answers gives its events' people as `actor` `{ id, name }` (UC-ASO-075, revision UX-6).
 
 **Prototype:** V338's association layer (`ASOC338` L41752-41865, HR's return and its validation; the list `docs/decisions/lists/v338/T-ASOC.md`, "S5: Collections (HR lots, payments, exceptions)"): ported with the deliberate changes of the list's notes (the file is the company's file store; the server keeps its own copy and its hash). The split and the standing are the list's BR-ASO-023.
 

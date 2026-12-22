@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** The lot `ENVIADO` with `sent_reference`, `sent_by`, `sent_at`, version one higher; `association_lot.send` in the audit and the log.
 
-**Rules:** BR-ASO-024
+**Rules:** BR-ASO-024, BR-AUD-005
+
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** the lot it answers gives its events' people as `actor` `{ id, name }` (UC-ASO-075, revision UX-6).
 
 **Prototype:** V338's association layer (`ASOC338` L41620-41700, the month's lot and its file; the list `docs/decisions/lists/v338/T-ASOC.md`, "S5: Collections (HR lots, payments, exceptions)"): ported with the deliberate changes of the list's notes (the lot's rows are frozen, the file is the company's file store).
 

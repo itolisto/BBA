@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** Nothing is written.
 
-**Rules:** BR-ASO-024, BR-ASO-025, BR-ASO-026, BR-ASO-027
+**Rules:** BR-ASO-024, BR-ASO-025, BR-ASO-026, BR-ASO-027, BR-AUD-005
+
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each `events[]` row and each step of the cancellation give `actor` `{ id, name }` instead of `actorId`; the lot's writes (UC-ASO-061, 064, 066, 067, 068, 076) answer the lot with the same shape.
 
 **Prototype:** V338's association layer (`ASOC338` L41620-41700, the month's lot and its file; the list `docs/decisions/lists/v338/T-ASOC.md`, "S5: Collections (HR lots, payments, exceptions)"): ported with the deliberate changes of the list's notes (the lot's rows are frozen, the file is the company's file store).
 

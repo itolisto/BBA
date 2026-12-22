@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** The lot as it was (status, rows, sending, returns), its request cleared, version one higher; the round `REJECTED` with the reason; `association_lot.cancel_reject` in the audit and the log.
 
-**Rules:** BR-ASO-027, BR-APR-002
+**Rules:** BR-ASO-027, BR-APR-002, BR-AUD-005
+
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** the lot it answers gives its events' and its cancellation steps' people as `actor` `{ id, name }` (UC-ASO-075, revision UX-6).
 
 **Prototype:** V338's association layer (`ASOC338` L41937, the cancellation of a lot; the list `docs/decisions/lists/v338/T-ASOC.md`, "S5: Collections (HR lots, payments, exceptions)"): ported with a deliberate change: V338 lets one person cancel, here a second person approves (BR-ASO-027).
 

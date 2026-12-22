@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-AST-009, BR-AST-010
+**Rules:** BR-AST-009, BR-AST-010, BR-AST-011
+
+**Revision ASSETS-01 (designed 2026-12-21; the audit's accepted fix, UX-39; BR-AST-011; not built; provisional, Claude's recommendation, user pre-authorised 2026-12-21):** each run answers `voidable` (boolean) and, when false because a later month blocks it, `blockingMonth` (`{ year, month }`, the latest month in which any of the run's assets has a live depreciation after the run's own): the rule of UC-AST-009 E5 per asset, computed in the list so the screen can disable "Anular" with the reason "Anule antes MM/AAAA: sus activos tienen depreciación posterior" instead of learning it from a refusal. `waiting` already lists the months in order; the screen offers "Generar" only on the oldest and hints "Genere antes MM/AAAA" on the others (no field needed). The server still refuses (`AST_RUN_NOT_LATEST`, `AST_EARLIER_MONTH_WAITING`).
 
 **Prototype:** none (V136 lists no run).
 
@@ -71,3 +73,4 @@
 | TC-AST-008-03 | The screen | The seeded assets waiting | Open "Depreciación"; "Estado" Anulada | "Meses por depreciar" as the API's `waiting`, the oldest first with its count and "Generar"; `?estado=ANULADA` in the URL | | e2e |
 | TC-AST-008-05 | A started month whose period still says `FUTURE` (slice 13b) | Today 2026-06-15; May and June `FUTURE`; an asset starting May | `GET` the runs; generate June; generate May; `GET` | `waiting` May and June; `409 AST_EARLIER_MONTH_WAITING` with May; `201`; `waiting` June | May `OPEN` after its run | api |
 | TC-AST-008-04 | The month's close waits for its depreciation (BR-AST-010, stage 5) | An asset starting April, one fully depreciated; today 2026-06-15 | Close March; close April; UC-PER-006 for April with and without `fixed_asset.read`; generate April; close April | `200`; `409 PER_DOCUMENTS_PENDING`; the line; `201`; `200` | `params.check` `AST_DEPRECIATION_MISSING`, `params.holder` `ASSET`, `params.count` 1; the line `passed` false, `count` 1 with `fixed_asset.read`, null without; April `CLOSED` at last | api |
+| TC-AST-008-06 | `voidable` and the blocking month (revision ASSETS-01) | Runs for April, May and June over the same assets | `GET` the runs | `200` | June `voidable` true; April and May false with `blockingMonth` June and June; a run whose assets differ from the later runs' is voidable | api (designed ASSETS-01, not built) |

@@ -13,7 +13,11 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-INV-005, BR-APR-005
+**Rules:** BR-INV-005, BR-INV-043, BR-APR-005, BR-APR-008
+
+**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; not built; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
+
+**Revision UX-31 (designed 2026-12-21; BR-INV-043; not built):** a transfer has lines, so each item answers `lineCount` and `firstLine` (`{ product, quantity }` of its first line) in place of the one `product` and `quantity`; the whole lines are UC-INV-044. The `q` search also matches the code or name of any line's product. The table shows "Producto" as the first product with "+N más" when there are more, the quantity of the first line, and a row opens the transfer's page (UC-INV-044). The sample below is the shape before the revision; its `product` and `quantity` move into `firstLine`.
 
 **Prototype:** `VISTAS.traspasos` L2699. Deliberate differences: rows of "Prototype parity".
 
@@ -51,7 +55,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends `q` and one or more `status` (repeated) |
-| 2 | System | Keeps the transfers whose number or product code or name contain `q`, ignoring case and accents, and those in any of the statuses |
+| 2 | System | Keeps the transfers whose number or any line's product code or name contain `q`, ignoring case and accents, and those in any of the statuses |
 
 #### API Endpoint
 
@@ -81,3 +85,4 @@ Item: `id`, `number`, `requestedOn`, `origin` `{ id, code, name, active }`, `des
 | TC-INV-008-01 | List on screen | The seeded pending transfer requested by the purchasing assistant | Open "Traslados" as the logistics manager and as the purchasing assistant | The row with "Pendiente"; the logistics manager sees "Autorizar" and "Rechazar" | The assistant (no `stock_transfer.approve`) sees neither | e2e |
 | TC-INV-008-02 | Filters, sort and invalid parameters | Transfers in the three statuses, two with the same date | `status=PENDIENTE`; `status=COMPLETADO&status=RECHAZADO`; `q` by number and by product; none; `sort=requestedOn`; `sort=-requestedOn`; `sort=value`; `status=X`; `size=201` | The matching rows; number descending by default; the date order with the id as tie break; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `400 PAGE_SIZE_INVALID` | `value` is `null` for a pending one and without `stock_cost.read`; `decidedBy` and `rejectionReason` filled for the decided ones | api |
 | TC-INV-008-03 | Tenant isolation and no permission | Transfers in tenants A and B; a user without `stock_transfer.read` | `GET /stock-transfers` as a user of B; as the user without the permission | Only B's; `403 AUTH_FORBIDDEN` with `params.permission` `stock_transfer.read` | A's numbers do not show | api |
+| TC-INV-008-04 | Lines in the list (revision UX-31) | A transfer of three lines | `GET /stock-transfers`; `q` by the code of the third line's product | `200` | `lineCount` 3 and `firstLine` the first; `product` and `quantity` no longer at the top; the search finds it | api (designed UX-31, not built) |

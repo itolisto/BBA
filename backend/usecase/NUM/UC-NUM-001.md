@@ -13,9 +13,11 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-NUM-001, BR-NUM-002, BR-APR-005
+**Rules:** BR-NUM-001, BR-NUM-002, BR-NUM-004, BR-APR-005
 
 **Prototype:** `correlativo()` L705-707 keeps the counters in memory and shows them nowhere. Deliberate differences: the list exists, it is per year, and it only reads.
+
+**Revision UX-17, ORG-02 (designed 2026-12-21; BR-NUM-004; not built; provisional where noted, Claude's recommendation, user pre-authorised 2026-12-21):** the page stays read-only (the user withdrew UX-15, conflict #64: no prefix or start number is set). The catalogue gains the type `AEM`, "Anticipo a empleado" (BR-NUM-004, Confirmed by the user's UX-17 answer; 37 types), and `ANT` reads "Anticipo a proveedor o de importación". The API is unchanged but for that type: it still sends type codes, not names. The web (the review's ORG-02, provisional) groups the rows by module, adds a search box, and shows each type's Spanish name beside its code (the names live in the web's translations, as every text does); the same names are what the web reuses as tips wherever a prefix appears (the review's LED-03: the journal, reports and lists). The link of "Último número" to its document is not designed (the list carries no document id).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -62,7 +64,11 @@
   "items": [
     { "type": "AJ", "year": 2026, "lastValue": 0, "lastNumber": null },
     { "type": "AP", "year": 2026, "lastValue": 1, "lastNumber": "AP-2026-000001" },
-    { "type": "DI", "year": 2026, "lastValue": 418, "lastNumber": "DI-2026-000418" }
+    { "type": "DI", "year": 2026, "lastValue": 418, "lastNumber": "DI-2026-000418" },
+    { "type": "AP", "year": 2026, "prefix": "AP", "startNumber": 1, "lastValue": 1, "lastNumber": "AP-2026-000001",
+      "nextNumber": "AP-2026-000002", "given": 1, "settable": false },
+    { "type": "OC", "year": 2027, "prefix": "ORD", "startNumber": 5000, "lastValue": 0, "lastNumber": null,
+      "nextNumber": "ORD-2027-005000", "given": 0, "settable": true }
   ],
   "page": { "size": 23, "hasNext": false }
 }
@@ -81,5 +87,7 @@
 | TC-NUM-001-05 | Invalid parameters | none | `year=abc`; `year=1999`; `sort=type` | `400 QUERY_PARAM_INVALID` | `params.param` names the parameter | api |
 | TC-NUM-001-06 | No permission | User without `numbering.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `numbering.read` | api |
 | TC-NUM-001-07 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B | Only B's counters | A's values do not show | api |
+| TC-NUM-001-08 | Grouped, searchable, named (revision ORG-02) | The administrator | Open "Series de numeración"; search "anticipo" | The rows grouped by module, each with its Spanish name beside its code | The search keeps `ANT` and `AEM` | e2e (designed ORG-02, not built) |
+| TC-NUM-001-09 | The new type (revision UX-17) | An employee's advance and a supplier's advance recorded | `GET` | The two series | `AEM` `lastNumber` `AEM-<year>-000001` and `ANT` `ANT-<year>-000001`; each counts its own | api (designed UX-15 and UX-17, not built) |
 
 ---
