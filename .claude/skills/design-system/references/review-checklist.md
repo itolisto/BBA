@@ -4,7 +4,7 @@ Run `bash .claude/skills/design-system/scripts/design-audit.sh -v <changed paths
 
 ## Structure
 - [ ] The page uses `bba-page-header` (one `h1`) and the content padding of the shell; no second gutter (`patterns.md`).
-- [ ] Nested pages have `showBack` **and** breadcrumbs from the navigation root; top-level pages have neither (`patterns.md`).
+- [ ] Record and sub-pages pass `[back]` (origin-aware "Volver a …", `OriginNav.back`, never `history.back()`); top-level pages have none (`patterns.md`).
 - [ ] List screens: header → `bba-filters-bar` → `bba-table` with its paginator inside the surface (`patterns.md`).
 - [ ] No local copy of a shared pattern or component; repeated UI is promoted to the catalogue first (`components.md`).
 

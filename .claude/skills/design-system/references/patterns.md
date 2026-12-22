@@ -5,7 +5,7 @@ How components combine into screens. Components: `components.md`; values: `token
 ## Page anatomy
 
 ```html
-<bba-page-header title="…" subtitle="…" [showBack]="…" [breadcrumbs]="…">
+<bba-page-header title="…" subtitle="…" [back]="back">   <!-- [back] only on a record or sub-page: OriginNav.back(...) -->
   <bba-status-tag meta … />          <!-- key facts under the title -->
   <bba-button actions variant="filled" … />   <!-- the one primary action -->
 </bba-page-header>
@@ -68,7 +68,7 @@ After sign-in the person lands on "Por atender" when something waits for them, o
 
 ## Record pages
 
-- `bba-page-header` with `showBack` and breadcrumbs, the status tag as `meta`, Edit as `outlined` in the actions.
+- `bba-page-header` with `[back]` (origin-aware, "Volver a …"), the status tag as `meta`, Edit as `outlined` in the actions. A page that prints passes `[back]` and `[meta]` to `bba-print-header`, which hands them to the same header.
 - Facts in `bba-card variant="record"` with a `bba-key-value` grid; an empty value reads "—".
 - Related collections in further cards, or in `bba-tabs` when there are more than three; each tab owns its loading, empty and error state.
 - Destructive actions last in the header (`outlined warn`) or in a "Zona de riesgo" card (`destructive-actions.md`).
