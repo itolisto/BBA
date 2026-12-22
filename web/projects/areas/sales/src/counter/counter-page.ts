@@ -90,6 +90,7 @@ import {
 import { loadBankAccounts, loadCustomers, loadProducts } from '../sales/sale-choices';
 import { SaleTicketComponent, type TicketIssuer } from '../sales/sale-ticket';
 import { FelSimulatedBannerComponent } from '../fel-simulated-banner';
+import { runFromTrigger } from '../run-from-trigger';
 
 /** The payment forms of the counter (BR-POS-003): "Transferencia" only for `bank.read` (UC-SAL-003 E17). */
 type Method = 'CASH' | 'CARD' | 'MIXED' | 'BANK_ACCOUNT' | 'CREDIT';
@@ -210,6 +211,8 @@ export class CounterPage implements OnInit {
   /** The button and the ticket, from the account lookup on: not during the question, so "Cancelar" gives the button its focus back. */
   private readonly issueLock = new ActionLock();
   protected readonly saving = this.issueLock.running;
+  /** "Abrir caja", from the press until the sessions are read again (GEN-10). */
+  protected readonly openLock = new ActionLock();
   protected readonly issued = signal<Issued | null>(null);
   /** The sale last issued, for "Imprimir ticket" in the success banner (GAP-SALES-06). */
   protected readonly lastSale = signal<SaleResponse | null>(null);
@@ -441,14 +444,16 @@ export class CounterPage implements OnInit {
   }
 
   protected async openSession(): Promise<void> {
-    const opened = await firstValueFrom(
-      this.dialog.open<OpenSessionDialog, null, CashSessionResponse>(OpenSessionDialog, { ...dialogSize('sm'), data: null }).afterClosed()
-    );
-    if (!opened) return;
-    this.toast.success('sales.cash.open.done', { number: opened.number, float: formatMoney(opened.openingFloat) });
-    this.chosenBranch.set(opened.branch.id);
-    await this.refreshSessions();
-    this.branch.setValue(opened.branch.id, { emitEvent: false });
+    await runFromTrigger(this.openLock, async () => {
+      const opened = await firstValueFrom(
+        this.dialog.open<OpenSessionDialog, null, CashSessionResponse>(OpenSessionDialog, { ...dialogSize('sm'), data: null }).afterClosed()
+      );
+      if (!opened) return;
+      this.toast.success('sales.cash.open.done', { number: opened.number, float: formatMoney(opened.openingFloat) });
+      this.chosenBranch.set(opened.branch.id);
+      await this.refreshSessions();
+      this.branch.setValue(opened.branch.id, { emitEvent: false });
+    });
   }
 
   /** Adds the product with "Cantidad" (1 by default), at its tier price (BR-INV-006), then clears the search for the next one. */
@@ -681,6 +686,8 @@ export class CounterPage implements OnInit {
     this.repriced.set(null);
     this.tendered.setValue(null);
     this.attempted.set(false);
+    // The form is reset: the next ticket is a new intention (this page is never left, so the key would otherwise stay).
+    this.key.renew();
   }
 
   protected pay(): void {

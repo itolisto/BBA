@@ -339,6 +339,7 @@
             icon="point_of_sale"
             data-testid="counter-open-session"
             [label]="'sales.cash.open.action' | translate"
+            [disabled]="openLock.running()"
             (clicked)="openSession()"
           />
         </bba-empty-state>

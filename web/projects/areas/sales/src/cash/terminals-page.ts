@@ -9,7 +9,7 @@ import { RouterLink } from '@angular/router';
 import type { CashTerminalResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -29,6 +29,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { CASH_TERMINAL_TONE } from '../cash-rules';
 import { TerminalDialog, type TerminalDialogData } from './terminal-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CashTerminalResponse[] };
 
@@ -71,7 +72,7 @@ const PAGE_SIZE = 200;
           icon="add"
           data-testid="new-terminal"
           [label]="'sales.terminals.create' | translate"
-          [disabled]="branches().length === 0"
+          [disabled]="branches().length === 0 || openLock.running()"
           (clicked)="create()"
         />
       </div>
@@ -159,11 +160,11 @@ const PAGE_SIZE = 200;
           <p class="text-secondary note">{{ 'sales.terminals.note' | translate }}</p>
           <mat-menu #rowMenu="matMenu">
             <ng-template matMenuContent let-terminal="terminal">
-              <button type="button" mat-menu-item data-testid="rename-terminal" (click)="rename(terminal)">
+              <button type="button" mat-menu-item data-testid="rename-terminal" [disabled]="openLock.running()" (click)="rename(terminal)">
                 <mat-icon aria-hidden="true">edit</mat-icon>
                 <span>{{ 'sales.terminals.rename' | translate }}</span>
               </button>
-              <button type="button" mat-menu-item data-testid="toggle-terminal" (click)="toggle(terminal)">
+              <button type="button" mat-menu-item data-testid="toggle-terminal" [disabled]="openLock.running()" (click)="toggle(terminal)">
                 <mat-icon aria-hidden="true">{{ terminal.status === 'ACTIVA' ? 'block' : 'check_circle' }}</mat-icon>
                 <span>{{ (terminal.status === 'ACTIVA' ? 'sales.terminals.deactivate' : 'sales.terminals.activate') | translate }}</span>
               </button>
@@ -224,6 +225,9 @@ export class TerminalsPage implements OnInit {
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly items = signal<CashTerminalResponse[]>([]);
 
+  /** "Nueva caja" and the rows' actions, from the press until the list is read again (GEN-10). */
+  protected readonly openLock = new ActionLock();
+
   ngOnInit(): void {
     this.branch.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.reload());
     void this.loadBranches();
@@ -256,17 +260,21 @@ export class TerminalsPage implements OnInit {
   }
 
   protected async create(): Promise<void> {
-    const saved = await this.openDialog({ branches: this.branches(), branchId: this.branch.value });
-    if (!saved) return;
-    this.toast.success('sales.terminals.created', { code: saved.code });
-    await this.reload();
+    await runFromTrigger(this.openLock, async () => {
+      const saved = await this.openDialog({ branches: this.branches(), branchId: this.branch.value });
+      if (!saved) return;
+      this.toast.success('sales.terminals.created', { code: saved.code });
+      await this.reload();
+    });
   }
 
   protected async rename(terminal: CashTerminalResponse): Promise<void> {
-    const saved = await this.openDialog({ branches: [], terminal });
-    if (!saved) return;
-    this.toast.success('sales.terminals.renamed', { code: saved.code });
-    await this.reload();
+    await runFromTrigger(this.openLock, async () => {
+      const saved = await this.openDialog({ branches: [], terminal });
+      if (!saved) return;
+      this.toast.success('sales.terminals.renamed', { code: saved.code });
+      await this.reload();
+    });
   }
 
   protected async toggle(terminal: CashTerminalResponse): Promise<void> {

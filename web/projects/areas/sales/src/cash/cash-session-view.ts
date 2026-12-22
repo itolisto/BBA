@@ -1,4 +1,4 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
@@ -48,6 +48,7 @@ import { CloseSessionDialog, type CloseDialogData, type CloseDialogResult } from
 import { CorrectionDialog, type CorrectionDialogData, type CorrectionDialogResult } from './correction-dialog';
 import { DepositDialog, type DepositDialogData, type DepositDialogResult, period } from './deposit-dialog';
 import { ReviewCloseDialog, type ReviewDialogData, type ReviewDialogResult } from './review-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; session: CashSessionResponse };
 
@@ -94,7 +95,6 @@ export class CashSessionView {
   readonly changed = output<CashSessionResponse>();
 
   private readonly api = inject(PosApi);
-  private readonly document = inject(DOCUMENT);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -113,10 +113,8 @@ export class CashSessionView {
   protected readonly notFoundRoute = this.store.can('cash.read') ? '/ventas/caja/sesiones' : '/ventas/caja';
   protected readonly notFoundLabel = this.store.can('cash.read') ? 'sales.cash.notFound.listLink' : 'sales.cash.notFound.link';
   protected readonly load = signal<Load>({ state: 'loading' });
-  /** One review dialog at a time, from the press to its answer on screen. */
-  private readonly reviewAskLock = new ActionLock();
-  /** "Revisar" while the page waits (the limit's read, the reload): released before the dialog opens. */
-  protected readonly reviewLock = new ActionLock();
+  /** The session's dialogs (deposit, close, review, correction), from the press until what they changed is on screen (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
   /** The advice of the last refused void (a closed period), said once under the header. */
   protected readonly advice = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 
@@ -280,99 +278,94 @@ export class CashSessionView {
   }
 
   protected async deposit(session: CashSessionResponse): Promise<void> {
-    const result = await firstValueFrom(
-      this.dialog
-        .open<DepositDialog, DepositDialogData, DepositDialogResult>(DepositDialog, { ...dialogSize('md'), data: { session } })
-        .afterClosed()
-    );
-    if (!result) return;
-    if ('saved' in result) {
-      const saved = result.saved;
-      const recorded = saved.cashDeposits?.[saved.cashDeposits.length - 1];
-      this.toast.success('sales.cash.deposit.done', {
-        amount: formatMoney(recorded?.amount ?? 0),
-        entry: recorded?.entry.number ?? '—'
-      });
-      this.show(saved);
-      return;
-    }
-    await this.reload();
+    await runFromTrigger(this.dialogLock, async () => {
+      const result = await firstValueFrom(
+        this.dialog
+          .open<DepositDialog, DepositDialogData, DepositDialogResult>(DepositDialog, { ...dialogSize('md'), data: { session } })
+          .afterClosed()
+      );
+      if (!result) return;
+      if ('saved' in result) {
+        const saved = result.saved;
+        const recorded = saved.cashDeposits?.[saved.cashDeposits.length - 1];
+        this.toast.success('sales.cash.deposit.done', {
+          amount: formatMoney(recorded?.amount ?? 0),
+          entry: recorded?.entry.number ?? '—'
+        });
+        this.show(saved);
+        return;
+      }
+      await this.reload();
+    });
   }
 
   protected async close(session: CashSessionResponse): Promise<void> {
-    const result = await firstValueFrom(
-      this.dialog
-        .open<CloseSessionDialog, CloseDialogData, CloseDialogResult>(CloseSessionDialog, {
-          ...dialogSize('md'),
-          data: { session, supervisor: !this.mine() }
-        })
-        .afterClosed()
-    );
-    if (!result) return;
-    if ('saved' in result) {
-      const saved = result.saved;
-      const difference = saved.difference ?? 0;
-      if (saved.status === 'EN_REVISION') {
-        // A6: above the company's limit nothing posted; a second person reviews it (UC-POS-007).
-        this.toast.success('sales.cash.close.doneReview', {
-          number: saved.number,
-          amount: formatMoney(Math.abs(difference)),
-          limit: formatMoney(result.limit)
-        });
-      } else if (difference === 0) {
-        this.toast.success('sales.cash.close.doneBalanced', { number: saved.number });
-      } else {
-        this.toast.success(difference < 0 ? 'sales.cash.close.doneShortage' : 'sales.cash.close.doneOverage', {
-          number: saved.number,
-          amount: formatMoney(Math.abs(difference)),
-          entry: saved.closeEntry?.number ?? '—'
-        });
+    await runFromTrigger(this.dialogLock, async () => {
+      const result = await firstValueFrom(
+        this.dialog
+          .open<CloseSessionDialog, CloseDialogData, CloseDialogResult>(CloseSessionDialog, {
+            ...dialogSize('md'),
+            data: { session, supervisor: !this.mine() }
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if ('saved' in result) {
+        const saved = result.saved;
+        const difference = saved.difference ?? 0;
+        if (saved.status === 'EN_REVISION') {
+          // A6: above the company's limit nothing posted; a second person reviews it (UC-POS-007).
+          this.toast.success('sales.cash.close.doneReview', {
+            number: saved.number,
+            amount: formatMoney(Math.abs(difference)),
+            limit: formatMoney(result.limit)
+          });
+        } else if (difference === 0) {
+          this.toast.success('sales.cash.close.doneBalanced', { number: saved.number });
+        } else {
+          this.toast.success(difference < 0 ? 'sales.cash.close.doneShortage' : 'sales.cash.close.doneOverage', {
+            number: saved.number,
+            amount: formatMoney(Math.abs(difference)),
+            entry: saved.closeEntry?.number ?? '—'
+          });
+        }
+        this.show(saved);
+        return;
       }
-      this.show(saved);
-      return;
-    }
-    await this.reload();
+      await this.reload();
+    });
   }
 
   /** UC-POS-007: confirm (the difference posts on the count's date) or reject (the session opens again to be counted anew). */
   protected async review(session: CashSessionResponse): Promise<void> {
-    await this.reviewAskLock.run(() => this.openReview(session));
-  }
-
-  private async openReview(session: CashSessionResponse): Promise<void> {
-    // Kept now: a button that locks loses the focus, and "Cancelar" gives it back.
-    const trigger = this.document.activeElement as HTMLElement | null;
-    const limit = (await this.reviewLock.run(() => this.differenceLimit())) ?? 0;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<ReviewCloseDialog, ReviewDialogData, ReviewDialogResult>(ReviewCloseDialog, {
-          ...dialogSize('md'),
-          data: { session, limit },
-          restoreFocus: trigger ?? true
-        })
-        .afterClosed()
-    );
-    if (!result) return;
-    if ('saved' in result) {
-      const saved = result.saved;
-      if (saved.status === 'CERRADA') {
-        this.toast.success('sales.cash.review.doneConfirmed', { number: saved.number, entry: saved.closeEntry?.number ?? '—' });
-      } else {
-        this.toast.success('sales.cash.review.doneRejected', { number: saved.number });
+    await runFromTrigger(this.dialogLock, async () => {
+      let limit = 0;
+      try {
+        limit = (await firstValueFrom(this.api.getCashSettings())).differenceLimit;
+      } catch {
+        // The dialog shows the count; the limit it was above is only for reference.
       }
-      this.show(saved);
-      return;
-    }
-    await this.reviewLock.run(() => this.reload());
-  }
-
-  private async differenceLimit(): Promise<number> {
-    try {
-      return (await firstValueFrom(this.api.getCashSettings())).differenceLimit;
-    } catch {
-      // The dialog shows the count; the limit it was above is only for reference.
-      return 0;
-    }
+      const result = await firstValueFrom(
+        this.dialog
+          .open<ReviewCloseDialog, ReviewDialogData, ReviewDialogResult>(ReviewCloseDialog, {
+            ...dialogSize('md'),
+            data: { session, limit }
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if ('saved' in result) {
+        const saved = result.saved;
+        if (saved.status === 'CERRADA') {
+          this.toast.success('sales.cash.review.doneConfirmed', { number: saved.number, entry: saved.closeEntry?.number ?? '—' });
+        } else {
+          this.toast.success('sales.cash.review.doneRejected', { number: saved.number });
+        }
+        this.show(saved);
+        return;
+      }
+      await this.reload();
+    });
   }
 
   /**
@@ -409,31 +402,33 @@ export class CashSessionView {
   }
 
   protected async correct(session: CashSessionResponse, deposit: CashSessionDeposit): Promise<void> {
-    this.advice.set(null);
-    const result = await firstValueFrom(
-      this.dialog
-        .open<CorrectionDialog, CorrectionDialogData, CorrectionDialogResult>(CorrectionDialog, {
-          ...dialogSize('md'),
-          data: { session, deposit },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!result) return;
-    if ('saved' in result) {
-      const saved = result.saved;
-      const after = saved.cashDeposits?.find((item) => item.id === deposit.id);
-      const created = after?.corrections?.[0];
-      this.toast.success('sales.cash.correct.done', {
-        entry: created?.entry.number ?? '—',
-        credited: formatMoney(after?.credited ?? deposit.credited)
-      });
-      this.show(saved);
-      return;
-    }
-    // E6, E7: the session or the deposit changed elsewhere; the page shows what is stored now and says so.
-    this.advice.set({ key: 'sales.cash.correct.changed', params: {} });
-    await this.reload();
+    await runFromTrigger(this.dialogLock, async () => {
+      this.advice.set(null);
+      const result = await firstValueFrom(
+        this.dialog
+          .open<CorrectionDialog, CorrectionDialogData, CorrectionDialogResult>(CorrectionDialog, {
+            ...dialogSize('md'),
+            data: { session, deposit },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if ('saved' in result) {
+        const saved = result.saved;
+        const after = saved.cashDeposits?.find((item) => item.id === deposit.id);
+        const created = after?.corrections?.[0];
+        this.toast.success('sales.cash.correct.done', {
+          entry: created?.entry.number ?? '—',
+          credited: formatMoney(after?.credited ?? deposit.credited)
+        });
+        this.show(saved);
+        return;
+      }
+      // E6, E7: the session or the deposit changed elsewhere; the page shows what is stored now and says so.
+      this.advice.set({ key: 'sales.cash.correct.changed', params: {} });
+      await this.reload();
+    });
   }
 
   /**

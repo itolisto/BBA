@@ -39,6 +39,7 @@ import {
 } from '../billing-rules';
 import { BATCH_BILLING_ROUTE } from './batch-billing-page';
 import { CorrectDialog, type CorrectDialogData, type CorrectDialogResult } from './correct-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; bill: BillResponse };
 
@@ -98,6 +99,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="edit"
                   data-testid="correct-bill"
                   [label]="'sales.billing.bill.correct' | translate"
+                  [disabled]="correctLock.running()"
                   (clicked)="correct(b)"
                 />
                 <bba-button
@@ -105,6 +107,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="restart_alt"
                   data-testid="rebuild-bill"
                   [label]="'sales.billing.bill.rebuild' | translate"
+                  [disabled]="correctLock.running()"
                   (clicked)="rebuild(b)"
                 />
                 <bba-button
@@ -113,6 +116,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="discard-bill"
                   [label]="'sales.billing.bill.discard' | translate"
+                  [disabled]="correctLock.running()"
                   (clicked)="discard(b)"
                 />
               }
@@ -122,6 +126,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="receipt_long"
                   data-testid="emit-bill"
                   [label]="'sales.billing.bill.emit' | translate"
+                  [disabled]="correctLock.running()"
                   [loading]="emitting()"
                   (clicked)="emit(b)"
                 />
@@ -132,7 +137,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="task_alt"
                   data-testid="review-bill"
                   [label]="'sales.billing.bill.review' | translate"
-                  [disabled]="mine()"
+                  [disabled]="mine() || correctLock.running()"
                   [loading]="reviewing()"
                   (clicked)="review(b)"
                 />
@@ -379,6 +384,7 @@ export class BillPage {
   private readonly askLock = new ActionLock();
   private readonly reviewLock = new ActionLock();
   private readonly emitLock = new ActionLock();
+  protected readonly correctLock = new ActionLock();
   protected readonly reviewing = this.reviewLock.running;
   protected readonly emitting = this.emitLock.running;
   private generation = 0;
@@ -480,22 +486,22 @@ export class BillPage {
   }
 
   /** UC-BIL-007: the dialog answers the corrected pre-invoice, or a conflict when it changed meanwhile (read again and said). */
-  protected correct(bill: BillResponse): void {
-    const data: CorrectDialogData = { bill };
-    this.dialog
-      .open(CorrectDialog, { ...dialogSize('md'), data })
-      .afterClosed()
-      .subscribe((result?: CorrectDialogResult) => {
-        if (!result) return;
-        if (result === 'conflict') {
-          this.pageError.set({ key: errorKey('VERSION_CONFLICT'), params: {} });
-          void this.reload();
-          return;
-        }
-        this.pageError.set(null);
-        this.load.set({ state: 'ready', bill: result });
-        this.toast.success('sales.billing.bill.corrected');
-      });
+  protected async correct(bill: BillResponse): Promise<void> {
+    await runFromTrigger(this.correctLock, async () => {
+      const data: CorrectDialogData = { bill };
+      const result = await firstValueFrom(
+        this.dialog.open<CorrectDialog, CorrectDialogData, CorrectDialogResult>(CorrectDialog, { ...dialogSize('md'), data }).afterClosed()
+      );
+      if (!result) return;
+      if (result === 'conflict') {
+        this.pageError.set({ key: errorKey('VERSION_CONFLICT'), params: {} });
+        await this.reload();
+        return;
+      }
+      this.pageError.set(null);
+      this.load.set({ state: 'ready', bill: result });
+      this.toast.success('sales.billing.bill.corrected');
+    });
   }
 
   /** UC-BIL-008: computed again from the hours, rates and extras of now; the corrections dropped and the review cleared. */

@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { ReceiptResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -39,6 +39,7 @@ import {
 import { FeeDialog, type FeeDialogData, type FeeDialogResult } from '../notes/fee-dialog';
 import { ReturnDialog, type ReturnDialogData, type ReturnDialogResult } from './return-dialog';
 import { FEL_TONE } from '../sale-rules';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; receipt: ReceiptResponse };
 
@@ -98,6 +99,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="undo"
                   data-testid="return-receipt"
                   [label]="'sales.receiptPage.returnAction' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="openReturn(r, 'record')"
                 />
               }
@@ -107,6 +109,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="request_quote"
                   data-testid="charge-fee"
                   [label]="'sales.receiptPage.feeAction' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="openFee(r)"
                 />
               }
@@ -117,7 +120,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="void-return"
                   [label]="'sales.receiptPage.returnVoidAction' | translate"
-                  [disabled]="returnVoidBarred()"
+                  [disabled]="returnVoidBarred() || dialogLock.running()"
                   (clicked)="openReturn(r, 'void')"
                 />
               }
@@ -128,7 +131,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="void-receipt"
                   [label]="'sales.receiptPage.void' | translate"
-                  [disabled]="recordedByMe() || r.status === 'DEVUELTO'"
+                  [disabled]="recordedByMe() || r.status === 'DEVUELTO' || dialogLock.running()"
                   (clicked)="voidReceipt(r)"
                 />
               }
@@ -589,6 +592,9 @@ export class ReceiptPage {
     ];
   });
 
+  /** The header's dialogs (return, its void, fee), from the press until the receipt or the next screen shows (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
+
   constructor() {
     effect(() => {
       this.id();
@@ -607,14 +613,16 @@ export class ReceiptPage {
 
   /** "Cargar comisión al cliente": the dialog requests the cargo; its page opens when it is requested. */
   protected async openFee(r: ReceiptResponse): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<FeeDialog, FeeDialogData, FeeDialogResult>(FeeDialog, { ...dialogSize('md', { look: 'navy' }), data: { receipt: r } })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('sales.fee.done', { number: saved.number });
-    void this.router.navigate(['/ventas/notas-de-cargo-y-abono', saved.id], { state: this.origin.from() });
+    await runFromTrigger(this.dialogLock, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<FeeDialog, FeeDialogData, FeeDialogResult>(FeeDialog, { ...dialogSize('md', { look: 'navy' }), data: { receipt: r } })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('sales.fee.done', { number: saved.number });
+      await this.router.navigate(['/ventas/notas-de-cargo-y-abono', saved.id], { state: this.origin.from() });
+    });
   }
 
   protected returnTone(status: ReturnStatus) {
@@ -630,29 +638,31 @@ export class ReceiptPage {
 
   /** UC-SAL-011 (record) and UC-SAL-012 (void): the dialog answers the receipt in its new state, or asks the page to read it again. */
   protected async openReturn(r: ReceiptResponse, mode: 'record' | 'void'): Promise<void> {
-    this.advice.set(null);
-    const result = await firstValueFrom(
-      this.dialog
-        .open<ReturnDialog, ReturnDialogData, ReturnDialogResult>(ReturnDialog, {
-          ...dialogSize('md', { look: 'navy' }),
-          data: { mode, receipt: r }
-        })
-        .afterClosed()
-    );
-    if (!result) return;
-    if ('saved' in result) {
-      const saved = result.saved;
-      if (mode === 'record') {
-        this.toast.success('sales.return.done', { number: saved.number, entry: saved.return?.entry.number ?? '—' });
-      } else {
-        this.toast.success('sales.returnVoid.done', { number: saved.number });
+    await runFromTrigger(this.dialogLock, async () => {
+      this.advice.set(null);
+      const result = await firstValueFrom(
+        this.dialog
+          .open<ReturnDialog, ReturnDialogData, ReturnDialogResult>(ReturnDialog, {
+            ...dialogSize('md', { look: 'navy' }),
+            data: { mode, receipt: r }
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if ('saved' in result) {
+        const saved = result.saved;
+        if (mode === 'record') {
+          this.toast.success('sales.return.done', { number: saved.number, entry: saved.return?.entry.number ?? '—' });
+        } else {
+          this.toast.success('sales.returnVoid.done', { number: saved.number });
+        }
+        this.load.set({ state: 'ready', receipt: saved });
+        return;
       }
-      this.load.set({ state: 'ready', receipt: saved });
-      return;
-    }
-    // A 412 or a change of state elsewhere: the page shows what is stored now and asks to review it (web/CLAUDE.md).
-    this.advice.set({ key: 'sales.receiptPage.returnChanged', params: {} });
-    await this.reload();
+      // A 412 or a change of state elsewhere: the page shows what is stored now and asks to review it (web/CLAUDE.md).
+      this.advice.set({ key: 'sales.receiptPage.returnChanged', params: {} });
+      await this.reload();
+    });
   }
 
   protected felTone(status: keyof typeof FEL_TONE) {
@@ -723,7 +733,6 @@ export class ReceiptPage {
     );
     if (done && answer.saved) {
       this.toast.success('sales.receiptPage.voidedToast', { number: answer.saved.number });
-      this.load.set({ state: 'ready', receipt: answer.saved });
     } else if (answer.refused?.code === 'JRN_PERIOD_CLOSED') {
       this.advice.set({ key: 'sales.receiptPage.periodClosed', params: this.refusalParams(answer.refused) });
     }
