@@ -87,7 +87,7 @@ type Line = ReturnType<typeof newLine>;
  * the quantity and the amount in US dollars), with the total in dollars. An edit changes only the expected arrival, the shipment
  * reference and, while the file holds no DUCA, document or advance, the lines; it sends a merge patch of what changed with the version
  * it loaded as `If-Match`, and a `412` reloads the file and keeps the person's values to save again. One `Idempotency-Key` per new
- * file, renewed after a refusal of the request itself.
+ * file: a failure keeps it.
  */
 @Component({
   selector: 'bba-import-form-page',
@@ -541,6 +541,7 @@ export class ImportFormPage implements OnInit {
     const file = this.existing();
     const values = this.form.getRawValue();
     this.saving.set(true);
+    let saved: ImportFileResponse;
     try {
       if (file) {
         const patch = importFilePatch(file, {
@@ -551,33 +552,37 @@ export class ImportFormPage implements OnInit {
         });
         if (patch === null) {
           this.back();
+          this.saving.set(false);
           return;
         }
-        const saved = await firstValueFrom(
+        saved = await firstValueFrom(
           this.api.updateImportFile({ path: { id: file.id }, header: { 'If-Match': `"${file.version}"` } }, patch)
         );
         this.toast.success('purchasing.imports.done.updated', { number: saved.number });
-        void this.router.navigate(['/compras/importaciones', saved.id], carryOrigin(this.backLink()));
-        return;
+      } else {
+        saved = await firstValueFrom(
+          this.api.createImportFile(
+            { header: { 'Idempotency-Key': this.key.current() } },
+            importFileBody({
+              supplierId: values.supplierId!,
+              branchId: values.branchId!,
+              fileDate: values.fileDate,
+              eta: values.eta,
+              shipmentRef: values.shipmentRef,
+              lines: values.lines
+            })
+          )
+        );
+        this.key.renew();
+        this.toast.success('purchasing.imports.done.created', { number: saved.number });
       }
-      const saved = await firstValueFrom(
-        this.api.createImportFile(
-          { header: { 'Idempotency-Key': this.key.current() } },
-          importFileBody({
-            supplierId: values.supplierId!,
-            branchId: values.branchId!,
-            fileDate: values.fileDate,
-            eta: values.eta,
-            shipmentRef: values.shipmentRef,
-            lines: values.lines
-          })
-        )
-      );
-      this.key.renew();
-      this.toast.success('purchasing.imports.done.created', { number: saved.number });
-      void this.router.navigate(['/compras/importaciones', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       await this.refused(toApiError(error));
+      this.saving.set(false);
+      return;
+    }
+    try {
+      await this.router.navigate(['/compras/importaciones', saved.id], carryOrigin(this.backLink()));
     } finally {
       this.saving.set(false);
     }
@@ -585,7 +590,6 @@ export class ImportFormPage implements OnInit {
 
   /** A refusal: a field error under its field or line, a stale version reloading the file, any other above the button. */
   private async refused(error: ApiError): Promise<void> {
-    if (error.status >= 400 && error.status < 500 && error.code !== 'IDEMPOTENCY_IN_PROGRESS' && !this.existing()) this.key.renew();
     for (const item of error.fieldErrors) {
       const { line, field } = fieldPath(item.field);
       const control = line === null ? this.form.get(field) : this.lines.at(line)?.get(field === '' ? 'amountUsd' : field);

@@ -248,6 +248,7 @@ export class RefundPage {
   /** UC-PAY-034: "Anular reintegro" with a reason, its version as `If-Match`; the reversal posts on its date or today (BR-JRN-019). */
   protected async voidRefund(r: AdvanceRefundResponse): Promise<void> {
     let saved: AdvanceRefundResponse | null = null;
+    // write-lock-ignore: the action answers the refund and the page shows it in the same turn the dialog closes
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'purchasing.refundPage.confirm.title',

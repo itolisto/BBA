@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { AdvanceRefundResponse, AdvanceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -27,6 +27,7 @@ import { firstValueFrom } from 'rxjs';
 import { ADVANCE_REASON_LENGTH, ADVANCE_TONE, REFUND_TONE, advanceActionsOf, advanceShownOf, oneLine } from '../advance-rules';
 import { PAYMENT_TONE } from '../payment-rules';
 import { RefundDialog, type RefundDialogData } from './refund-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; advance: AdvanceResponse };
 
@@ -100,6 +101,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="undo"
                   data-testid="refund-advance"
                   [label]="'purchasing.advancePage.refund' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="refund(a)"
                 />
               }
@@ -110,6 +112,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="cancel"
                   data-testid="cancel-advance"
                   [label]="'purchasing.advancePage.cancel' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="cancel(a)"
                 />
               }
@@ -362,6 +365,8 @@ export class AdvancePage {
 
   protected readonly canPayments = this.session.can('payment.read');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  /** A write behind a dialog runs until the page shows what is stored: meanwhile every write of the page waits (GEN-10). */
+  protected readonly acting = new ActionLock();
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly advance = computed(() => {
     const load = this.load();
@@ -429,19 +434,22 @@ export class AdvancePage {
   }
 
   /** UC-PAY-033: the refund's dialog; the page then shows the advance as stored and the toast names the refund. */
-  protected async refund(a: AdvanceResponse): Promise<void> {
-    const ref = this.dialog.open<RefundDialog, RefundDialogData, AdvanceRefundResponse>(RefundDialog, {
-      ...dialogSize('md'),
-      data: { advance: a }
+  protected refund(a: AdvanceResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const ref = this.dialog.open<RefundDialog, RefundDialogData, AdvanceRefundResponse>(RefundDialog, {
+        ...dialogSize('md'),
+        data: { advance: a }
+      });
+      const saved = await firstValueFrom(ref.afterClosed());
+      if (saved) this.toast.success('purchasing.refundDialog.done', { number: saved.number });
+      await this.reload();
     });
-    const saved = await firstValueFrom(ref.afterClosed());
-    if (saved) this.toast.success('purchasing.refundDialog.done', { number: saved.number });
-    await this.reload();
   }
 
   /** UC-PAY-040: "Cancelar anticipo" with a reason, the advance's version as `If-Match`; a refusal stays in the dialog. */
   protected async cancel(a: AdvanceResponse): Promise<void> {
     let saved: AdvanceResponse | null = null;
+    // write-lock-ignore: the action answers the advance and the page shows it in the same turn the dialog closes
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'purchasing.advancePage.confirm.cancel.title',

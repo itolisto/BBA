@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { DucaResponse, ImportAdvanceResponse, ImportFileResponse, ImportRubroResponse } from '@bba/api';
 import { PurApi } from '@bba/api/pur';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError, ActionLock } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -47,6 +47,7 @@ import {
 } from '../import-rules';
 import { AdvanceAttachDialog, type AdvanceAttachDialogData } from './advance-attach-dialog';
 import { DucaDialog, type DucaDialogData } from './duca-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; file: ImportFileResponse };
 
@@ -134,6 +135,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="lock"
                   data-testid="request-close"
                   [label]="'purchasing.imports.page.requestClose' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="requestClose(f)"
                 />
               }
@@ -143,6 +145,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="task_alt"
                   data-testid="approve-close"
                   [label]="'purchasing.imports.page.approveClose' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="approveClose(f)"
                 />
                 <bba-button
@@ -151,6 +154,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="reject-close"
                   [label]="'purchasing.imports.page.rejectClose' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="rejectClose(f)"
                 />
               }
@@ -163,6 +167,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="receipt_long"
                   data-testid="record-duca"
                   [label]="'purchasing.imports.page.recordDuca' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="recordDuca(f)"
                 />
               }
@@ -181,6 +186,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="link"
                   data-testid="attach-advance"
                   [label]="'purchasing.imports.page.attach' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="attach(f)"
                 />
               }
@@ -200,6 +206,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="cancel"
                   data-testid="cancel-import"
                   [label]="'purchasing.imports.page.cancel' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="cancelFile(f)"
                 />
               }
@@ -247,7 +254,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               icon="undo"
                               data-testid="void-duca"
                               [label]="'purchasing.imports.page.voidDuca' | translate"
-                              [disabled]="v.barred"
+                              [disabled]="acting.running() || v.barred"
                               (clicked)="voidDuca(f, d)"
                             />
                             @if (v.paid) {
@@ -378,6 +385,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                                   icon="link_off"
                                   data-testid="detach-advance"
                                   [label]="'purchasing.imports.page.detach' | translate"
+                                  [disabled]="acting.running()"
                                   (clicked)="detach(f, a)"
                                 />
                               }
@@ -416,7 +424,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                                 [label]="'purchasing.imports.rubro.reviewedFor' | translate: { rubro: rubroLabel(r.rubro) }"
                                 [labelHidden]="true"
                                 [checked]="r.reviewed || r.documents > 0"
-                                [disabled]="!canTick(r) || ticking()"
+                                [disabled]="!canTick(r) || ticking() || acting.running()"
                                 (checkedChange)="tick(f, r, $event)"
                               />
                               @if (r.documents > 0) {
@@ -654,6 +662,8 @@ export class ImportPage {
   protected readonly canPaySat = this.session.can('payment.prepare');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
   protected readonly canJournal = this.session.can('journal.read');
+  /** A write behind a dialog runs until the page shows what is stored: meanwhile every write of the page waits (GEN-10). */
+  protected readonly acting = new ActionLock();
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly ticking = signal(false);
   protected readonly view = computed(() => importViewOf(this.vista()));
@@ -781,31 +791,36 @@ export class ImportPage {
   }
 
   /** UC-PUR-024: the DUCA's dialog; the page then reads the file (its rate, its rubros). */
-  protected async recordDuca(file: ImportFileResponse): Promise<void> {
-    const ref = this.dialog.open<DucaDialog, DucaDialogData, DucaResponse>(DucaDialog, { ...dialogSize('md'), data: { file } });
-    const saved = await firstValueFrom(ref.afterClosed());
-    if (saved) this.toast.success('purchasing.imports.done.ducaRecorded', { number: saved.ducaNumber });
-    await this.reload();
+  protected recordDuca(file: ImportFileResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const ref = this.dialog.open<DucaDialog, DucaDialogData, DucaResponse>(DucaDialog, { ...dialogSize('md'), data: { file } });
+      const saved = await firstValueFrom(ref.afterClosed());
+      if (saved) this.toast.success('purchasing.imports.done.ducaRecorded', { number: saved.ducaNumber });
+      await this.reload();
+    });
   }
 
   /** UC-PUR-031: the advance's dialog; the file it answers with replaces the page's. */
-  protected async attach(file: ImportFileResponse): Promise<void> {
-    const ref = this.dialog.open<AdvanceAttachDialog, AdvanceAttachDialogData, ImportFileResponse>(AdvanceAttachDialog, {
-      ...dialogSize('md'),
-      data: { file }
+  protected attach(file: ImportFileResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const ref = this.dialog.open<AdvanceAttachDialog, AdvanceAttachDialogData, ImportFileResponse>(AdvanceAttachDialog, {
+        ...dialogSize('md'),
+        data: { file }
+      });
+      const saved = await firstValueFrom(ref.afterClosed());
+      if (saved) {
+        this.toast.success('purchasing.imports.done.attached', { number: saved.number });
+        this.load.set({ state: 'ready', file: saved });
+        return;
+      }
+      await this.reload();
     });
-    const saved = await firstValueFrom(ref.afterClosed());
-    if (saved) {
-      this.toast.success('purchasing.imports.done.attached', { number: saved.number });
-      this.load.set({ state: 'ready', file: saved });
-      return;
-    }
-    await this.reload();
   }
 
   /** UC-PUR-026: "Desasociar" with a reason, the file's version as `If-Match`; a refusal stays in the dialog. */
   protected async detach(file: ImportFileResponse, advance: ImportAdvanceResponse): Promise<void> {
     let saved: ImportFileResponse | null = null;
+    // write-lock-ignore: the action answers the file and the page shows it in the same turn the dialog closes
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'purchasing.imports.page.confirm.detach.title',
@@ -850,11 +865,12 @@ export class ImportPage {
           await firstValueFrom(
             this.api.cancelImportFile({ path: { id: file.id }, header: { 'If-Match': `"${file.version}"` } }, { reason: oneLine(reason) })
           );
-        }
+        },
+        refresh: () => this.reload()
       })
     );
     if (confirmed) this.toast.success('purchasing.imports.done.cancelled', { number: file.number });
-    await this.reload();
+    else await this.reload();
   }
 
   /** What the close entered per line, from the closed file's own lines (UC-PUR-028). */
@@ -904,11 +920,12 @@ export class ImportPage {
           if (step === 'close') await firstValueFrom(this.api.requestImportClose({ path, header }));
           else if (step === 'approve') await firstValueFrom(this.api.approveImportClose({ path, header }));
           else await firstValueFrom(this.api.rejectImportClose({ path, header }, { reason: oneLine(reason) }));
-        }
+        },
+        refresh: () => this.reload()
       })
     );
     if (confirmed) this.toast.success(`purchasing.imports.done.${done}`, { number: file.number });
-    await this.reload();
+    else await this.reload();
   }
 
   /** UC-PUR-025: "Anular DUCA" with a reason, the DUCA's version as `If-Match`; the recorder is refused by the API too (BR-APR-007). */
@@ -927,11 +944,12 @@ export class ImportPage {
           await firstValueFrom(
             this.api.voidImportDuca({ path: { id: duca.id }, header: { 'If-Match': `"${duca.version}"` } }, { reason: oneLine(reason) })
           );
-        }
+        },
+        refresh: () => this.reload()
       })
     );
     if (confirmed) this.toast.success('purchasing.imports.done.ducaVoided', { number: duca.ducaNumber });
-    await this.reload();
+    else await this.reload();
   }
 
   /**
@@ -939,6 +957,7 @@ export class ImportPage {
    * ticked after the click and nothing else (never the lines); a refusal reads the file again.
    */
   protected async tick(file: ImportFileResponse, rubro: ImportRubroResponse, on: boolean): Promise<void> {
+    if (this.ticking() || this.acting.running()) return;
     this.ticking.set(true);
     try {
       const saved = await firstValueFrom(

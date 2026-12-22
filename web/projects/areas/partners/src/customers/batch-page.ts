@@ -255,6 +255,7 @@ export class CustomerBatchPage {
     const token = batchToken(batch.members ?? []);
     const action = step === 'VALIDATION' ? 'validate' : 'approve';
     let answer: BatchDecisionResponse | null = null;
+    // write-lock-ignore: the action answers the batch and settle() shows it in the same turn the dialog closes
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: `partners.batches.confirm.${action}.title`,
@@ -279,6 +280,7 @@ export class CustomerBatchPage {
     const step = this.rejectStep()!;
     const token = batchToken(batch.members ?? []);
     let answer: BatchDecisionResponse | null = null;
+    // write-lock-ignore: the action answers the batch and settle() shows it in the same turn the dialog closes
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'partners.batches.confirm.reject.title',

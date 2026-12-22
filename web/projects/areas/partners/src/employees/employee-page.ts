@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import type { EmployeeResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -23,6 +23,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { EmployeeDialog, type EmployeeDialogData } from './employee-dialog';
 import { BANK_STATE_TONE, EMPLOYEE_STATUS_TONE, type EmployeeStatus, bankState, verifyBar } from './employee-rules';
+import { runFromTrigger } from '../common/run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; employee: EmployeeResponse };
 
@@ -89,6 +90,7 @@ const REASON_LENGTH = 500;
                 icon="edit"
                 data-testid="edit"
                 [label]="'partners.employees.page.edit' | translate"
+                [disabled]="acting.running()"
                 (clicked)="edit()"
               />
             }
@@ -98,7 +100,7 @@ const REASON_LENGTH = 500;
                 icon="verified"
                 data-testid="verify-bank"
                 [label]="'partners.employees.page.verify' | translate"
-                [disabled]="bar() !== null"
+                [disabled]="acting.running() || bar() !== null"
                 (clicked)="verify()"
               />
             }
@@ -110,6 +112,7 @@ const REASON_LENGTH = 500;
                   icon="block"
                   data-testid="deactivate"
                   [label]="'partners.employees.page.deactivate' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="changeStatus('INACTIVO')"
                 />
               } @else {
@@ -118,6 +121,7 @@ const REASON_LENGTH = 500;
                   icon="restart_alt"
                   data-testid="reactivate"
                   [label]="'partners.employees.page.reactivate' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="changeStatus('ACTIVO')"
                 />
               }
@@ -174,6 +178,8 @@ export class EmployeePage {
   });
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** An edit runs until the page shows what is stored: meanwhile every write of the page waits (GEN-10). */
+  protected readonly acting = new ActionLock();
   protected readonly employee = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.employee : null;
@@ -241,19 +247,21 @@ export class EmployeePage {
   }
 
   /** UC-SUP-013. */
-  protected async edit(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<EmployeeDialog, EmployeeDialogData, EmployeeResponse>(EmployeeDialog, {
-          ...dialogSize('md'),
-          data: { employee: this.employee()! },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('partners.employees.dialog.saved');
-    // A refused save may have reloaded the employee inside the dialog (412): the page shows what is stored now.
-    await this.reload();
+  protected edit(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<EmployeeDialog, EmployeeDialogData, EmployeeResponse>(EmployeeDialog, {
+            ...dialogSize('md'),
+            data: { employee: this.employee()! },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('partners.employees.dialog.saved');
+      // A refused save may have reloaded the employee inside the dialog (412): the page shows what is stored now.
+      await this.reload();
+    });
   }
 
   /** UC-SUP-014: another person than whoever set the details (BR-SUP-023). */
@@ -266,11 +274,12 @@ export class EmployeePage {
         params: { name: e.name, bank: e.bankName, account: e.bankAccountNumber },
         confirmLabel: 'partners.employees.page.confirmVerify.confirm',
         icon: 'verified',
-        action: () => firstValueFrom(this.api.verifyEmployeeBank({ path: { id: e.id }, header: { 'If-Match': `"${e.version}"` } }))
+        action: () => firstValueFrom(this.api.verifyEmployeeBank({ path: { id: e.id }, header: { 'If-Match': `"${e.version}"` } })),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('partners.employees.page.done.verified');
-    await this.reload();
+    else await this.reload();
   }
 
   /** UC-SUP-015: a reason each way. */
@@ -292,11 +301,12 @@ export class EmployeePage {
               { path: { id: e.id }, header: { 'If-Match': `"${e.version}"` } },
               { status, reason: reason.trim() }
             )
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success(`partners.employees.page.done.${status}`);
-    await this.reload();
+    else await this.reload();
   }
 
   private t(key: string, params?: Record<string, unknown>): string {

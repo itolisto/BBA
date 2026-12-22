@@ -183,7 +183,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           }
           @if (i.status === 'PENDIENTE_AUTORIZACION' || i.status === 'DIFERENCIA_RECHAZADA') {
             <!-- UC-PAY-012..015 (slice 12c stage 5): its differences with its order and the actions on them. -->
-            <bba-invoice-differences [invoice]="i" (changed)="changed($event)" />
+            <bba-invoice-differences [invoice]="i" [refresh]="refresh" />
           }
 
           <div class="sections">
@@ -692,11 +692,8 @@ export class InvoicePage {
     void this.origin.open(this.router.createUrlTree(['/compras/notas-de-credito/nueva'], { queryParams: { factura: invoice.id } }));
   }
 
-  /** A waiting invoice's action answered it, or was refused: show what it answered, then what is stored now. */
-  protected async changed(saved: SupplierInvoiceResponse | null): Promise<void> {
-    if (saved) this.load.set({ state: 'ready', invoice: saved });
-    await this.reload();
-  }
+  /** The read a waiting invoice's actions run when they are done or refused. */
+  protected readonly refresh = (): Promise<void> => this.reload();
 
   protected async reload(): Promise<void> {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
@@ -720,12 +717,13 @@ export class InvoicePage {
         icon: 'block',
         reason: { label: 'purchasing.invoicePage.confirm.reason', maxLength: VOID_REASON_LENGTH },
         action: (reason) =>
-          firstValueFrom(this.api.voidSupplierInvoice({ path: { id: i.id }, header: { 'If-Match': `"${i.version}"` } }, { reason }))
+          firstValueFrom(this.api.voidSupplierInvoice({ path: { id: i.id }, header: { 'If-Match': `"${i.version}"` } }, { reason })),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('purchasing.invoicePage.voidedToast');
     // A refusal was said in the confirmation (a 412 or a 409 means the invoice or its stock changed): the page shows what is stored now.
-    await this.reload();
+    else await this.reload();
   }
 
   /** What the void does to this invoice, said from the invoice itself (PURCHASING-17): inventory only when a line is stock, the advance and the order only when it has them. */
@@ -762,11 +760,12 @@ export class InvoicePage {
         confirmLabel: 'purchasing.invoicePage.support.confirm.confirm',
         icon: 'fact_check',
         action: () =>
-          firstValueFrom(this.api.reviewSupplierInvoiceSupport({ path: { id: i.id }, header: { 'If-Match': `"${i.version}"` } }))
+          firstValueFrom(this.api.reviewSupplierInvoiceSupport({ path: { id: i.id }, header: { 'If-Match': `"${i.version}"` } })),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('purchasing.invoicePage.support.done');
-    await this.reload();
+    else await this.reload();
   }
 
   /** A label of the area, or the raw code when it has none. */

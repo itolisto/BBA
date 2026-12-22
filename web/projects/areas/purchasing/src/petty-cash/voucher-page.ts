@@ -266,15 +266,17 @@ export class PettyCashVoucherPage {
         icon: 'block',
         reason: { label: 'purchasing.voucherPage.confirm.discard.reason', maxLength: VOUCHER_REASON_LENGTH },
         action: (reason) =>
-          this.api.discardPettyCashVoucher({ path: { id: v.id }, header: { 'If-Match': `"${v.version}"` } }, { reason: reason.trim() })
+          this.api.discardPettyCashVoucher({ path: { id: v.id }, header: { 'If-Match': `"${v.version}"` } }, { reason: reason.trim() }),
+        refresh: () => this.reload()
       },
       (error) => shapedParams(error, ['available', 'amount', 'total'])
     );
     if (answer.saved) {
       this.toast.success('purchasing.voucherPage.done.discarded');
       this.load.set({ state: 'ready', voucher: answer.saved });
+    } else {
+      await this.reload();
     }
-    await this.reload();
   }
 
   private t(key: string): string {

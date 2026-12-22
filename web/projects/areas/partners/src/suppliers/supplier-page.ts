@@ -5,7 +5,7 @@ import type { SupplierInvoiceResponse, SupplierPaymentResponse, SupplierRef, Sup
 import { CoaApi } from '@bba/api/coa';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError, ActionLock } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -51,6 +51,7 @@ import {
   payablesRole,
   peopleOf
 } from './supplier-rules';
+import { runFromTrigger } from '../common/run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; supplier: SupplierResponse };
 type Invoices =
@@ -137,6 +138,7 @@ const REASON_LENGTH = 500;
                 icon="edit"
                 data-testid="edit"
                 [label]="(s.status === 'RECHAZADO' ? 'partners.page.resubmit' : 'partners.page.edit') | translate"
+                [disabled]="acting.running()"
                 (clicked)="edit()"
               />
             }
@@ -146,7 +148,7 @@ const REASON_LENGTH = 500;
                 icon="fact_check"
                 data-testid="validate"
                 [label]="'partners.page.validate' | translate"
-                [disabled]="!!barred('VALIDATE') || missing().length > 0"
+                [disabled]="acting.running() || !!barred('VALIDATE') || missing().length > 0"
                 (clicked)="validate()"
               />
             }
@@ -156,7 +158,7 @@ const REASON_LENGTH = 500;
                 icon="verified"
                 data-testid="approve"
                 [label]="'partners.page.approve' | translate"
-                [disabled]="!!barred('APPROVE') || missing().length > 0"
+                [disabled]="acting.running() || !!barred('APPROVE') || missing().length > 0"
                 (clicked)="approve()"
               />
             }
@@ -167,7 +169,7 @@ const REASON_LENGTH = 500;
                 icon="close"
                 data-testid="reject"
                 [label]="'partners.page.reject' | translate"
-                [disabled]="!!barred('REJECT')"
+                [disabled]="acting.running() || !!barred('REJECT')"
                 (clicked)="reject()"
               />
             }
@@ -178,6 +180,7 @@ const REASON_LENGTH = 500;
                 icon="block"
                 data-testid="deactivate"
                 [label]="'partners.page.deactivate' | translate"
+                [disabled]="acting.running()"
                 (clicked)="deactivate()"
               />
             }
@@ -187,6 +190,7 @@ const REASON_LENGTH = 500;
                 icon="restart_alt"
                 data-testid="reactivate"
                 [label]="'partners.page.reactivate' | translate"
+                [disabled]="acting.running()"
                 (clicked)="reactivate()"
               />
             }
@@ -205,6 +209,7 @@ const REASON_LENGTH = 500;
                   icon="edit"
                   data-testid="missing-edit"
                   [label]="'partners.page.edit' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="edit()"
                 />
               }
@@ -214,7 +219,7 @@ const REASON_LENGTH = 500;
           <bba-tabs [label]="'partners.page.tabs.label' | translate" [tabs]="tabs()">
             @switch (view()) {
               @case ('documents') {
-                <bba-supplier-documents [supplier]="s" (changed)="reload()" />
+                <bba-supplier-documents [supplier]="s" [lock]="acting" [refreshSupplier]="refresh" />
               }
               @case ('dtes') {
                 <bba-supplier-dtes [nit]="s.nit!" />
@@ -576,6 +581,9 @@ export class SupplierPage {
   });
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** A write behind a dialog runs until the page shows what is stored: meanwhile every write of the page waits (GEN-10). */
+  protected readonly acting = new ActionLock();
+  protected readonly refresh = (): Promise<void> => this.reload();
   protected readonly invoices = signal<Invoices>({ state: 'loading' });
   protected readonly payments = signal<Payments>({ state: 'loading' });
   private readonly systemAccounts = signal<SystemAccountResponse[] | null>(null);
@@ -851,33 +859,36 @@ export class SupplierPage {
   }
 
   /** UC-SUP-004. */
-  protected async edit(): Promise<void> {
-    const supplier = this.supplier()!;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<SupplierDialog, SupplierDialogData, SupplierResponse>(SupplierDialog, {
-          ...dialogSize('lg'),
-          data: { supplier },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) {
-      // A refused save may have reloaded the supplier inside the dialog (412): the page shows what is stored now.
+  protected edit(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const supplier = this.supplier()!;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<SupplierDialog, SupplierDialogData, SupplierResponse>(SupplierDialog, {
+            ...dialogSize('lg'),
+            data: { supplier },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) {
+        // A refused save may have reloaded the supplier inside the dialog (412): the page shows what is stored now.
+        await this.reload();
+        return;
+      }
+      this.toast.success(
+        saved.status === 'PENDIENTE_VALIDACION' && saved.round.number !== supplier.round.number
+          ? 'partners.dialog.savedToReview'
+          : 'partners.dialog.saved'
+      );
       await this.reload();
-      return;
-    }
-    this.toast.success(
-      saved.status === 'PENDIENTE_VALIDACION' && saved.round.number !== supplier.round.number
-        ? 'partners.dialog.savedToReview'
-        : 'partners.dialog.saved'
-    );
-    await this.reload();
+    });
   }
 
   /** UC-SUP-005. */
   protected validate(): Promise<void> {
     return this.confirmAndRun('validate', 'partners.page.done.validated', (id, ifMatch) =>
+      // write-lock-ignore: the callback runs as the `action` of confirmAndRun's confirmation
       this.api.validateSupplier({ path: { id }, header: { 'If-Match': ifMatch } })
     );
   }
@@ -885,6 +896,7 @@ export class SupplierPage {
   /** UC-SUP-006. */
   protected approve(): Promise<void> {
     return this.confirmAndRun('approve', 'partners.page.done.approved', (id, ifMatch) =>
+      // write-lock-ignore: the callback runs as the `action` of confirmAndRun's confirmation
       this.api.approveSupplier({ path: { id }, header: { 'If-Match': ifMatch } })
     );
   }
@@ -902,28 +914,30 @@ export class SupplierPage {
         icon: 'close',
         reason: { label: 'partners.page.confirm.reject.reason', maxLength: REASON_LENGTH },
         action: (reason) =>
-          firstValueFrom(this.api.rejectSupplier({ path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } }, { reason }))
+          firstValueFrom(this.api.rejectSupplier({ path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } }, { reason })),
+        refresh: () => this.reload()
       })
     );
     if (!done) return;
     this.toast.success('partners.page.done.rejected');
-    await this.reload();
   }
 
   /** UC-SUP-008. */
-  protected async deactivate(): Promise<void> {
-    const s = this.supplier()!;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<DeactivateDialog, DeactivateDialogData, SupplierResponse>(DeactivateDialog, {
-          ...dialogSize('md'),
-          data: { supplier: s }
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success(`partners.page.done.${saved.status}`);
-    await this.reload();
+  protected deactivate(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const s = this.supplier()!;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<DeactivateDialog, DeactivateDialogData, SupplierResponse>(DeactivateDialog, {
+            ...dialogSize('md'),
+            data: { supplier: s }
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success(`partners.page.done.${saved.status}`);
+      await this.reload();
+    });
   }
 
   /** UC-SUP-009: a blocked supplier goes back to review. */
@@ -936,12 +950,12 @@ export class SupplierPage {
         params: { name: s.legalName },
         confirmLabel: 'partners.page.confirm.reactivate.confirm',
         icon: 'restart_alt',
-        action: () => firstValueFrom(this.api.reactivateSupplier({ path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } }))
+        action: () => firstValueFrom(this.api.reactivateSupplier({ path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } })),
+        refresh: () => this.reload()
       })
     );
     if (!done) return;
     this.toast.success(s.status === 'BLOQUEADO' ? 'partners.page.done.toReview' : 'partners.page.done.reactivated');
-    await this.reload();
   }
 
   private async confirmAndRun(
@@ -957,7 +971,8 @@ export class SupplierPage {
         params: { name: s.legalName },
         confirmLabel: `partners.page.confirm.${step}.confirm`,
         icon: step === 'validate' ? 'fact_check' : 'verified',
-        action: () => firstValueFrom(run(s.id, `"${s.version}"`))
+        action: () => firstValueFrom(run(s.id, `"${s.version}"`)),
+        refresh: () => this.reload()
       })
     );
     if (!confirmed) {
@@ -966,7 +981,6 @@ export class SupplierPage {
       return;
     }
     this.toast.success(done);
-    await this.reload();
   }
 
   /** The supplier's own account, or the system account of [role] that applies when it has none (BR-SUP-006). */

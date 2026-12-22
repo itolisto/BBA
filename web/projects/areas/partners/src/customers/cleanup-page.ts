@@ -236,10 +236,7 @@ export class CustomerCleanupPage {
   });
 
   constructor() {
-    this.reason.valueChanges.subscribe((value) => {
-      this.reasonValue.set(value);
-      this.key.renew();
-    });
+    this.reason.valueChanges.subscribe((value) => this.reasonValue.set(value));
     void this.reload();
   }
 
@@ -256,12 +253,10 @@ export class CustomerCleanupPage {
     if (on) next.add(id);
     else next.delete(id);
     this.picked.set(next);
-    this.key.renew();
   }
 
   protected toggleAll(on: boolean): void {
     this.picked.set(on ? new Set(this.pickable().map((item) => item.id)) : new Set());
-    this.key.renew();
   }
 
   /** UC-CLI-014: confirmed with the count; all or none. */
@@ -292,7 +287,8 @@ export class CustomerCleanupPage {
               this.refused.set(cleanupRefusals(toApiError(error)));
               throw error;
             }
-          }
+          },
+          refresh: () => this.reload()
         })
       );
       if (!done || answer === null) return;
@@ -302,7 +298,6 @@ export class CustomerCleanupPage {
       this.picked.set(new Set());
       this.reason.setValue('');
       this.key.renew();
-      await this.reload();
     } finally {
       this.saving.set(false);
     }
