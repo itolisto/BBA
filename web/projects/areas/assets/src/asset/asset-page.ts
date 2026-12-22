@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { FixedAssetClassResponse, FixedAssetMovementResponse, FixedAssetResponse } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -11,9 +11,11 @@ import {
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -66,7 +68,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     ButtonComponent,
     BannerComponent,
     CardComponent,
+    InfoTipComponent,
     KeyValueComponent,
+    ReasonComponent,
     StatusTagComponent,
     TableComponent,
     SpinnerComponent,
@@ -82,21 +86,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'assets.asset.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'assets.register.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'assets.asset.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'assets.register.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (asset(); as a) {
-          <bba-page-header [title]="a.code" [subtitle]="a.description">
+          <bba-page-header [title]="a.code" [subtitle]="a.description" [back]="back">
             <div meta>
               <bba-status-tag data-testid="asset-status" [tone]="tone(a.status)" [label]="'assets.status.' + a.status | translate" />
             </div>
             <div actions class="actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'assets.asset.back' | translate" (clicked)="back()" />
               @if (session.can('fixed_asset.update') && a.status === 'PENDIENTE' && canReadDimensions) {
                 <bba-button
                   variant="filled"
@@ -134,7 +133,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       [label]="'assets.asset.void' | translate"
                       [disabled]="true"
                     />
-                    <span class="barred" data-testid="void-barred">{{ 'assets.asset.voidBarred' | translate }}</span>
+                    <bba-reason data-testid="void-barred" text="assets.asset.voidBarred" />
                   }
                 }
               }
@@ -185,7 +184,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       [label]="'assets.asset.cancelSale' | translate"
                       [disabled]="true"
                     />
-                    <span class="barred" data-testid="cancel-sale-barred">{{ 'assets.asset.cancelSaleBarred' | translate }}</span>
+                    <bba-reason data-testid="cancel-sale-barred" text="assets.asset.cancelSaleBarred" />
                   }
                 }
               }
@@ -210,7 +209,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       [label]="'assets.asset.voidWriteOff' | translate"
                       [disabled]="true"
                     />
-                    <span class="barred" data-testid="void-write-off-barred">{{ 'assets.asset.voidWriteOffBarred' | translate }}</span>
+                    <bba-reason data-testid="void-write-off-barred" text="assets.asset.voidWriteOffBarred" />
                   }
                 }
               }
@@ -229,7 +228,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 'assets.asset.pendingMovement'
                   | translate: { code: pending.code, kind: ('assets.movement.kinds.' + pending.kind | translate) }
               }}
-              <a routerLink="/activos-fijos/movimientos" data-testid="to-movements">{{ 'assets.asset.toMovements' | translate }}</a>
+              <a class="link" routerLink="/activos-fijos/movimientos" [state]="origin.from()" data-testid="to-movements">{{
+                'assets.asset.toMovements' | translate
+              }}</a>
             </bba-banner>
           }
           @if (a.status === 'ACTIVO' && saleAuthorisation(); as auth) {
@@ -241,9 +242,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </bba-banner>
           }
           @if (a.status === 'VENDIDO') {
-            <bba-banner tone="info" data-testid="sold-note">{{
-              'assets.asset.soldNote' | translate: { date: date(a.disposedOn ?? ''), number: soldNumber() }
-            }}</bba-banner>
+            <bba-banner tone="info" data-testid="sold-note">
+              {{ 'assets.asset.soldNoteStart' | translate: { date: date(a.disposedOn ?? '') } }}
+              @if (canReadSales && sold(); as sale) {
+                <a class="link" [routerLink]="['/ventas', sale.saleId]" [state]="origin.from()">{{ sale.saleNumber }}</a>
+              } @else {
+                {{ soldNumber() }}
+              }
+              {{ 'assets.asset.soldNoteEnd' | translate }}
+            </bba-banner>
           }
           @if (a.status === 'BAJA') {
             <bba-banner tone="info" data-testid="disposed-note">{{
@@ -264,7 +271,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <p class="invoice" data-testid="asset-invoice">
                   {{ 'assets.asset.invoice' | translate }}:
                   @if (session.can('supplier_invoice.read')) {
-                    <a [routerLink]="['/compras/facturas', invoice.id]" data-testid="asset-invoice-link">{{ invoice.number }}</a>
+                    <a
+                      class="link"
+                      [routerLink]="['/compras/facturas', invoice.id]"
+                      [state]="origin.from()"
+                      data-testid="asset-invoice-link"
+                      >{{ invoice.number }}</a
+                    >
                   } @else {
                     <span class="mono">{{ invoice.number }}</span>
                   }
@@ -274,7 +287,19 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }
             </bba-card>
             <bba-card [heading]="'assets.asset.values' | translate">
-              <bba-key-value data-testid="asset-values" [items]="valueItems()" />
+              <dl class="facts" data-testid="asset-values">
+                @for (item of valueItems(); track item.label) {
+                  <div class="pair">
+                    <dt class="text-caption">
+                      {{ item.label }}
+                      @if (item.tip; as tip) {
+                        <bba-info-tip [text]="tip" [topic]="item.label" />
+                      }
+                    </dt>
+                    <dd>{{ item.value || '—' }}</dd>
+                  </div>
+                }
+              </dl>
             </bba-card>
             <bba-card [heading]="'assets.asset.accounts' | translate">
               <bba-key-value data-testid="asset-accounts" [items]="accountItems()" />
@@ -297,7 +322,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         <td>{{ yearMonth(month.year, month.month) }}</td>
                         <td class="mono">
                           @if (session.can('journal.read')) {
-                            <a [routerLink]="['/contabilidad/partidas', month.entryId]">{{ month.entryNumber }}</a>
+                            <a class="link" [routerLink]="['/contabilidad/partidas', month.entryId]" [state]="origin.from()">{{
+                              month.entryNumber
+                            }}</a>
                           } @else {
                             {{ month.entryNumber }}
                           }
@@ -336,7 +363,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                             @if (w.entry; as entry) {
                               <div class="sub">
                                 @if (session.can('journal.read')) {
-                                  <a [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                                  <a class="link" [routerLink]="['/contabilidad/partidas', entry.id]" [state]="origin.from()">{{
+                                    entry.number
+                                  }}</a>
                                 } @else {
                                   {{ entry.number }}
                                 }
@@ -348,7 +377,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           } @else if (m.sale; as sale) {
                             {{ 'assets.movement.salePrice' | translate: { amount: money(sale.price) } }}
                             @if (sale.saleNumber) {
-                              <div class="sub">{{ 'assets.movement.saleNumber' | translate: { number: sale.saleNumber } }}</div>
+                              <div class="sub">
+                                {{ 'assets.movement.saleNumberLabel' | translate }}
+                                @if (canReadSales && sale.saleId) {
+                                  <a class="link" [routerLink]="['/ventas', sale.saleId]" [state]="origin.from()">{{ sale.saleNumber }}</a>
+                                } @else {
+                                  {{ sale.saleNumber }}
+                                }
+                              </div>
                             }
                           } @else {
                             {{ place(m.to) }}
@@ -384,9 +420,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       flex-wrap: wrap;
       gap: var(--space-2);
     }
-    .barred {
-      align-self: center;
-      color: var(--text-secondary);
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+      gap: var(--space-3) var(--space-4);
+      margin: 0;
+    }
+    .facts dd {
+      margin: 0;
     }
     .invoice {
       margin: var(--space-3) 0 0;
@@ -420,6 +461,13 @@ export class AssetPage {
   private readonly translate = inject(TranslateService);
   private readonly movementActions = inject(MovementActions);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the user came from>": the register, the location view, the movements, the book; the master on a direct link (UX-2). */
+  protected readonly back = this.origin.back({
+    url: '/activos-fijos/maestro',
+    label: this.translate.instant('assets.register.title') as string
+  });
+  protected readonly canReadSales = this.session.can('sale.read');
   protected readonly canReadDimensions = this.session.can('dimension.read');
   protected readonly canMove = this.session.can('fixed_asset.move');
 
@@ -439,6 +487,11 @@ export class AssetPage {
   });
   /** The asset's waiting movement; an authorisation in force is said by its own banner. */
   protected readonly waiting = computed(() => (this.saleAuthorisation() ? null : (this.asset()?.pendingMovement ?? null)));
+  /** The sale that sold the asset, from its applied authorisation (its number and id, to link it). */
+  protected readonly sold = computed(() => {
+    const sale = this.asset()?.movements.find((m) => m.kind === 'VENTA' && m.status === 'APLICADO')?.sale;
+    return sale?.saleId && sale.saleNumber ? { saleId: sale.saleId, saleNumber: sale.saleNumber } : null;
+  });
   /** The sale that sold the asset, from its applied authorisation. */
   protected readonly soldNumber = computed(
     () => this.asset()?.movements.find((m) => m.kind === 'VENTA' && m.status === 'APLICADO')?.sale?.saleNumber ?? '—'
@@ -455,29 +508,46 @@ export class AssetPage {
       { label: this.t('common.description'), value: a.description },
       { label: this.t('common.serial'), value: a.serial ?? null, mono: true },
       { label: this.t('common.custodian'), value: a.custodian ?? null },
-      { label: this.t('common.reference'), value: a.reference ?? null },
+      // An invoice asset's reference is its invoice's number, which the line "Factura de origen" below links.
+      ...(a.invoice && a.reference === a.invoice.number ? [] : [{ label: this.t('common.reference'), value: a.reference ?? null }]),
       { label: this.t('asset.origin'), value: this.label(`origin.${a.origin}`, a.origin) },
       { label: this.t('common.class'), value: `${a.class.code} ${a.class.name}` },
-      { label: this.t('asset.rate'), value: `${rateText(a.rateBp)} (${this.t('asset.classRate', { rate: rateText(a.class.rateBp) })})` },
+      {
+        label: this.t('asset.rate'),
+        value:
+          a.rateBp === a.class.rateBp
+            ? rateText(a.rateBp)
+            : `${rateText(a.rateBp)} (${this.t('asset.classRate', { rate: rateText(a.class.rateBp) })})`
+      },
       { label: this.t('common.branch'), value: a.branch ? `${a.branch.code} ${a.branch.name}` : null },
       { label: this.t('common.costCenter'), value: a.costCenter ? `${a.costCenter.code} ${a.costCenter.name}` : null },
       { label: this.t('common.businessLine'), value: a.businessLine ? `${a.businessLine.code} ${a.businessLine.name}` : null },
-      { label: this.t('asset.loadedBy'), value: `${a.createdByName ?? '—'} · ${formatInstant(a.createdAt)}` }
+      {
+        label: this.t('asset.loadedBy'),
+        value: a.createdByName
+          ? `${a.createdByName} · ${formatInstant(a.createdAt)}`
+          : `${this.t('asset.loadedNoUser')} · ${formatInstant(a.createdAt)}`
+      }
     ];
   });
 
-  protected readonly valueItems = computed<KeyValueItem[]>(() => {
+  /** The values card: the computed ones carry an ⓘ with how they come about (ASSETS-05, UX-1). */
+  protected readonly valueItems = computed<(KeyValueItem & { tip?: string })[]>(() => {
     const a = this.asset();
     if (!a) return [];
     return [
       { label: this.t('common.acquisitionDate'), value: formatDate(a.acquisitionDate) },
       { label: this.t('common.cost'), value: formatMoney(a.cost) },
       { label: this.t('common.startMonth'), value: monthText(a.startMonth) },
-      { label: this.t('common.openingAccumulated'), value: formatMoney(a.openingAccumulated) },
-      { label: this.t('common.depreciatedThrough'), value: monthText(a.depreciatedThrough) || null },
-      { label: this.t('asset.firstMonth'), value: monthText(a.firstMonth) || this.t('asset.fullyDepreciated') },
-      { label: this.t('common.accumulated'), value: formatMoney(a.accumulated) },
-      { label: this.t('common.bookValue'), value: formatMoney(a.bookValue) }
+      { label: this.t('common.openingAccumulated'), value: formatMoney(a.openingAccumulated), tip: 'assets.tip.openingAccumulated' },
+      { label: this.t('common.depreciatedThrough'), value: monthText(a.depreciatedThrough) || null, tip: 'assets.tip.depreciatedThrough' },
+      {
+        label: this.t('asset.firstMonth'),
+        value: monthText(a.firstMonth) || this.t('asset.fullyDepreciated'),
+        tip: 'assets.tip.firstMonth'
+      },
+      { label: this.t('common.accumulated'), value: formatMoney(a.accumulated), tip: 'assets.tip.accumulated' },
+      { label: this.t('common.bookValue'), value: formatMoney(a.bookValue), tip: 'assets.tip.bookValue' }
     ];
   });
 
@@ -534,10 +604,6 @@ export class AssetPage {
 
   protected instant(value: string): string {
     return value ? formatInstant(value) : '—';
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/activos-fijos/maestro']);
   }
 
   protected async reload(): Promise<void> {

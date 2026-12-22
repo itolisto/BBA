@@ -23,6 +23,12 @@ test.describe('UC-AST-008 List depreciation runs and the months waiting', () => 
     await expect(rows.first()).toContainText(monthLabel(waiting[0].year, waiting[0].month));
     await expect(rows.first()).toContainText(String(waiting[0].assets));
     await expect(rows.first().getByTestId('generate')).toBeVisible();
+    await expect(rows.first().getByTestId('generate').getByRole('button')).toBeEnabled();
+    // Only the oldest month can be generated: the others say which one to generate first (ASSETS-01).
+    if (waiting.length > 1) {
+      await expect(rows.nth(1).getByTestId('generate').getByRole('button')).toBeDisabled();
+      await expect(rows.nth(1).getByTestId('generate-blocked')).toContainText('Genere antes');
+    }
 
     await page.getByTestId('run-status-filter').locator('mat-form-field').click();
     await page.getByRole('option', { name: 'Anulada', exact: true }).click();

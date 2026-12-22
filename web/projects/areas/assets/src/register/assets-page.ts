@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -6,13 +7,14 @@ import { Router, RouterLink } from '@angular/router';
 import type { FixedAssetClassResponse, FixedAssetResponse, FixedAssetSummary } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
 import { DimApi } from '@bba/api/dim';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   type SelectOption,
@@ -72,6 +74,8 @@ const DIMENSION_SIZE = 200;
     ErrorStateComponent,
     EmptyStateComponent,
     RouterLink,
+    NgTemplateOutlet,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -110,52 +114,7 @@ const DIMENSION_SIZE = 200;
       </div>
     </bba-page-header>
 
-    @if (!location()) {
-      <bba-card [heading]="'assets.classes.title' | translate" data-testid="classes">
-        <p class="text-secondary note">{{ 'assets.classes.note' | translate }}</p>
-        @switch (classes().state) {
-          @case ('loading') {
-            <bba-spinner [label]="'assets.classes.loading' | translate" />
-          }
-          @case ('error') {
-            <bba-error-state [error]="$any(classes()).error" (retry)="loadClasses()" />
-          }
-          @default {
-            <bba-table [label]="'assets.classes.title' | translate">
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'assets.common.class' | translate }}</th>
-                  <th scope="col" class="num">{{ 'assets.classes.rate' | translate }}</th>
-                  <th scope="col" class="hide-xs">{{ 'assets.classes.assetAccount' | translate }}</th>
-                  <th scope="col" class="hide-xs">{{ 'assets.classes.accumulatedAccount' | translate }}</th>
-                  <th scope="col" class="hide-xs">{{ 'assets.classes.expenseAccount' | translate }}</th>
-                  <th scope="col" class="num">{{ 'assets.classes.assets' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (type of classItems(); track type.id) {
-                  <tr data-testid="class-row" [attr.data-code]="type.code">
-                    <th scope="row">
-                      <span class="mono">{{ type.code }}</span> {{ type.name }}
-                      @if (!type.active) {
-                        <bba-status-tag tone="neutral" [label]="'assets.state.inactiveClass' | translate" />
-                      }
-                    </th>
-                    <td class="num cell-nowrap" data-testid="class-rate">{{ rate(type.rateBp) }}</td>
-                    <td class="mono hide-xs" data-testid="class-asset-account">{{ type.assetAccount.code }}</td>
-                    <td class="mono hide-xs">{{ type.accumulatedAccount.code }}</td>
-                    <td class="mono hide-xs">{{ type.expenseAccount.code }}</td>
-                    <td class="num">{{ count(type.assetCount) }}</td>
-                  </tr>
-                }
-              </tbody>
-            </bba-table>
-          }
-        }
-      </bba-card>
-    }
-
-    @if (location()) {
+    <ng-template #list>
       <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
         <bba-search
           class="search"
@@ -164,16 +123,6 @@ const DIMENSION_SIZE = 200;
           [value]="q() ?? ''"
           (valueChange)="search($event)"
         />
-        @if (!location()) {
-          <bba-select
-            class="select"
-            data-testid="class-filter"
-            [label]="'assets.common.class' | translate"
-            [control]="classControl"
-            [options]="classOptions()"
-            [emptyLabel]="'assets.common.allClasses' | translate"
-          />
-        }
         @if (location() && canReadDimensions) {
           <bba-select
             class="select"
@@ -190,6 +139,16 @@ const DIMENSION_SIZE = 200;
             [control]="centerControl"
             [options]="centerOptions()"
             [emptyLabel]="'assets.common.allCostCenters' | translate"
+          />
+        }
+        @if (!location()) {
+          <bba-select
+            class="select"
+            data-testid="class-filter"
+            [label]="'assets.common.class' | translate"
+            [control]="classControl"
+            [options]="classOptions()"
+            [emptyLabel]="'assets.common.allClasses' | translate"
           />
         }
         @if (!pending()) {
@@ -221,6 +180,7 @@ const DIMENSION_SIZE = 200;
                   (filtered() ? 'assets.register.emptyFiltered' : pending() ? 'assets.pending.empty' : 'assets.register.empty') | translate
                 "
                 [body]="filtered() ? null : ((pending() ? 'assets.pending.emptyBody' : 'assets.register.emptyBody') | translate)"
+                (clearFilters)="clearFilters()"
               />
             } @else {
               <p class="text-secondary count" data-testid="asset-count">
@@ -229,6 +189,7 @@ const DIMENSION_SIZE = 200;
               <bba-table
                 data-testid="assets"
                 [label]="(location() ? 'assets.location.title' : 'assets.register.title') | translate"
+                [stickyFirstColumn]="true"
                 [sort]="sort()"
                 [paged]="true"
                 [page]="page()"
@@ -272,12 +233,18 @@ const DIMENSION_SIZE = 200;
                     }
                     <tr data-testid="asset-row" [attr.data-code]="asset.code">
                       <td class="mono cell-nowrap">
-                        <a [routerLink]="['/activos-fijos/maestro', asset.id]" data-testid="asset-link">{{ asset.code }}</a>
+                        <a
+                          class="link"
+                          [routerLink]="['/activos-fijos/maestro', asset.id]"
+                          [state]="origin.from()"
+                          data-testid="asset-link"
+                          >{{ asset.code }}</a
+                        >
                         @if (asset.previousCode) {
                           <div class="sub">{{ asset.previousCode }}</div>
                         }
                       </td>
-                      <td>
+                      <td class="description">
                         {{ asset.description }}
                         @if (!location() && asset.branch) {
                           <div class="sub">{{ asset.branch.code }} {{ asset.branch.name }}</div>
@@ -323,175 +290,76 @@ const DIMENSION_SIZE = 200;
           }
         }
       }
-    } @else {
-      <bba-tabs [label]="'assets.register.title' | translate" [tabs]="tabs()">
-        <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
-          <bba-search
-            class="search"
-            data-testid="asset-search"
-            [label]="'assets.register.search' | translate"
-            [value]="q() ?? ''"
-            (valueChange)="search($event)"
-          />
-          @if (!location()) {
-            <bba-select
-              class="select"
-              data-testid="class-filter"
-              [label]="'assets.common.class' | translate"
-              [control]="classControl"
-              [options]="classOptions()"
-              [emptyLabel]="'assets.common.allClasses' | translate"
-            />
-          }
-          @if (location() && canReadDimensions) {
-            <bba-select
-              class="select"
-              data-testid="branch-filter"
-              [label]="'assets.common.branch' | translate"
-              [control]="branchControl"
-              [options]="branchOptions()"
-              [emptyLabel]="'assets.common.allBranches' | translate"
-            />
-            <bba-select
-              class="select"
-              data-testid="center-filter"
-              [label]="'assets.common.costCenter' | translate"
-              [control]="centerControl"
-              [options]="centerOptions()"
-              [emptyLabel]="'assets.common.allCostCenters' | translate"
-            />
-          }
-          @if (!pending()) {
-            <bba-select
-              class="select"
-              data-testid="status-filter"
-              [label]="'assets.common.status' | translate"
-              [control]="statusControl"
-              [options]="statusOptions()"
-            />
-          }
-        </bba-filters-bar>
+    </ng-template>
 
-        @switch (load().state) {
+    <ng-template #classesCard>
+      <bba-card [heading]="'assets.classes.title' | translate" data-testid="classes">
+        <p class="text-secondary note">{{ 'assets.classes.note' | translate }}</p>
+        @switch (classes().state) {
           @case ('loading') {
-            <bba-spinner [label]="'assets.register.loading' | translate" />
+            <bba-spinner [label]="'assets.classes.loading' | translate" />
           }
           @case ('error') {
-            <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+            <bba-error-state [error]="$any(classes()).error" (retry)="loadClasses()" />
           }
           @default {
-            @if (ready(); as data) {
-              @if (data.items.length === 0) {
-                <bba-empty-state
-                  data-testid="assets-empty"
-                  [icon]="pending() ? 'task_alt' : 'domain'"
-                  [variant]="filtered() ? 'filtered' : 'default'"
-                  [title]="
-                    (filtered() ? 'assets.register.emptyFiltered' : pending() ? 'assets.pending.empty' : 'assets.register.empty')
-                      | translate
-                  "
-                  [body]="filtered() ? null : ((pending() ? 'assets.pending.emptyBody' : 'assets.register.emptyBody') | translate)"
-                />
-              } @else {
-                <p class="text-secondary count" data-testid="asset-count">
-                  {{ (data.total === 1 ? 'assets.register.countOne' : 'assets.register.count') | translate: { count: count(data.total) } }}
-                </p>
-                <bba-table
-                  data-testid="assets"
-                  [label]="(location() ? 'assets.location.title' : 'assets.register.title') | translate"
-                  [sort]="sort()"
-                  [paged]="true"
-                  [page]="page()"
-                  [hasNext]="data.hasNext"
-                  (sortChange)="sortBy($event)"
-                  (pageChange)="goToPage($event)"
-                >
-                  <thead>
-                    <tr>
-                      <th bba-sort-header="code" [label]="'assets.common.code' | translate"></th>
-                      <th scope="col">{{ 'assets.common.asset' | translate }}</th>
-                      @if (location()) {
-                        <th scope="col">{{ 'assets.common.class' | translate }}</th>
-                        <th scope="col" class="hide-xs">{{ 'assets.common.custodian' | translate }}</th>
-                      } @else if (pending()) {
-                        <th scope="col" class="hide-xs">{{ 'assets.common.class' | translate }}</th>
-                        <th bba-sort-header="acquisitionDate" class="hide-xs" [label]="'assets.common.acquisitionDate' | translate"></th>
-                        <th scope="col" class="num">{{ 'assets.common.cost' | translate }}</th>
-                      } @else {
-                        <th scope="col" class="hide-xs">{{ 'assets.common.class' | translate }}</th>
-                        <th bba-sort-header="acquisitionDate" class="hide-xs" [label]="'assets.common.acquisitionDate' | translate"></th>
-                        <th scope="col" class="num">{{ 'assets.common.cost' | translate }}</th>
-                        <th scope="col" class="num hide-xs">{{ 'assets.common.accumulated' | translate }}</th>
-                        <th scope="col" class="num">{{ 'assets.common.bookValue' | translate }}</th>
+            <bba-table [label]="'assets.classes.title' | translate" [stickyFirstColumn]="true">
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'assets.common.class' | translate }}</th>
+                  <th scope="col" class="num">{{ 'assets.classes.rate' | translate }}</th>
+                  <th scope="col" class="hide-xs">{{ 'assets.classes.assetAccount' | translate }}</th>
+                  <th scope="col" class="hide-xs">{{ 'assets.classes.accumulatedAccount' | translate }}</th>
+                  <th scope="col" class="hide-xs">{{ 'assets.classes.expenseAccount' | translate }}</th>
+                  <th scope="col" class="num">{{ 'assets.classes.assets' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (type of classItems(); track type.id) {
+                  <tr data-testid="class-row" [attr.data-code]="type.code">
+                    <th scope="row">
+                      <span class="mono">{{ type.code }}</span> {{ type.name }}
+                      @if (!type.active) {
+                        <bba-status-tag tone="neutral" [label]="'assets.state.inactiveClass' | translate" />
                       }
-                      @if (pending()) {
-                        <th scope="col">
-                          <span class="sr-only">{{ 'assets.pending.actions' | translate }}</span>
-                        </th>
-                      } @else {
-                        <th scope="col">{{ 'assets.common.status' | translate }}</th>
-                      }
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (asset of data.items; track asset.id; let i = $index) {
-                      @if (location() && placeOf(asset) !== placeOf(data.items[i - 1])) {
-                        <tr class="place" data-testid="place-row">
-                          <th scope="colgroup" colspan="5">{{ placeOf(asset) }}</th>
-                        </tr>
-                      }
-                      <tr data-testid="asset-row" [attr.data-code]="asset.code">
-                        <td class="mono cell-nowrap">
-                          <a [routerLink]="['/activos-fijos/maestro', asset.id]" data-testid="asset-link">{{ asset.code }}</a>
-                          @if (asset.previousCode) {
-                            <div class="sub">{{ asset.previousCode }}</div>
-                          }
-                        </td>
-                        <td>
-                          {{ asset.description }}
-                          @if (!location() && asset.branch) {
-                            <div class="sub">{{ asset.branch.code }} {{ asset.branch.name }}</div>
-                          }
-                        </td>
-                        @if (location()) {
-                          <td>{{ asset.class.name }}</td>
-                          <td class="hide-xs">{{ asset.custodian ?? '—' }}</td>
-                        } @else if (pending()) {
-                          <td class="hide-xs">{{ asset.class.code }} {{ asset.class.name }}</td>
-                          <td class="cell-nowrap hide-xs">{{ date(asset.acquisitionDate) }}</td>
-                          <td class="num cell-nowrap">{{ money(asset.cost) }}</td>
-                        } @else {
-                          <td class="hide-xs">{{ asset.class.name }}</td>
-                          <td class="cell-nowrap hide-xs">{{ date(asset.acquisitionDate) }}</td>
-                          <td class="num cell-nowrap">{{ money(asset.cost) }}</td>
-                          <td class="num cell-nowrap hide-xs">{{ money(asset.accumulated) }}</td>
-                          <td class="num cell-nowrap" data-testid="asset-book-value">{{ money(asset.bookValue) }}</td>
-                        }
-                        @if (pending()) {
-                          <td class="cell-actions">
-                            @if (canComplete) {
-                              <bba-button
-                                variant="outlined"
-                                size="sm"
-                                icon="task_alt"
-                                data-testid="complete-row"
-                                [label]="'assets.complete.action' | translate"
-                                (clicked)="complete(asset)"
-                              />
-                            }
-                          </td>
-                        } @else {
-                          <td>
-                            <bba-status-tag [tone]="tone(asset.status)" [label]="statusLabel(asset.status)" />
-                          </td>
-                        }
-                      </tr>
-                    }
-                  </tbody>
-                </bba-table>
-              }
-            }
+                    </th>
+                    <td class="num cell-nowrap" data-testid="class-rate">{{ rate(type.rateBp) }}</td>
+                    <td class="hide-xs">
+                      <span class="mono" data-testid="class-asset-account">{{ type.assetAccount.code }}</span>
+                      <div class="sub">{{ type.assetAccount.name }}</div>
+                    </td>
+                    <td class="hide-xs">
+                      <span class="mono">{{ type.accumulatedAccount.code }}</span>
+                      <div class="sub">{{ type.accumulatedAccount.name }}</div>
+                    </td>
+                    <td class="hide-xs">
+                      <span class="mono">{{ type.expenseAccount.code }}</span>
+                      <div class="sub">{{ type.expenseAccount.name }}</div>
+                    </td>
+                    <td class="num">{{ count(type.assetCount) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </bba-table>
           }
+        }
+      </bba-card>
+    </ng-template>
+
+    @if (location()) {
+      <ng-container *ngTemplateOutlet="list" />
+    } @else {
+      <bba-tabs [label]="'assets.register.title' | translate" [tabs]="tabs()">
+        @if (pending()) {
+          <p class="text-secondary note" data-testid="pending-note">
+            {{ 'assets.pending.note' | translate }}
+            <bba-info-tip text="assets.pending.tip" [topic]="'assets.pending.tab' | translate" />
+          </p>
+        }
+        @if (classesView()) {
+          <ng-container *ngTemplateOutlet="classesCard" />
+        } @else {
+          <ng-container *ngTemplateOutlet="list" />
         }
       </bba-tabs>
     }
@@ -506,6 +374,7 @@ const DIMENSION_SIZE = 200;
     .actions {
       display: flex;
       flex-wrap: wrap;
+      justify-content: flex-end;
       gap: var(--space-2);
     }
     .note,
@@ -527,6 +396,9 @@ const DIMENSION_SIZE = 200;
     }
     .cell-actions {
       text-align: right;
+    }
+    .description {
+      min-inline-size: 12rem;
     }
     .place th {
       background: var(--bg-sunken);
@@ -589,6 +461,9 @@ export class AssetsPage implements OnInit {
   protected readonly location = computed(() => this.view() === 'location');
   /** The master's tab "Por completar" (slice 19a stage 2). */
   protected readonly pending = computed(() => !this.location() && this.vista() === 'por-completar');
+  /** The master's tab "Clases y tasas": the depreciation parameters, after the assets (ASSETS-03). */
+  protected readonly classesView = computed(() => !this.location() && this.vista() === 'clases');
+  protected readonly origin = inject(OriginNav);
   /** How many assets wait to be completed, for the tab's label; null until read. */
   protected readonly pendingCount = signal<number | null>(null);
   protected readonly tabs = computed<TabLink[]>(() => {
@@ -599,7 +474,7 @@ export class AssetsPage implements OnInit {
         label: this.translate.instant('assets.pending.tabRegister') as string,
         route: '/activos-fijos/maestro',
         queryParams: { vista: null, estado: null, pagina: null },
-        active: !this.pending()
+        active: !this.pending() && !this.classesView()
       },
       {
         id: 'pending',
@@ -607,6 +482,13 @@ export class AssetsPage implements OnInit {
         route: '/activos-fijos/maestro',
         queryParams: { vista: 'por-completar', estado: null, pagina: null },
         active: this.pending()
+      },
+      {
+        id: 'classes',
+        label: this.translate.instant('assets.classes.tab') as string,
+        route: '/activos-fijos/maestro',
+        queryParams: { vista: 'clases', estado: null, pagina: null },
+        active: this.classesView()
       }
     ];
   });

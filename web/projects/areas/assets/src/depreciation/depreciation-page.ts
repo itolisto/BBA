@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { DepreciationRunResponse, WaitingMonth } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
-import { type ApiError, IdempotencyKey, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -12,7 +12,9 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SortHeaderComponent,
@@ -53,6 +55,8 @@ const YEARS_BACK = 5;
     ButtonComponent,
     CardComponent,
     FiltersBarComponent,
+    InfoTipComponent,
+    ReasonComponent,
     SelectComponent,
     TableComponent,
     SortHeaderComponent,
@@ -87,7 +91,10 @@ const YEARS_BACK = 5;
       @default {
         @if (ready(); as data) {
           <bba-card [heading]="'assets.depreciation.waiting' | translate" data-testid="waiting">
-            <p class="text-secondary note">{{ 'assets.depreciation.waitingNote' | translate }}</p>
+            <p class="text-secondary note">
+              {{ 'assets.depreciation.waitingNote' | translate }}
+              <bba-info-tip text="assets.depreciation.generateTip" [topic]="'assets.depreciation.waitingTopic' | translate" />
+            </p>
             @if (data.waiting.length === 0) {
               <bba-empty-state
                 data-testid="waiting-empty"
@@ -115,14 +122,23 @@ const YEARS_BACK = 5;
                       <td class="num">{{ count(month.assets) }}</td>
                       @if (canPost) {
                         <td class="cell-actions">
+                          <!-- Only the oldest month can be generated (UC-AST-007, AST_EARLIER_MONTH_WAITING): the rest say so, not the server. -->
                           <bba-button
                             [variant]="first ? 'filled' : 'outlined'"
                             size="sm"
                             icon="event"
                             data-testid="generate"
                             [label]="'assets.depreciation.generate' | translate"
+                            [disabled]="!first"
                             (clicked)="generate(month)"
                           />
+                          @if (!first) {
+                            <bba-reason
+                              data-testid="generate-blocked"
+                              text="assets.depreciation.generateAfter"
+                              [params]="{ month: yearMonth(data.waiting[0].year, data.waiting[0].month) }"
+                            />
+                          }
                         </td>
                       }
                     </tr>
@@ -189,7 +205,13 @@ const YEARS_BACK = 5;
                       <th scope="row">{{ yearMonth(run.year, run.month) }}</th>
                       <td class="mono cell-nowrap">
                         @if (canReadJournal) {
-                          <a [routerLink]="['/contabilidad/partidas', run.entry.id]" data-testid="run-entry">{{ run.entry.number }}</a>
+                          <a
+                            class="link"
+                            [routerLink]="['/contabilidad/partidas', run.entry.id]"
+                            [state]="origin.from()"
+                            data-testid="run-entry"
+                            >{{ run.entry.number }}</a
+                          >
                         } @else {
                           <span data-testid="run-entry">{{ run.entry.number }}</span>
                         }
@@ -233,7 +255,7 @@ const YEARS_BACK = 5;
                                 [label]="'assets.depreciation.void' | translate"
                                 [disabled]="true"
                               />
-                              <div class="sub" data-testid="void-barred">{{ 'assets.depreciation.voidBarred' | translate }}</div>
+                              <bba-reason data-testid="void-barred" text="assets.depreciation.voidBarred" />
                             }
                           }
                         </td>
@@ -291,6 +313,7 @@ export class DepreciationPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
   protected readonly canPost = this.session.can('depreciation.post');
   protected readonly canVoid = this.session.can('depreciation.void');
   protected readonly canReadJournal = this.session.can('journal.read');

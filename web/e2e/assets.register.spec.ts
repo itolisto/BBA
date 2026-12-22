@@ -13,6 +13,9 @@ test.describe('UC-AST-001 List asset classes, rates and accounts', () => {
     await signIn(page, USERS.contador);
     await openMenuEntry(page, 'fixed-assets');
     await expect(page).toHaveURL(/\/activos-fijos\/maestro$/);
+    // The classes are a tab of the master since the UX audit (ASSETS-03): the assets come first.
+    await page.getByTestId('tab-classes').click();
+    await expect(page).toHaveURL(/vista=clases/);
     const classes = page.getByTestId('classes');
     await expect(classes.getByTestId('class-row')).toHaveCount(9);
     const computers = classes.locator('[data-testid="class-row"][data-code="COMP"]');

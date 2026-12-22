@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { FixedAssetMovementResponse, MovementLocation } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
 import { DimApi } from '@bba/api/dim';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -14,6 +14,7 @@ import {
   ErrorStateComponent,
   FiltersBarComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -56,6 +57,7 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', '
   selector: 'bba-movements-page',
   imports: [
     PageHeaderComponent,
+    ReasonComponent,
     TabsComponent,
     ButtonComponent,
     CardComponent,
@@ -122,7 +124,14 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', '
                   [icon]="view() === 'tray' ? 'task_alt' : 'swap_horiz'"
                   [variant]="filtered() ? 'filtered' : 'default'"
                   [title]="emptyTitle() | translate"
-                />
+                  [body]="filtered() ? null : ('assets.movement.emptyBody' | translate)"
+                >
+                  @if (!filtered()) {
+                    <a class="link" routerLink="/activos-fijos/maestro" data-testid="to-register-link">{{
+                      'assets.movement.emptyLink' | translate
+                    }}</a>
+                  }
+                </bba-empty-state>
               } @else {
                 <bba-table
                   data-testid="movement-table"
@@ -153,7 +162,13 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', '
                       <tr data-testid="movement-row" [attr.data-code]="m.code" [attr.data-status]="m.status" [attr.data-kind]="m.kind">
                         <th scope="row" class="mono cell-nowrap">{{ m.code }}</th>
                         <td>
-                          <a [routerLink]="['/activos-fijos/maestro', m.asset.id]" data-testid="movement-asset">{{ m.asset.code }}</a>
+                          <a
+                            class="link"
+                            [routerLink]="['/activos-fijos/maestro', m.asset.id]"
+                            [state]="origin.from()"
+                            data-testid="movement-asset"
+                            >{{ m.asset.code }}</a
+                          >
                           <div class="sub">{{ m.asset.description }}</div>
                         </td>
                         <td>{{ 'assets.movement.kinds.' + m.kind | translate }}</td>
@@ -170,9 +185,13 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', '
                                 @if (w.entry; as entry) {
                                   ·
                                   @if (canReadJournal) {
-                                    <a [routerLink]="['/contabilidad/partidas', entry.id]" data-testid="movement-entry">{{
-                                      entry.number
-                                    }}</a>
+                                    <a
+                                      class="link"
+                                      [routerLink]="['/contabilidad/partidas', entry.id]"
+                                      [state]="origin.from()"
+                                      data-testid="movement-entry"
+                                      >{{ entry.number }}</a
+                                    >
                                   } @else {
                                     <span data-testid="movement-entry">{{ entry.number }}</span>
                                   }
@@ -193,9 +212,21 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', '
                             }
                             @if (sale.saleNumber) {
                               <div class="sub" data-testid="movement-sale-number">
-                                {{ 'assets.movement.saleNumber' | translate: { number: sale.saleNumber } }}
+                                {{ 'assets.movement.saleNumberLabel' | translate }}
+                                @if (canReadSales && sale.saleId) {
+                                  <a class="link" [routerLink]="['/ventas', sale.saleId]" [state]="origin.from()">{{ sale.saleNumber }}</a>
+                                } @else {
+                                  {{ sale.saleNumber }}
+                                }
                                 @if (sale.entry; as entry) {
-                                  · {{ entry.number }}
+                                  ·
+                                  @if (canReadJournal) {
+                                    <a class="link" [routerLink]="['/contabilidad/partidas', entry.id]" [state]="origin.from()">{{
+                                      entry.number
+                                    }}</a>
+                                  } @else {
+                                    {{ entry.number }}
+                                  }
                                 }
                               </div>
                             }
@@ -270,7 +301,7 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', '
                                     [disabled]="true"
                                   />
                                 </div>
-                                <div class="sub" data-testid="decide-barred">{{ 'assets.movement.decideBarred' | translate }}</div>
+                                <bba-reason data-testid="decide-barred" text="assets.movement.decideBarred" />
                               }
                             }
                             @switch (cancelState(m)) {
@@ -295,7 +326,7 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', '
                                   [label]="'assets.movement.cancel.confirm' | translate"
                                   [disabled]="true"
                                 />
-                                <div class="sub" data-testid="cancel-barred">{{ 'assets.movement.cancelBarred' | translate }}</div>
+                                <bba-reason data-testid="cancel-barred" text="assets.movement.cancelBarred" />
                               }
                             }
                             @switch (voidState(m)) {
@@ -320,7 +351,7 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', '
                                   [label]="'assets.movement.void.confirm' | translate"
                                   [disabled]="true"
                                 />
-                                <div class="sub" data-testid="void-barred">{{ 'assets.movement.voidBarred' | translate }}</div>
+                                <bba-reason data-testid="void-barred" text="assets.movement.voidBarred" />
                               }
                             }
                           </td>
@@ -359,7 +390,9 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', '
       color: var(--text-secondary);
       font-size: var(--font-size-caption);
     }
+    // The action column keeps room for two outlined buttons or a button and its reason, so it is not cut at 1280 (ASSETS-04).
     .cell-actions {
+      min-inline-size: 14rem;
       text-align: right;
     }
     .row-actions {
@@ -386,6 +419,8 @@ export class MovementsPage implements OnInit {
   private readonly destroy = inject(DestroyRef);
   private readonly actions = inject(MovementActions);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  protected readonly canReadSales = this.session.can('sale.read');
   protected readonly canMove = this.session.can('fixed_asset.move');
   protected readonly canReadJournal = this.session.can('journal.read');
   protected readonly canReadDimensions = this.session.can('dimension.read');
