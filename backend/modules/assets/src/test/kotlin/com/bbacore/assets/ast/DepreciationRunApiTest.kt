@@ -272,7 +272,8 @@ class DepreciationRunApiTest : AbstractApiTest() {
         val may = k.runId(5)
         val both = signedIn(k.tenant, ASSET_READ, DEP_POST, DEP_VOID)
         val june = UUID.fromString(k.generate(6, by = both).andExpect(status().isCreated).read("$.id"))
-        // June is the latest; April and May each have a later live month, June (UC-AST-009 E5).
+        // June is the latest; April and May each have a later live month (UC-AST-009 E5), and the blocking month is the earliest one,
+        // the one the void names: May for April, June for May. April and May are the generator's, June is `both`'s.
         k.c.admin
             .get(runs)
             .andExpect(jsonPath("$.items[0].id").value(june.toString()))
@@ -282,15 +283,25 @@ class DepreciationRunApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.items[1].blockingMonth.year").value(2026))
             .andExpect(jsonPath("$.items[1].blockingMonth.month").value(6))
             .andExpect(jsonPath("$.items[2].voidable").value(false))
-            .andExpect(jsonPath("$.items[2].blockingMonth.month").value(6))
-        // The flag only describes: the server still refuses what it marks (E5), and the generator's own void (E4, BR-APR-007).
+            .andExpect(jsonPath("$.items[2].blockingMonth.month").value(5))
+        // The flag matches what the server refuses (E5), and the generator's own void (E4, BR-APR-007).
         k.void(may).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("AST_RUN_NOT_LATEST"))
-        k.void(april).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("AST_RUN_NOT_LATEST"))
+        k
+            .void(
+                april,
+            ).andExpect(
+                status().isConflict,
+            ).andExpect(jsonPath("$.code").value("AST_RUN_NOT_LATEST"))
+            .andExpect(jsonPath("$.params.month").value(5))
         k.void(june, by = both).andExpect(status().isUnprocessableEntity).andExpect(jsonPath("$.code").value("JRN_VOID_BY_AUTHOR"))
-        // The generator's own run is voidable for the list; the author's bar is the session's, not folded in.
-        both.get(runs).andExpect(jsonPath("$.items[0].voidable").value(true))
+        // The generator's own run is not voidable for the generator: the session's bar is folded in (the screen offers no dead button).
+        both
+            .get(
+                runs,
+            ).andExpect(jsonPath("$.items[0].voidable").value(false))
+            .andExpect(jsonPath("$.items[0].blockingMonth").doesNotExist())
         k.void(june).andExpect(status().isOk).andExpect(jsonPath("$.voidable").value(false))
-        k.c.admin
+        both
             .get(runs)
             .andExpect(jsonPath("$.items[0].status").value("ANULADA"))
             .andExpect(jsonPath("$.items[0].voidable").value(false))
@@ -299,6 +310,12 @@ class DepreciationRunApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.items[1].blockingMonth").doesNotExist())
             .andExpect(jsonPath("$.items[2].voidable").value(false))
             .andExpect(jsonPath("$.items[2].blockingMonth.month").value(5))
+        // The generator made May: its own run, so not voidable for the generator although no later month blocks it.
+        k.generator
+            .get(
+                runs,
+            ).andExpect(jsonPath("$.items[1].voidable").value(false))
+            .andExpect(jsonPath("$.items[1].blockingMonth").doesNotExist())
     }
 
     @Test

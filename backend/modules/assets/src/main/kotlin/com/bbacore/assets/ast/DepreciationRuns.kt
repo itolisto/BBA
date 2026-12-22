@@ -67,7 +67,7 @@ internal data class DepreciationEntryRef(
     val reversalNumber: String?,
 )
 
-@Schema(description = "The latest month in which an asset of a run has a live depreciation after the run's own (UC-AST-009 E5)")
+@Schema(description = "The earliest month in which an asset of a run has a live depreciation after the run's own (UC-AST-009 E5)")
 internal data class BlockingMonth(
     val year: Int,
     val month: Int,
@@ -91,12 +91,17 @@ internal data class DepreciationRunResponse(
     val voidedByName: String?,
     @field:Schema(
         description =
-            "Whether a void would not be refused for a later month (UC-AST-009 E5): false for a voided run and while a later month " +
-                "blocks it; the author's bar (BR-APR-007) is the session's and is not folded in",
+            "Whether the session's void would not be refused (UC-AST-009): false for a voided run, for the session's own run " +
+                "(E4, BR-APR-007), while an asset of the run is written off or sold (E8) and while a later month blocks it (E5)",
     )
     val voidable: Boolean,
-    @field:Schema(description = "Why `voidable` is false, when a later month blocks the void; else null")
+    @field:Schema(description = "Why `voidable` is false when a later month blocks the void (E5), the earliest one; else null")
     val blockingMonth: BlockingMonth?,
+    @field:Schema(
+        description =
+            "Why `voidable` is false when an asset of the run is written off or sold (E8): the first such asset's code; else null",
+    )
+    val disposedAsset: String? = null,
     val version: Long,
 )
 
@@ -241,7 +246,7 @@ internal class DepreciationRunService(
                     ),
             ),
         )
-        return checkNotNull(find(id))
+        return checkNotNull(find(id, session.userId))
     }
 
     /** UC-AST-009. */
@@ -342,7 +347,7 @@ internal class DepreciationRunService(
                     ),
             ),
         )
-        return checkNotNull(find(id))
+        return checkNotNull(find(id, session.userId))
     }
 
     /** UC-AST-008: newest month first, then newest run; filters year and status; with the months waiting up to today's. */
@@ -351,6 +356,7 @@ internal class DepreciationRunService(
         request: ListRequest,
         year: Int?,
         statuses: Set<String>,
+        viewer: UUID,
     ): DepreciationRunList {
         val conditions = mutableListOf("tenant_id = :tenant")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -375,13 +381,16 @@ internal class DepreciationRunService(
                 .list()
         val page = rows.take(request.size)
         return DepreciationRunList(
-            items = responses(page),
+            items = responses(page, viewer),
             page = PageInfo(size = request.size, hasNext = rows.size > request.size),
             waiting = BusinessDate.today(clock).let { queue.waitingMonths(YearMonth.from(it), it) },
         )
     }
 
-    fun find(id: UUID): DepreciationRunResponse? =
+    fun find(
+        id: UUID,
+        viewer: UUID,
+    ): DepreciationRunResponse? =
         jdbc
             .sql("SELECT $COLUMNS FROM depreciation_run WHERE tenant_id = :tenant AND id = :id")
             .param("tenant", TenantContext.require())
@@ -389,12 +398,17 @@ internal class DepreciationRunService(
             .query { rs, _ -> row(rs) }
             .optional()
             .orElse(null)
-            ?.let { responses(listOf(it)).single() }
+            ?.let { responses(listOf(it), viewer).single() }
 
-    private fun responses(rows: List<RunRow>): List<DepreciationRunResponse> {
+    private fun responses(
+        rows: List<RunRow>,
+        viewer: UUID,
+    ): List<DepreciationRunResponse> {
         val entries = postings.states(rows.map { it.entryId })
         val names = actors.namesOf(rows.flatMap { listOfNotNull(it.createdBy, it.voidedBy) }.distinct())
-        val blocking = blockingMonths(rows.filter { it.status == CONTABILIZADA }.map { it.id })
+        val live = rows.filter { it.status == CONTABILIZADA }.map { it.id }
+        val blocking = blockingMonths(live)
+        val disposed = disposedAssets(live)
         return rows.map { r ->
             val e = entries.getValue(r.entryId)
             DepreciationRunResponse(
@@ -412,16 +426,18 @@ internal class DepreciationRunService(
                 voidedAt = r.voidedAt,
                 voidedBy = r.voidedBy,
                 voidedByName = r.voidedBy?.let(names::get),
-                voidable = r.status == CONTABILIZADA && r.id !in blocking,
+                voidable = r.status == CONTABILIZADA && r.createdBy != viewer && r.id !in blocking && r.id !in disposed,
                 blockingMonth = blocking[r.id],
+                disposedAsset = disposed[r.id],
                 version = r.version,
             )
         }
     }
 
     /**
-     * UC-AST-008 (ASSETS-01): for each of [runIds], the latest month in which one of its assets has a live depreciation after the
-     * run's own, which is what `void` refuses (E5, [AstErrorCode.AST_RUN_NOT_LATEST]); a run nothing blocks is missing. By
+     * UC-AST-008 (ASSETS-01): for each of [runIds], the earliest month in which one of its assets has a live depreciation after the
+     * run's own, which is the month `void` names when it refuses (E5, [AstErrorCode.AST_RUN_NOT_LATEST]); a run nothing blocks is
+     * missing. By
      * `depreciation_line_pk` (the run's lines) and `depreciation_line_live_uq` (each asset's live months): a page of runs and their
      * assets, no more.
      */
@@ -429,15 +445,33 @@ internal class DepreciationRunService(
         if (runIds.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT m.run_id, max(l.year * 100 + l.month) AS latest FROM depreciation_line m " +
+                "SELECT m.run_id, min(l.year * 100 + l.month) AS earliest FROM depreciation_line m " +
                     "JOIN depreciation_line l ON l.tenant_id = m.tenant_id AND l.asset_id = m.asset_id AND l.live " +
                     "AND (l.year, l.month) > (m.year, m.month) WHERE m.tenant_id = :tenant AND m.run_id IN (:runs) GROUP BY m.run_id",
             ).param("tenant", TenantContext.require())
             .param("runs", runIds)
             .query { rs, _ ->
-                val latest = rs.getInt("latest")
-                rs.getObject("run_id", UUID::class.java) to BlockingMonth(latest / 100, latest % 100)
+                val earliest = rs.getInt("earliest")
+                rs.getObject("run_id", UUID::class.java) to BlockingMonth(earliest / 100, earliest % 100)
             }.list()
+            .toMap()
+    }
+
+    /**
+     * UC-AST-008: for each of [runIds], the code of the first asset (by code) of the run that is written off or sold, which is what
+     * `void` refuses (E8, [AstErrorCode.AST_ASSET_DISPOSED]); a run with none is missing.
+     */
+    private fun disposedAssets(runIds: List<UUID>): Map<UUID, String> {
+        if (runIds.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT l.run_id, min(a.code) AS code FROM depreciation_line l " +
+                    "JOIN fixed_asset a ON a.tenant_id = l.tenant_id AND a.id = l.asset_id AND a.status IN ('BAJA', 'VENDIDO') " +
+                    "WHERE l.tenant_id = :tenant AND l.run_id IN (:runs) GROUP BY l.run_id",
+            ).param("tenant", TenantContext.require())
+            .param("runs", runIds)
+            .query { rs, _ -> rs.getObject("run_id", UUID::class.java) to rs.getString("code") }
+            .list()
             .toMap()
     }
 
@@ -608,13 +642,16 @@ internal class DepreciationRunController(
         schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "50"),
     )
     @Parameter(name = "sort", `in` = ParameterIn.QUERY, description = "`month` or `-month`", schema = Schema(type = "string"))
-    fun list(request: HttpServletRequest): DepreciationRunList {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): DepreciationRunList {
         val list = listSpec.parse(request.parameterMap)
         val year =
             list.filter(YEAR).singleOrNull()?.let { it.toIntOrNull()?.takeIf { y -> y in 2000..2999 } ?: throw invalid(YEAR) }
                 ?: if (list.filter(YEAR).isEmpty()) null else throw invalid(YEAR)
         val statuses = list.filter(STATUS).map { if (it in STATUSES) it else throw invalid(STATUS) }.toSet()
-        return runs.list(list, year, statuses)
+        return runs.list(list, year, statuses, session.userId)
     }
 
     @RequiresPermission(AstPermissions.DEPRECIATION_VOID)
