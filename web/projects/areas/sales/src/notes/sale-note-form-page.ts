@@ -10,12 +10,13 @@ import {
   Validators
 } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
-import type { BankAccountResponse, CustomerResponse, SaleNoteResponse, SaleResponse } from '@bba/api';
+import { ActivatedRoute, Router } from '@angular/router';
+import type { BankAccountResponse, CashSessionResponse, CustomerResponse, SaleNoteResponse, SaleResponse } from '@bba/api';
+import { PosApi } from '@bba/api/pos';
 import { TreApi } from '@bba/api/tre';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { SessionStore } from '@bba/core';
 import {
   BannerComponent,
@@ -26,8 +27,10 @@ import {
   DateInputComponent,
   ErrorStateComponent,
   FieldComponent,
+  InfoTipComponent,
   MoneyInputComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -70,6 +73,7 @@ import {
   windowClosed
 } from '../sale-note-rules';
 import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog } from '../cosign/cosign-dialog';
+import { myOpenSessions } from '../cash/cash-choices';
 import { loadBankAccounts, loadCustomers } from '../sales/sale-choices';
 import { noteRefusalParams } from './note-errors';
 
@@ -134,6 +138,8 @@ type Line = ReturnType<typeof newLine>;
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    InfoTipComponent,
+    ReasonComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -154,6 +160,19 @@ export class SaleNoteFormPage implements OnInit {
   private readonly destroy = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly treasury = inject(TreApi);
+  private readonly pos = inject(PosApi);
+  private readonly route = inject(ActivatedRoute);
+  private readonly origin = inject(OriginNav);
+
+  /** Where "Volver" goes (UX-2): the page that opened the form, else the sale it was opened from, else the list of notes. */
+  protected readonly back = this.origin.back(
+    this.route.snapshot.queryParamMap.get('venta')
+      ? {
+          url: `/ventas/${this.route.snapshot.queryParamMap.get('venta')}`,
+          label: this.translate.instant('sales.noteForm.backSale') as string
+        }
+      : { url: '/ventas/notas-de-credito-y-debito', label: this.translate.instant('sales.saleNotes.title') as string }
+  );
 
   protected readonly today = todayInGuatemala();
   protected readonly canCustomers = this.session.can('customer.read');
@@ -167,10 +186,27 @@ export class SaleNoteFormPage implements OnInit {
   protected readonly bankOptions = computed<SelectOption[]>(() =>
     this.banks().map((account) => ({ value: account.id, label: `${account.name} · ${account.bankName}` }))
   );
+  /** The user's own open cash sessions (UC-POS-001 `mine`), or null before they are read or when the lookup failed (the server decides then). */
+  private readonly sessions = signal<readonly CashSessionResponse[] | null>(null);
+  protected readonly refundValue = toSignal(this.refundForm.valueChanges, { initialValue: this.refundForm.value });
+  /** A cash refund comes out of an open session at the sale's branch (UC-SAL-036 A1, `POS_SESSION_REQUIRED`): none, no cash refund. */
+  protected readonly cashMissing = computed(() => {
+    const sessions = this.sessions();
+    const branch = this.sale()?.branch?.id;
+    return this.canCash && sessions !== null && !!branch && !sessions.some((session) => session.branch.id === branch);
+  });
   protected readonly refundOptions = computed<SelectOption[]>(() => [
-    ...(this.canCash ? [{ value: 'EFECTIVO', label: this.t('refundForm.EFECTIVO') }] : []),
+    ...(this.canCash ? [{ value: 'EFECTIVO', label: this.t('refundForm.EFECTIVO'), disabled: this.cashMissing() }] : []),
     ...(this.canBanks ? [{ value: 'BANCO', label: this.t('refundForm.BANCO') }] : [])
   ]);
+  /** The lead: a cash refund is authorised by a supervisor as it is sent, any other note by another person. */
+  protected readonly subtitle = computed(() =>
+    this.isCash() && this.refundValue() === 'EFECTIVO' ? 'sales.noteForm.subtitleCash' : 'sales.noteForm.subtitleOther'
+  );
+  /** Why "Solicitar nota" is disabled: the one cause the page knows before the server does. */
+  protected readonly sendBlock = computed(() =>
+    this.isCash() && this.refundValue() === 'EFECTIVO' && this.cashMissing() ? 'sales.noteForm.noSession' : null
+  );
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly detail = signal<Detail>({ state: 'idle' });
   protected readonly creditSales = signal<readonly SaleResponse[]>([]);
@@ -311,7 +347,11 @@ export class SaleNoteFormPage implements OnInit {
     const fixed = this.venta();
     try {
       // The customers fill the picker only when no sale is named; a session without `customer.read` names the sale through its page.
-      const customers = this.canCustomers && !fixed ? await loadCustomers(this.customersApi) : [];
+      const [customers, sessions] = await Promise.all([
+        this.canCustomers && !fixed ? loadCustomers(this.customersApi) : Promise.resolve([] as CustomerResponse[]),
+        this.canCash ? myOpenSessions(this.pos).catch(() => null) : Promise.resolve(null)
+      ]);
+      this.sessions.set(sessions);
       this.load.set({ state: 'ready', customers });
       if (fixed) this.saleId.setValue(fixed);
     } catch (error) {
@@ -369,9 +409,12 @@ export class SaleNoteFormPage implements OnInit {
       this.detail.set({ state: 'ready', sale, notes });
       this.reference.setValue('');
       this.bankAccountId.setValue(null);
+      // The first form the user can use: cash is skipped without an open session at the branch (its reason is said under the select).
       const offered = this.refundOptions();
       this.refundForm.setValue(
-        sale.condition !== 'CONTADO' ? 'SALDO' : ((offered[0]?.value as 'EFECTIVO' | 'BANCO' | undefined) ?? 'EFECTIVO')
+        sale.condition !== 'CONTADO'
+          ? 'SALDO'
+          : (((offered.find((option) => !option.disabled)?.value ?? offered[0]?.value) as 'EFECTIVO' | 'BANCO' | undefined) ?? 'EFECTIVO')
       );
       if (sale.condition === 'CONTADO' && sale.status === 'EMITIDA' && !sale.assetSale) {
         if (this.canBanks) void this.readBanks();
@@ -434,11 +477,6 @@ export class SaleNoteFormPage implements OnInit {
     return formatDate(iso);
   }
 
-  protected back(): void {
-    const sale = this.venta();
-    void this.router.navigate(sale ? ['/ventas', sale] : ['/ventas/notas-de-credito-y-debito']);
-  }
-
   /** The active bank accounts of a cash sale's bank refund (UC-SAL-036 A2). */
   private async readBanks(): Promise<void> {
     try {
@@ -452,7 +490,10 @@ export class SaleNoteFormPage implements OnInit {
   private cosign(request: CoSignRequest): Promise<CoSignResult | CoSignStale | undefined> {
     return firstValueFrom(
       this.dialog
-        .open<CoSignDialog, CoSignRequest, CoSignResult | CoSignStale>(CoSignDialog, { ...dialogSize('sm'), data: request })
+        .open<CoSignDialog, CoSignRequest, CoSignResult | CoSignStale>(CoSignDialog, {
+          ...dialogSize('sm', { look: 'navy' }),
+          data: request
+        })
         .afterClosed()
     );
   }
@@ -558,7 +599,10 @@ export class SaleNoteFormPage implements OnInit {
       this.confirm.confirm({
         title: 'sales.noteForm.confirm.title',
         message: kind === 'DEVOLUCION' || kind === 'ANULACION' ? 'sales.noteForm.confirm.messageGoods' : 'sales.noteForm.confirm.message',
-        warning: 'sales.noteForm.confirm.warning',
+        warning:
+          sale.condition === 'CONTADO' && this.refundForm.value === 'EFECTIVO'
+            ? 'sales.noteForm.confirm.warningCash'
+            : 'sales.noteForm.confirm.warning',
         params: {
           sale: sale.number,
           customer: sale.receiver.name,

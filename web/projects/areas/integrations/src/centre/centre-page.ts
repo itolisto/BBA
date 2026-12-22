@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { RouterLink } from '@angular/router';
 import type { IntegrationsStatusResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
   CardComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   KpiTileComponent,
   PageHeaderComponent,
   SpinnerComponent,
@@ -33,6 +34,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    InfoTipComponent,
     RouterLink,
     TranslatePipe
   ],
@@ -57,6 +59,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   [tone]="fel.connection === 'CONNECTED' ? 'success' : fel.connection === 'SIMULATED' ? 'info' : 'neutral'"
                   [label]="'integrations.centre.fel.connection.' + fel.connection | translate"
                 />
+                @if (fel.connection === 'SIMULATED') {
+                  <bba-info-tip
+                    text="integrations.centre.fel.tip.simulated"
+                    [topic]="'integrations.centre.fel.connection.SIMULATED' | translate"
+                  />
+                }
               </div>
               <div class="tiles">
                 <bba-kpi-tile
@@ -76,7 +84,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   [caption]="'integrations.centre.fel.rejectedCaption' | translate: { days: fel.rejectedDays }"
                 />
               </div>
-              <a footer class="link" data-testid="fel-link" routerLink="/integraciones/cola-fel">{{
+              <a footer class="link" data-testid="fel-link" routerLink="/integraciones/cola-fel" [state]="origin.from()">{{
                 'integrations.centre.fel.open' | translate
               }}</a>
             </bba-card>
@@ -92,7 +100,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <ul class="rows" data-testid="dte-batches">
                   @for (batch of dte.latestBatches; track batch.batchId) {
                     <li>
-                      <a class="link" [routerLink]="['/integraciones/dte-recibidos', batch.batchId]">{{ batch.fileName }}</a>
+                      <a class="link" [routerLink]="['/integraciones/dte-recibidos', batch.batchId]" [state]="origin.from()">{{
+                        batch.fileName
+                      }}</a>
                       <span class="caption text-secondary">
                         {{ instant(batch.importedAt) }} · {{ 'integrations.centre.dte.rows' | translate: { count: batch.rowCount } }}
                       </span>
@@ -100,7 +110,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   }
                 </ul>
               }
-              <a footer class="link" data-testid="dte-link" routerLink="/integraciones/dte-recibidos">{{
+              <a footer class="link" data-testid="dte-link" routerLink="/integraciones/dte-recibidos" [state]="origin.from()">{{
                 'integrations.centre.dte.open' | translate
               }}</a>
             </bba-card>
@@ -127,7 +137,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   }
                 </ul>
               }
-              <a footer class="link" data-testid="statements-link" routerLink="/tesoreria/conciliacion">{{
+              <a footer class="link" data-testid="statements-link" routerLink="/tesoreria/conciliacion" [state]="origin.from()">{{
                 'integrations.centre.statements.open' | translate
               }}</a>
             </bba-card>
@@ -152,10 +162,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <bba-kpi-tile
                 data-testid="banguat-fetch"
                 [label]="'integrations.centre.banguat.fetch' | translate"
-                [value]="status.banguat.lastFetch ? instant(status.banguat.lastFetch) : ('integrations.centre.notConnected' | translate)"
-              />
+                [value]="status.banguat.lastFetch ? instant(status.banguat.lastFetch) : '—'"
+              >
+                @if (!status.banguat.lastFetch) {
+                  <bba-status-tag
+                    tone="neutral"
+                    data-testid="banguat-not-connected"
+                    [label]="'integrations.centre.notConnected' | translate"
+                  />
+                }
+              </bba-kpi-tile>
             </div>
-            <a footer class="link" data-testid="banguat-link" routerLink="/contabilidad/tipos-de-cambio">{{
+            <a footer class="link" data-testid="banguat-link" routerLink="/contabilidad/tipos-de-cambio" [state]="origin.from()">{{
               'integrations.centre.banguat.open' | translate
             }}</a>
           </bba-card>
@@ -193,14 +211,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       justify-content: space-between;
       gap: var(--space-2);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class IntegrationsCentrePage implements OnInit {
   private readonly api = inject(IntApi);
+  protected readonly origin = inject(OriginNav);
   protected readonly load = signal<Load>({ state: 'loading' });
 
   ngOnInit(): void {

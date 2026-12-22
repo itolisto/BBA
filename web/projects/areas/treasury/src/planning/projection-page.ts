@@ -19,6 +19,7 @@ import {
   ColumnChartComponent,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   KpiTileComponent,
   PageHeaderComponent,
   type SelectOption,
@@ -61,6 +62,7 @@ const HISTORIES = [0, 3, 6, 12];
     ColumnChartComponent,
     EmptyStateComponent,
     ErrorStateComponent,
+    InfoTipComponent,
     KpiTileComponent,
     SelectComponent,
     SpinnerComponent,
@@ -188,7 +190,7 @@ export class ProjectionPage {
   }
 
   protected rubroLabel(row: CashFlowProjectionResponse['rubros'][number]): string {
-    return row.rubro ? `${row.rubro.code} · ${row.rubro.name}` : (this.translate.instant('treasury.projection.unclassified') as string);
+    return row.rubro ? row.rubro.name : (this.translate.instant('treasury.projection.unclassified') as string);
   }
 
   protected sourceLabel(source: string): string {

@@ -15,7 +15,7 @@ import { CliApi } from '@bba/api/cli';
 import { DimApi } from '@bba/api/dim';
 import { SalApi } from '@bba/api/sal';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -24,6 +24,7 @@ import {
   ComboboxComponent,
   ConfirmDialogService,
   DateInputComponent,
+  EmptyStateComponent,
   ErrorStateComponent,
   FieldComponent,
   MoneyInputComponent,
@@ -86,15 +87,16 @@ function referenceValidator(control: AbstractControl<string>): ValidationErrors 
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    EmptyStateComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'sales.assetSale.title' | translate" [subtitle]="'sales.assetSale.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'sales.form.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [title]="'sales.assetSale.title' | translate"
+      [subtitle]="'sales.assetSale.subtitle' | translate"
+      [back]="backTarget"
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -104,127 +106,148 @@ function referenceValidator(control: AbstractControl<string>): ValidationErrors 
         <bba-error-state [error]="$any(load()).error" (retry)="start()" />
       }
       @default {
-        <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
-          <bba-banner tone="info" data-testid="asset-sale-rules">{{ 'sales.assetSale.rules' | translate }}</bba-banner>
-          <bba-card [heading]="'sales.form.header' | translate">
-            <div class="form-row">
-              <bba-combobox
-                class="customer"
-                data-testid="asset-sale-customer"
-                [label]="'sales.sale.customer' | translate"
-                [control]="form.controls.customerId"
-                [options]="choices()?.customers ?? []"
-              />
-              <bba-date-input
-                data-testid="asset-sale-date"
-                [label]="'sales.sale.date' | translate"
-                [control]="form.controls.saleDate"
-                [max]="today"
-                name="saleDate"
-              />
-              <bba-combobox
-                class="dimension"
-                data-testid="asset-sale-branch"
-                [label]="'sales.sale.branch' | translate"
-                [control]="form.controls.branchId"
-                [options]="choices()?.branches ?? []"
-              />
-            </div>
-            <div class="form-row">
-              <bba-select
-                data-testid="asset-sale-condition"
-                [label]="'sales.sale.condition' | translate"
-                [control]="form.controls.condition"
-                [options]="conditionOptions()"
-              />
-              @if (cash()) {
-                <bba-select
-                  data-testid="asset-sale-bank"
-                  [label]="'sales.assetSale.bank' | translate"
-                  [control]="form.controls.bankAccountId"
-                  [options]="choices()?.banks ?? []"
-                />
-                <bba-field
-                  data-testid="asset-sale-reference"
-                  [label]="'sales.form.referenceBank' | translate"
-                  [control]="form.controls.paymentReference"
-                  [maxLength]="referenceMax"
-                  [hint]="'sales.form.referenceHint' | translate"
-                  name="paymentReference"
-                />
-              }
-            </div>
-          </bba-card>
-
-          <bba-card [heading]="'sales.assetSale.lines' | translate">
-            @if ((choices()?.assets ?? []).length === 0) {
-              <bba-banner tone="warning" data-testid="asset-sale-none">{{ 'sales.assetSale.none' | translate }}</bba-banner>
-            }
-            @for (row of lines.controls; track row; let index = $index) {
-              <div class="line" data-testid="asset-sale-line">
-                <bba-combobox
-                  class="asset"
-                  data-testid="line-asset"
-                  [label]="'sales.assetSale.asset' | translate"
-                  [control]="row.controls.assetId"
-                  [options]="assetOptions()"
-                  [hint]="minimumHint(row)"
-                />
-                <bba-money-input
-                  data-testid="line-price"
-                  [label]="'sales.assetSale.price' | translate"
-                  [control]="row.controls.unitPrice"
-                  [name]="'price' + index"
-                />
-                <bba-button
-                  variant="text"
-                  tone="warn"
-                  icon="close"
-                  data-testid="line-remove"
-                  [label]="'sales.form.removeLine' | translate: { line: index + 1 }"
-                  [disabled]="lines.length === 1"
-                  (clicked)="removeLine(index)"
-                />
-              </div>
-            }
-            <div class="line-actions">
+        <bba-banner tone="info" data-testid="asset-sale-rules">{{ 'sales.assetSale.rules' | translate }}</bba-banner>
+        @if ((choices()?.assets ?? []).length === 0) {
+          <!-- SALES-18: with nothing to sell there is no form to fill. -->
+          <bba-empty-state
+            data-testid="asset-sale-none"
+            icon="domain"
+            [title]="'sales.assetSale.noneTitle' | translate"
+            [body]="'sales.assetSale.none' | translate"
+          >
+            @if (canAssets) {
               <bba-button
                 variant="outlined"
-                icon="add"
-                data-testid="line-add"
-                [label]="'sales.form.addLine' | translate"
-                [disabled]="lines.length >= maxLines"
-                (clicked)="addLine()"
+                icon="domain"
+                data-testid="asset-sale-open-assets"
+                [label]="'sales.assetSale.openAssets' | translate"
+                (clicked)="openAssets()"
               />
-              <span class="total" data-testid="asset-sale-total">{{ 'sales.assetSale.total' | translate: { total: totalText() } }}</span>
+            }
+          </bba-empty-state>
+        } @else {
+          <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
+            <bba-card [heading]="'sales.form.header' | translate">
+              <div class="form-row">
+                <bba-combobox
+                  class="customer"
+                  data-testid="asset-sale-customer"
+                  [label]="'sales.sale.customer' | translate"
+                  [control]="form.controls.customerId"
+                  [required]="true"
+                  [options]="choices()?.customers ?? []"
+                />
+                <bba-date-input
+                  data-testid="asset-sale-date"
+                  [label]="'sales.sale.date' | translate"
+                  [control]="form.controls.saleDate"
+                  [max]="today"
+                  name="saleDate"
+                />
+                <bba-combobox
+                  class="dimension"
+                  data-testid="asset-sale-branch"
+                  [label]="'sales.sale.branch' | translate"
+                  [control]="form.controls.branchId"
+                  [required]="true"
+                  [options]="choices()?.branches ?? []"
+                />
+              </div>
+              <div class="form-row">
+                <bba-select
+                  data-testid="asset-sale-condition"
+                  [label]="'sales.sale.condition' | translate"
+                  [control]="form.controls.condition"
+                  [options]="conditionOptions()"
+                />
+                @if (cash()) {
+                  <bba-select
+                    data-testid="asset-sale-bank"
+                    [label]="'sales.assetSale.bank' | translate"
+                    [control]="form.controls.bankAccountId"
+                    [required]="true"
+                    [options]="choices()?.banks ?? []"
+                  />
+                  <bba-field
+                    data-testid="asset-sale-reference"
+                    [label]="'sales.form.referenceBank' | translate"
+                    [control]="form.controls.paymentReference"
+                    [required]="true"
+                    [maxLength]="referenceMax"
+                    [hint]="'sales.form.referenceHint' | translate"
+                    name="paymentReference"
+                  />
+                }
+              </div>
+            </bba-card>
+
+            <bba-card [heading]="'sales.assetSale.lines' | translate">
+              @for (row of lines.controls; track row; let index = $index) {
+                <div class="line" data-testid="asset-sale-line">
+                  <bba-combobox
+                    class="asset"
+                    data-testid="line-asset"
+                    [label]="'sales.assetSale.asset' | translate"
+                    [control]="row.controls.assetId"
+                    [options]="assetOptions()"
+                    [hint]="minimumHint(row)"
+                  />
+                  <bba-money-input
+                    data-testid="line-price"
+                    [label]="'sales.assetSale.price' | translate"
+                    [control]="row.controls.unitPrice"
+                    [name]="'price' + index"
+                  />
+                  <bba-button
+                    variant="text"
+                    tone="warn"
+                    icon="close"
+                    data-testid="line-remove"
+                    [label]="'sales.form.removeLine' | translate: { line: index + 1 }"
+                    [disabled]="lines.length === 1"
+                    (clicked)="removeLine(index)"
+                  />
+                </div>
+              }
+              <div class="line-actions">
+                <bba-button
+                  variant="outlined"
+                  icon="add"
+                  data-testid="line-add"
+                  [label]="'sales.form.addLine' | translate"
+                  [disabled]="lines.length >= maxLines"
+                  (clicked)="addLine()"
+                />
+                <span class="total" data-testid="asset-sale-total">{{ 'sales.assetSale.total' | translate: { total: totalText() } }}</span>
+              </div>
+            </bba-card>
+
+            <bba-card>
+              <bba-field
+                data-testid="asset-sale-notes"
+                [label]="'sales.sale.notes' | translate"
+                [control]="form.controls.notes"
+                [maxLength]="notesLength"
+                [multiline]="true"
+                name="notes"
+              />
+            </bba-card>
+
+            @if (failure(); as failure) {
+              <bba-banner tone="danger" data-testid="asset-sale-error">{{ failure.key | translate: failure.params }}</bba-banner>
+            }
+            <div class="submit">
+              <bba-button
+                type="submit"
+                variant="filled"
+                icon="task_alt"
+                data-testid="asset-sale-save"
+                [label]="'sales.assetSale.save' | translate"
+                [loading]="saving()"
+              />
             </div>
-          </bba-card>
-
-          <bba-card>
-            <bba-field
-              data-testid="asset-sale-notes"
-              [label]="'sales.sale.notes' | translate"
-              [control]="form.controls.notes"
-              [maxLength]="notesLength"
-              [multiline]="true"
-              name="notes"
-            />
-          </bba-card>
-
-          @if (failure(); as failure) {
-            <bba-banner tone="danger" data-testid="asset-sale-error">{{ failure.key | translate: failure.params }}</bba-banner>
-          }
-          <div class="submit">
-            <bba-button
-              type="submit"
-              variant="filled"
-              icon="task_alt"
-              data-testid="asset-sale-save"
-              [label]="'sales.assetSale.save' | translate"
-              [loading]="saving()"
-            />
-          </div>
-        </form>
+          </form>
+        }
       }
     }
   `,
@@ -294,6 +317,10 @@ export class AssetSalePage implements OnInit {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly origin = inject(OriginNav);
+  /** UX-2: back to the page that opened the form, else to the invoices. Read once. */
+  protected readonly backTarget = this.origin.back({ url: '/ventas', label: this.translate.instant('sales.list.title') as string });
+  protected readonly canAssets = this.session.can('fixed_asset.read');
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
 
@@ -409,8 +436,8 @@ export class AssetSalePage implements OnInit {
     return asset ? `${formatMoney(asset.minimum)} · ${formatDate(asset.until)}` : '';
   }
 
-  protected back(): void {
-    void this.router.navigate(['/ventas']);
+  protected openAssets(): void {
+    void this.router.navigate(['/activos-fijos/maestro'], { state: this.origin.from() });
   }
 
   protected async save(): Promise<void> {

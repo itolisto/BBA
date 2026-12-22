@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { CustomerNoteResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -14,6 +14,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   type SelectOption,
@@ -61,6 +62,7 @@ const SIZE = 50;
     PageHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     ComboboxComponent,
     SelectComponent,
@@ -88,6 +90,16 @@ const SIZE = 50;
         }
       </div>
     </bba-page-header>
+
+    @if (canSaleNotes) {
+      <p class="cross text-secondary" data-testid="other-notes">
+        {{ 'sales.customerNotes.otherPrompt' | translate }}
+        <a class="link" data-testid="other-notes-link" routerLink="/ventas/notas-de-credito-y-debito" [state]="origin.from()">{{
+          'sales.customerNotes.otherLink' | translate
+        }}</a>
+        <bba-info-tip text="sales.customerNotes.tip.other" [topic]="'sales.customerNotes.otherLink' | translate" />
+      </p>
+    }
 
     <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
       @for (key of [searchKey()]; track key) {
@@ -152,6 +164,7 @@ const SIZE = 50;
             [label]="'sales.customerNotes.title' | translate"
             [sort]="sort()"
             [paged]="true"
+            [stickyFirstColumn]="true"
             [page]="page()"
             [hasNext]="$any(load()).hasNext"
             (sortChange)="sortBy($event)"
@@ -161,7 +174,10 @@ const SIZE = 50;
               <tr>
                 <th bba-sort-header="number" [label]="'sales.customerNote.number' | translate"></th>
                 <th class="hide-xs" bba-sort-header="noteDate" [label]="'sales.customerNote.date' | translate"></th>
-                <th scope="col" class="hide-sm">{{ 'sales.customerNote.kind' | translate }}</th>
+                <th scope="col" class="hide-sm">
+                  {{ 'sales.customerNote.kind' | translate
+                  }}<bba-info-tip text="sales.customerNotes.tip.kind" [topic]="'sales.customerNote.kind' | translate" />
+                </th>
                 <th scope="col">{{ 'sales.customerNote.customer' | translate }}</th>
                 <th class="num" bba-sort-header="amount" [label]="'sales.customerNote.amount' | translate"></th>
                 <th scope="col">{{ 'sales.customerNote.status' | translate }}</th>
@@ -172,9 +188,13 @@ const SIZE = 50;
               @for (note of $any(load()).items; track note.id) {
                 <tr [attr.data-id]="note.id" [attr.data-number]="note.number" [attr.data-status]="note.status">
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="note-link" [routerLink]="['/ventas/notas-de-cargo-y-abono', note.id]">{{
-                      note.number
-                    }}</a>
+                    <a
+                      class="mono link"
+                      data-testid="note-link"
+                      [routerLink]="['/ventas/notas-de-cargo-y-abono', note.id]"
+                      [state]="origin.from()"
+                      >{{ note.number }}</a
+                    >
                   </th>
                   <td class="cell-nowrap hide-xs">{{ date(note.noteDate) }}</td>
                   <td class="hide-sm" data-testid="note-kind">{{ label('customerNoteKind.' + note.kind, note.kind) }}</td>
@@ -193,9 +213,13 @@ const SIZE = 50;
                   <td class="cell-nowrap hide-sm">
                     @if (note.entry) {
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', note.entry.id]">{{
-                          note.entry.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', note.entry.id]"
+                          [state]="origin.from()"
+                          >{{ note.entry.number }}</a
+                        >
                       } @else {
                         <span class="mono">{{ note.entry.number }}</span>
                       }
@@ -240,9 +264,12 @@ const SIZE = 50;
       display: block;
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
+    .cross {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+      margin: 0;
     }
     .hide-sm {
       @include bp.down(sm) {
@@ -271,6 +298,8 @@ export class CustomerNotesPage implements OnInit {
   protected readonly canCreate = this.session.can('customer_note.create');
   protected readonly canCustomers = this.session.can('customer.read');
   protected readonly canJournal = this.session.can('journal.read');
+  protected readonly canSaleNotes = this.session.can('sale.read');
+  protected readonly origin = inject(OriginNav);
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly customerChoices = signal<ComboOption[]>([]);
   protected readonly customer = new FormControl<string | null>(null);
@@ -367,7 +396,7 @@ export class CustomerNotesPage implements OnInit {
   }
 
   protected create(): void {
-    void this.router.navigate(['/ventas/notas-de-cargo-y-abono/nueva']);
+    void this.origin.open('/ventas/notas-de-cargo-y-abono/nueva');
   }
 
   private navigate(params: Record<string, string | number | null>): void {

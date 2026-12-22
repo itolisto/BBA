@@ -93,13 +93,13 @@ test('TC-BIL-012-03 The coverage of a validated month on screen', async ({ page 
   await expect(page.getByTestId('coverage-range')).toContainText('01/09/2026');
   await expect(page.getByTestId('coverage-pending')).toHaveCount(0);
   const first = page.locator(`[data-testid=coverage-row][data-contract="${CONTRACT}"][data-line="1"]`);
-  await expect(first.getByTestId('coverage-contracted')).toHaveText('360');
-  await expect(first.getByTestId('coverage-verified')).toHaveText('360');
+  await expect(first.getByTestId('coverage-contracted')).toHaveText('360 h');
+  await expect(first.getByTestId('coverage-verified')).toHaveText('360 h');
   await expect(first.getByTestId('coverage-percent')).toContainText('100');
   const second = page.locator(`[data-testid=coverage-row][data-contract="${CONTRACT}"][data-line="2"]`);
   expect(posts.find((post) => post.line.number === 2)!.verifiedHours).toBe(12000);
-  await expect(second.getByTestId('coverage-verified')).toHaveText('12');
-  await expect(second.getByTestId('coverage-relief')).toHaveText('12');
+  await expect(second.getByTestId('coverage-verified')).toHaveText('12 h');
+  await expect(second.getByTestId('coverage-relief')).toHaveText('12 h');
   await expect(second.getByTestId('coverage-percent')).toContainText('Incompleta');
   // The commercial manager (COM_GER, billing.read alone) reads the coverage but prepares nothing: no action to add an extra, no generation.
   await expect(page.getByTestId('coverage-add-extra')).toHaveCount(0);
@@ -190,11 +190,11 @@ test('TC-BIL-006-03 A pre-invoice opened on screen', async ({ page }) => {
     await expect(table.getByRole('columnheader', { name: 'Verificadas' })).toBeVisible();
     await expect(table.getByRole('columnheader', { name: 'Facturables' })).toBeVisible();
     const first = page.locator('[data-testid=bill-line][data-line="1"]');
-    await expect(first.getByTestId('line-contracted')).toHaveText('360');
+    await expect(first.getByTestId('line-contracted')).toHaveText('360 h');
     await expect(first.getByTestId('line-verified')).toContainText('360');
-    await expect(first.getByTestId('line-billable')).toHaveText('360');
+    await expect(first.getByTestId('line-billable')).toHaveText('360 h');
     const second = page.locator('[data-testid=bill-line][data-line="2"]');
-    await expect(second.getByTestId('line-billable')).toHaveText('12');
+    await expect(second.getByTestId('line-billable')).toHaveText('12 h');
     await expect(second.getByTestId('line-relief')).toContainText('de ellas relevo: 12');
     await expect(page.locator('[data-testid=bill-line][data-kind="RENTA"]')).toHaveCount(1);
     // Freshly generated: no rate moved and no verified hours changed since, on any line.
@@ -231,7 +231,7 @@ test('TC-BIL-007-04 A pre-invoice corrected on screen', async ({ page }) => {
     expect(after.total).toBeLessThan(before.total);
     await expect(page.getByTestId('bill-total')).toHaveText(`Q ${money(after.total)}`);
     const first = page.locator('[data-testid=bill-line][data-line="1"]');
-    await expect(first.getByTestId('line-billable')).toHaveText('348');
+    await expect(first.getByTestId('line-billable')).toHaveText('348 h');
     await expect(first.getByTestId('line-reason')).toContainText('Puesto cubierto parcialmente');
   } finally {
     await discardSeptember(page);

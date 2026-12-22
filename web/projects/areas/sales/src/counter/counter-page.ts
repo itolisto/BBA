@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
@@ -15,10 +16,11 @@ import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
+import { OrgApi } from '@bba/api/org';
 import { PosApi } from '@bba/api/pos';
 import { SalApi } from '@bba/api/sal';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -29,8 +31,10 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FieldComponent,
+  InfoTipComponent,
   MoneyInputComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -84,6 +88,8 @@ import {
   vatRateOn
 } from '../sale-rules';
 import { loadBankAccounts, loadCustomers, loadProducts } from '../sales/sale-choices';
+import { SaleTicketComponent, type TicketIssuer } from '../sales/sale-ticket';
+import { FelSimulatedBannerComponent } from '../fel-simulated-banner';
 
 /** The payment forms of the counter (BR-POS-003): "Transferencia" only for `bank.read` (UC-SAL-003 E17). */
 type Method = 'CASH' | 'CARD' | 'MIXED' | 'BANK_ACCOUNT' | 'CREDIT';
@@ -145,7 +151,11 @@ interface TicketProof {
     BannerComponent,
     ComboboxComponent,
     FieldComponent,
+    InfoTipComponent,
     MoneyInputComponent,
+    ReasonComponent,
+    SaleTicketComponent,
+    FelSimulatedBannerComponent,
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -153,6 +163,7 @@ interface TicketProof {
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:afterprint)': 'afterPrint()' },
   templateUrl: './counter-page.html',
   styleUrl: './counter-page.scss'
 })
@@ -169,6 +180,9 @@ export class CounterPage implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly router = inject(Router);
+  private readonly org = inject(OrgApi);
+  private readonly document = inject(DOCUMENT);
+  protected readonly origin = inject(OriginNav);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly store = inject(SessionStore);
@@ -194,6 +208,15 @@ export class CounterPage implements OnInit {
   protected readonly paying = signal(false);
   protected readonly saving = signal(false);
   protected readonly issued = signal<Issued | null>(null);
+  /** The sale last issued, for "Imprimir ticket" in the success banner (GAP-SALES-06). */
+  protected readonly lastSale = signal<SaleResponse | null>(null);
+  private readonly company = signal<TicketIssuer | null>(null);
+  protected readonly issuer = computed<TicketIssuer>(() => this.company() ?? { name: this.store.me()?.tenant?.name ?? '', nit: null });
+  protected readonly printing = signal(false);
+  /** The ticket is in the page from "Imprimir ticket" until the print dialog closes (`afterprint`). */
+  protected readonly ticketShown = signal(false);
+  /** "Emitir factura" was pressed with the cash short: the error shows even if the field was never typed in. */
+  private readonly attempted = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown>; link?: { route: string[]; label: string } } | null>(
     null
   );
@@ -322,6 +345,8 @@ export class CounterPage implements OnInit {
   protected readonly change = computed(() => (this.cashMethod() ? changeOf(this.tenderedValue(), this.total()) : null));
   /** TC-POS-003-11: "Emitir factura" waits until the cash received covers the total. */
   protected readonly short = computed(() => this.cashMethod() && !tenderedCovers(this.tenderedValue(), this.total()));
+  /** The cash error shows once the cashier typed an amount or pressed "Emitir factura", never before (GAP-SALES-06). */
+  protected readonly showShort = computed(() => this.short() && (this.tenderedValue() !== null || this.attempted()));
   /** P4 (7d parity check): "Emitir factura" says why it waits while no customer is chosen; never a silent click. */
   protected readonly noCustomer = computed(() => this.customer() === null);
 
@@ -652,6 +677,7 @@ export class CounterPage implements OnInit {
     this.failure.set(null);
     this.repriced.set(null);
     this.tendered.setValue(null);
+    this.attempted.set(false);
   }
 
   protected pay(): void {
@@ -687,7 +713,11 @@ export class CounterPage implements OnInit {
       return;
     }
     const method = (this.method.value ?? 'CASH') as Method;
-    if (method === 'CASH' && this.short()) return;
+    if (method === 'CASH' && this.short()) {
+      this.attempted.set(true);
+      this.tendered.markAsTouched();
+      return;
+    }
     if (method === 'BANK_ACCOUNT' && !this.bankAccountId.value) {
       this.failure.set({ key: 'sales.counter.chooseBank', params: {} });
       return;
@@ -769,6 +799,8 @@ export class CounterPage implements OnInit {
       this.key.renew();
       this.sentBody = null;
       this.issued.set(this.notice(sale));
+      this.lastSale.set(sale);
+      this.attempted.set(false);
       this.ticket.set([]);
       this.proofs.set(new Map());
       this.repriced.set(null);
@@ -839,6 +871,33 @@ export class CounterPage implements OnInit {
   }
 
   /** UC-SAL-003 steps 15, A1 and A2 at the counter: "Se emitió la factura {VTA}: {estado FEL}.", with the change to give. */
+  /** Prints the last sale's ticket through the browser, as the sale's page does (slice 15b stage 6). */
+  protected async printTicket(): Promise<void> {
+    if (this.printing() || !this.lastSale()) return;
+    this.printing.set(true);
+    try {
+      if (!this.company()) {
+        try {
+          const company = await firstValueFrom(this.org.getCompany());
+          this.company.set({ name: company.legalName ?? this.issuer().name, nit: company.nit ?? null });
+        } catch {
+          // The heading keeps the company's name in the system.
+        }
+      }
+      this.ticketShown.set(true);
+      // The ticket and the heading just read are on paper after the next task.
+      await new Promise((resolve) => setTimeout(resolve));
+      this.document.defaultView?.print();
+    } finally {
+      this.printing.set(false);
+    }
+  }
+
+  /** The ticket leaves the page when the print dialog closes. */
+  protected afterPrint(): void {
+    this.ticketShown.set(false);
+  }
+
   private notice(sale: SaleResponse): Issued {
     const change = sale.change ?? null;
     const params = { number: sale.number, code: sale.fel.rejectCode ?? '—', change: change === null ? '' : formatMoney(change) };

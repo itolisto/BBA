@@ -13,9 +13,11 @@
   gap: var(--space-3);
 }
 
-.link {
-  color: var(--text-primary);
-  font-weight: var(--font-weight-semibold);
+// The screen's own column: the ticket sits beside it, print only.
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 // The session strip: its number and branch, the branch chooser when there are several, and the expected cash.

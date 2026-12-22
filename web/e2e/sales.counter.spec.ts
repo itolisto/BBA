@@ -165,14 +165,21 @@ test.describe('UC-POS-003 Open a cash session', () => {
       await expect(page.getByTestId('counter-open-session')).toBeVisible();
       await expect(page.getByTestId('counter-product')).toHaveCount(0);
 
-      // With one: a cash received below the total keeps "Emitir factura" disabled, with the message.
+      // With one: a cash received below the total is refused on "Emitir factura", with the message.
       await openSession(page);
       await page.reload();
       await addProduct(page, 'AB-002');
       await page.getByTestId('counter-pay').getByRole('button').click();
+      // GAP-SALES-06: no error before the cashier types or presses "Emitir factura".
+      await expect(page.getByTestId('counter-short')).toHaveCount(0);
+      await page.getByTestId('counter-issue').getByRole('button').click();
+      await expect(page.getByTestId('counter-short')).toBeVisible();
       await page.getByTestId('counter-tendered').locator('input').fill('4.99');
       await expect(page.getByTestId('counter-short')).toHaveText('Ingrese el efectivo recibido; no puede ser menor que el total (Q 5.00).');
-      await expect(page.getByTestId('counter-issue').getByRole('button')).toBeDisabled();
+      // "Emitir factura" stays enabled: a short cash is refused on the press, with the message.
+      await page.getByTestId('counter-issue').getByRole('button').click();
+      await expect(page.getByTestId('counter-short')).toBeVisible();
+      await expect(page.getByTestId('counter-issued')).toHaveCount(0);
       await page.getByTestId('counter-tendered').locator('input').fill(money(500));
       await expect(page.getByTestId('counter-short')).toHaveCount(0);
       await expect(page.getByTestId('counter-issue').getByRole('button')).toBeEnabled();

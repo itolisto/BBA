@@ -73,7 +73,7 @@ export type AgingTotals = Record<(typeof BUCKETS)[number] | 'total', number>;
  * order, each focused column's tooltip with its bucket and amount, the table view's amounts equal to the tiles and its "Total" to
  * the total tile.
  */
-export async function expectAgingChart(page: Page, totals: AgingTotals): Promise<void> {
+export async function expectAgingChart(page: Page, totals: AgingTotals, options: { bucketTiles?: boolean } = {}): Promise<void> {
   const chart = page.getByTestId('aging-chart');
   await expect(bands(chart)).toHaveCount(BUCKETS.length);
   for (const [i, bucket] of BUCKETS.entries()) {
@@ -90,7 +90,10 @@ export async function expectAgingChart(page: Page, totals: AgingTotals): Promise
   const table = await tableView(chart);
   expect(table.rows).toEqual(BUCKETS.map((bucket, i) => [BUCKET_LABELS[i], amount(totals[bucket])]));
   expect(table.total).toEqual(['Total', amount(totals.total)]);
-  for (const bucket of BUCKETS) await expect(page.getByTestId(`tile-${bucket}`)).toContainText(amount(totals[bucket]));
+  // Cuentas por cobrar shows one total tile (SALES-04); the buckets are the chart's: `bucketTiles: false`.
+  if (options.bucketTiles !== false) {
+    for (const bucket of BUCKETS) await expect(page.getByTestId(`tile-${bucket}`)).toContainText(amount(totals[bucket]));
+  }
   await expect(page.getByTestId('tile-total')).toContainText(amount(totals.total));
   await chart.getByRole('button', { name: 'Ver gráfica' }).click();
 }

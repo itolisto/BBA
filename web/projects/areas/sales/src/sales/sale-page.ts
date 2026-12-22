@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { SaleDimensionRef, SaleNoteResponse, SaleResponse } from '@bba/api';
 import { OrgApi } from '@bba/api/org';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, IdempotencyKey, SessionStore, safeReturnUrl, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -14,6 +14,7 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -54,6 +55,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   imports: [
     RouterLink,
     PageHeaderComponent,
+    ReasonComponent,
     ButtonComponent,
     CardComponent,
     KeyValueComponent,
@@ -74,17 +76,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'sales.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'sales.list.title' | translate">
-          <div actions>
-            <bba-button
-              data-testid="sale-back"
-              variant="text"
-              icon="arrow_back"
-              [label]="'sales.page.back' | translate"
-              (clicked)="back()"
-            />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'sales.list.title' | translate" [back]="backTarget" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
@@ -93,6 +85,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-page-header
               [title]="s.number"
               [subtitle]="'sales.page.subtitle' | translate: { receiver: s.receiver.name, date: date(s.saleDate) }"
+              [back]="backTarget"
             >
               <div meta class="tags">
                 <bba-status-tag data-testid="sale-status" [tone]="tone()" [label]="label('felStatus.' + s.felStatus, s.felStatus)" />
@@ -105,13 +98,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 }
               </div>
               <div actions class="header-actions">
-                <bba-button
-                  data-testid="sale-back"
-                  variant="text"
-                  icon="arrow_back"
-                  [label]="'sales.page.back' | translate"
-                  (clicked)="back()"
-                />
                 <bba-button
                   variant="outlined"
                   icon="print"
@@ -161,17 +147,19 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </div>
             </bba-page-header>
             @if (canVoid && voidableNow() && issuedByMe()) {
-              <!-- UC-SAL-004 E15 (BR-APR-007): the issuer cannot void it; said in words, never only in a tooltip. -->
-              <p class="text-secondary note" data-testid="void-barred">{{ 'sales.page.voidBarred' | translate }}</p>
+              <!-- UC-SAL-004 E15 (BR-APR-007): the issuer cannot void it; said in words beside the action (UX-1). -->
+              <div class="note" data-testid="void-barred"><bba-reason text="sales.page.voidBarred" /></div>
             } @else if (canVoid && voidableNow() && hasCollections()) {
               <!-- UC-SAL-004 E6 (7b-2): a posted receipt applies; the reason is said in words, never only in a tooltip. -->
-              <p class="text-secondary note" data-testid="void-blocked">{{ 'sales.page.hasCollections' | translate }}</p>
+              <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.hasCollections" /></div>
             }
             @if (s.quote; as quote) {
               <!-- 15a (UC-SAL-003 A13): the quote the sale converted. -->
               <p class="text-secondary note" data-testid="sale-quote">
                 {{ 'sales.page.fromQuote' | translate }}
-                <a class="mono" data-testid="sale-quote-link" [routerLink]="['/ventas/cotizaciones', quote.id]">{{ quote.number }}</a>
+                <a class="mono" data-testid="sale-quote-link" [routerLink]="['/ventas/cotizaciones', quote.id]" [state]="origin.from()">{{
+                  quote.number
+                }}</a>
               </p>
             }
 
@@ -202,9 +190,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   }}</bba-banner>
                 }
                 @if (canVoid && !voidableNow() && s.voidableUntil) {
-                  <p class="text-secondary note" data-testid="window-closed">
-                    {{ 'sales.page.windowClosed' | translate: { date: date(s.voidableUntil) } }}
-                  </p>
+                  <div class="note" data-testid="window-closed">
+                    <bba-reason text="sales.page.windowClosed" [params]="{ date: date(s.voidableUntil) }" />
+                  </div>
                 }
               }
             }
@@ -216,14 +204,22 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <bba-card [heading]="'sales.page.data' | translate">
                 <bba-key-value data-testid="sale-data" [items]="data()" />
                 @if (canCustomers) {
-                  <a class="link customer-link" data-testid="customer-link" [routerLink]="['/socios/clientes', s.customer.id]">{{
-                    'sales.page.openCustomer' | translate: { code: s.customer.code }
-                  }}</a>
+                  <a
+                    class="link customer-link"
+                    data-testid="customer-link"
+                    [routerLink]="['/socios/clientes', s.customer.id]"
+                    [state]="origin.from()"
+                    >{{ 'sales.page.openCustomer' | translate: { code: s.customer.code } }}</a
+                  >
                 }
                 @if (s.cashSession && canSession()) {
-                  <a class="link customer-link" data-testid="session-link" [routerLink]="['/ventas/caja', s.cashSession.id]">{{
-                    'sales.page.openSession' | translate: { number: s.cashSession.number }
-                  }}</a>
+                  <a
+                    class="link customer-link"
+                    data-testid="session-link"
+                    [routerLink]="['/ventas/caja', s.cashSession.id]"
+                    [state]="origin.from()"
+                    >{{ 'sales.page.openSession' | translate: { number: s.cashSession.number } }}</a
+                  >
                 }
               </bba-card>
               <bba-card [heading]="'sales.page.accounting' | translate">
@@ -236,6 +232,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           class="mono link"
                           data-testid="entry-link"
                           [routerLink]="['/contabilidad/partidas', s.entry.id]"
+                          [state]="origin.from()"
                           [queryParams]="returnTo('entry-link')"
                           >{{ s.entry.number }}</a
                         >
@@ -254,6 +251,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                             class="mono link"
                             data-testid="cost-entry-link"
                             [routerLink]="['/contabilidad/partidas', cost.id]"
+                            [state]="origin.from()"
                             [queryParams]="returnTo('cost-entry-link')"
                             >{{ cost.number }}</a
                           >
@@ -273,6 +271,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                             class="mono link"
                             data-testid="reversal-link"
                             [routerLink]="['/contabilidad/partidas', reversal.id]"
+                            [state]="origin.from()"
                             [queryParams]="returnTo('reversal-link')"
                             >{{ reversal.number }}</a
                           >
@@ -327,9 +326,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     @for (note of notes(); track note.id) {
                       <tr [attr.data-number]="note.number">
                         <th scope="row" class="cell-nowrap">
-                          <a class="mono link" data-testid="sale-note-link" [routerLink]="['/ventas/notas-de-credito-y-debito', note.id]">{{
-                            note.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="sale-note-link"
+                            [routerLink]="['/ventas/notas-de-credito-y-debito', note.id]"
+                            [state]="origin.from()"
+                            >{{ note.number }}</a
+                          >
                         </th>
                         <td class="hide-xs">{{ label('saleNoteType.' + note.type, note.type) }}</td>
                         <td>
@@ -364,9 +367,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       @for (receipt of receipts; track receipt.id) {
                         <tr [attr.data-number]="receipt.number">
                           <th scope="row" class="cell-nowrap receipt">
-                            <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]">{{
-                              receipt.number
-                            }}</a>
+                            <a
+                              class="mono link"
+                              data-testid="receipt-link"
+                              [routerLink]="['/ventas/cobros', receipt.id]"
+                              [state]="origin.from()"
+                              >{{ receipt.number }}</a
+                            >
                           </th>
                           <td class="cell-nowrap hide-xs">{{ date(receipt.receiptDate) }}</td>
                           <td class="hide-xs">{{ label('receiptForm.' + receipt.form, receipt.form) }}</td>
@@ -416,9 +423,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       @for (application of s.advanceApplications ?? []; track application.saleId) {
                         <tr [attr.data-number]="application.number">
                           <th scope="row" class="cell-nowrap receipt">
-                            <a class="mono link" data-testid="application-link" [routerLink]="['/ventas', application.saleId]">{{
-                              application.number
-                            }}</a>
+                            <a
+                              class="mono link"
+                              data-testid="application-link"
+                              [routerLink]="['/ventas', application.saleId]"
+                              [state]="origin.from()"
+                              >{{ application.number }}</a
+                            >
                           </th>
                           <td class="cell-nowrap hide-xs">{{ date(application.saleDate) }}</td>
                           <td class="hide-xs">{{ label('saleStatus.' + application.status, application.status) }}</td>
@@ -621,10 +632,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-variant-numeric: tabular-nums;
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .customer-link {
       display: inline-block;
       margin-top: var(--space-3);
@@ -699,8 +706,9 @@ export class SalePage {
   private readonly org = inject(OrgApi);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** Where the person came from, when it is the sales list (with its query) or a cash session; read once, while the route activates. */
-  private readonly opener = this.router.currentNavigation()?.previousNavigation?.finalUrl?.toString() ?? null;
+  private readonly origin = inject(OriginNav);
+  /** UX-2: "Volver a <the page that opened the sale>" (the list with its filters, a cash session, the aging's list), else the sales list. Read once. */
+  protected readonly backTarget = this.origin.back({ url: '/ventas', label: this.translate.instant('sales.list.title') as string });
 
   protected readonly canVoid = this.session.can('sale.void');
   protected readonly canJournal = this.session.can('journal.read');
@@ -919,30 +927,29 @@ export class SalePage {
     return { volver: `/ventas/${this.id()}?foco=${focus}` };
   }
 
-  /** "Volver": to the sales list or the cash session the sale was opened from, else the sales list. */
-  protected back(): void {
-    const from = this.opener;
-    const known = from !== null && safeReturnUrl(from) === from && /^\/ventas(\/caja\/[^/?#]+)?(\?|$)/.test(from);
-    void this.router.navigateByUrl(known ? from : '/ventas');
-  }
-
   protected receiptTone(status: keyof typeof RECEIPT_TONE) {
     return RECEIPT_TONE[status] ?? 'neutral';
   }
 
   /** UC-SAL-009 A1: the receipt page with the customer chosen and this sale's balance filled. */
   protected collect(s: SaleResponse): void {
-    void this.router.navigate(['/ventas/cobros/nuevo'], { queryParams: { cliente: s.customer.id, venta: s.id } });
+    void this.router.navigate(['/ventas/cobros/nuevo'], {
+      queryParams: { cliente: s.customer.id, venta: s.id },
+      state: this.origin.from()
+    });
   }
 
   /** UC-SAL-036: the credit note's request form with this sale chosen. */
   protected creditNote(s: SaleResponse): void {
-    void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva'], { queryParams: { venta: s.id } });
+    void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva'], { queryParams: { venta: s.id }, state: this.origin.from() });
   }
 
   /** UC-SAL-037: the debit note's request form with this sale chosen. */
   protected debitNote(s: SaleResponse): void {
-    void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva-debito'], { queryParams: { venta: s.id } });
+    void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva-debito'], {
+      queryParams: { venta: s.id },
+      state: this.origin.from()
+    });
   }
 
   protected noteTone(status: SaleNoteResponse['status']) {

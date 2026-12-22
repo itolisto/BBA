@@ -90,6 +90,7 @@ export interface RepaymentDialogData {
             data-testid="repayment-amount"
             [label]="'sales.shortages.amount' | translate"
             [control]="form.controls.amount"
+            [infoTip]="'sales.shortages.record.note'"
             name="amount"
           />
           <bba-field
@@ -120,7 +121,6 @@ export interface RepaymentDialogData {
               [options]="dimensions().projects"
             />
           </fieldset>
-          <p class="text-secondary note">{{ 'sales.shortages.record.note' | translate }}</p>
         </div>
         @if (failure(); as failed) {
           <div class="form-error" role="alert" data-testid="repayment-failure">
@@ -147,8 +147,7 @@ export interface RepaymentDialogData {
     form {
       display: contents;
     }
-    .owed,
-    .note {
+    .owed {
       margin: 0;
     }
     .owed {

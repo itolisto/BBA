@@ -1,11 +1,8 @@
 <bba-page-header
   [title]="(editing() ? 'sales.quoteForm.editTitle' : 'sales.quoteForm.title') | translate: { number: number() }"
   [subtitle]="'sales.quoteForm.subtitle' | translate"
->
-  <div actions>
-    <bba-button variant="text" icon="arrow_back" [label]="'sales.quoteForm.back' | translate" (clicked)="back()" />
-  </div>
-</bba-page-header>
+  [back]="backTarget()"
+/>
 
 @switch (load().state) {
   @case ('loading') {
@@ -32,6 +29,7 @@
               data-testid="quote-customer"
               [label]="'sales.sale.customer' | translate"
               [control]="customerId"
+              [required]="true"
               [options]="choiceList('customerOptions')"
               [hint]="customerInfo()"
             />
@@ -41,6 +39,7 @@
               data-testid="quote-prospect-name"
               [label]="'sales.quote.prospectName' | translate"
               [control]="prospectName"
+              [required]="true"
               [maxLength]="prospectNameLength"
               name="prospectName"
             />
@@ -110,11 +109,12 @@
               <th scope="col" class="num col-no">{{ 'sales.line.no' | translate }}</th>
               <th scope="col" class="col-item">{{ 'sales.line.product' | translate }}</th>
               <th scope="col" class="num col-quantity">{{ 'sales.line.quantity' | translate }}</th>
-              <th scope="col" class="num col-price">{{ 'sales.form.unitPrice' | translate }}</th>
+              <th scope="col" class="num col-price">
+                {{ 'sales.form.unitPrice' | translate
+                }}<bba-info-tip text="sales.form.tip.unitPrice" [topic]="'sales.form.unitPrice' | translate" />
+              </th>
               <th scope="col" class="num col-figure">{{ 'sales.line.amount' | translate }}</th>
               <th scope="col" class="num col-figure">{{ 'sales.line.discount' | translate }}</th>
-              <th scope="col" class="num col-figure">{{ 'sales.line.base' | translate }}</th>
-              <th scope="col" class="num col-figure">{{ 'sales.line.vat' | translate }}</th>
               <th scope="col" class="actions col-actions">
                 <span class="sr-only">{{ 'sales.form.lineActions' | translate }}</span>
               </th>
@@ -157,8 +157,6 @@
                 </td>
                 <td class="num figure" data-testid="line-amount">{{ figure(index, 'amount') }}</td>
                 <td class="num figure" data-testid="line-discount">{{ figure(index, 'discount') }}</td>
-                <td class="num figure" data-testid="line-base">{{ figure(index, 'base') }}</td>
-                <td class="num figure" data-testid="line-vat">{{ figure(index, 'vat') }}</td>
                 <td class="actions">
                   <bba-button
                     variant="icon"

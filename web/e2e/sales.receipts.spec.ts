@@ -77,7 +77,8 @@ test.describe('UC-SAL-006 See the receivables aged by customer', () => {
       await openMenuEntry(treasury, 'receivables');
       await expect(treasury.getByRole('heading', { name: 'Saldos por cobrar', level: 1 })).toBeVisible();
       await expect(treasury.getByTestId('tile-total')).toBeVisible();
-      await expect(treasury.getByTestId('tile-current')).toBeVisible();
+      // One total tile: the chart shows the buckets (SALES-04).
+      await expect(treasury.getByTestId('tile-current')).toHaveCount(0);
       await expect(treasury.getByTestId('totals-row')).toBeVisible();
       const row = treasury.getByTestId('receivables').locator(`tbody tr[data-customer="${customer.code}"]`);
       await expect(row.getByTestId('row-total')).toHaveText(money(expected.total));
@@ -168,12 +169,12 @@ test.describe('UC-SAL-006 See the receivables aged by customer', () => {
 
       await treasury.goto('/ventas/cuentas-por-cobrar');
       await expect(treasury.getByTestId('aging-chart').getByRole('heading', { name: 'Antigüedad', exact: true })).toBeVisible();
-      await expectAgingChart(treasury, totals);
+      await expectAgingChart(treasury, totals, { bucketTiles: false });
 
       // Filtered by one customer (A2): the chart is that customer's, and its title names it.
       await treasury.goto(`/ventas/cuentas-por-cobrar?cliente=${customer.id}`);
       await expect(treasury.getByTestId('aging-chart').getByRole('heading', { name: `Antigüedad de ${CREDIT_CUSTOMER}` })).toBeVisible();
-      await expectAgingChart(treasury, await totalsOf(`?customerId=${customer.id}`));
+      await expectAgingChart(treasury, await totalsOf(`?customerId=${customer.id}`), { bucketTiles: false });
       await treasury.context().close();
     } finally {
       await voidSales(finance, sales);
@@ -361,7 +362,7 @@ test.describe('UC-SAL-009 Record a receipt', () => {
       await expect(treasury.getByTestId('sale-receipts').locator(`tr[data-number="${number}"]`)).toHaveCount(1);
       await finance.goto(`/ventas/${first.id}`);
       await expect(finance.getByTestId('void-sale').getByRole('button')).toBeDisabled();
-      await expect(finance.getByTestId('void-blocked')).toHaveText('Tiene cobros aplicados: anúlelos primero.');
+      await expect(finance.getByTestId('void-blocked')).toContainText('Tiene cobros aplicados: anúlelos primero.');
 
       // "Facturas de venta": the first "Pagada", the second with the rest as "Saldo".
       await treasury.goto(`/ventas?cliente=${customer.id}`);
@@ -487,7 +488,7 @@ test.describe('UC-SAL-011 Record a returned cheque', () => {
       await finance.goto(`/ventas/cobros/${receipt.id}`);
       await expect(finance.getByTestId('void-return').getByRole('button')).toBeEnabled();
       await expect(finance.getByTestId('void-receipt').getByRole('button')).toBeDisabled();
-      await expect(finance.getByTestId('void-barred')).toHaveText('El cheque fue devuelto: anule primero la devolución.');
+      await expect(finance.getByTestId('void-barred')).toContainText('El cheque fue devuelto: anule primero la devolución.');
     } finally {
       await voidReturns(finance, [receipt?.id ?? null]);
       await voidReceipts(finance, [receipt?.id ?? null]);

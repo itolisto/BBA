@@ -9,6 +9,7 @@ import {
   coverageText,
   defaultCoverageRange,
   emittable,
+  hoursText,
   invoiceDateRange,
   lineBound,
   lineEditProblem,
@@ -157,5 +158,20 @@ describe('the emission of reviewed pre-invoices (UC-BIL-010)', () => {
     expect(pieces.map((piece) => piece.length)).toEqual([100, 100, 50]);
     expect(pieces.flat()).toEqual(ids);
     expect(chunks([], EMIT_CHUNK)).toEqual([]);
+  });
+});
+
+describe('hours for reading (UX audit SALES-19)', () => {
+  it('shows at most one decimal and the unit', () => {
+    expect(hoursText(360_000)).toBe('360 h');
+    expect(hoursText(12_500)).toBe('12.5 h');
+    expect(hoursText(1_248_340)).toBe('1,248.3 h');
+    expect(hoursText(0)).toBe('0 h');
+  });
+
+  it('rounds half up to the tenth, and keeps the sign as text', () => {
+    expect(hoursText(8_050)).toBe('8.1 h');
+    expect(hoursText(8_049)).toBe('8 h');
+    expect(hoursText(-12_500)).toBe('-12.5 h');
   });
 });

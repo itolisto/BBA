@@ -167,11 +167,13 @@
         </div>
 
         @if (actions()?.decide === 'barred') {
-          <!-- UC-CLI-031 step 4 (BR-APR-002): the submitter cannot decide; said in words, never only in a tooltip. -->
-          <p class="text-secondary note" data-testid="decision-barred">{{ 'sales.storeCredit.matrix.barred' | translate }}</p>
+          <!-- UC-CLI-031 step 4 (BR-APR-002): the submitter cannot decide; said in words beside the buttons (UX-1). -->
+          <div class="note" data-testid="decision-barred"><bba-reason text="sales.storeCredit.matrix.barred" /></div>
         }
         @if (actions()?.edit && dirty()) {
-          <p class="text-secondary note" data-testid="unsaved">{{ 'sales.storeCredit.matrix.unsaved' | translate }}</p>
+          <div class="note" data-testid="unsaved"><bba-reason text="sales.storeCredit.matrix.unsaved" /></div>
+        } @else if (actions()?.edit && rows().length === 0) {
+          <div class="note" data-testid="no-ranges"><bba-reason text="sales.storeCredit.matrix.noRanges" /></div>
         }
         @if (conflict()) {
           <bba-banner tone="warning" data-testid="conflict-notice">{{ 'sales.storeCredit.matrix.conflict' | translate }}</bba-banner>
@@ -179,7 +181,10 @@
 
         <bba-key-value data-testid="matrix-data" [items]="facts()" />
 
-        <h3 class="subheading">{{ 'sales.storeCredit.matrix.ranges' | translate }}</h3>
+        <h3 class="subheading">
+          {{ 'sales.storeCredit.matrix.ranges' | translate
+          }}<bba-info-tip text="sales.storeCredit.matrix.tip.ranges" [topic]="'sales.storeCredit.matrix.ranges' | translate" />
+        </h3>
         <div class="table-wrap">
           <table class="data-table grid" [class.editing]="actions()?.edit" data-testid="matrix-ranges">
             <caption class="sr-only">

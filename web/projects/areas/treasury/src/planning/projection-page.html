@@ -37,20 +37,26 @@
     [options]="historyOptions"
     data-testid="history"
   />
-  <bba-select
-    class="narrow"
-    [label]="'treasury.projection.collectionPct' | translate"
-    [control]="collectionControl"
-    [options]="pctOptions"
-    data-testid="collection-pct"
-  />
-  <bba-select
-    class="narrow"
-    [label]="'treasury.projection.paymentPct' | translate"
-    [control]="paymentControl"
-    [options]="pctOptions"
-    data-testid="payment-pct"
-  />
+  <div class="scenario">
+    <bba-select
+      class="narrow"
+      [label]="'treasury.projection.collectionPct' | translate"
+      [control]="collectionControl"
+      [options]="pctOptions"
+      data-testid="collection-pct"
+    />
+    <bba-info-tip text="treasury.projection.tip.collectionPct" [topic]="'treasury.projection.collectionPct' | translate" />
+  </div>
+  <div class="scenario">
+    <bba-select
+      class="narrow"
+      [label]="'treasury.projection.paymentPct' | translate"
+      [control]="paymentControl"
+      [options]="pctOptions"
+      data-testid="payment-pct"
+    />
+    <bba-info-tip text="treasury.projection.tip.paymentPct" [topic]="'treasury.projection.paymentPct' | translate" />
+  </div>
 </div>
 
 @switch (load().state) {
@@ -69,11 +75,9 @@
         [value]="'Q ' + money(a.openingCash)"
         [caption]="'treasury.projection.openingCaption' | translate: { date: date(a.asOf) }"
       />
-      <bba-kpi-tile
-        data-testid="lowest-closing"
-        [label]="'treasury.projection.lowest' | translate"
-        [value]="'Q ' + money(a.lowestClosing)"
-      />
+      <bba-kpi-tile data-testid="lowest-closing" [label]="'treasury.projection.lowest' | translate" [value]="'Q ' + money(a.lowestClosing)">
+        <bba-info-tip text="treasury.projection.tip.lowest" [topic]="'treasury.projection.lowest' | translate" />
+      </bba-kpi-tile>
       <bba-kpi-tile
         data-testid="minimum-reserve"
         [label]="'treasury.projection.reserve' | translate"
@@ -84,7 +88,26 @@
         "
       />
       <bba-card [heading]="'treasury.projection.light' | translate">
-        <bba-status-tag data-testid="light" [tone]="lightTone(a.light)" [label]="lightLabel(a.light)" />
+        @if (a.minimumReserve === null || a.minimumReserve === undefined) {
+          <div class="light-row">
+            <bba-status-tag data-testid="light" tone="neutral" [label]="'treasury.projection.lightNoReserve' | translate" />
+            <bba-info-tip text="treasury.projection.tip.light" [topic]="'treasury.projection.light' | translate" />
+          </div>
+          @if (canUpdate) {
+            <bba-button
+              variant="text"
+              icon="savings"
+              data-testid="define-reserve"
+              [label]="'treasury.projection.defineReserve' | translate"
+              (clicked)="editReserve()"
+            />
+          }
+        } @else {
+          <div class="light-row">
+            <bba-status-tag data-testid="light" [tone]="lightTone(a.light)" [label]="lightLabel(a.light)" />
+            <bba-info-tip text="treasury.projection.tip.light" [topic]="'treasury.projection.light' | translate" />
+          </div>
+        }
         @if (a.overdueInflow > 0 || a.overdueOutflow > 0) {
           <p class="caption" data-testid="overdue">
             {{ 'treasury.projection.overdue' | translate: { inflow: money(a.overdueInflow), outflow: money(a.overdueOutflow) } }}
@@ -102,7 +125,7 @@
       />
     </bba-card>
 
-    <bba-table data-testid="projection" [label]="'treasury.projection.table' | translate">
+    <bba-table data-testid="projection" [stickyFirstColumn]="true" [label]="'treasury.projection.table' | translate">
       <thead>
         <tr>
           <th scope="col">{{ 'treasury.projection.rubro' | translate }}</th>
@@ -156,7 +179,10 @@
           }
         </tr>
         <tr class="total" data-testid="closing-row">
-          <th scope="row">{{ 'treasury.projection.closing' | translate }}</th>
+          <th scope="row">
+            {{ 'treasury.projection.closing' | translate }}
+            <bba-info-tip text="treasury.projection.tip.closing" [topic]="'treasury.projection.closing' | translate" />
+          </th>
           @for (p of a.periods; track p.index) {
             <td class="num cell-nowrap" [class.out]="p.closing < 0">{{ money(p.closing) }}</td>
           }

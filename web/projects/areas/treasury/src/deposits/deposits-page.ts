@@ -2,17 +2,20 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { MatIcon } from '@angular/material/icon';
+import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { Router, RouterLink } from '@angular/router';
 import type { CashDepositListItem } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   type SelectOption,
   SelectComponent,
@@ -46,6 +49,11 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
   selector: 'bba-deposits-page',
   imports: [
     RouterLink,
+    MatIcon,
+    MatMenu,
+    MatMenuContent,
+    MatMenuItem,
+    MatMenuTrigger,
     PageHeaderComponent,
     FiltersBarComponent,
     SelectComponent,
@@ -56,6 +64,7 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
     EmptyStateComponent,
     StatusTagComponent,
     ButtonComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -94,6 +103,7 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
         } @else {
           <bba-table
             data-testid="deposits"
+            [stickyFirstColumn]="true"
             [label]="'treasury.deposits.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -104,12 +114,12 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
           >
             <thead>
               <tr>
-                <th bba-sort-header="depositDate" [label]="'treasury.deposits.depositDate' | translate"></th>
+                <th bba-sort-header="depositDate" [label]="'treasury.deposits.columns.date' | translate"></th>
                 <th scope="col" class="num">{{ 'treasury.deposits.age' | translate }}</th>
                 <th scope="col">{{ 'treasury.deposits.slip' | translate }}</th>
                 <th scope="col" class="hide-xs">{{ 'treasury.deposits.session' | translate }}</th>
                 <th class="num" bba-sort-header="amount" [label]="'treasury.deposits.amount' | translate"></th>
-                <th scope="col" class="hide-sm">{{ 'treasury.deposits.intended' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'treasury.deposits.columns.account' | translate }}</th>
                 <th scope="col">{{ 'treasury.deposits.status' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'treasury.deposits.entry' | translate }}</th>
                 @if (canReconcile) {
@@ -137,9 +147,11 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
                   <td class="mono cell-nowrap">{{ deposit.slipReference }}</td>
                   <td class="hide-xs">
                     @if (canReadCash) {
-                      <a class="link mono" [routerLink]="['/ventas/caja', deposit.session.id]">{{ deposit.session.number }}</a>
+                      <a class="link mono cell-nowrap" [routerLink]="['/ventas/caja', deposit.session.id]" [state]="origin.from()">{{
+                        deposit.session.number
+                      }}</a>
                     } @else {
-                      <span class="mono">{{ deposit.session.number }}</span>
+                      <span class="mono cell-nowrap">{{ deposit.session.number }}</span>
                     }
                     <span class="caption">{{ deposit.session.cashier.name ?? '' }}</span>
                   </td>
@@ -149,7 +161,12 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
                     <bba-status-tag data-testid="deposit-status" [tone]="tone(deposit.status)" [label]="statusLabel(deposit.status)" />
                   </td>
                   <td class="hide-sm mono cell-nowrap" data-testid="deposit-entry">
-                    {{ deposit.confirmation?.entry?.number ?? deposit.entry.number }}
+                    @let entry = deposit.confirmation?.entry ?? deposit.entry;
+                    @if (canJournal) {
+                      <a class="link" [routerLink]="['/contabilidad/partidas', entry.id]" [state]="origin.from()">{{ entry.number }}</a>
+                    } @else {
+                      {{ entry.number }}
+                    }
                   </td>
                   @if (canReconcile) {
                     <td>
@@ -163,24 +180,20 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
                             [label]="'treasury.deposits.confirm' | translate"
                             (clicked)="confirmDeposit(deposit, 'credited')"
                           />
-                          <bba-button
-                            variant="text"
-                            size="sm"
-                            icon="cancel"
-                            data-testid="unpaid-deposit"
-                            [label]="'treasury.deposits.unpaid' | translate"
-                            (clicked)="confirmDeposit(deposit, 'unpaid')"
-                          />
+                          <bba-info-tip text="treasury.deposits.tip.confirm" [topic]="'treasury.deposits.confirm' | translate" />
                         }
-                        @if (deposit.confirmation?.status === 'REGISTRADA') {
-                          <bba-button
-                            variant="text"
-                            size="sm"
-                            icon="block"
-                            data-testid="void-confirmation"
-                            [label]="'treasury.deposits.voidConfirmation' | translate"
-                            (clicked)="voidConfirmation(deposit)"
-                          />
+                        @if (deposit.status === 'EN_TRANSITO' || deposit.confirmation?.status === 'REGISTRADA') {
+                          <!-- prettier-ignore -->
+                          <button
+                            type="button"
+                            data-testid="deposit-menu"
+                            mat-button [matMenuTriggerFor]="rowMenu"
+                            [matMenuTriggerData]="{ deposit }"
+                            [attr.aria-label]="'treasury.deposits.rowActions' | translate: { slip: deposit.slipReference }"
+                          >
+                            {{ 'treasury.deposits.moreActions' | translate }}
+                            <mat-icon iconPositionEnd aria-hidden="true">expand_more</mat-icon>
+                          </button>
                         }
                       </div>
                     </td>
@@ -189,6 +202,22 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
               }
             </tbody>
           </bba-table>
+          <mat-menu #rowMenu="matMenu">
+            <ng-template matMenuContent let-deposit="deposit">
+              @if (deposit.status === 'EN_TRANSITO') {
+                <button type="button" mat-menu-item data-testid="unpaid-deposit" (click)="confirmDeposit(deposit, 'unpaid')">
+                  <mat-icon aria-hidden="true">cancel</mat-icon>
+                  <span>{{ 'treasury.deposits.unpaid' | translate }}</span>
+                </button>
+              }
+              @if (deposit.confirmation?.status === 'REGISTRADA') {
+                <button type="button" mat-menu-item data-testid="void-confirmation" (click)="voidConfirmation(deposit)">
+                  <mat-icon aria-hidden="true">block</mat-icon>
+                  <span>{{ 'treasury.deposits.voidConfirmation' | translate }}</span>
+                </button>
+              }
+            </ng-template>
+          </mat-menu>
         }
       }
     }
@@ -209,10 +238,6 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
         flex: 1 1 100%;
       }
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .caption {
       display: block;
       font-size: var(--font-size-caption);
@@ -220,7 +245,7 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
     }
     .row-actions {
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
       gap: var(--space-1);
     }
     .hide-sm {
@@ -248,6 +273,8 @@ export class DepositsPage implements OnInit {
 
   protected readonly canReconcile = this.session.can('bank.reconcile');
   protected readonly canReadCash = this.session.can('cash.read');
+  protected readonly canJournal = this.session.can('journal.read');
+  protected readonly origin = inject(OriginNav);
   protected readonly lateDays = LATE_DAYS;
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly accountOptions = signal<SelectOption[]>([]);

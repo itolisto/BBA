@@ -11,6 +11,21 @@ export const NAME_LENGTH = 80;
 
 export const isRubroCode = (code: string): boolean => CODE_PATTERN.test(code);
 
+/**
+ * The code a name proposes (GAP-TREASURY-04): capitals without accents, every run of other characters one `_`, starting with a
+ * letter and cut at 30. The person never has to invent it; it stays editable until the rubro is saved.
+ */
+export function rubroCodeFrom(name: string): string {
+  const base = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^[^A-Z]+/, '')
+    .replace(/_+$/, '');
+  return base.slice(0, CODE_LENGTH).replace(/_+$/, '');
+}
+
 /** The form of a rubro, as the dialog holds it. */
 export interface RubroForm {
   readonly name: string;

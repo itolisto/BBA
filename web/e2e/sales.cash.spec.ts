@@ -393,12 +393,15 @@ test.describe('UC-POS-007 Review a close', () => {
       await treasury.getByTestId('review-close').getByRole('button').click();
       const dialog = treasury.getByRole('dialog');
       await expect(dialog.getByTestId('review-difference')).toHaveText('Faltante de Q 150.00');
+      // GAP-SALES-03: the decision first; one primary whose label follows it; who bears a shortage only for the confirmation.
+      await expect(dialog.getByTestId('review-bearer')).toHaveCount(0);
+      await dialog.getByTestId('review-decision').getByRole('radio', { name: 'Confirmar el faltante' }).check();
       await dialog.getByTestId('review-reason').getByRole('textbox').fill('Recontado con la cajera: faltan Q150.00 (e2e).');
       // BR-POS-013 (slice 15b stage 4): a shortage's confirmation names who bears it; without it the dialog says so and sends nothing.
-      await dialog.getByTestId('review-confirm').getByRole('button').click();
+      await dialog.getByTestId('review-submit').getByRole('button', { name: 'Confirmar cierre' }).click();
       await expect(dialog.getByTestId('review-bearer')).toContainText('Elija quién asume el faltante.');
       await dialog.getByTestId('review-bearer').getByRole('radio', { name: 'Cajero' }).check();
-      await dialog.getByTestId('review-confirm').getByRole('button').click();
+      await dialog.getByTestId('review-submit').getByRole('button').click();
 
       await expect(
         treasury.getByText(new RegExp(`Cierre de la caja ${session.number} confirmado; se registró la partida EG-\\d{4}-\\d{6}\\.`))

@@ -12,6 +12,7 @@ import {
   DateInputComponent,
   FieldComponent,
   MoneyInputComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   formatMoney,
@@ -52,6 +53,7 @@ const REFERENCE_MAX = 40;
     DateInputComponent,
     FieldComponent,
     MoneyInputComponent,
+    ReasonComponent,
     SelectComponent,
     TranslatePipe
   ],
@@ -126,6 +128,7 @@ const REFERENCE_MAX = 40;
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
+        <bba-reason [text]="block()" />
         <bba-button variant="text" [label]="'sales.storeCredit.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
@@ -213,6 +216,16 @@ export class ApplyDialog implements OnInit {
       value.received === this.returned &&
       this.returned > 0
     );
+  });
+  /** Why "Aplicar pago" is disabled: the first thing missing, said beside the button (UX-1). */
+  protected readonly block = computed(() => {
+    if (this.ready() || !this.canBank) return null;
+    const value = this.form.getRawValue();
+    if (value.bankAccountId === null) return 'sales.storeCredit.apply.block.bank';
+    if (!REFERENCE.test(value.reference.trim())) return 'sales.storeCredit.apply.block.reference';
+    if (value.received === null) return 'sales.storeCredit.apply.block.received';
+    if (value.received !== this.returned) return 'sales.storeCredit.apply.block.mismatch';
+    return null;
   });
   protected readonly banks = signal<SelectOption[]>([]);
   protected readonly banksHint = signal<string | null>(null);

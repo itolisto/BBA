@@ -21,13 +21,6 @@
   margin-top: var(--space-1);
 }
 
-.report-link,
-.banner-link,
-.link {
-  color: var(--text-primary);
-  font-weight: var(--font-weight-semibold);
-}
-
 .report-link {
   display: inline-flex;
   align-items: center;
@@ -37,6 +30,47 @@
 
 .note {
   margin: 0;
+}
+
+.bridge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.bridge div {
+  display: contents;
+}
+
+.bridge dt {
+  color: var(--text-secondary);
+}
+
+.bridge dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bridge .total dt,
+.bridge .total dd {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.bridge-ok,
+.bridge-diff {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
+.bridge-ok {
+  color: var(--text-primary);
+}
+
+.bridge-diff {
+  color: var(--danger);
 }
 
 /* Six figures: three a row beside the menu, all six from xl, two a row on a tablet, one on a phone. */

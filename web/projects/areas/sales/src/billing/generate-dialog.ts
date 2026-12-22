@@ -6,7 +6,7 @@ import { MatIcon } from '@angular/material/icon';
 import type { GenerateResponse } from '@bba/api';
 import { BilApi } from '@bba/api/bil';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, type SelectOption, SelectComponent, formatDate, todayInGuatemala } from '@bba/ui';
+import { ButtonComponent, ReasonComponent, type SelectOption, SelectComponent, formatDate, todayInGuatemala } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { type Half, billableMonths, billingPeriod, periodEnded, previousMonth } from '../billing-rules';
@@ -30,6 +30,7 @@ const WHOLE = 'MES';
     MatIcon,
     ReactiveFormsModule,
     ButtonComponent,
+    ReasonComponent,
     SelectComponent,
     TranslatePipe
   ],
@@ -59,7 +60,7 @@ const WHOLE = 'MES';
             {{ 'sales.billing.generate.period' | translate: { from: date(p.start), to: date(p.end), invoice: date(p.invoiceDate) } }}
           </p>
           @if (!ended()) {
-            <p class="text-secondary" data-testid="generate-not-ended">{{ 'sales.billing.generate.notEnded' | translate }}</p>
+            <div data-testid="generate-not-ended"><bba-reason text="sales.billing.generate.notEnded" /></div>
           }
         }
         @if (failure(); as failed) {

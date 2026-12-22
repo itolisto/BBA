@@ -3,12 +3,13 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { PettyCashFundResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SortHeaderComponent,
   SpinnerComponent,
@@ -42,6 +43,7 @@ const SIZE = 50;
     ButtonComponent,
     ButtonToggleGroupComponent,
     TableComponent,
+    InfoTipComponent,
     SortHeaderComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -84,6 +86,7 @@ const SIZE = 50;
         } @else {
           <bba-table
             data-testid="funds"
+            [stickyFirstColumn]="true"
             [label]="'treasury.funds.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -98,7 +101,10 @@ const SIZE = 50;
                 <th scope="col" class="hide-xs">{{ 'treasury.funds.branch' | translate }}</th>
                 <th scope="col">{{ 'treasury.funds.custodian' | translate }}</th>
                 <th class="num" bba-sort-header="amount" [label]="'treasury.funds.amount' | translate"></th>
-                <th class="num hide-xs" scope="col">{{ 'treasury.funds.balance' | translate }}</th>
+                <th class="num hide-xs" scope="col">
+                  {{ 'treasury.funds.balance' | translate }}
+                  <bba-info-tip text="treasury.fundPage.tip.balance" [topic]="'treasury.funds.balance' | translate" />
+                </th>
                 <th class="num hide-sm" scope="col">{{ 'treasury.funds.openVouchers' | translate }}</th>
                 <th scope="col">{{ 'treasury.funds.statusColumn' | translate }}</th>
               </tr>
@@ -107,7 +113,9 @@ const SIZE = 50;
               @for (fund of $any(load()).items; track fund.id) {
                 <tr [attr.data-id]="fund.id" [attr.data-name]="fund.name">
                   <th scope="row">
-                    <a class="link" data-testid="fund-link" [routerLink]="['/tesoreria/cajas-chicas', fund.id]">{{ fund.name }}</a>
+                    <a class="link" data-testid="fund-link" [routerLink]="['/tesoreria/cajas-chicas', fund.id]" [state]="origin.from()">{{
+                      fund.name
+                    }}</a>
                   </th>
                   <td class="hide-xs">{{ fund.branch.name }}</td>
                   <td>{{ fund.custodian.name }}</td>
@@ -131,10 +139,6 @@ const SIZE = 50;
       flex-direction: column;
       gap: var(--space-4);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class PettyCashFundsPage {
@@ -148,6 +152,7 @@ export class PettyCashFundsPage {
   private readonly session = inject(SessionStore);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly canConfigure = this.session.can('petty_cash.configure');
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -216,7 +221,7 @@ export class PettyCashFundsPage {
     );
     if (!saved) return;
     this.toast.success('treasury.fundDialog.created', { name: saved.name });
-    void this.router.navigate(['/tesoreria/cajas-chicas', saved.id]);
+    void this.origin.open(`/tesoreria/cajas-chicas/${saved.id}`);
   }
 
   private navigate(params: Record<string, string | number | null>): void {

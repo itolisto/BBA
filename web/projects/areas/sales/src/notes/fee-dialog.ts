@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -13,6 +12,7 @@ import {
   ButtonComponent,
   DateInputComponent,
   FieldComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -22,7 +22,7 @@ import {
 } from '@bba/ui';
 import { canLookUpDimensions, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom, map } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { CUSTOMER_NOTE_REASON_LENGTH, feeRequestBody } from '../customer-note-rules';
 import { noteRefusalParams } from './note-errors';
 
@@ -55,6 +55,7 @@ const MOVEMENTS = 100;
     ButtonComponent,
     DateInputComponent,
     FieldComponent,
+    ReasonComponent,
     SelectComponent,
     SpinnerComponent,
     TranslatePipe
@@ -125,6 +126,7 @@ const MOVEMENTS = 100;
             [multiline]="true"
             [rows]="2"
             [maxLength]="reasonLength"
+            [hint]="'sales.fee.reasonHint' | translate"
           />
         </div>
         @if (failure(); as failed) {
@@ -135,6 +137,7 @@ const MOVEMENTS = 100;
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
+        <bba-reason data-testid="fee-blocked" [text]="blocked()" />
         <bba-button variant="text" [label]="'sales.cash.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
@@ -143,7 +146,7 @@ const MOVEMENTS = 100;
           data-testid="confirm-fee"
           [label]="'sales.fee.confirm' | translate"
           [loading]="saving()"
-          [disabled]="!reasonText() || loading()"
+          [disabled]="loading() || !!blocked()"
         />
       </mat-dialog-actions>
     </form>
@@ -187,7 +190,11 @@ export class FeeDialog implements OnInit {
   protected readonly branchId = new FormControl<string | null>(null, Validators.required);
   protected readonly reason = new FormControl('', {
     nonNullable: true,
-    validators: [Validators.required, Validators.maxLength(CUSTOMER_NOTE_REASON_LENGTH)]
+    validators: [
+      Validators.required,
+      Validators.maxLength(CUSTOMER_NOTE_REASON_LENGTH),
+      (c) => (c.value.trim() === '' ? { required: true } : null)
+    ]
   });
   /** The form the controls belong to: without `[formGroup]` the browser would submit the page itself (components.md). */
   protected readonly form = new FormGroup({
@@ -196,7 +203,6 @@ export class FeeDialog implements OnInit {
     branchId: this.branchId,
     reason: this.reason
   });
-  protected readonly reasonText = toSignal(this.reason.valueChanges.pipe(map((value) => value.trim())), { initialValue: '' });
   protected readonly loading = signal(true);
   protected readonly loadFailure = signal<{ key: string } | null>(null);
   protected readonly movements = signal<readonly BankMovementResponse[]>([]);
@@ -216,6 +222,20 @@ export class FeeDialog implements OnInit {
     }))
   );
   protected readonly branchOptions = computed(() => this.branches());
+  /**
+   * Why the cargo cannot be requested from here, said beside the button (UX-1): without a bank debit note of the return's account there
+   * is nothing to charge, and without the dimension lookup the branch the note requires cannot be chosen. The reason's text is not one:
+   * the button stays enabled and the field says what is missing on submit.
+   */
+  protected readonly blocked = computed(() => {
+    if (this.loading() || this.loadFailure()) return null;
+    if (this.movementOptions().length === 0) return 'sales.fee.blocked.noMovements';
+    return this.canDimensions ? null : 'sales.fee.blocked.noBranch';
+  });
+  constructor() {
+    // One look per module (UX-5): the dialog is Cuentas por cobrar's wherever it is opened from.
+    this.dialogRef.addPanelClass('navy-dialog');
+  }
 
   ngOnInit(): void {
     void this.start();

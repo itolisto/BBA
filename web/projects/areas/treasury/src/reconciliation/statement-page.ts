@@ -11,16 +11,19 @@ import type {
   SuggestionResponse
 } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
+  CardComponent,
   CheckboxComponent,
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   KpiTileComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SearchComponent,
   SpinnerComponent,
   StatusTagComponent,
@@ -43,6 +46,7 @@ import {
   type MatchGroup,
   REASON_LENGTH,
   STATEMENT_TONE,
+  closeFigures,
   type StatementView,
   isCarried,
   itemKey,
@@ -103,9 +107,12 @@ const SIZE = 200;
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
+    CardComponent,
     CheckboxComponent,
     BannerComponent,
+    InfoTipComponent,
     KpiTileComponent,
+    ReasonComponent,
     SearchComponent,
     TabsComponent,
     TableComponent,
@@ -131,6 +138,12 @@ export class StatementPage {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** The page the person came from, read once when the page is built (UX-2). */
+  private readonly cameFrom = this.origin.back({
+    url: '/tesoreria/conciliacion',
+    label: this.translate.instant('treasury.statements.title') as string
+  });
 
   protected readonly canReconcile = this.session.can('bank.reconcile');
   protected readonly canRecord = this.session.can('bank_movement.create') && this.canReconcile;
@@ -164,6 +177,17 @@ export class StatementPage {
     return load.state === 'ready' ? load.statement : null;
   });
   protected readonly open = computed(() => this.statement()?.status === 'ABIERTO');
+  /** "Volver a <where the person came from>"; on a direct link the month list, filtered by this statement's account. */
+  protected readonly back = computed<PageOrigin>(() => {
+    if (this.cameFrom.fromOrigin) return this.cameFrom;
+    const account = this.statement()?.bankAccount.id;
+    return { url: account ? `/tesoreria/conciliacion?cuenta=${account}` : '/tesoreria/conciliacion', label: this.cameFrom.label };
+  });
+  /** How the month's books and the bank's balance reconcile (the close dialog's bridge, on the page: TREASURY-08). */
+  protected readonly bridge = computed(() => {
+    const s = this.statement();
+    return s ? closeFigures(s, this.bankBalance(s)) : null;
+  });
   /** BR-TRE-011: a match, a movement or a settlement from a line only while the month is open and the one before is closed. */
   protected readonly matchable = computed(() => this.statement()?.status === 'ABIERTO' && !!this.statement()?.canMatch);
   /** E3 of UC-TRE-011: the month before is still open, so nothing is matched here until it closes. */
@@ -288,6 +312,18 @@ export class StatementPage {
     return s.openingBalance === null || s.openingBalance === undefined ? null : s.openingBalance + s.linesTotal;
   }
 
+  /** The bank's balance to reconcile with: the closing one once closed, else the last running balance of its lines. */
+  protected bankBalance(s: BankStatementResponse): number | null {
+    return (s.status === 'CERRADO' ? s.closingBalance : s.lastBalance) ?? null;
+  }
+
+  /** "1 línea, 0 pendientes": the plural by its count (the app has no ICU plurals). */
+  protected linesCaption(s: BankStatementResponse): string {
+    const lines = this.t(s.lineCount === 1 ? 'statement.linesOne' : 'statement.linesMany');
+    const pending = this.t(s.unmatchedCount === 1 ? 'statement.pendingOne' : 'statement.pendingMany');
+    return `${formatCount(s.lineCount)} ${lines}, ${formatCount(s.unmatchedCount)} ${pending}`;
+  }
+
   protected carried(line: StatementLineResponse): boolean {
     return isCarried(line, this.id());
   }
@@ -337,11 +373,6 @@ export class StatementPage {
 
   protected importMore(s: BankStatementResponse): void {
     void this.router.navigate(['/tesoreria/conciliacion/importar'], { queryParams: this.reportQuery(s) });
-  }
-
-  protected back(): void {
-    const s = this.statement();
-    void this.router.navigate(['/tesoreria/conciliacion'], { queryParams: s ? { cuenta: s.bankAccount.id } : {} });
   }
 
   protected goToPage(kind: 'lines' | 'items', page: number): void {

@@ -1,4 +1,8 @@
 <bba-card>
+  <p class="lead text-secondary">
+    {{ 'sales.storeCredit.batch.lead' | translate
+    }}<bba-info-tip text="sales.storeCredit.batch.tip.batch" [topic]="'sales.storeCredit.tabs.condensado' | translate" />
+  </p>
   <bba-select
     class="select"
     data-testid="batch-month"
@@ -83,9 +87,9 @@
             </div>
           </div>
           @if (apply() === 'emitter') {
-            <p class="note" data-testid="apply-barred">{{ 'sales.storeCredit.batch.applyBarred' | translate }}</p>
+            <div class="note" data-testid="apply-barred"><bba-reason text="sales.storeCredit.batch.applyBarred" /></div>
           } @else if (apply() === 'no-return') {
-            <p class="note" data-testid="apply-needs-return">{{ 'sales.storeCredit.batch.applyNeedsReturn' | translate }}</p>
+            <div class="note" data-testid="apply-needs-return"><bba-reason text="sales.storeCredit.batch.applyNeedsReturn" /></div>
           }
 
           @if (batch.status === 'EMITIDA' && canPrepare) {
@@ -172,7 +176,9 @@
                     <tr data-testid="receipt-row">
                       <th scope="row" class="mono">
                         @if (canOpenReceipt) {
-                          <a class="link" [routerLink]="['/ventas/cobros', receipt.receiptId]">{{ receipt.number }}</a>
+                          <a class="link" [routerLink]="['/ventas/cobros', receipt.receiptId]" [state]="origin.from()">{{
+                            receipt.number
+                          }}</a>
                         } @else {
                           {{ receipt.number }}
                         }
@@ -203,7 +209,7 @@
             }
           </div>
           @if (!data.canEmit && canPrepare) {
-            <p class="note" data-testid="emit-barred">{{ 'sales.storeCredit.batch.cannotEmit' | translate }}</p>
+            <div class="note" data-testid="emit-barred"><bba-reason text="sales.storeCredit.batch.cannotEmit" /></div>
           }
         }
       </bba-card>
@@ -216,7 +222,11 @@
           [body]="'sales.storeCredit.batch.emptyBody' | translate"
         />
       } @else {
-        <bba-table data-testid="batch-associates" [label]="'sales.storeCredit.batch.associatesOf' | translate: { month: monthLabel() }">
+        <bba-table
+          data-testid="batch-associates"
+          [stickyFirstColumn]="true"
+          [label]="'sales.storeCredit.batch.associatesOf' | translate: { month: monthLabel() }"
+        >
           <thead>
             <tr>
               <th scope="col">{{ 'sales.storeCredit.batch.cols.sap' | translate }}</th>
@@ -224,7 +234,10 @@
               <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.groceries' | translate }}</th>
               <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.souvenirs' | translate }}</th>
               <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.total' | translate }}</th>
-              <th scope="col" class="num hide-sm">{{ 'sales.storeCredit.batch.cols.arrears' | translate }}</th>
+              <th scope="col" class="num hide-sm">
+                {{ 'sales.storeCredit.batch.cols.arrears' | translate
+                }}<bba-info-tip text="sales.storeCredit.batch.tip.arrears" [topic]="'sales.storeCredit.batch.cols.arrears' | translate" />
+              </th>
               <th scope="col" class="num hide-sm">{{ 'sales.storeCredit.batch.cols.invoices' | translate }}</th>
               <th scope="col">
                 <span class="sr-only">{{ 'sales.storeCredit.batch.cols.ledger' | translate }}</span>
