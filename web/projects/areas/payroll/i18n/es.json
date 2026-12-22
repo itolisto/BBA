@@ -613,6 +613,7 @@
     },
     "runs": {
       "title": "Planillas",
+      "back": "Planillas",
       "subtitle": "Cálculo de sueldos por período validado: la prepara RRHH, la revisa contabilidad, otra persona la autoriza, contabilidad la cierra y tesorería la paga.",
       "prepareAction": "Preparar planilla",
       "loading": "Cargando planillas…",
@@ -1099,6 +1100,7 @@
     },
     "payslips": {
       "title": "Boletas de pago · {{number}}",
+      "back": "Planilla",
       "print": "Imprimir",
       "paidOn": "pagada el {{date}}",
       "signature": "Recibí conforme (firma)",
@@ -1568,6 +1570,7 @@
     },
     "lots": {
       "title": "Lote de pago",
+      "back": "Lotes de nómina",
       "loading": "Cargando el lote…",
       "summary": "Lote",
       "payment": "Pago",

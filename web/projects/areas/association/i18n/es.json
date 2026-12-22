@@ -816,6 +816,19 @@
         "association_disbursement": {
           "create": "Desembolso registrado",
           "void": "Desembolso anulado"
+        },
+        "association_entry": {
+          "post": "Movimiento contabilizado",
+          "void": "Contabilización anulada"
+        },
+        "association_exception": {
+          "request": "Excepción de cuota solicitada",
+          "decide": "Excepción de cuota resuelta",
+          "revoke": "Excepción de cuota revocada"
+        },
+        "association_payment": {
+          "create": "Pago registrado",
+          "void": "Pago anulado"
         }
       }
     },
@@ -1194,7 +1207,9 @@
         "association_lot.apply": "Retorno aplicado",
         "association_lot.cancel_request": "Anulación pedida",
         "association_lot.cancel_approve": "Anulación aprobada",
-        "association_lot.cancel_reject": "Anulación rechazada"
+        "association_lot.cancel_reject": "Anulación rechazada",
+        "association_entry.post": "Movimiento de la asociación contabilizado",
+        "association_entry.void": "Contabilización de la asociación anulada"
       },
       "send": {
         "open": "Registrar envío",

@@ -32,7 +32,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         @if (slips(); as s) {
           <bba-page-header [title]="'payroll.payslips.title' | translate: { number: s.number }">
             <div actions class="no-print">
-              <bba-button variant="text" icon="arrow_back" [label]="'payroll.page.back' | translate" (clicked)="back()" />
+              <bba-button variant="text" icon="arrow_back" [label]="'payroll.payslips.back' | translate" (clicked)="back()" />
               <bba-button
                 variant="filled"
                 icon="print"

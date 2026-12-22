@@ -193,6 +193,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       justify-content: space-between;
       gap: var(--space-2);
     }
+    .link {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
   `
 })
 export class IntegrationsCentrePage implements OnInit {

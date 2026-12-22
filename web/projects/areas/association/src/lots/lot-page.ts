@@ -265,7 +265,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             @for (event of lot.history; track $index) {
               <li [attr.data-action]="event.action">
                 <span class="text-secondary">{{ instant(event.at) }}</span>
-                {{ 'association.lots.event.' + event.action | translate }}
+                {{ eventLabel(event.action) }}
               </li>
             }
           </ul>
@@ -399,6 +399,15 @@ export class LotPage {
   }
   protected instant(iso: string): string {
     return formatInstant(iso);
+  }
+
+  /** The history's event as words: the lot catalogue, then the board's; one neither has shows its raw code. */
+  protected eventLabel(action: string): string {
+    for (const key of [`association.lots.event.${action}`, `association.board.events.${action.replace('.', '.')}`]) {
+      const text = this.translate.instant(key) as string;
+      if (text !== key) return text;
+    }
+    return action;
   }
 
   /** The text of a cell code; one the web has no text for shows its raw code. */
