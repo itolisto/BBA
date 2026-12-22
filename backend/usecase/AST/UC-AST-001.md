@@ -24,7 +24,7 @@
 | 1 | Web | Sends `GET /api/v1/fixed-asset-classes` |
 | 2 | System | Reads the tenant's classes with their accounts and their `ACTIVO` asset count, in code order |
 | 3 | System | Answers `200` with every class (unpaged) |
-| 4 | Web | Shows "Clase de activo", "Tasa anual" (`33.33 %`), "Cuenta de activo", "Depreciación acumulada", "Gasto por depreciación" (code and name), "Activos"; an inactive class is marked; the note "Tasas provisionales: pendientes de validar con la política contable y fiscal (a-69)" |
+| 4 | Web | Shows "Clase", "Tasa anual" (`33.33 %`), "Cuenta de activo", "Cuenta de depreciación acumulada", "Cuenta de gasto por depreciación" (code and name), "Activos" (the master's tab "Clases y tasas"; the opening load lists the same classes); an inactive class is marked; the note "Tasas provisionales: pendientes de validar con la política contable y fiscal (a-69)" |
 
 #### Error Flows
 
