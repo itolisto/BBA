@@ -13,7 +13,7 @@ import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, BankStatementResponse, ImportLineRequest, ImportStatementRequest } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { IdempotencyKey, OriginNav, SessionStore, fieldErrorKey, toApiError } from '@bba/core';
+import { OriginNav, SessionStore, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -77,6 +77,7 @@ import {
   totalsOf
 } from '../statement-csv';
 import { loadAllBankAccounts, periodText } from './shared';
+import { RecordKeys } from '../record-keys';
 
 /** A preview line with what the server said about it (a line already imported, E5). */
 type Shown = PreviewLine & { readonly duplicate: boolean };
@@ -114,9 +115,9 @@ function manualLine(date: string) {
  *   integer cents and balance, the lines that do not parse or fall outside the month marked and left out, the count and the total.
  * - "Digitar líneas": each line's date, description, reference, "Crédito" or "Débito" and amount.
  *
- * "Importar" sends the lines as JSON (one `Idempotency-Key` per request; the server saves the mapping as the account's). Lines the
- * account already holds (E5) are marked "Ya importada" and "Omitir las ya importadas e importar las demás" sends again with
- * `skipDuplicates`. More than 3 000 lines are refused here with the advice to split the file by dates: the server counts a line's
+ * "Importar" sends the lines as JSON (one `Idempotency-Key` per account, kept on every retry, GEN-10; the server saves the
+ * mapping as the account's). Lines the account already holds (E5) are marked "Ya importada" and "Omitir las ya importadas e
+ * importar las demás" sends again with `skipDuplicates`. More than 3 000 lines are refused here with the advice to split the file by dates: the server counts a line's
  * occurrence within one request (BR-TRE-010), so a file cut in several requests could take equal lines of one day as duplicates.
  */
 @Component({
@@ -162,7 +163,7 @@ export class ImportPage implements OnInit {
   });
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
-  private key = new IdempotencyKey();
+  private readonly keys = new RecordKeys();
 
   private readonly today = todayInGuatemala();
   protected readonly canApprove = this.session.can('bank.approve');
@@ -618,7 +619,7 @@ export class ImportPage implements OnInit {
     this.failure.set(null);
     try {
       const answer = await firstValueFrom(
-        this.api.importBankStatement({ path: { id: account.id }, header: { 'Idempotency-Key': this.key.current() } }, body)
+        this.api.importBankStatement({ path: { id: account.id }, header: { 'Idempotency-Key': this.keys.of(account.id) } }, body)
       );
       const imported = answer.import?.imported ?? lines.length;
       const skipped = answer.import?.skipped.length ?? 0;
@@ -627,11 +628,9 @@ export class ImportPage implements OnInit {
         skipped,
         period: periodText(this.translate, period)
       });
-      void this.router.navigate(['/tesoreria/conciliacion', answer.id]);
+      await this.router.navigate(['/tesoreria/conciliacion', answer.id]);
     } catch (error) {
       const failure = toApiError(error);
-      // A refused request stored nothing; the next one is another request (A3: a new key).
-      this.key = new IdempotencyKey();
       if (failure.code === 'TRE_STATEMENT_LINE_DUPLICATE') {
         const indexes = Array.isArray(failure.params['indexes']) ? (failure.params['indexes'] as number[]) : [];
         if (csv) this.duplicates.set(new Set(indexes));

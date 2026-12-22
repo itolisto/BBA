@@ -391,11 +391,12 @@ export class DepositsPage implements OnInit {
               { path: { id: confirmation.id }, header: { 'If-Match': `"${confirmation.version}"` } },
               { reason: reason.trim() }
             )
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('treasury.deposits.void.done', { slip: deposit.slipReference });
-    await this.reload();
+    else await this.reload();
   }
 
   protected async reload(): Promise<void> {

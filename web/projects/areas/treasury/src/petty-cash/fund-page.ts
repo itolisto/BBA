@@ -418,11 +418,12 @@ export class PettyCashFundPage {
         action: () =>
           firstValueFrom(
             this.api.updatePettyCashFund({ path: { id: f.id }, header: { 'If-Match': `"${f.version}"` } }, { status: 'CERRADO' })
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('treasury.fundPage.done.closed');
-    await this.reload();
+    else await this.reload();
   }
 
   protected async reload(): Promise<void> {

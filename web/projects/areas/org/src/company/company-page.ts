@@ -491,13 +491,11 @@ export class CompanyPage {
           tone: 'warn',
           confirmLabel: 'org.company.establishments.deactivateConfirm.confirm',
           icon: 'block',
-          action: () => this.api.updateEstablishment({ path: { id: establishment.id } }, { active: false })
+          action: () => this.api.updateEstablishment({ path: { id: establishment.id } }, { active: false }),
+          refresh: () => this.reload()
         })
       );
-      if (confirmed) {
-        this.toast.success('org.company.establishments.deactivated', params);
-        await this.reload();
-      }
+      if (confirmed) this.toast.success('org.company.establishments.deactivated', params);
       return;
     }
     this.busy.set(establishment.id);
@@ -508,8 +506,8 @@ export class CompanyPage {
       const failure = toApiError(error);
       this.toast.error(errorKey(failure.code), failure.params);
     } finally {
-      this.busy.set(null);
       await this.reload();
+      this.busy.set(null);
     }
   }
 

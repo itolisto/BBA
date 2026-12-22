@@ -415,6 +415,7 @@ export class MovementDialog implements OnInit {
     delete rest.bankAccountId;
     delete rest.amount;
     return firstValueFrom(
+      // write-lock-ignore: only save() calls this, and it returns while saving and stays saving until the dialog closes
       this.api.recordBankMovementFromLine(
         { path: { id: line.statementId, lineId: line.lineId }, header: { 'Idempotency-Key': this.key.current() } },
         rest as LineMovementRequest

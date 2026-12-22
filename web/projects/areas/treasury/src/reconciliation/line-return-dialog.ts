@@ -5,7 +5,7 @@ import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatD
 import { MatIcon } from '@angular/material/icon';
 import type { ReceiptResponse } from '@bba/api';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -23,6 +23,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import { REASON_LENGTH, documentWindow, lineWindowEmpty, reconciliationError, returnCandidates } from '../reconciliation-rules';
+import { RecordKeys } from '../record-keys';
 
 export interface LineReturnDialogData {
   readonly bankAccountId: string;
@@ -52,7 +53,7 @@ const RECEIPTS = 200;
  * line's (the latest 200 of the account are read, the list filters by account, form and status, not by amount), the date the window's
  * first day (the later of the line's date, the month's first day and the receipt's date), changeable up to the month end or today,
  * whichever is earlier (BR-TRE-015, the line's window), and the reason. The return is matched with the line in the same request. Sends the receipt's version as
- * `If-Match` and one `Idempotency-Key` per body.
+ * `If-Match` and one `Idempotency-Key` per receipt, kept on every retry (GEN-10).
  */
 @Component({
   selector: 'bba-line-return-dialog',
@@ -166,8 +167,7 @@ export class LineReturnDialog implements OnInit {
   private readonly sal = inject(SalApi);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
-  private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
+  private readonly keys = new RecordKeys();
 
   protected readonly reasonLength = REASON_LENGTH;
   /** BR-TRE-015: a line dated after today has an empty window; the dialog says so and records nothing until that day. */
@@ -289,16 +289,13 @@ export class LineReturnDialog implements OnInit {
     if (this.form.invalid) return;
     const value = this.form.getRawValue();
     const body = { reason: value.reason.trim(), statementLineId: this.data.lineId, date: value.date };
-    const text = JSON.stringify({ ...body, receipt: receipt.id });
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
     try {
       const saved = await firstValueFrom(
         this.sal.returnReceipt(
-          { path: { id: receipt.id }, header: { 'If-Match': `"${receipt.version}"`, 'Idempotency-Key': this.key.current() } },
+          { path: { id: receipt.id }, header: { 'If-Match': `"${receipt.version}"`, 'Idempotency-Key': this.keys.of(receipt.id) } },
           body
         )
       );

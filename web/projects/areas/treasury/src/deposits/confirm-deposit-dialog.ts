@@ -7,7 +7,7 @@ import { RouterLink } from '@angular/router';
 import type { BankStatementResponse, CashDepositListItem, StatementLineResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -31,6 +31,7 @@ import { firstValueFrom, startWith } from 'rxjs';
 import { REASON_LENGTH, documentWindow, lineDateWindow, reconciliationError } from '../reconciliation-rules';
 import { loadAllBankAccounts } from '../reconciliation/shared';
 import { confirmationDifference, depositCandidates, lineCandidates, pairFits, pairReason } from './deposit-rules';
+import { RecordKeys } from '../record-keys';
 
 /** A statement line the dialog confirms from: given by the reconciliation (A2), or picked in the dialog. */
 export interface ConfirmLine {
@@ -74,7 +75,7 @@ const PAIR_ROOM = 70;
  * the same request, the difference with its reason and, for a shortage, who bears it; or never credited (A1), the whole amount a
  * shortage. A2 starts from the line. A3: two deposits credited as one line, the first confirmed from it with the second's amount as
  * its overage, then the second never credited with the company as its bearer; the two difference lines net to zero. One
- * `Idempotency-Key` per body.
+ * `Idempotency-Key` per deposit, kept on every retry (GEN-10).
  */
 @Component({
   selector: 'bba-confirm-deposit-dialog',
@@ -260,9 +261,7 @@ export class ConfirmDepositDialog implements OnInit {
   private readonly tre = inject(TreApi);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
-  private readonly key = new IdempotencyKey();
-  private readonly pairKey = new IdempotencyKey();
-  private sentBody: string | null = null;
+  private readonly keys = new RecordKeys();
   /** A3: the first deposit's entry once its confirmation is saved; a retry then sends only the second's. */
   private firstEntry: string | null = null;
   private readonly today = todayInGuatemala();
@@ -505,7 +504,7 @@ export class ConfirmDepositDialog implements OnInit {
   }
 
   protected async save(): Promise<void> {
-    if (!this.ready()) return;
+    if (this.saving() || !this.ready()) return;
     const deposit = this.deposit()!;
     const value = this.form.getRawValue();
     const pair = this.pairDeposit();
@@ -519,19 +518,13 @@ export class ConfirmDepositDialog implements OnInit {
           ...(this.shortage() ? { shortageBearer: value.bearer } : {}),
           ...(this.difference() !== 0 ? { reason: pair ? pairReason(reason, deposit.slipReference, pair.slipReference) : reason } : {})
         };
-    const text = JSON.stringify({ ...body, deposit: deposit.id, pair: pair?.id ?? null });
-    if (this.firstEntry === null && this.sentBody !== null && this.sentBody !== text) {
-      this.key.renew();
-      this.pairKey.renew();
-    }
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
     try {
       if (this.firstEntry === null) {
         const saved = await firstValueFrom(
-          this.pos.confirmCashDeposit({ path: { id: deposit.id }, header: { 'Idempotency-Key': this.key.current() } }, body as never)
+          this.pos.confirmCashDeposit({ path: { id: deposit.id }, header: { 'Idempotency-Key': this.keys.of(deposit.id) } }, body as never)
         );
         this.firstEntry = saved.confirmation?.entry.number ?? '—';
       }
@@ -539,7 +532,7 @@ export class ConfirmDepositDialog implements OnInit {
         // A3 step 2: the second deposit never credited, borne by the company, with the same reason; its shortage nets the overage.
         await firstValueFrom(
           this.pos.confirmCashDeposit(
-            { path: { id: pair.id }, header: { 'Idempotency-Key': this.pairKey.current() } },
+            { path: { id: pair.id }, header: { 'Idempotency-Key': this.keys.of(pair.id) } },
             { kind: 'NO_ACREDITADO', shortageBearer: 'COMPANY', reason: pairReason(reason, deposit.slipReference, pair.slipReference) }
           )
         );

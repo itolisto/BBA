@@ -317,11 +317,12 @@ export class SettlementPage {
         action: (reason) =>
           firstValueFrom(
             this.api.voidCardSettlement({ path: { id: c.id }, header: { 'If-Match': `"${c.version}"` } }, { reason: reason.trim() })
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('treasury.settlementPage.voided');
-    await this.reload();
+    else await this.reload();
   }
 
   private t(key: string): string {

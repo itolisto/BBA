@@ -139,6 +139,7 @@ export class MoveDateDialog {
     this.expected.markAsTouched();
     this.reason.markAsTouched();
     if (this.saving() || this.expected.invalid || this.reason.invalid) return;
+    this.saving.set(true);
     await this.run(() =>
       this.api.setCashFlowExpectedDate(
         { path: this.target, header: { 'If-Match': `"${this.data.item.movedVersion ?? 0}"` } },
@@ -148,13 +149,14 @@ export class MoveDateDialog {
   }
 
   protected async clear(): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
     await this.run(() =>
       this.api.clearCashFlowExpectedDate({ path: this.target, header: { 'If-Match': `"${this.data.item.movedVersion}"` } })
     );
   }
 
   private async run(call: () => import('rxjs').Observable<unknown>): Promise<void> {
-    this.saving.set(true);
     this.failure.set(null);
     this.ref.disableClose = true;
     try {

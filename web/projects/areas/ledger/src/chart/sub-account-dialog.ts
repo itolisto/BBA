@@ -271,8 +271,6 @@ export class SubAccountDialogComponent {
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }
-      // A refused request did nothing, so the next attempt is a new one; after a lost answer the same key is sent again.
-      if (failure.status >= 400 && failure.status < 500) this.key.renew();
       this.saving.set(false);
       this.ref.disableClose = false;
     }
