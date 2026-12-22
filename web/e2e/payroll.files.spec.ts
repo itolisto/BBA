@@ -170,7 +170,7 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await page.getByTestId('change-salary').click();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByTestId('change-kind')).toContainText('Sueldo');
-      await dialog.getByLabel('Sueldo mensual', { exact: true }).fill('4800.00');
+      await dialog.getByLabel(/^Sueldo mensual( \*)?$/).fill('4800.00');
       await dialog.getByLabel('Vigente desde').fill('16/11/2026');
       await dialog.getByLabel('Motivo').fill('Aumento por desempeño');
       await dialog.getByTestId('save-change').click();

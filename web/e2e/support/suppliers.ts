@@ -1,6 +1,7 @@
 import { type Browser, type Page } from '@playwright/test';
 import { headers } from './api';
 import { signIn } from './session';
+import { WEB_URL } from './stack';
 
 /** Supplier fields the specs read. */
 export interface SupplierJson {
@@ -11,9 +12,13 @@ export interface SupplierJson {
   version: number;
 }
 
-/** A page of a new browser context signed in as [email]: each of the three people of an approval has their own. */
+/**
+ * A page of a new browser context signed in as [email]: each of the three people of an approval has their own. The context gets
+ * the config's base address itself: the one a test's `browser` hands out loses it once the test has timed out, and a `finally`
+ * that retires what the test made (its cleanup) would then fail with "Cannot navigate to invalid URL" on top of the timeout.
+ */
 export async function personPage(browser: Browser, email: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+  const page = await (await browser.newContext({ baseURL: WEB_URL })).newPage();
   await signIn(page, email);
   return page;
 }

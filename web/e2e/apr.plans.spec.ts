@@ -23,29 +23,30 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   await expect(plans.locator('[data-subject="PAYROLL"]')).toContainText('Planilla de nómina');
   // T-PRL P1 (BR-APR-001): the run's round has two steps after the submission, as the supplier's: the accountant validates it
   // (`payroll.review`) and another person approves it (`payroll.approve`); closing and paying are payroll's own checks, not steps.
+  // The page names a step's permission in Spanish, "Aprobar · Planilla" (UX-6: a code never reaches the screen; it shows no code column).
   const payroll = plans.locator('[data-subject="PAYROLL"]');
   await expect(payroll.locator('[data-tier="0"] li')).toHaveCount(2);
-  await expect(payroll.locator('li[data-kind="VALIDATE"]')).toContainText('payroll.review');
-  await expect(payroll.locator('li[data-kind="APPROVE"]')).toContainText('payroll.approve');
+  await expect(payroll.locator('li[data-kind="VALIDATE"]')).toContainText('Revisar · Planilla');
+  await expect(payroll.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar · Planilla');
   const change = plans.locator('[data-subject="PAYROLL_CHANGE"]');
   await expect(change).toContainText('Cambio de pago de un empleado');
   await expect(change.locator('[data-tier="0"] li')).toHaveCount(1);
-  await expect(change.locator('li[data-kind="APPROVE"]')).toContainText('payroll_change.approve');
+  await expect(change.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar · Cambios de planilla');
   // V338 HR-3 (BR-PRL-077): the change of a labour file, one step by another holder of `payroll_change.approve`.
   const fileChange = plans.locator('[data-subject="PAYROLL_FILE_CHANGE"]');
   await expect(fileChange).toContainText('Cambio del expediente laboral');
   await expect(fileChange.locator('[data-tier="0"] li')).toHaveCount(1);
-  await expect(fileChange.locator('li[data-kind="APPROVE"]')).toContainText('payroll_change.approve');
+  await expect(fileChange.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar · Cambios de planilla');
   // T-ASOC S4 and S5: the credit (one step, `association_credit.approve`), the release (two steps, two people with a seat) and the lot's
   // cancellation (one step, `association_lot.approve`).
   const credit = plans.locator('[data-subject="ASOC_CREDIT"]');
   await expect(credit).toContainText('Crédito de un asociado');
   await expect(credit.locator('[data-tier="0"] li')).toHaveCount(1);
-  await expect(credit.locator('li[data-kind="APPROVE"]')).toContainText('association_credit.approve');
+  await expect(credit.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar · Créditos de la Asociación');
   await expect(plans.locator('[data-subject="ASOC_RELEASE"]')).toContainText('Liberación de un crédito aprobado');
   const lotCancel = plans.locator('[data-subject="ASOC_LOT_CANCEL"]');
   await expect(lotCancel).toContainText('Anulación de un lote de descuentos');
-  await expect(lotCancel.locator('li[data-kind="APPROVE"]')).toContainText('association_lot.approve');
+  await expect(lotCancel.locator('li[data-kind="APPROVE"]')).toContainText('Aprobar · Lotes de la Asociación');
   await expect(plans.locator('[data-subject="FIXED_ASSET_MOVEMENT"]')).toContainText('Movimiento de activo fijo');
   await expect(plans.locator('[data-subject="STOCK_ADJUSTMENT"]')).toContainText('Ajuste de inventario');
   await expect(plans.locator('[data-subject="PERIOD_REOPEN"]')).toContainText('Reapertura de un período contable cerrado');

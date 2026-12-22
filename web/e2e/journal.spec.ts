@@ -336,7 +336,8 @@ test.describe('UC-JRN-003 Get one journal entry', () => {
     await page.goto(`/contabilidad/partidas/${entry.id}?volver=${encodeURIComponent('/contabilidad/plan-de-cuentas')}`);
     await expect(page.getByTestId('back-entry')).toContainText('Regresar al comprobante');
     await page.getByTestId('back-entry').getByRole('button').click();
-    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas$/);
+    // The chart keeps its own place in its query (family, account), so the path is what the way back decides.
+    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas(\?.*)?$/);
 
     // Outside the app (another site, a protocol-relative address): ignored, the register as ever.
     for (const outside of ['https://evil.example/', '//evil.example/']) {
