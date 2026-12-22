@@ -321,7 +321,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 |---|---|
 | UC-ASO-001 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
 | UC-ASO-002 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
-| UC-ASO-003 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-003 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) Revision UX-33 (the term "asociado" in the association's texts, "Maestro de asociados"): designed 2026-12-21, not built. |
 | UC-ASO-004 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
 | UC-ASO-005 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
 | UC-ASO-006 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
@@ -385,8 +385,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-080 | Backend built (S6 stage 1, 2026-12-20); web pending |
 | UC-ASO-081 | Backend built (S6 stage 1, 2026-12-20); web pending |
 | UC-ASO-082 | Backend built (S6 stage 1, 2026-12-20); web pending |
-| UC-ASO-083 | Backend built (S6 stage 2, 2026-12-20); web pending |
-| UC-ASO-084 | Backend built (S6 stage 2, 2026-12-20); web pending |
+| UC-ASO-083 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-33 (the term "asociado" in the association's texts, "Maestro de asociados"): designed 2026-12-21, not built. |
+| UC-ASO-084 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-33 (the term "asociado" in the association's texts, "Maestro de asociados"): designed 2026-12-21, not built. |
 | UC-ASO-085 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
 | UC-ASO-086 | Backend built (S6 stage 2, 2026-12-20); web pending |
 | UC-ASO-087 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
