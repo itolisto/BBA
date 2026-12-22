@@ -2,6 +2,8 @@ package com.bbacore.inventory.inv
 
 import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
@@ -116,13 +118,7 @@ internal class TransferController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
-        val fields = JsonBody.of(body, ORIGIN, DESTINATION, PRODUCT, QUANTITY)
-        val origin = fields.uuid(ORIGIN)
-        val destination = fields.uuid(DESTINATION)
-        val product = fields.uuid(PRODUCT)
-        val quantity = fields.integer(QUANTITY, 1, MAX_QUANTITY)
-        fields.validate() // E2
-        val request = TransferRequest(checkNotNull(origin), checkNotNull(destination), checkNotNull(product), checkNotNull(quantity))
+        val request = parse(body)
         return idempotency
             .run(key, "POST", "/api/v1/stock-transfers", body, session.userId) {
                 val created = transfers.create(request, session)
@@ -135,6 +131,66 @@ internal class TransferController(
                     created,
                 )
             }.toResponseEntity()
+    }
+
+    /** UC-INV-009 E2: every fault of the body in one answer (BR-INV-043): 1 to 100 lines, a product once. */
+    private fun parse(body: JsonNode?): TransferRequest {
+        val fields = JsonBody.of(body, ORIGIN, DESTINATION, LINES)
+        val extra = mutableListOf<FieldError>()
+        val origin = fields.uuid(ORIGIN)
+        val destination = fields.uuid(DESTINATION)
+        val raw = body?.get(LINES)
+        val lines =
+            if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
+                extra += linesOutOfRange()
+                null
+            } else {
+                fields.objects(LINES, MAX_LINES, PRODUCT, QUANTITY)?.also { if (it.isEmpty()) extra += linesOutOfRange() }
+            }
+        val seen = mutableSetOf<UUID>()
+        val parsed =
+            lines?.mapIndexed { index, line ->
+                val product = line.uuid(PRODUCT)
+                val quantity = line.integer(QUANTITY, 1, MAX_QUANTITY)
+                if (product != null && !seen.add(product)) extra += FieldError("$LINES[$index].$PRODUCT", FieldErrorCode.NOT_UNIQUE)
+                if (product != null && quantity != null) TransferLineRequest(product, quantity) else null
+            }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return TransferRequest(checkNotNull(origin), checkNotNull(destination), checkNotNull(parsed).map { checkNotNull(it) })
+    }
+
+    private fun linesOutOfRange() = FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_LINES))
+
+    @RequiresPermission(InvPermissions.STOCK_TRANSFER_READ)
+    @GetMapping("/{id}")
+    @Operation(
+        operationId = "getStockTransfer",
+        summary = "UC-INV-044: Get a stock transfer with its lines",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "The transfer, its lines and its round",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = TransferDetailResponse::class))],
+            ),
+        ],
+    )
+    fun get(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<TransferDetailResponse> {
+        request.parameterMap.keys
+            .sorted()
+            .firstOrNull()
+            ?.let { throw invalid(it) }
+        val transfer = transfers.get(uuid(id), session)
+        return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(transfer.version)).body(transfer)
     }
 
     @RequiresPermission(InvPermissions.STOCK_TRANSFER_APPROVE)
@@ -182,6 +238,8 @@ internal class TransferController(
         const val ORIGIN = "originBranchId"
         const val DESTINATION = "destinationBranchId"
         const val PRODUCT = "productId"
+        const val LINES = "lines"
+        const val MAX_LINES = 100
         const val QUANTITY = "quantity"
         const val REASON = "reason"
         const val MAX_Q = 50

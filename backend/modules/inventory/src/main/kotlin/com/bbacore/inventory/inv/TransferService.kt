@@ -25,6 +25,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.sql.ResultSet
@@ -61,10 +62,8 @@ internal class TransferService(
         val requestedOn: LocalDate,
         val originId: UUID,
         val destinationId: UUID,
-        val product: TransferProduct,
-        val productActive: Boolean,
-        val productKind: ProductKind,
-        val quantity: Long,
+        val lineCount: Int,
+        val firstLine: TransferFirstLine,
         val status: TransferStatus,
         val roundId: UUID,
         val value: Long?,
@@ -73,6 +72,14 @@ internal class TransferService(
         val createdAt: Instant,
         val createdBy: UUID?,
         val updatedAt: Instant,
+    )
+
+    /** A line as the authorisation and the page read it. */
+    private class LineRow(
+        val lineNo: Int,
+        val product: TransferProduct,
+        val quantity: Long,
+        val value: Long?,
     )
 
     /** UC-INV-008. */
@@ -89,14 +96,13 @@ internal class TransferService(
             params["statuses"] = filter.statuses.map { it.name }
         }
         filter.text?.let {
+            // The number, or the code or name of any line's product (UC-INV-008, revision UX-31).
             conditions +=
-                "(" +
-                listOf(
-                    "t.number",
-                    "p.code",
-                    "p.name",
-                ).joinToString(" OR ") { c -> "${ProductService.folded(c)} LIKE :q ESCAPE '\\'" } +
-                ")"
+                "(${ProductService.folded("t.number")} LIKE :q ESCAPE '\\' OR EXISTS (SELECT 1 FROM stock_transfer_line ql " +
+                "JOIN product qp ON qp.tenant_id = ql.tenant_id AND qp.id = ql.product_id " +
+                "WHERE ql.tenant_id = t.tenant_id AND ql.transfer_id = t.id AND (" +
+                listOf("qp.code", "qp.name").joinToString(" OR ") { c -> "${ProductService.folded(c)} LIKE :q ESCAPE '\\'" } +
+                ")))"
             params["q"] = ProductService.like(ProductService.fold(it))
         }
         val where = conditions.joinToString(" AND ")
@@ -118,7 +124,7 @@ internal class TransferService(
                 .list()
         val total =
             jdbc
-                .sql("SELECT count(*) $FROM WHERE $where")
+                .sql("SELECT count(*) FROM stock_transfer t WHERE $where")
                 .params(params)
                 .query(Long::class.java)
                 .single()
@@ -128,42 +134,87 @@ internal class TransferService(
         )
     }
 
-    /** UC-INV-009. */
+    /** UC-INV-044: one transfer with its lines in line order and its round with its steps. */
+    @Transactional(readOnly = true)
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): TransferDetailResponse {
+        val row = find(id, lock = false) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        val summary = responses(listOf(row), session).single()
+        val costs = InvPermissions.STOCK_COST_READ in session.permissions
+        val round = approvals.history(Subject(SubjectType.STOCK_TRANSFER, id)).firstOrNull { it.id == row.roundId }
+        val people =
+            actors.namesOf(
+                round
+                    ?.steps
+                    ?.map { it.actorId }
+                    ?.toSet()
+                    .orEmpty(),
+            )
+        val steps =
+            round?.steps?.map { TransferStep(it.kind.name, PersonRef(it.actorId, people[it.actorId]), it.occurredAt, it.reason) }
+        return TransferDetailResponse(
+            id = row.id,
+            number = row.number,
+            requestedOn = row.requestedOn,
+            origin = summary.origin,
+            destination = summary.destination,
+            lineCount = row.lineCount,
+            lines = lines(id).map { TransferLineResponse(it.lineNo, it.product, it.quantity, if (costs) it.value else null) },
+            status = row.status,
+            value = summary.value,
+            completedOn = row.completedOn,
+            requestedBy = summary.requestedBy,
+            decidedBy = summary.decidedBy,
+            decidedAt = summary.decidedAt,
+            rejectionReason = summary.rejectionReason,
+            round = summary.round.copy(steps = steps),
+            version = row.version,
+            createdAt = row.createdAt,
+            updatedAt = row.updatedAt,
+        )
+    }
+
+    /** UC-INV-009: the whole request is checked, line by line in line order, before anything is saved or numbered (BR-INV-043). */
     @Transactional
     fun create(
         request: TransferRequest,
         session: CurrentSession,
     ): TransferResponse {
         val tenant = TenantContext.require()
-        val product =
-            jdbc
-                .sql("SELECT id, code, kind, active FROM product WHERE tenant_id = :tenant AND id = :id FOR SHARE")
-                .param("tenant", tenant)
-                .param("id", request.productId)
-                .query { rs, _ -> Triple(rs.getString("code"), ProductKind.valueOf(rs.getString("kind")), rs.getBoolean("active")) }
-                .optional()
-                .orElse(null)
+        // Shared, in product-id order (the one order of every writer).
+        val products = products(request.lines.map { it.productId }, "FOR SHARE")
         val branches =
             dimensions.find(DimensionKind.BRANCH, listOf(request.originBranchId, request.destinationBranchId), forShare = true)
         val errors =
-            listOfNotNull(
+            request.lines.mapIndexedNotNull { index, line ->
+                val product = products[line.productId]
+                val field = "$LINES[$index].$PRODUCT_ID"
                 when {
-                    product == null -> FieldError(PRODUCT_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
-                    product.second != ProductKind.PRODUCTO -> FieldError(PRODUCT_ID, FieldErrorCode.REFERENCE_NOT_ALLOWED) // BR-INV-003
-                    !product.third -> FieldError(PRODUCT_ID, FieldErrorCode.REFERENCE_INACTIVE) // BR-INV-010
+                    product == null -> FieldError(field, FieldErrorCode.REFERENCE_NOT_FOUND)
+                    product.kind != ProductKind.PRODUCTO -> FieldError(field, FieldErrorCode.REFERENCE_NOT_ALLOWED) // BR-INV-003
+                    !product.active -> FieldError(field, FieldErrorCode.REFERENCE_INACTIVE) // BR-INV-010
                     else -> null
-                },
-                branchError(ORIGIN_BRANCH_ID, branches[request.originBranchId]?.active),
-                if (request.originBranchId == request.destinationBranchId) {
-                    FieldError(DESTINATION_BRANCH_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
-                } else {
-                    branchError(DESTINATION_BRANCH_ID, branches[request.destinationBranchId]?.active)
-                },
-            )
+                }
+            } +
+                listOfNotNull(
+                    branchError(ORIGIN_BRANCH_ID, branches[request.originBranchId]?.active),
+                    if (request.originBranchId == request.destinationBranchId) {
+                        FieldError(DESTINATION_BRANCH_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
+                    } else {
+                        branchError(DESTINATION_BRANCH_ID, branches[request.destinationBranchId]?.active)
+                    },
+                )
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         val origin = checkNotNull(branches[request.originBranchId])
-        val available = available(request.productId, request.originBranchId)
-        if (available < request.quantity) throw insufficient(checkNotNull(product).first, origin.code, available, request.quantity)
+        val balances = balances(request.lines.map { it.productId }, request.originBranchId)
+        request.lines.forEach { line ->
+            val available = balances[line.productId] ?: 0L
+            if (available < line.quantity) {
+                throw insufficient(checkNotNull(products[line.productId]).code, origin.code, available, line.quantity)
+            }
+        }
 
         val now = clock.instant()
         val today = LocalDate.now(clock.withZone(GUATEMALA))
@@ -172,21 +223,32 @@ internal class TransferService(
         val number = numbers.next(SERIES, today.year)
         jdbc
             .sql(
-                "INSERT INTO stock_transfer (id, tenant_id, number, requested_on, origin_branch_id, destination_branch_id, product_id, " +
-                    "quantity, status, current_round_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, " +
-                    ":today, :origin, :destination, :product, :quantity, 'PENDIENTE', :round, :now, :user, :now, :user)",
+                "INSERT INTO stock_transfer (id, tenant_id, number, requested_on, origin_branch_id, destination_branch_id, line_count, " +
+                    "status, current_round_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, " +
+                    ":today, :origin, :destination, :lineCount, 'PENDIENTE', :round, :now, :user, :now, :user)",
             ).param("id", id)
             .param("tenant", tenant)
             .param("number", number)
             .param("today", today)
             .param("origin", request.originBranchId)
             .param("destination", request.destinationBranchId)
-            .param("product", request.productId)
-            .param("quantity", request.quantity)
+            .param("lineCount", request.lines.size)
             .param("round", round.id)
             .param("now", now.toSqlTimestamp())
             .param("user", session.userId)
             .update()
+        request.lines.forEachIndexed { index, line ->
+            jdbc
+                .sql(
+                    "INSERT INTO stock_transfer_line (tenant_id, transfer_id, line_no, product_id, quantity) " +
+                        "VALUES (:tenant, :transfer, :lineNo, :product, :quantity)",
+                ).param("tenant", tenant)
+                .param("transfer", id)
+                .param("lineNo", index + 1)
+                .param("product", line.productId)
+                .param("quantity", line.quantity)
+                .update()
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -196,17 +258,23 @@ internal class TransferService(
                 after =
                     mapOf(
                         "number" to number,
-                        "product" to product?.first,
                         "origin" to origin.code,
                         "destination" to branches[request.destinationBranchId]?.code,
-                        "quantity" to request.quantity,
+                        "lines" to
+                            request.lines.map {
+                                mapOf("product" to checkNotNull(products[it.productId]).code, "quantity" to it.quantity)
+                            },
                     ),
             ),
         )
         return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
-    /** UC-INV-010: the stock moves out of the origin and into the destination, in this transaction. */
+    /**
+     * UC-INV-010: every line moves out of the origin and into the destination, in this transaction, or none does (BR-INV-043). The
+     * transfer is locked first, then its round (the engine's step), then the products `FOR NO KEY UPDATE` in id order, then the
+     * movements in line order.
+     */
     @Transactional
     fun approve(
         id: UUID,
@@ -216,56 +284,75 @@ internal class TransferService(
         val row = locked(id, expectedVersion)
         approvals.approve(row.roundId, session.userId) // E3: APR_SEGREGATION_OF_DUTIES
         val tenant = TenantContext.require()
-        // The lock order of every stock writer (V20261121120100__inv_stock.sql): the product row first.
+        val lines = lines(id)
+        // The lock order of every stock writer (V20261121120100__inv_stock.sql): the product rows first, in id order.
         jdbc
-            .sql("SELECT id FROM product WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE")
+            .sql("SELECT id FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
             .param("tenant", tenant)
-            .param("id", row.product.id)
+            .param("ids", SqlArrayValue("uuid", *lines.map { it.product.id }.distinct().toTypedArray()))
             .query(UUID::class.java)
-            .single()
-        val available = available(row.product.id, row.originId)
-        if (available < row.quantity) {
-            val origin = dimensions.find(DimensionKind.BRANCH, listOf(row.originId))[row.originId]
-            throw insufficient(row.product.code, origin?.code, available, row.quantity) // E4
+            .list()
+        val balances = balances(lines.map { it.product.id }, row.originId)
+        lines.forEach { line ->
+            val available = balances[line.product.id] ?: 0L
+            if (available < line.quantity) {
+                val origin = dimensions.find(DimensionKind.BRANCH, listOf(row.originId))[row.originId]
+                throw insufficient(line.product.code, origin?.code, available, line.quantity) // E4: the first short line
+            }
         }
         val today = LocalDate.now(clock.withZone(GUATEMALA))
         val now = clock.instant()
-        val value =
+        var total = 0L
+        val values = mutableMapOf<Int, Long>()
+        lines.forEach { line ->
+            val value =
+                jdbc
+                    .sql(
+                        "INSERT INTO stock_movement (id, tenant_id, product_id, branch_id, movement_date, kind, quantity_out, " +
+                            "document_type, document_id, document_number, created_at, created_by) VALUES (:id, :tenant, :product, " +
+                            ":branch, :today, 'TRASPASO_SALIDA', :quantity, 'STOCK_TRANSFER', :transfer, :number, :now, :user) " +
+                            "RETURNING value_out",
+                    ).param("id", UuidV7.generate(now))
+                    .param("tenant", tenant)
+                    .param("product", line.product.id)
+                    .param("branch", row.originId)
+                    .param("today", today)
+                    .param("quantity", line.quantity)
+                    .param("transfer", row.id)
+                    .param("number", row.number)
+                    .param("now", now.toSqlTimestamp())
+                    .param("user", session.userId)
+                    .query(Long::class.java)
+                    .single()
             jdbc
                 .sql(
-                    "INSERT INTO stock_movement (id, tenant_id, product_id, branch_id, movement_date, kind, quantity_out, document_type, " +
-                        "document_id, document_number, created_at, created_by) VALUES (:id, :tenant, :product, :branch, :today, " +
-                        "'TRASPASO_SALIDA', :quantity, 'STOCK_TRANSFER', :transfer, :number, :now, :user) RETURNING value_out",
+                    "INSERT INTO stock_movement (id, tenant_id, product_id, branch_id, movement_date, kind, quantity_in, value_in, " +
+                        "document_type, document_id, document_number, created_at, created_by) VALUES (:id, :tenant, :product, " +
+                        ":branch, :today, 'TRASPASO_ENTRADA', :quantity, :value, 'STOCK_TRANSFER', :transfer, :number, :now, :user)",
                 ).param("id", UuidV7.generate(now))
                 .param("tenant", tenant)
-                .param("product", row.product.id)
-                .param("branch", row.originId)
+                .param("product", line.product.id)
+                .param("branch", row.destinationId)
                 .param("today", today)
-                .param("quantity", row.quantity)
+                .param("quantity", line.quantity)
+                .param("value", value)
                 .param("transfer", row.id)
                 .param("number", row.number)
                 .param("now", now.toSqlTimestamp())
                 .param("user", session.userId)
-                .query(Long::class.java)
-                .single()
-        jdbc
-            .sql(
-                "INSERT INTO stock_movement (id, tenant_id, product_id, branch_id, movement_date, kind, quantity_in, value_in, " +
-                    "document_type, document_id, document_number, created_at, created_by) VALUES (:id, :tenant, :product, :branch, " +
-                    ":today, 'TRASPASO_ENTRADA', :quantity, :value, 'STOCK_TRANSFER', :transfer, :number, :now, :user)",
-            ).param("id", UuidV7.generate(now))
-            .param("tenant", tenant)
-            .param("product", row.product.id)
-            .param("branch", row.destinationId)
-            .param("today", today)
-            .param("quantity", row.quantity)
-            .param("value", value)
-            .param("transfer", row.id)
-            .param("number", row.number)
-            .param("now", now.toSqlTimestamp())
-            .param("user", session.userId)
-            .update()
-        write(row, "status = 'COMPLETADO', value = :value, completed_on = :today", mapOf("value" to value, "today" to today), session)
+                .update()
+            jdbc
+                .sql(
+                    "UPDATE stock_transfer_line SET value = :value WHERE tenant_id = :tenant AND transfer_id = :transfer AND line_no = :lineNo",
+                ).param("value", value)
+                .param("tenant", tenant)
+                .param("transfer", row.id)
+                .param("lineNo", line.lineNo)
+                .update()
+            values[line.lineNo] = value
+            total += value
+        }
+        write(row, "status = 'COMPLETADO', value = :value, completed_on = :today", mapOf("value" to total, "today" to today), session)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -273,14 +360,20 @@ internal class TransferService(
                 entityType = ENTITY,
                 entityId = id,
                 before = mapOf("number" to row.number, "status" to row.status.name),
-                after = mapOf("number" to row.number, "status" to TransferStatus.COMPLETADO.name, "value" to value),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to TransferStatus.COMPLETADO.name,
+                        "value" to total,
+                        "lines" to lines.map { auditLine(it, values[it.lineNo]) },
+                    ),
                 severity = AuditSeverity.WARNING,
             ),
         )
         return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
 
-    /** UC-INV-011. */
+    /** UC-INV-011: the rejection decides the whole transfer. */
     @Transactional
     fun reject(
         id: UUID,
@@ -298,12 +391,24 @@ internal class TransferService(
                 entityType = ENTITY,
                 entityId = id,
                 before = mapOf("number" to row.number, "status" to row.status.name),
-                after = mapOf("number" to row.number, "status" to TransferStatus.RECHAZADO.name, "reason" to reason),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to TransferStatus.RECHAZADO.name,
+                        "reason" to reason,
+                        "lines" to lines(id).map { auditLine(it, null) },
+                    ),
                 severity = AuditSeverity.WARNING,
             ),
         )
         return responses(listOf(checkNotNull(find(id, lock = false))), session).single()
     }
+
+    private fun auditLine(
+        line: LineRow,
+        value: Long?,
+    ): Map<String, Any?> =
+        mapOf("product" to line.product.code, "quantity" to line.quantity) + if (value != null) mapOf("value" to value) else emptyMap()
 
     private fun locked(
         id: UUID,
@@ -341,18 +446,64 @@ internal class TransferService(
         check(updated == 1) { "the transfer was locked, so the conditional update must find it" }
     }
 
-    private fun available(
-        productId: UUID,
-        branchId: UUID,
-    ): Long =
+    /** The stock at [branch] of each of [ids] that has a record there. */
+    private fun balances(
+        ids: Collection<UUID>,
+        branch: UUID,
+    ): Map<UUID, Long> =
         jdbc
-            .sql("SELECT quantity FROM stock_balance WHERE tenant_id = :tenant AND product_id = :product AND branch_id = :branch")
+            .sql(
+                "SELECT product_id, quantity FROM stock_balance WHERE tenant_id = :tenant AND branch_id = :branch " +
+                    "AND product_id = ANY(:ids) ORDER BY product_id",
+            ).param("tenant", TenantContext.require())
+            .param("branch", branch)
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query { rs, _ -> rs.getObject("product_id", UUID::class.java) to rs.getLong("quantity") }
+            .list()
+            .toMap()
+
+    private class LockedProduct(
+        val id: UUID,
+        val code: String,
+        val kind: ProductKind,
+        val active: Boolean,
+    )
+
+    /** The products among [ids], read under [lock] in id order. */
+    private fun products(
+        ids: Collection<UUID>,
+        lock: String,
+    ): Map<UUID, LockedProduct> =
+        jdbc
+            .sql("SELECT id, code, kind, active FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id $lock")
             .param("tenant", TenantContext.require())
-            .param("product", productId)
-            .param("branch", branchId)
-            .query(Long::class.java)
-            .optional()
-            .orElse(0L)
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query { rs, _ ->
+                LockedProduct(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getString("code"),
+                    ProductKind.valueOf(rs.getString("kind")),
+                    rs.getBoolean("active"),
+                )
+            }.list()
+            .associateBy { it.id }
+
+    private fun lines(id: UUID): List<LineRow> =
+        jdbc
+            .sql(
+                "SELECT l.line_no, l.quantity, l.value, p.id, p.code, p.name, p.unit FROM stock_transfer_line l " +
+                    "JOIN product p ON p.tenant_id = l.tenant_id AND p.id = l.product_id " +
+                    "WHERE l.tenant_id = :tenant AND l.transfer_id = :id ORDER BY l.line_no",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                LineRow(
+                    rs.getInt("line_no"),
+                    TransferProduct(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getString("name"), rs.getString("unit")),
+                    rs.getLong("quantity"),
+                    rs.getObject("value", java.lang.Long::class.java)?.toLong(),
+                )
+            }.list()
 
     private fun branchError(
         field: String,
@@ -393,16 +544,17 @@ internal class TransferService(
             requestedOn = rs.getObject("requested_on", LocalDate::class.java),
             originId = rs.getObject("origin_branch_id", UUID::class.java),
             destinationId = rs.getObject("destination_branch_id", UUID::class.java),
-            product =
-                TransferProduct(
-                    rs.getObject("product_id", UUID::class.java),
-                    rs.getString("product_code"),
-                    rs.getString("product_name"),
-                    rs.getString("product_unit"),
+            lineCount = rs.getInt("line_count"),
+            firstLine =
+                TransferFirstLine(
+                    TransferProduct(
+                        rs.getObject("product_id", UUID::class.java),
+                        rs.getString("product_code"),
+                        rs.getString("product_name"),
+                        rs.getString("product_unit"),
+                    ),
+                    rs.getLong("first_quantity"),
                 ),
-            productActive = rs.getBoolean("product_active"),
-            productKind = ProductKind.valueOf(rs.getString("product_kind")),
-            quantity = rs.getLong("quantity"),
             status = TransferStatus.valueOf(rs.getString("status")),
             roundId = rs.getObject("current_round_id", UUID::class.java),
             value = rs.getObject("value", java.lang.Long::class.java)?.toLong(),
@@ -431,8 +583,8 @@ internal class TransferService(
                 requestedOn = row.requestedOn,
                 origin = checkNotNull(branches[row.originId]).ref(),
                 destination = checkNotNull(branches[row.destinationId]).ref(),
-                product = row.product,
-                quantity = row.quantity,
+                lineCount = row.lineCount,
+                firstLine = row.firstLine,
                 status = row.status,
                 value = if (costs) row.value else null,
                 completedOn = row.completedOn,
@@ -440,6 +592,7 @@ internal class TransferService(
                 decidedBy = round.closedBy?.let { PersonRef(it, people[it]) },
                 decidedAt = round.closedAt,
                 rejectionReason = round.reason,
+                round = TransferRound(round.number, round.status.name, round.submittedBy, null),
                 version = row.version,
                 createdAt = row.createdAt,
                 updatedAt = row.updatedAt,
@@ -453,13 +606,18 @@ internal class TransferService(
         const val ORIGIN_BRANCH_ID = "originBranchId"
         const val DESTINATION_BRANCH_ID = "destinationBranchId"
         const val PRODUCT_ID = "productId"
+        const val LINES = "lines"
         private val GUATEMALA: ZoneId = ZoneId.of("America/Guatemala")
 
         private const val COLUMNS =
-            "t.id, t.number, t.requested_on, t.origin_branch_id, t.destination_branch_id, t.product_id, t.quantity, t.status, " +
+            "t.id, t.number, t.requested_on, t.origin_branch_id, t.destination_branch_id, t.line_count, t.status, " +
                 "t.current_round_id, t.value, t.completed_on, t.version, t.created_at, t.created_by, t.updated_at, " +
-                "p.code AS product_code, p.name AS product_name, p.unit AS product_unit, p.active AS product_active, p.kind AS product_kind"
+                "l1.product_id, l1.quantity AS first_quantity, " +
+                "p.code AS product_code, p.name AS product_name, p.unit AS product_unit"
 
-        private const val FROM = "FROM stock_transfer t JOIN product p ON p.tenant_id = t.tenant_id AND p.id = t.product_id"
+        /** A transfer with its first line (UC-INV-008's `firstLine`: the primary key `(tenant_id, transfer_id, line_no)`). */
+        private const val FROM =
+            "FROM stock_transfer t JOIN stock_transfer_line l1 ON l1.tenant_id = t.tenant_id AND l1.transfer_id = t.id " +
+                "AND l1.line_no = 1 JOIN product p ON p.tenant_id = l1.tenant_id AND p.id = l1.product_id"
     }
 }

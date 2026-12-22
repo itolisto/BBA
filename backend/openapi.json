@@ -45422,6 +45422,140 @@
         },
         "type" : "object"
       },
+      "TransferDetailResponse" : {
+        "description" : "A stock transfer with its lines and its round (UC-INV-044)",
+        "properties" : {
+          "completedOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "destination" : {
+            "$ref" : "#/components/schemas/BranchRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TransferLineResponse"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "$ref" : "#/components/schemas/BranchRef"
+          },
+          "rejectionReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "requestedBy" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "requestedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "round" : {
+            "$ref" : "#/components/schemas/TransferRound"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "COMPLETADO", "RECHAZADO" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "value" : {
+            "description" : "Cents moved, once completed; null before or without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "destination", "id", "lineCount", "lines", "number", "origin", "requestedBy", "requestedOn", "round", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "TransferFirstLine" : {
+        "description" : "The first line of a transfer, as the list shows it (UC-INV-008, revision UX-31)",
+        "properties" : {
+          "product" : {
+            "$ref" : "#/components/schemas/TransferProduct"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "product", "quantity" ],
+        "type" : "object"
+      },
+      "TransferLineRequest" : {
+        "description" : "One line of the body of UC-INV-009",
+        "properties" : {
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "Thousandths, at least 1",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "productId", "quantity" ],
+        "type" : "object"
+      },
+      "TransferLineResponse" : {
+        "description" : "One line of a transfer (UC-INV-044)",
+        "properties" : {
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/TransferProduct"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "value" : {
+            "description" : "Cents moved, once completed; null before or without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "lineNo", "product", "quantity" ],
+        "type" : "object"
+      },
       "TransferProduct" : {
         "description" : "A product as a transfer names it",
         "properties" : {
@@ -45460,21 +45594,19 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "lines" : {
+            "description" : "1 to 100 lines, a product once",
+            "items" : {
+              "$ref" : "#/components/schemas/TransferLineRequest"
+            },
+            "type" : "array"
+          },
           "originBranchId" : {
             "format" : "uuid",
             "type" : "string"
-          },
-          "productId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "quantity" : {
-            "description" : "Thousandths, at least 1",
-            "format" : "int64",
-            "type" : "integer"
           }
         },
-        "required" : [ "destinationBranchId", "originBranchId", "productId", "quantity" ],
+        "required" : [ "destinationBranchId", "lines", "originBranchId" ],
         "type" : "object"
       },
       "TransferResponse" : {
@@ -45502,23 +45634,23 @@
           "destination" : {
             "$ref" : "#/components/schemas/BranchRef"
           },
+          "firstLine" : {
+            "$ref" : "#/components/schemas/TransferFirstLine"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "lineCount" : {
+            "description" : "How many lines it has, 1 to 100 (BR-INV-043)",
+            "format" : "int32",
+            "type" : "integer"
           },
           "number" : {
             "type" : "string"
           },
           "origin" : {
             "$ref" : "#/components/schemas/BranchRef"
-          },
-          "product" : {
-            "$ref" : "#/components/schemas/TransferProduct"
-          },
-          "quantity" : {
-            "description" : "Thousandths",
-            "format" : "int64",
-            "type" : "integer"
           },
           "rejectionReason" : {
             "type" : [ "string", "null" ]
@@ -45529,6 +45661,9 @@
           "requestedOn" : {
             "format" : "date",
             "type" : "string"
+          },
+          "round" : {
+            "$ref" : "#/components/schemas/TransferRound"
           },
           "status" : {
             "enum" : [ "PENDIENTE", "COMPLETADO", "RECHAZADO" ],
@@ -45548,7 +45683,51 @@
             "type" : "integer"
           }
         },
-        "required" : [ "createdAt", "destination", "id", "number", "origin", "product", "quantity", "requestedBy", "requestedOn", "status", "updatedAt", "version" ],
+        "required" : [ "createdAt", "destination", "firstLine", "id", "lineCount", "number", "origin", "requestedBy", "requestedOn", "round", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "TransferRound" : {
+        "description" : "A transfer's approval round; `steps` only where the transfer's page asks for it (UC-INV-044)",
+        "properties" : {
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TransferStep"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "submittedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "number", "status" ],
+        "type" : "object"
+      },
+      "TransferStep" : {
+        "description" : "One step of a transfer's round (UC-INV-044)",
+        "properties" : {
+          "actor" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "actor", "at", "kind" ],
         "type" : "object"
       },
       "TrayBankAccount" : {
@@ -74296,6 +74475,42 @@
           }
         },
         "summary" : "UC-INV-009: Request a stock transfer",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/stock-transfers/{id}" : {
+      "get" : {
+        "operationId" : "getStockTransfer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferDetailResponse"
+                }
+              }
+            },
+            "description" : "The transfer, its lines and its round",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-INV-044: Get a stock transfer with its lines",
         "tags" : [ "INV" ]
       }
     },

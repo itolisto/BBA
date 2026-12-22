@@ -282,6 +282,28 @@ internal data class TransferProduct(
     val unit: String,
 )
 
+@Schema(description = "The first line of a transfer, as the list shows it (UC-INV-008, revision UX-31)")
+internal data class TransferFirstLine(
+    val product: TransferProduct,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+)
+
+@Schema(description = "A transfer's approval round; `steps` only where the transfer's page asks for it (UC-INV-044)")
+internal data class TransferRound(
+    val number: Int,
+    val status: String,
+    val submittedBy: UUID?,
+    val steps: List<TransferStep>?,
+)
+
+@Schema(description = "One step of a transfer's round (UC-INV-044)")
+internal data class TransferStep(
+    val kind: String,
+    val actor: PersonRef,
+    val at: Instant,
+    val reason: String?,
+)
+
 @Schema(description = "A stock transfer (UC-INV-008..011)")
 internal data class TransferResponse(
     val id: UUID,
@@ -289,8 +311,8 @@ internal data class TransferResponse(
     val requestedOn: LocalDate,
     val origin: BranchRef,
     val destination: BranchRef,
-    val product: TransferProduct,
-    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "How many lines it has, 1 to 100 (BR-INV-043)") val lineCount: Int,
+    val firstLine: TransferFirstLine,
     val status: TransferStatus,
     @field:Schema(description = "Cents moved, once completed; null before or without `stock_cost.read`") val value: Long?,
     val completedOn: LocalDate?,
@@ -298,17 +320,53 @@ internal data class TransferResponse(
     @field:Schema(description = "Who authorised or rejected it") val decidedBy: PersonRef?,
     val decidedAt: Instant?,
     val rejectionReason: String?,
+    val round: TransferRound,
     val version: Long,
     val createdAt: Instant,
     val updatedAt: Instant,
+)
+
+@Schema(description = "One line of a transfer (UC-INV-044)")
+internal data class TransferLineResponse(
+    val lineNo: Int,
+    val product: TransferProduct,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "Cents moved, once completed; null before or without `stock_cost.read`") val value: Long?,
+)
+
+@Schema(description = "A stock transfer with its lines and its round (UC-INV-044)")
+internal data class TransferDetailResponse(
+    val id: UUID,
+    val number: String,
+    val requestedOn: LocalDate,
+    val origin: BranchRef,
+    val destination: BranchRef,
+    val lineCount: Int,
+    val lines: List<TransferLineResponse>,
+    val status: TransferStatus,
+    @field:Schema(description = "Cents moved, once completed; null before or without `stock_cost.read`") val value: Long?,
+    val completedOn: LocalDate?,
+    val requestedBy: PersonRef,
+    @field:Schema(description = "Who authorised or rejected it") val decidedBy: PersonRef?,
+    val decidedAt: Instant?,
+    val rejectionReason: String?,
+    val round: TransferRound,
+    val version: Long,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+
+@Schema(description = "One line of the body of UC-INV-009")
+internal data class TransferLineRequest(
+    val productId: UUID,
+    @field:Schema(description = "Thousandths, at least 1") val quantity: Long,
 )
 
 @Schema(description = "The body of UC-INV-009")
 internal data class TransferRequest(
     val originBranchId: UUID,
     val destinationBranchId: UUID,
-    val productId: UUID,
-    @field:Schema(description = "Thousandths, at least 1") val quantity: Long,
+    @field:Schema(description = "1 to 100 lines, a product once") val lines: List<TransferLineRequest>,
 )
 
 @Schema(description = "The body of UC-INV-011")

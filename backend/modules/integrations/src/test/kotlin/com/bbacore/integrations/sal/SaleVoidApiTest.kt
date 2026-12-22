@@ -247,7 +247,7 @@ class SaleVoidApiTest : SaleTestBase() {
             requester
                 .post(
                     "/api/v1/stock-transfers",
-                    """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","productId":"${c.goods}","quantity":20000}""",
+                    """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","lines":[{"productId":"${c.goods}","quantity":20000}]}""",
                     key(),
                 ).andExpect(status().isCreated)
                 .read<String>("$.id")
