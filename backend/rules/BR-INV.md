@@ -48,8 +48,8 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | A stock transfer needs different origin and destination, starts PENDIENTE, and is authorised by a person other than its requester (BR-APR-002); on authorisation it moves the stock out of the origin and into the destination at the origin's average cost, in one transaction, becoming COMPLETADO. |
 | Source | Prototype `transferAdd` L2700, `transferApprove` L2701 (single definitions); number TRA-000001. Authorisation by another person decided by the user 2026-11-21 (c-08 a), through the approval engine (ADR-0017) |
 | Status | Confirmed (user, 2026-11-21: c-08 a) |
-| Enforced by | UC-INV-009 (E2, E3, E4: the request), UC-INV-010 (the authorisation moves the stock, E2: a transfer decided stays decided), UC-INV-011 (the rejection, E4), UC-INV-008 (the list); database: the guard trigger on `stock_transfer` |
-| Related / Conflicts | BR-APR-001 (TRANSFER becomes an approvable object), BR-APR-002 (the prototype let the requester authorise: not ported). The prototype's non-atomic move (a failed inflow left the outflow) is not ported; UC-APR-001 shows it, read only, on the screen of the approval plans (slice 23a, 2026-12-07) |
+| Enforced by | UC-INV-009 (E2, E3, E4: the request), UC-INV-010 (the authorisation moves the stock, E2: a transfer decided stays decided), UC-INV-011 (the rejection, E4), UC-INV-008 (the list); database: the guard trigger on `stock_transfer`; UC-INV-044 (the transfer's page, designed 2026-12-21, UX-31) |
+| Related / Conflicts | BR-INV-043 (UX-31, 2026-12-21: a transfer has one or more lines; this statement stands as written), BR-APR-001 (TRANSFER becomes an approvable object), BR-APR-002 (the prototype let the requester authorise: not ported). The prototype's non-atomic move (a failed inflow left the outflow) is not ported; UC-APR-001 shows it, read only, on the screen of the approval plans (slice 23a, 2026-12-07) |
 | Last reviewed | 2026-11-21 |
 
 ### BR-INV-006: Volume price tiers
@@ -352,3 +352,14 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Enforced by | UC-INV-007 (revision UX-30: the comparison, A3) |
 | Related / Conflicts | BR-AST-012 (the same comparison for the asset book), BR-INV-015 (each product's inventory account is fixed at its first movement), BR-INV-011 (a purchase counts at its stock date, the recording's, while its entry carries the invoice's date: a legitimate difference at a month's end), BR-INV-008, BR-INV-009. A manual entry on an inventory account, or an opening balance posted outside an opening load (BR-INV-021), also shows as a difference: that is the report's purpose. No conflict found (registry searched 2026-12-21). |
 | Last reviewed | 2026-12-21 |
+
+### BR-INV-043: A stock transfer has one or more lines
+| Field | Value |
+|---|---|
+| Statement | A stock transfer moves 1 to 100 lines from one origin branch to one destination branch, each line a product (an active `PRODUCTO`, BR-INV-003, BR-INV-010) once in the transfer and a quantity above 0. The request checks every line's stock at the origin and refuses the whole request if one is short; the authorisation checks them again and moves every line or none (BR-INV-002, BR-INV-005), each line at the origin's average cost of its product (BR-INV-001); the transfer's value is the sum of its lines' values. One authorisation or rejection decides the whole transfer. A transfer already recorded is a transfer of one line. |
+| Source | The user, 2026-12-21, UX audit decision UX-31 ("several lines"; the review's INVENTORY-14: a transfer took one product per request while an adjustment takes many). The limit of 100 lines (an adjustment's, BR-INV-030) and the all-or-nothing check are provisional (Claude's recommendation, user pre-authorised 2026-12-21). |
+| Status | Draft |
+| Enforced by | UC-INV-009 (revision UX-31: E2, E3, E4), UC-INV-010 (revision UX-31: E4, the lines moved together), UC-INV-044 (the transfer's lines), UC-INV-008 (the list shows the line count); UC-INV-011 (revision UX-31: the rejection decides the whole transfer) |
+| Related / Conflicts | **Refines BR-INV-005 (Confirmed, c-08 a), whose statement is not edited:** it says a transfer "moves the stock" and does not name one product, so several lines fit under it; only the prototype's parity row ("One product per transfer: same") becomes deliberate. BR-INV-002, BR-INV-001, BR-INV-003, BR-INV-010, BR-INV-030 (the adjustment's lines), BR-APR-002. No conflict found (registry searched 2026-12-21). |
+| Last reviewed | 2026-12-21 |
+
