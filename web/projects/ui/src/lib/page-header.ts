@@ -124,6 +124,13 @@ import { TranslatePipe } from '@ngx-translate/core';
       --mat-button-text-label-text-color: inherit;
       --mat-button-text-state-layer-color: inherit;
     }
+    // The back link of a framed header sits on the page, not on the band: the navy rule's white text is undone (it was 1.1:1 on the pale page).
+    @media screen {
+      :host(.framed) .back,
+      :host(.framed) .back:visited {
+        color: var(--accent-text);
+      }
+    }
     // A framed header with nothing left to show ("Inicio ejecutivo": a title only) takes no room.
     :host(.framed):not(:has(.heading > *, .actions > :not(:empty))) {
       display: none;

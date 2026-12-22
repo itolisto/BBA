@@ -6,7 +6,15 @@ import { menuIds } from './support/menu';
 /** Pins the answer of "Por atender" (`page.route`): the lines (kind, count) the person has, to reach a landing the seeds do not fix. */
 async function pinPending(page: Page, lines: readonly { kind: string; count: number }[]): Promise<void> {
   await page.route('**/api/v1/reports/pending', (route) =>
-    route.fulfill({ json: { lines: lines.map((line) => ({ ...line, waiting: null, since: null, batches: null })) } })
+    route.fulfill({
+      json: {
+        // `total` is the API's: the warnings (DTE_ALERTS, LOW_STOCK, SALE_FEL_REJECTED) are left out of it (UX-53).
+        total: lines
+          .filter((line) => !['DTE_ALERTS', 'LOW_STOCK', 'SALE_FEL_REJECTED'].includes(line.kind))
+          .reduce((sum, line) => sum + line.count, 0),
+        lines: lines.map((line) => ({ ...line, waiting: null, since: null, batches: null }))
+      }
+    })
   );
 }
 

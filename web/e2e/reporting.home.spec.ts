@@ -126,7 +126,7 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
       entries.push(await postIncome(accountant, `e2e inicio ${Date.now()}`, [{ branchId: null, cents: 75_000 }]));
       // The landing is "Por atender" when something waits for the person and the splash otherwise (UX-4); the work waiting depends on
       // what the other specs left, so the answer is pinned to nothing (`page.route`) to reach the splash.
-      await page.route('**/api/v1/reports/pending', (route) => route.fulfill({ json: { lines: [] } }));
+      await page.route('**/api/v1/reports/pending', (route) => route.fulfill({ json: { total: 0, lines: [] } }));
       await page.goto('/ingresar');
       await fillSignIn(page, USERS.admin);
       // "Inicio ejecutivo" is opened from the menu (UC-REP-003 step 1).

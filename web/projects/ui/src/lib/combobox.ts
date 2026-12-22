@@ -101,8 +101,7 @@ export function enterChoiceOf(options: readonly ComboOption[], typed: string): E
         [formControl]="text"
         [errorStateMatcher]="matcher"
         [matAutocomplete]="panel"
-        [matAutocompleteDisabled]="!openOnFocus() && !armed()"
-        (keydown)="arm($event)"
+        (focus)="focused()"
         (input)="typed()"
         (keydown.enter)="onEnterKey($event)"
         (blur)="left()"
@@ -157,12 +156,11 @@ export class ComboboxComponent implements DoCheck {
   readonly infoTip = input<string | null>(null);
   /**
    * The list opens when the box takes the focus (the default, as Material's autocomplete does). A box that is focused as its dialog
-   * opens, and whose list would hide the fields below, sets it false: the list then opens only once the person types or presses a
-   * key (PAY-12).
+   * opens, and whose list would hide the fields below, sets it false: the list then opens once the person types, clicks or presses
+   * an arrow (PAY-12). The trigger stays enabled (a disabled one drops its `combobox` role), the list Material opened on the focus
+   * is closed again.
    */
   readonly openOnFocus = input(true);
-  /** [openOnFocus] is off and a key was pressed in the box: from here the list may open. */
-  protected readonly armed = signal(false);
   /** The parent filters: the list is shown as given and `searchChange` reports what was typed. */
   readonly serverFilter = input(false);
   readonly searchChange = output<string>();
@@ -251,12 +249,6 @@ export class ComboboxComponent implements DoCheck {
   /** Typing again after a choice drops the choice: the model is null until another one is picked. */
   protected typed(): void {
     this.query.set(this.text.value);
-    // With [openOnFocus] off, the first text typed opens the list itself: the trigger's own input handler ran while it was still off.
-    if (!this.openOnFocus() && this.text.value !== '') {
-      this.armed.set(true);
-      const trigger = this.trigger();
-      if (trigger && !trigger.panelOpen) trigger.openPanel();
-    }
     this.searchChange.emit(this.text.value);
     if (this.chosen !== null) {
       this.chosen = null;
@@ -265,14 +257,15 @@ export class ComboboxComponent implements DoCheck {
     this.control().markAsDirty();
   }
 
-  /** A key other than Tab, Escape or Shift lets a box with [openOnFocus] off open its list (the next input event opens it). */
-  protected arm(event: KeyboardEvent): void {
-    if (event.key === 'Tab' || event.key === 'Escape' || event.key === 'Shift') return;
-    this.armed.set(true);
+  /** With [openOnFocus] off, the list Material opens as the box takes the focus is closed again (after its own handler ran). */
+  protected focused(): void {
+    if (this.openOnFocus()) return;
+    setTimeout(() => {
+      if (this.text.value === '') this.trigger()?.closePanel();
+    });
   }
 
   protected left(): void {
-    this.armed.set(false);
     this.control().markAsTouched();
     if (this.control().value === null) this.leftEmpty.emit();
   }

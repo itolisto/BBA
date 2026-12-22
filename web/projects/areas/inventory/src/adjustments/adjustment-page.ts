@@ -329,6 +329,7 @@ export class AdjustmentPage {
     label: this.translate.instant('inventory.adjustments.title') as string
   });
   protected readonly canProducts = this.session.can('product.read');
+  private readonly canSuppliers = this.session.can('supplier.read');
 
   protected readonly canDecide = this.session.can('stock_adjustment.approve');
   protected readonly canJournal = this.session.can('journal.read');
@@ -360,7 +361,15 @@ export class AdjustmentPage {
       { label: this.t('adjustmentPage.requestedOn'), value: formatDate(a.requestedOn) },
       { label: this.t('adjustments.reason'), value: this.t(`adjustmentReason.${a.reason}`) }
     ];
-    if (a.supplier) items.push({ label: this.t('adjustmentForm.supplier'), value: `${a.supplier.code} ${a.supplier.name}` });
+    if (a.supplier)
+      items.push({
+        label: this.t('adjustmentForm.supplier'),
+        value: `${a.supplier.code} ${a.supplier.name}`,
+        // The supplier's own record (INVENTORY-06), for who may read suppliers; the state lets its page come back here.
+        link: this.canSuppliers
+          ? { route: ['/socios/proveedores', a.supplier.id], state: this.origin.from(), testId: 'supplier-link' }
+          : undefined
+      });
     if (a.countReference) items.push({ label: this.t('adjustmentForm.countReference'), value: a.countReference, mono: true });
     if (a.consumptionAccount)
       items.push({
