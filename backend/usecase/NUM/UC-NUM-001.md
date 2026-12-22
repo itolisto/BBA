@@ -17,7 +17,7 @@
 
 **Prototype:** `correlativo()` L705-707 keeps the counters in memory and shows them nowhere. Deliberate differences: the list exists, it is per year, and it only reads.
 
-**Revision UX-17, ORG-02 (designed 2026-12-21; BR-NUM-004; not built; provisional where noted, Claude's recommendation, user pre-authorised 2026-12-21):** the page stays read-only (the user withdrew UX-15, conflict #64: no prefix or start number is set). The catalogue gains the type `AEM`, "Anticipo a empleado" (BR-NUM-004, Confirmed by the user's UX-17 answer; 37 types), and `ANT` reads "Anticipo a proveedor o de importación". The API is unchanged but for that type: it still sends type codes, not names. The web (the review's ORG-02, provisional) groups the rows by module, adds a search box, and shows each type's Spanish name beside its code (the names live in the web's translations, as every text does); the same names are what the web reuses as tips wherever a prefix appears (the review's LED-03: the journal, reports and lists). The link of "Último número" to its document is not designed (the list carries no document id).
+**Revision UX-17, ORG-02 (designed 2026-12-21; BR-NUM-004; the type `AEM` built 2026-12-21 (backend), the web parts pending; provisional where noted, Claude's recommendation, user pre-authorised 2026-12-21):** the page stays read-only (the user withdrew UX-15, conflict #64: no prefix or start number is set). The catalogue gains the type `AEM`, "Anticipo a empleado" (BR-NUM-004, Confirmed by the user's UX-17 answer; 37 types), and `ANT` reads "Anticipo a proveedor o de importación". The API is unchanged but for that type: it still sends type codes, not names. The web (the review's ORG-02, provisional) groups the rows by module, adds a search box, and shows each type's Spanish name beside its code (the names live in the web's translations, as every text does); the same names are what the web reuses as tips wherever a prefix appears (the review's LED-03: the journal, reports and lists). The link of "Último número" to its document is not designed (the list carries no document id).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -88,6 +88,6 @@
 | TC-NUM-001-06 | No permission | User without `numbering.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `numbering.read` | api |
 | TC-NUM-001-07 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B | Only B's counters | A's values do not show | api |
 | TC-NUM-001-08 | Grouped, searchable, named (revision ORG-02) | The administrator | Open "Series de numeración"; search "anticipo" | The rows grouped by module, each with its Spanish name beside its code | The search keeps `ANT` and `AEM` | e2e (designed ORG-02, not built) |
-| TC-NUM-001-09 | The new type (revision UX-17) | An employee's advance and a supplier's advance recorded | `GET` | The two series | `AEM` `lastNumber` `AEM-<year>-000001` and `ANT` `ANT-<year>-000001`; each counts its own | api (designed UX-15 and UX-17, not built) |
+| TC-NUM-001-09 | The new type (revision UX-17) | An employee's advance and a supplier's advance recorded | `GET` | The two series | `AEM` `lastNumber` `AEM-<year>-000001` and `ANT` `ANT-<year>-000001`; each counts its own | api |
 
 ---
