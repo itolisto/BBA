@@ -31,7 +31,7 @@
             icon="lock"
             data-testid="close-statement"
             [label]="'treasury.statementPage.close' | translate"
-            [disabled]="!matchable()"
+            [disabled]="!matchable() || acting.running()"
             (clicked)="close(s)"
           />
           <bba-button
@@ -47,6 +47,7 @@
             icon="playlist_remove"
             data-testid="discard-statement"
             [label]="'treasury.statementPage.discardAll.action' | translate"
+            [disabled]="acting.running()"
             (clicked)="discardAll(s)"
           />
         </div>
@@ -61,7 +62,7 @@
             icon="lock_open"
             data-testid="reopen-statement"
             [label]="'treasury.statementPage.reopen.action' | translate"
-            [disabled]="closedByMe()"
+            [disabled]="closedByMe() || acting.running()"
             (clicked)="reopen(s)"
           />
         </div>
@@ -246,6 +247,7 @@
                           data-testid="confirm-all"
                           [label]="'treasury.statementPage.confirmAll' | translate: { count: sug.items.length }"
                           [loading]="confirming() === 'all'"
+                          [disabled]="acting.running()"
                           (clicked)="confirmAll()"
                         />
                       }
@@ -322,7 +324,7 @@
                                     data-testid="confirm-suggestion"
                                     [label]="'treasury.statementPage.confirmSuggestion' | translate"
                                     [loading]="confirming() === pair.line.id"
-                                    [disabled]="!!confirming() && confirming() !== pair.line.id"
+                                    [disabled]="(!!confirming() && confirming() !== pair.line.id) || acting.running()"
                                     (clicked)="confirmSuggestion(pair)"
                                   />
                                 </td>
@@ -428,6 +430,7 @@
                                             'treasury.statementPage.recordMovementOf'
                                               | translate: { date: date(line.date), amount: money(line.amount) }
                                           "
+                                          [disabled]="acting.running()"
                                           (clicked)="recordMovement(s, line)"
                                         />
                                       }
@@ -442,6 +445,7 @@
                                             'treasury.statementPage.recordSettlementOf'
                                               | translate: { date: date(line.date), amount: money(line.amount) }
                                           "
+                                          [disabled]="acting.running()"
                                           (clicked)="recordSettlement(s, line)"
                                         />
                                       }
@@ -456,6 +460,7 @@
                                             'treasury.statementPage.confirmDepositOf'
                                               | translate: { date: date(line.date), amount: money(line.amount) }
                                           "
+                                          [disabled]="acting.running()"
                                           (clicked)="confirmDeposit(s, line)"
                                         />
                                       }
@@ -470,6 +475,7 @@
                                             'treasury.statementPage.correctDepositOf'
                                               | translate: { date: date(line.date), amount: money(line.amount) }
                                           "
+                                          [disabled]="acting.running()"
                                           (clicked)="correctDeposit(s, line)"
                                         />
                                       }
@@ -484,6 +490,7 @@
                                             'treasury.statementPage.recordRefundOf'
                                               | translate: { date: date(line.date), amount: money(line.amount) }
                                           "
+                                          [disabled]="acting.running()"
                                           (clicked)="recordRefund(s, line)"
                                         />
                                       }
@@ -498,6 +505,7 @@
                                             'treasury.statementPage.returnChequeOf'
                                               | translate: { date: date(line.date), amount: money(line.amount) }
                                           "
+                                          [disabled]="acting.running()"
                                           (clicked)="returnCheque(s, line)"
                                         />
                                       }
@@ -649,6 +657,7 @@
                         icon="playlist_remove"
                         data-testid="discard-lines"
                         [label]="'treasury.statementPage.discard.action' | translate: { count: selection().lineCount }"
+                        [disabled]="acting.running()"
                         (clicked)="discardSelected(s)"
                       />
                     }
@@ -659,7 +668,7 @@
                       [label]="
                         (selection().itemsAlone ? 'treasury.statementPage.matchItemsAlone' : 'treasury.statementPage.match') | translate
                       "
-                      [disabled]="selection().problem !== null"
+                      [disabled]="selection().problem !== null || acting.running()"
                       [loading]="matching()"
                       (clicked)="match()"
                     />
@@ -737,6 +746,7 @@
                               icon="link_off"
                               data-testid="unmatch"
                               [label]="'treasury.statementPage.unmatch.action' | translate"
+                              [disabled]="acting.running()"
                               (clicked)="removeMatch(group)"
                             />
                           }

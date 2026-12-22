@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type { CashFlowRubroResponse } from '@bba/api';
-import { SessionStore } from '@bba/core';
+import { ActionLock, SessionStore } from '@bba/core';
 import { ButtonComponent, EmptyStateComponent, StatusTagComponent, TableComponent, ToastService, dialogSize, formatCount } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
 import { RubroDialog, type RubroDialogData } from './rubro-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 /**
  * The catalogue of rubros (UC-TRE-026), in the order the API gives it (activity, then code): code, name, activity, how many accounts
@@ -26,6 +28,7 @@ import { RubroDialog, type RubroDialogData } from './rubro-dialog';
           icon="add"
           data-testid="new-rubro"
           [label]="'treasury.flow.rubros.new' | translate"
+          [disabled]="acting.running()"
           (clicked)="edit(null)"
         />
       }
@@ -79,6 +82,7 @@ import { RubroDialog, type RubroDialogData } from './rubro-dialog';
                     icon="edit"
                     data-testid="edit-rubro"
                     [label]="'treasury.flow.rubros.edit' | translate"
+                    [disabled]="acting.running()"
                     (clicked)="edit(rubro)"
                   />
                 </td>
@@ -113,8 +117,8 @@ import { RubroDialog, type RubroDialogData } from './rubro-dialog';
 })
 export class RubrosTab {
   readonly rubros = input.required<readonly CashFlowRubroResponse[]>();
-  /** A rubro was created or changed: the page reads the catalogue again. */
-  readonly saved = output<void>();
+  /** The page's read of the catalogue, awaited after a rubro was created or changed (GEN-10). */
+  readonly reload = input.required<() => Promise<unknown>>();
 
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
@@ -122,17 +126,18 @@ export class RubrosTab {
   protected readonly canEdit = computed(() => this.session.can('cash_flow_map.update'));
   /** UX-6: the code is a technical name; its column is for who administers or audits (as the configuration pages' "Código" columns). */
   protected readonly showCode = computed(() => this.session.can('profile.read') || this.session.can('audit.read'));
+  protected readonly acting = new ActionLock();
   protected formatCount = formatCount;
 
-  protected edit(rubro: CashFlowRubroResponse | null): void {
-    const data: RubroDialogData = { rubro };
-    this.dialog
-      .open(RubroDialog, { ...dialogSize('md'), data })
-      .afterClosed()
-      .subscribe((saved?: CashFlowRubroResponse) => {
-        if (!saved) return;
-        this.toast.success(rubro ? 'treasury.flow.rubros.changed' : 'treasury.flow.rubros.created');
-        this.saved.emit();
-      });
+  protected edit(rubro: CashFlowRubroResponse | null): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const data: RubroDialogData = { rubro };
+      const saved = await firstValueFrom(
+        this.dialog.open<RubroDialog, RubroDialogData, CashFlowRubroResponse>(RubroDialog, { ...dialogSize('md'), data }).afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success(rubro ? 'treasury.flow.rubros.changed' : 'treasury.flow.rubros.created');
+      await this.reload()();
+    });
   }
 }

@@ -5,7 +5,7 @@ import { MatIcon } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import type { CompanyResponse, EstablishmentResponse } from '@bba/api';
 import { OrgApi } from '@bba/api/org';
-import { type ApiError, OriginNav, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -28,6 +28,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ADDRESS_LENGTH, EMAIL_LENGTH, NAME_LENGTH, nextEstablishmentCode } from './company-rules';
 import { EstablishmentDialog, type EstablishmentDialogData } from './establishment-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; company: CompanyResponse };
 
@@ -195,7 +196,7 @@ const ISR_REGIMES = ['UTILIDADES', 'OPCIONAL_SIMPLIFICADO', 'EXENTO'] as const;
               icon="add"
               data-testid="new-establishment"
               [label]="'org.company.establishments.new' | translate"
-              [disabled]="busy() !== null"
+              [disabled]="busy() !== null || acting.running()"
               (clicked)="create()"
             />
           </div>
@@ -264,7 +265,7 @@ const ISR_REGIMES = ['UTILIDADES', 'OPCIONAL_SIMPLIFICADO', 'EXENTO'] as const;
                           icon="edit"
                           data-testid="edit-establishment"
                           [label]="'org.company.establishments.editAction' | translate"
-                          [disabled]="busy() !== null"
+                          [disabled]="busy() !== null || acting.running()"
                           (clicked)="edit(item)"
                         />
                         <bba-button
@@ -276,7 +277,7 @@ const ISR_REGIMES = ['UTILIDADES', 'OPCIONAL_SIMPLIFICADO', 'EXENTO'] as const;
                             (item.active ? 'org.company.establishments.deactivate' : 'org.company.establishments.reactivate') | translate
                           "
                           [loading]="busy() === item.id"
-                          [disabled]="busy() !== null && busy() !== item.id"
+                          [disabled]="(busy() !== null && busy() !== item.id) || acting.running()"
                           (clicked)="toggle(item)"
                         />
                       </div>
@@ -358,6 +359,7 @@ export class CompanyPage {
   protected readonly isrOptions = computed<SelectOption[]>(() =>
     ISR_REGIMES.map((value) => ({ value, label: this.translate.instant(`org.company.regimes.isrValue.${value}`) as string }))
   );
+  protected readonly acting = new ActionLock();
   protected readonly busy = signal<string | null>(null);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 
@@ -511,15 +513,17 @@ export class CompanyPage {
     }
   }
 
-  private async openDialog(data: EstablishmentDialogData, done: 'created' | 'saved'): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<EstablishmentDialog, EstablishmentDialogData, EstablishmentResponse>(EstablishmentDialog, { ...dialogSize('md'), data })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success(`org.company.establishments.${done}`, { code: saved.code, name: saved.name });
-    await this.reload();
+  private openDialog(data: EstablishmentDialogData, done: 'created' | 'saved'): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<EstablishmentDialog, EstablishmentDialogData, EstablishmentResponse>(EstablishmentDialog, { ...dialogSize('md'), data })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success(`org.company.establishments.${done}`, { code: saved.code, name: saved.name });
+      await this.reload();
+    });
   }
 
   /** The company as read: the page's state and the form's values. */

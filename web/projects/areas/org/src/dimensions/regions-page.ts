@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import type { DimensionValueResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { OrgApi } from '@bba/api/org';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -20,6 +20,7 @@ import { firstValueFrom } from 'rxjs';
 import { KINDS, type KindConfig, nextCode } from './kinds';
 import { ValueActions, loadAll } from './value-actions';
 import { ValueTable } from './value-table';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; values: T };
 
@@ -55,6 +56,7 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
             icon="add"
             data-testid="new-region"
             [label]="'org.dim.kinds.region.new' | translate"
+            [disabled]="acting.running()"
             (clicked)="createRegion()"
           />
           @if (current(); as region) {
@@ -63,6 +65,7 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
               icon="add"
               data-testid="new-branch"
               [label]="'org.dim.kinds.branch.new' | translate"
+              [disabled]="acting.running()"
               (clicked)="createBranch(region)"
             />
           }
@@ -100,6 +103,7 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
               [canUpdate]="session.can('dimension.update')"
               [canDelete]="session.can('dimension.delete')"
               [busy]="actions.busy()"
+              [locked]="acting.running()"
               [selectable]="true"
               [selected]="current()?.id ?? null"
               (select)="choose($event)"
@@ -141,6 +145,7 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
                     [canUpdate]="session.can('dimension.update')"
                     [canDelete]="session.can('dimension.delete')"
                     [busy]="actions.busy()"
+                    [locked]="acting.running()"
                     (edit)="edit(branchKind, $event)"
                     (toggle)="toggle(branchKind, $event)"
                     (remove)="remove(branchKind, $event)"
@@ -213,6 +218,7 @@ export class RegionsPage implements OnInit {
   });
   /** The establishments' names by code, for the branches' column (GAP-ORG-04); a failure leaves the codes alone. */
   protected readonly establishmentNames = signal<Record<string, string>>({});
+  protected readonly acting = new ActionLock();
   private generation = 0;
 
   ngOnInit(): void {
@@ -278,20 +284,26 @@ export class RegionsPage implements OnInit {
     void this.router.navigate([], { queryParams: { region: region.id }, queryParamsHandling: 'merge' });
   }
 
-  protected async createRegion(): Promise<void> {
-    const proposed = nextCode(this.regionList(), this.regionKind.codeLength);
-    if (await this.actions.edit({ config: this.regionKind, value: null, proposedCode: proposed, region: null })) await this.reload();
+  protected createRegion(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const proposed = nextCode(this.regionList(), this.regionKind.codeLength);
+      if (await this.actions.edit({ config: this.regionKind, value: null, proposedCode: proposed, region: null })) await this.reload();
+    });
   }
 
-  protected async createBranch(region: DimensionValueResponse): Promise<void> {
-    const all = await loadAll(this.api, 'branches', { regionId: region.id }).catch(() => []);
-    const proposed = nextCode(all, this.branchKind.codeLength, region.code);
-    if (await this.actions.edit({ config: this.branchKind, value: null, proposedCode: proposed, region })) await this.refreshAll();
+  protected createBranch(region: DimensionValueResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const all = await loadAll(this.api, 'branches', { regionId: region.id }).catch(() => []);
+      const proposed = nextCode(all, this.branchKind.codeLength, region.code);
+      if (await this.actions.edit({ config: this.branchKind, value: null, proposedCode: proposed, region })) await this.refreshAll();
+    });
   }
 
-  protected async edit(config: KindConfig, value: DimensionValueResponse): Promise<void> {
-    const region = config.kind === 'branches' ? this.current() : null;
-    if (await this.actions.edit({ config, value, proposedCode: null, region })) await this.refreshAll();
+  protected edit(config: KindConfig, value: DimensionValueResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const region = config.kind === 'branches' ? this.current() : null;
+      if (await this.actions.edit({ config, value, proposedCode: null, region })) await this.refreshAll();
+    });
   }
 
   protected async toggle(config: KindConfig, value: DimensionValueResponse): Promise<void> {

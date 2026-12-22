@@ -33,6 +33,7 @@ import { STATEMENT_TONE, type StatementStatus } from '../reconciliation-rules';
 import { periodText } from '../reconciliation/shared';
 import { MovementDialog, type MovementDialogData } from '../movements/movement-dialog';
 import { BankAccountDialog, type BankAccountDialogData } from './bank-account-dialog';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; account: BankAccountResponse };
 type Movements =
@@ -107,6 +108,7 @@ const RECENT = 10;
                   icon="add"
                   data-testid="record-movement"
                   [label]="'treasury.movements.record' | translate"
+                  [disabled]="acting.running() || activating()"
                   (clicked)="record()"
                 />
               }
@@ -117,6 +119,7 @@ const RECENT = 10;
                     icon="edit"
                     data-testid="edit"
                     [label]="'treasury.page.edit' | translate"
+                    [disabled]="acting.running() || activating()"
                     (clicked)="edit()"
                   />
                   @if (a.active) {
@@ -126,6 +129,7 @@ const RECENT = 10;
                       icon="block"
                       data-testid="deactivate"
                       [label]="'treasury.page.deactivate' | translate"
+                      [disabled]="acting.running()"
                       (clicked)="deactivate()"
                     />
                   } @else {
@@ -135,6 +139,7 @@ const RECENT = 10;
                       data-testid="activate"
                       [label]="'treasury.page.activate' | translate"
                       [loading]="activating()"
+                      [disabled]="acting.running()"
                       (clicked)="activate()"
                     />
                   }
@@ -409,6 +414,7 @@ export class BankAccountPage {
   protected readonly movements = signal<Movements>({ state: 'loading' });
   /** The account's balance in cents; undefined while loading, null when the read failed. */
   protected readonly balance = signal<number | null | undefined>(undefined);
+  protected readonly acting = new ActionLock();
   private readonly activationLock = new ActionLock();
   protected readonly activating = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
@@ -513,19 +519,21 @@ export class BankAccountPage {
   }
 
   /** UC-TRE-007 from the account's page: prefilled with it; the new movement opens on its page. */
-  protected async record(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<MovementDialog, MovementDialogData, BankMovementResponse>(MovementDialog, {
-          ...dialogSize('md'),
-          data: { bankAccountId: this.id() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('treasury.movementDialog.recorded', { number: saved.entry.number });
-    void this.origin.open(`/tesoreria/movimientos/${saved.id}`);
+  protected record(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<MovementDialog, MovementDialogData, BankMovementResponse>(MovementDialog, {
+            ...dialogSize('md'),
+            data: { bankAccountId: this.id() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('treasury.movementDialog.recorded', { number: saved.entry.number });
+      await this.origin.open(`/tesoreria/movimientos/${saved.id}`);
+    });
   }
 
   protected instant(iso: string): string {
@@ -554,20 +562,22 @@ export class BankAccountPage {
   }
 
   /** UC-TRE-004. */
-  protected async edit(): Promise<void> {
-    this.failure.set(null);
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<BankAccountDialog, BankAccountDialogData, BankAccountResponse>(BankAccountDialog, {
-          ...dialogSize('md'),
-          data: { account: this.account() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('treasury.dialog.saved');
-    // A refused save may have reloaded the account inside the dialog (412): the page shows what is stored now.
-    await this.reload();
+  protected edit(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      this.failure.set(null);
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<BankAccountDialog, BankAccountDialogData, BankAccountResponse>(BankAccountDialog, {
+            ...dialogSize('md'),
+            data: { account: this.account() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('treasury.dialog.saved');
+      // A refused save may have reloaded the account inside the dialog (412): the page shows what is stored now.
+      await this.reload();
+    });
   }
 
   /** UC-TRE-004 A2 (BR-TRE-003): the account stays listed, inactive; it is never deleted. */

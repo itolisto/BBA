@@ -9,7 +9,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { CashDepositListItem } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -35,6 +35,7 @@ import { REASON_LENGTH, idFilterOf, pageOf, reconciliationParams } from '../reco
 import { areaLabel, loadAllBankAccounts } from '../reconciliation/shared';
 import { ConfirmDepositDialog, type ConfirmDepositDialogData, type ConfirmDepositResult } from './confirm-deposit-dialog';
 import { DEPOSITS_PAGE, DEPOSIT_STATUSES, DEPOSIT_TONE, LATE_DAYS, depositStatusOf } from './deposit-rules';
+import { runFromTrigger } from '../run-from-trigger';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CashDepositListItem[]; hasNext: boolean };
 
@@ -180,6 +181,7 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
                             icon="task_alt"
                             data-testid="confirm-deposit"
                             [label]="'treasury.deposits.confirm' | translate"
+                            [disabled]="acting.running()"
                             (clicked)="confirmDeposit(deposit, 'credited')"
                           />
                           <bba-info-tip text="treasury.deposits.tip.confirm" [topic]="'treasury.deposits.confirm' | translate" />
@@ -189,6 +191,7 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
                           <button
                             type="button"
                             data-testid="deposit-menu"
+                            [disabled]="acting.running()"
                             mat-button [matMenuTriggerFor]="rowMenu"
                             [matMenuTriggerData]="{ deposit }"
                             [attr.aria-label]="'treasury.deposits.rowActions' | translate: { slip: deposit.slipReference }"
@@ -283,6 +286,7 @@ export class DepositsPage implements OnInit {
   protected readonly status = new FormControl<string | null>('EN_TRANSITO');
   protected readonly account = new FormControl<string | null>(null);
   protected readonly statusOptions: SelectOption[] = DEPOSIT_STATUSES.map((value) => ({ value, label: this.statusLabel(value) }));
+  protected readonly acting = new ActionLock();
   private generation = 0;
 
   protected readonly statusFilter = computed(() => depositStatusOf(this.estado()));
@@ -356,18 +360,20 @@ export class DepositsPage implements OnInit {
   }
 
   /** UC-POS-021 (and A1): the dialog; the list reads again either way, a refusal there may mean the deposit moved. */
-  protected async confirmDeposit(deposit: CashDepositListItem, mode: 'credited' | 'unpaid'): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<ConfirmDepositDialog, ConfirmDepositDialogData, ConfirmDepositResult>(ConfirmDepositDialog, {
-          ...dialogSize('md'),
-          data: { mode, deposit },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('treasury.deposits.confirmed', { slip: saved.slip, entry: saved.entry });
-    await this.reload();
+  protected confirmDeposit(deposit: CashDepositListItem, mode: 'credited' | 'unpaid'): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<ConfirmDepositDialog, ConfirmDepositDialogData, ConfirmDepositResult>(ConfirmDepositDialog, {
+            ...dialogSize('md'),
+            data: { mode, deposit },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('treasury.deposits.confirmed', { slip: saved.slip, entry: saved.entry });
+      await this.reload();
+    });
   }
 
   /** UC-POS-022: the confirmation voided with a reason; its entry reversed and the deposit back in transit. */
