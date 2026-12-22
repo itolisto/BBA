@@ -1,5 +1,8 @@
 package com.bbacore.payroll.prl.decisions
 
+import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.audit.api.NamedPerson
+import com.bbacore.audit.api.namedPerson
 import com.bbacore.kernel.SortKey
 import com.bbacore.payroll.prl.FileChangeService
 import com.bbacore.payroll.prl.PayChangeKind
@@ -24,6 +27,7 @@ internal class PayrollDecisionBoard(
     private val payChanges: PayChangeService,
     private val fileChanges: FileChangeService,
     private val documents: StaffDocumentService,
+    private val actors: ActorDirectory,
 ) {
     @Transactional(readOnly = true)
     fun list(
@@ -51,7 +55,7 @@ internal class PayrollDecisionBoard(
                             employeeId = change.employeeId,
                             employeeCode = change.employee.code,
                             kind = change.kind.name,
-                            proposedBy = change.proposedBy,
+                            proposedBy = NamedPerson(change.proposedBy, null),
                             proposedAt = change.proposedAt,
                             own = change.proposedBy == session.userId,
                             decidable = change.proposedBy != session.userId,
@@ -74,7 +78,7 @@ internal class PayrollDecisionBoard(
                             employeeId = change.employeeId,
                             employeeCode = change.employeeCode,
                             kind = change.scope.name,
-                            proposedBy = change.proposedBy,
+                            proposedBy = NamedPerson(change.proposedBy, null),
                             proposedAt = change.proposedAt,
                             own = change.proposedBy == session.userId,
                             decidable = change.proposedBy != session.userId,
@@ -98,7 +102,7 @@ internal class PayrollDecisionBoard(
                             employeeId = document.employeeId,
                             employeeCode = document.employee.code,
                             kind = document.kind.name,
-                            proposedBy = document.recordedBy,
+                            proposedBy = NamedPerson(document.recordedBy, null),
                             proposedAt = document.recordedAt,
                             own = document.recordedBy == session.userId,
                             decidable = document.recordedBy != session.userId,
@@ -109,7 +113,15 @@ internal class PayrollDecisionBoard(
                 }
         }
         val sorted = rows.sortedWith(comparator(request.sort))
-        val page = sorted.drop(request.offset).take(request.size)
+        val names =
+            actors.namesOf(
+                sorted
+                    .drop(request.offset)
+                    .take(request.size)
+                    .map { it.proposedBy.id }
+                    .toSet(),
+            )
+        val page = sorted.drop(request.offset).take(request.size).map { it.copy(proposedBy = namedPerson(it.proposedBy.id, names)) }
         return DecisionBoardResponse(
             page,
             PageInfo(size = request.size, hasNext = sorted.size > request.offset + request.size, total = sorted.size.toLong()),

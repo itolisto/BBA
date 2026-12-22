@@ -1,5 +1,6 @@
 package com.bbacore.audit.api
 
+import io.swagger.v3.oas.annotations.media.Schema
 import java.util.UUID
 
 /**
@@ -57,3 +58,26 @@ interface ActorDirectory {
         limit: Int,
     ): Set<UUID>
 }
+
+/**
+ * A person in a response, named (BR-AUD-005): the id and the name as the company's user directory holds it, so no screen has to look
+ * a person up (a profile without `user.read` could not). [name] is null only when the user is no longer in the company.
+ */
+@Schema(description = "A person: the user's id and the name the company's user directory holds")
+data class NamedPerson(
+    val id: UUID,
+    @field:Schema(description = "Null when the user no longer exists in the company")
+    val name: String?,
+)
+
+/** [id] named from [names] (read with [ActorDirectory.namesOf]). */
+fun namedPerson(
+    id: UUID,
+    names: Map<UUID, String>,
+): NamedPerson = NamedPerson(id, names[id])
+
+/** [id] named from [names], or null when there is no person. */
+fun namedPersonOrNull(
+    id: UUID?,
+    names: Map<UUID, String>,
+): NamedPerson? = id?.let { NamedPerson(it, names[it]) }

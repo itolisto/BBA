@@ -1,5 +1,6 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.audit.api.NamedPerson
 import com.bbacore.platform.api.list.PageInfo
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -21,7 +22,8 @@ internal data class FileChangeRevision(
 /** UC-PRL-116: a step of an approval round of the request. */
 internal data class FileChangeStep(
     val kind: String,
-    val actorId: UUID,
+    @field:Schema(description = "Who took the step, named (BR-AUD-005)")
+    val actor: NamedPerson,
     val occurredAt: Instant,
     val reason: String?,
 )
@@ -63,8 +65,12 @@ internal data class FileChangeResponse(
     @field:Schema(description = "The note of a return or a close, or the optional comment of an authorisation")
     val decisionNote: String?,
     val proposedBy: UUID,
+    @field:Schema(description = "Who proposed it, named (BR-AUD-005); `proposedBy` is the same user's id")
+    val proposer: NamedPerson,
     val proposedAt: Instant,
     val decidedBy: UUID?,
+    @field:Schema(description = "Who decided it, named (BR-AUD-005); null while undecided")
+    val decider: NamedPerson?,
     val decidedAt: Instant?,
     @field:Schema(description = "An authorised `PAGO` request that wrote bank details: whether they are verified; null otherwise")
     val bankVerified: Boolean?,

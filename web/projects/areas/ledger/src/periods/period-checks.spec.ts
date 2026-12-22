@@ -42,7 +42,9 @@ describe('the reopening on screen (UC-PER-004, UC-PER-005)', () => {
   });
 
   it('offers the decision only to another person', () => {
-    const pending = { pendingReopen: { id: 'r', reason: 'x', requestedAt: '', requestedBy: 'u1', version: 0 } };
+    const pending = {
+      pendingReopen: { id: 'r', reason: 'x', requestedAt: '', requestedBy: 'u1', requester: { id: 'u1', name: 'Ana' }, version: 0 }
+    };
     expect([canDecide(pending, 'u2'), canDecide(pending, 'u1'), canDecide({ pendingReopen: null }, 'u2')]).toEqual([true, false, false]);
   });
 });

@@ -1,6 +1,7 @@
 package com.bbacore.partners.cli
 
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
 import com.bbacore.audit.api.ActorDirectory
@@ -8,6 +9,7 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.audit.api.namedPersonOrNull
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.Accounts
 import com.bbacore.numbering.api.NumberSequences
@@ -931,6 +933,7 @@ internal class CustomerService(
                 .groupBy({ checkNotNull(it.key.dimension) }, { it.value as UUID })
         val values = if (dimensionIds.isEmpty()) emptyMap() else dimensions.findAll(dimensionIds)
         val rounds = approvals.summaries(rows.mapNotNull { it.roundId })
+        val people = actors.namesOf(rounds.values.flatMap { listOfNotNull(it.submittedBy, it.validatedBy) }.toSet())
         val balances = receivablesBalances(rows.map { it.id }, permissions)
 
         fun account(
@@ -986,8 +989,21 @@ internal class CustomerService(
                 stoppedBy = row.stoppedBy,
                 round =
                     row.roundId?.let { roundId ->
-                        checkNotNull(rounds[roundId]).let { CustomerRound(it.number, it.status.name, it.submittedBy, it.validatedBy) }
+                        checkNotNull(rounds[roundId]).let {
+                            CustomerRound(
+                                it.number,
+                                it.status.name,
+                                namedPersonOrNull(it.submittedBy, people),
+                                namedPersonOrNull(it.validatedBy, people),
+                                it.openedAt,
+                            )
+                        }
                     },
+                waitingSince =
+                    row.roundId
+                        ?.let { rounds[it] }
+                        ?.takeIf { it.status == RoundStatus.OPEN }
+                        ?.openedAt,
                 receivablesBalance = balances?.get(row.id),
                 batchId = row.batchId,
                 version = row.version,

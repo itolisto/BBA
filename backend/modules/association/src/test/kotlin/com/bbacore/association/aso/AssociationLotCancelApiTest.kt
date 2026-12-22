@@ -2,6 +2,7 @@ package com.bbacore.association.aso
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -39,6 +40,14 @@ internal class AssociationLotCancelApiTest : AssociationLotApiBase() {
         assertEquals("Mes emitido por error", answer.read<String>("$.cancel.reason"))
         assertEquals(org.canceller.id, answer.read<String>("$.cancel.requestedBy"))
         assertEquals("OPEN", answer.read<String>("$.cancel.status"))
+        assertEquals(
+            listOf("SUBMIT"),
+            answer.read<List<String>>("$.cancel.steps[*].kind"),
+            "UX-6: the steps name their actor",
+        )
+        assertEquals(org.canceller.id, answer.read<String>("$.cancel.steps[0].actor.id"))
+        assertNotNull(answer.read<String?>("$.cancel.steps[0].actor.name"))
+        assertNotNull(answer.read<String?>("$.history[0].actor.name"))
         assertEquals(version + 1, answer.read<Int>("$.version").toLong())
         val round = org.query("SELECT cancel_round_id FROM association_lot WHERE id = ?::uuid", id).single()["cancel_round_id"]
         assertEquals(

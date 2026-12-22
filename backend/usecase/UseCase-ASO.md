@@ -346,7 +346,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-040 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-041 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-042 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-043 | Backend implemented (S4 stages 1 and 2, the release's fields included); the disbursement joined the answer in S4 stage 3 (TC-ASO-043-08); web pending (stage 4) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
+| UC-ASO-043 | Backend implemented (S4 stages 1 and 2, the release's fields included); the disbursement joined the answer in S4 stage 3 (TC-ASO-043-08); web pending (stage 4) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
 | UC-ASO-044 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-045 | Backend implemented (S4 stage 1); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
 | UC-ASO-046 | Backend implemented (S4 stage 1); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
@@ -364,22 +364,22 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-058 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-059 | Backend implemented (S4 stage 2); web pending (stage 4) |
 | UC-ASO-060 | Specified (S5 stage 1); backend pending |
-| UC-ASO-061 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
+| UC-ASO-061 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
 | UC-ASO-062 | Specified (S5 stage 1); backend pending |
 | UC-ASO-063 | Specified (S5 stage 1); backend pending |
-| UC-ASO-064 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
+| UC-ASO-064 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
 | UC-ASO-065 | Specified (S5 stage 1); backend pending |
-| UC-ASO-066 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
-| UC-ASO-067 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
-| UC-ASO-068 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
+| UC-ASO-066 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-067 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-068 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
 | UC-ASO-069 | Specified (S5 stage 1); backend pending |
 | UC-ASO-070 | Specified (S5 stage 1); backend pending |
 | UC-ASO-071 | Specified (S5 stage 1); backend pending |
 | UC-ASO-072 | Specified (S5 stage 1); backend pending |
 | UC-ASO-073 | Specified (S5 stage 1); backend pending |
 | UC-ASO-074 | Specified (S5 stage 1); backend pending |
-| UC-ASO-075 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
-| UC-ASO-076 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
+| UC-ASO-075 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-076 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
 | UC-ASO-077 | Specified (S5 stage 1); backend pending |
 | UC-ASO-078 | Specified (S5 stage 1); backend pending |
 | UC-ASO-080 | Backend built (S6 stage 1, 2026-12-20); web pending |
@@ -387,9 +387,9 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-082 | Backend built (S6 stage 1, 2026-12-20); web pending |
 | UC-ASO-083 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-33 (the term "asociado" in the association's texts, "Maestro de asociados"): designed 2026-12-21, not built. |
 | UC-ASO-084 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-33 (the term "asociado" in the association's texts, "Maestro de asociados"): designed 2026-12-21, not built. |
-| UC-ASO-085 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
+| UC-ASO-085 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
 | UC-ASO-086 | Backend built (S6 stage 2, 2026-12-20); web pending |
-| UC-ASO-087 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
+| UC-ASO-087 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
 
 Specified 2026-12-20 (slice T-ASOC S5, stage 1): UC-ASO-060..078, the migration `aso_collections` with its database test (`AssociationCollectionsDatabaseTest`), BR-ASO-022..028, ADR-0017 amendment 27, the permissions and error codes, and the demo association's seeds. UC-ASO-043 and UC-ASO-054 are revised (the loan's payments, standing and exceptions; the disbursement's void). The Kotlin code (enums, services, controllers, the `LoanNumbers` series `RH-`, `CB-` and `EX-`, `Amortisation.remaining`, `AssociationExportPart`'s claims for the five new tables, the approval plan `AssociationLotCancelApprovalPlans`) and the web follow in the next stages; nothing of them is built.
 

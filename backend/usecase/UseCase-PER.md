@@ -156,7 +156,7 @@ For the tracks that add a check after 13a (19's depreciation, check 6; 14e's dep
 
 | UC | Status |
 |---|---|
-| UC-PER-001 | Implemented (backend and web); slice 13a's states: backend (stage 2) and web (stage 3) implemented Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
+| UC-PER-001 | Implemented (backend and web); slice 13a's states: backend (stage 2) and web (stage 3) implemented Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
 | UC-PER-002 | Implemented (backend and web); slice 13a's `FUTURE` months: backend (stage 2) and web (stage 3) implemented |
 | UC-PER-003 | Implemented (backend and web); A3 and A4 (the system's forced close and the warnings, slice 13b stage 3): backend implemented 2026-12-08 (`PeriodForcedClose`, `PeriodOpening` as `ledger.api.PeriodJob`, `PeriodWarnings`; `V20261209000900__per_forced_close`), the web's marks with stage 4; E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1; slice 13a's checks (`ledger.api.PeriodCloseChecks`, E7..E9): backend (stage 2) and web (stage 3) implemented. T-PRL-RUN RUN-1 (built 2026-12-19): the close reads the first lot, not the run (`PRL_PERIODS_UNPAID` clears with the first lot paid; an open case or an unpaid `-Cnn` lot is the warning `PRL_RUNS_UNPAID`); TC-PER-003-27 |
 | UC-PER-004 | Revised with slice 13a (a request): backend (stage 2) and web (stage 3) implemented |

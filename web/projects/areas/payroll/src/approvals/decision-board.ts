@@ -230,7 +230,7 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
                         >{{ row.employeeCode }}</a
                       >
                     </td>
-                    <td class="hide-sm" data-testid="board-proposed" [attr.data-proposer]="row.proposedBy">
+                    <td class="hide-sm" data-testid="board-proposed" [attr.data-proposer]="row.proposedBy.id">
                       <span>{{ proposer(row) | translate }}</span>
                       <span class="text-caption">{{ instant(row.proposedAt) }}</span>
                     </td>

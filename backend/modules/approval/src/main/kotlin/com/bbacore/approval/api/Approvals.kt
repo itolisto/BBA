@@ -195,6 +195,8 @@ data class RoundSummary(
     val closedBy: UUID? = null,
     val closedAt: Instant? = null,
     val reason: String? = null,
+    /** When the round was opened, that is, when it was submitted; always set. */
+    val openedAt: Instant? = null,
 )
 
 data class ApprovalStep(

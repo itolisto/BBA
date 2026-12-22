@@ -1,6 +1,7 @@
 package com.bbacore.partners.sup
 
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
@@ -9,6 +10,7 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.audit.api.namedPersonOrNull
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.Accounts
 import com.bbacore.numbering.api.NumberSequences
@@ -687,6 +689,7 @@ internal class SupplierService(
         val centerIds = rows.mapNotNull { it.values[SupplierField.SUGGESTED_COST_CENTER] as UUID? }
         val centers = dimensions.find(DimensionKind.COST_CENTER, centerIds)
         val rounds = approvals.summaries(rows.map { it.roundId })
+        val people = actors.namesOf(rounds.values.flatMap { listOfNotNull(it.submittedBy, it.validatedBy) }.toSet())
         val balances = payablesBalances(rows.map { it.id }, permissions)
 
         fun account(
@@ -744,7 +747,15 @@ internal class SupplierService(
                 stopReason = row.stopReason,
                 stoppedAt = row.stoppedAt,
                 stoppedBy = row.stoppedBy,
-                round = SupplierRound(round.number, round.status.name, round.submittedBy, round.validatedBy),
+                round =
+                    SupplierRound(
+                        round.number,
+                        round.status.name,
+                        namedPersonOrNull(round.submittedBy, people),
+                        namedPersonOrNull(round.validatedBy, people),
+                        round.openedAt,
+                    ),
+                waitingSince = round.openedAt.takeIf { round.status == RoundStatus.OPEN },
                 payablesBalance = balances?.get(row.id),
                 version = row.version,
                 createdAt = row.createdAt,

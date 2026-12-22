@@ -2242,9 +2242,9 @@
       },
       "AssociationLotCancelStepResponse" : {
         "properties" : {
-          "actorId" : {
-            "format" : "uuid",
-            "type" : "string"
+          "actor" : {
+            "$ref" : "#/components/schemas/NamedPerson",
+            "description" : "Who took the step, named (BR-AUD-005)"
           },
           "kind" : {
             "type" : "string"
@@ -2254,7 +2254,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "actorId", "kind", "occurredAt" ],
+        "required" : [ "actor", "kind", "occurredAt" ],
         "type" : "object"
       },
       "AssociationLotEventResponse" : {
@@ -2262,9 +2262,9 @@
           "action" : {
             "type" : "string"
           },
-          "actorId" : {
-            "format" : "uuid",
-            "type" : "string"
+          "actor" : {
+            "$ref" : "#/components/schemas/NamedPerson",
+            "description" : "Who did it, named (BR-AUD-005)"
           },
           "at" : {
             "format" : "date-time",
@@ -2278,7 +2278,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "action", "actorId", "at", "detail", "flagged" ],
+        "required" : [ "action", "actor", "at", "detail", "flagged" ],
         "type" : "object"
       },
       "AssociationLotFileResponse" : {
@@ -13943,6 +13943,11 @@
           "version" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "waitingSince" : {
+            "description" : "When the open round was submitted: how long the customer has waited for a decision; null when no round is open",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "associate", "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "idKind", "legalName", "nit", "segment", "status", "updatedAt", "vatExempt", "vatWithholdingAgent", "version" ],
@@ -13958,13 +13963,24 @@
             "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
             "type" : "string"
           },
-          "submittedBy" : {
-            "format" : "uuid",
+          "submittedAt" : {
+            "description" : "When the round was opened, that is, submitted",
+            "format" : "date-time",
             "type" : [ "string", "null" ]
           },
+          "submittedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "validatedBy" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedPerson"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
         "required" : [ "number", "status" ],
@@ -14216,9 +14232,8 @@
             "type" : "string"
           },
           "proposedBy" : {
-            "description" : "Who proposed the pay change or file change, or recorded the document",
-            "format" : "uuid",
-            "type" : "string"
+            "$ref" : "#/components/schemas/NamedPerson",
+            "description" : "Who proposed the pay change or file change, or recorded the document, named (BR-AUD-005)"
           },
           "review" : {
             "description" : "The request exactly as its own list returns it",
@@ -18319,6 +18334,13 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "decider" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "decisionNote" : {
             "description" : "The note of a return or a close, or the optional comment of an authorisation",
             "type" : [ "string", "null" ]
@@ -18345,6 +18367,10 @@
           "proposedBy" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "proposer" : {
+            "$ref" : "#/components/schemas/NamedPerson",
+            "description" : "Who proposed it, named (BR-AUD-005); `proposedBy` is the same user's id"
           },
           "revision" : {
             "description" : "1, and one more each time a draft is sent or a returned request is corrected and sent",
@@ -18395,7 +18421,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "after", "before", "createdAt", "employeeCode", "employeeId", "id", "number", "proposedAt", "proposedBy", "revision", "revisions", "rounds", "scope", "status", "updatedAt", "version" ],
+        "required" : [ "after", "before", "createdAt", "employeeCode", "employeeId", "id", "number", "proposedAt", "proposedBy", "proposer", "revision", "revisions", "rounds", "scope", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "FileChangeRevision" : {
@@ -18459,9 +18485,9 @@
       },
       "FileChangeStep" : {
         "properties" : {
-          "actorId" : {
-            "format" : "uuid",
-            "type" : "string"
+          "actor" : {
+            "$ref" : "#/components/schemas/NamedPerson",
+            "description" : "Who took the step, named (BR-AUD-005)"
           },
           "kind" : {
             "type" : "string"
@@ -18474,7 +18500,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "actorId", "kind", "occurredAt" ],
+        "required" : [ "actor", "kind", "occurredAt" ],
         "type" : "object"
       },
       "FileChangeUpdateRequest" : {
@@ -24530,9 +24556,12 @@
           "action" : {
             "type" : "string"
           },
-          "actorId" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
+          "actor" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedPerson"
+            }, {
+              "type" : "null"
+            } ]
           },
           "at" : {
             "format" : "date-time",
@@ -24930,9 +24959,9 @@
       },
       "LoanRoundStep" : {
         "properties" : {
-          "actorId" : {
-            "format" : "uuid",
-            "type" : "string"
+          "actor" : {
+            "$ref" : "#/components/schemas/NamedPerson",
+            "description" : "Who took the step, named (BR-AUD-005)"
           },
           "at" : {
             "format" : "date-time",
@@ -24943,7 +24972,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "actorId", "at", "kind" ],
+        "required" : [ "actor", "at", "kind" ],
         "type" : "object"
       },
       "LoanSimulationRequest" : {
@@ -25115,8 +25144,15 @@
       },
       "LogRowResponse" : {
         "properties" : {
+          "actor" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "actorId" : {
-            "description" : "The user who did it; null for a row no user made",
+            "description" : "The user who did it; null for a row no user made. Kept for the screens that compare it; `actor` names it",
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
@@ -25146,6 +25182,10 @@
           },
           "subjectId" : {
             "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "subjectNumber" : {
+            "description" : "The subject's number or code when it has one (`SC-...`, `ASO-...`, `RH-...`, `CB-...`, `AH-...`); null otherwise (BR-AUD-005)",
             "type" : [ "string", "null" ]
           },
           "subjectType" : {
@@ -26962,6 +27002,21 @@
           }
         },
         "required" : [ "cause", "occurredOn" ],
+        "type" : "object"
+      },
+      "NamedPerson" : {
+        "description" : "A person: the user's id and the name the company's user directory holds",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "Null when the user no longer exists in the company",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
         "type" : "object"
       },
       "NamedRef" : {
@@ -30883,13 +30938,17 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "requester" : {
+            "$ref" : "#/components/schemas/NamedPerson",
+            "description" : "Who asked for the reopening, named (BR-AUD-005); `requestedBy` is the same user's id"
+          },
           "version" : {
             "description" : "The request's version, the If-Match of its approval or rejection (UC-PER-005, UC-PER-009)",
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "id", "reason", "requestedAt", "requestedBy", "version" ],
+        "required" : [ "id", "reason", "requestedAt", "requestedBy", "requester", "version" ],
         "type" : "object"
       },
       "PendingResponse" : {
@@ -31005,9 +31064,11 @@
             "type" : [ "string", "null" ]
           },
           "closedBy" : {
-            "description" : "Null for the system's forced close (`forced`)",
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedPerson"
+            }, {
+              "type" : "null"
+            } ]
           },
           "closedWithPending" : {
             "description" : "Closed by the system with blocking checks failing (slice 13b's forced close)",
@@ -44959,6 +45020,11 @@
           "version" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "waitingSince" : {
+            "description" : "When the open round was submitted: how long the supplier has waited for a decision; null when no round is open",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "bankAccountType", "bankVerified", "code", "conflictOfInterestReviewed", "country", "createdAt", "creditDays", "creditLimit", "currency", "dueDiligenceDone", "fiscalVerified", "id", "isrPaidDirectly", "isrRegime", "isrWithholdingMode", "legalDocsReviewed", "legalName", "origin", "paymentMethod", "round", "status", "updatedAt", "usualPurchaseType", "vatRegime", "version" ],
@@ -44974,13 +45040,24 @@
             "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
             "type" : "string"
           },
-          "submittedBy" : {
-            "format" : "uuid",
+          "submittedAt" : {
+            "description" : "When the round was opened, that is, submitted",
+            "format" : "date-time",
             "type" : [ "string", "null" ]
           },
+          "submittedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "validatedBy" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedPerson"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
         "required" : [ "number", "status" ],

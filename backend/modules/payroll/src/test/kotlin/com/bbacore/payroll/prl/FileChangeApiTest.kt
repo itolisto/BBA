@@ -790,6 +790,13 @@ class FileChangeApiTest : AbstractApiTest() {
         assertEquals("5555-0010", detail.read<String>("$.revisions[0].snapshot.after.phone"))
         assertEquals(listOf("OPEN", "REJECTED"), detail.read<List<String>>("$.rounds[*].status"))
         assertEquals(listOf("REJECT", "SUBMIT"), detail.read<List<String>>("$.rounds[1].steps[*].kind").sorted())
+        assertEquals(
+            listOf(true, true),
+            detail.read<List<String?>>("$.rounds[1].steps[*].actor.name").map { it != null },
+            "UX-6: each step names its actor",
+        )
+        assertEquals(detail.read<String>("$.proposedBy"), detail.read<String>("$.proposer.id"))
+        assertNotNull(detail.read<String?>("$.proposer.name"))
     }
 
     @Test
