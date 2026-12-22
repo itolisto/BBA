@@ -38,7 +38,7 @@
 
 **E1: Bad parameter** [api] `QUERY_PARAM_INVALID` (BR-APR-005): an unknown parameter; `from` or `to` not `YYYY-MM-DD` or before 2026-01-01 (`params.param` names it); `from` after `to` or a range of more than 366 days (`from`); a `kind` or `status` outside its values; `bankAccountId` not a UUID. A bad `sort` answers `SORT_FIELD_INVALID`, a bad `size` `PAGE_SIZE_INVALID`.
 
-**E2: Neither `payment.read` nor `bank.read`** [api] `AUTH_FORBIDDEN` (403) (BR-TRE-025): a holder of `receipt.read`, `cash.read` or `advance.read` alone is refused too (revision UX-22); `params.permission` names `payment.read`. A holder of one of the two who may read none of the kinds the rest of the request names sees an empty page (A2).
+**E2: Neither `payment.read` nor `bank.read`** [api] `AUTH_FORBIDDEN` (403) (BR-TRE-025): a holder of `receipt.read`, `cash.read` or `advance.read` alone is refused too (revision UX-22); `params.permission` names `payment.read`. A row's `party` is the supplier's, customer's or employee's name (an employee's payment names the employee, not a code: the review's TREASURY-12, designed 2026-12-21, provisional). A holder of one of the two who may read none of the kinds the rest of the request names sees an empty page (A2).
 
 #### API Endpoint
 
