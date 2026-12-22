@@ -211,7 +211,7 @@ test.describe('UC-ASO-020..026 Savings and contributions', () => {
       await row.getByRole('button', { name: 'Anular' }).click();
       const dialog = page.getByRole('dialog');
       const confirm = dialog.getByRole('button', { name: 'Anular registro' });
-      await expect(confirm).toBeDisabled();
+      await expect(confirm).toBeEnabled();
       await dialog.getByLabel('Motivo').fill('Registrado por error');
       await confirm.click();
       await expect(dialog).toHaveCount(0);

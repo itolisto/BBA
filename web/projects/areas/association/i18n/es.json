@@ -10,7 +10,7 @@
       "loans": "Solicitudes y cobros",
       "approvals": "Autorizaciones de crédito",
       "disbursements": "Desembolso de préstamos",
-      "lots": "Descuentos para RR. HH.",
+      "lots": "Cuotas por planilla (asociación)",
       "exceptions": "Excepciones",
       "statement": "Estado de cuenta",
       "board": "Junta Directiva de la Asociación",
@@ -1087,7 +1087,7 @@
       }
     },
     "lots": {
-      "title": "Descuentos para RR. HH.",
+      "title": "Cuotas por planilla (asociación)",
       "subtitle": "Las cuotas del mes que Recursos Humanos descuenta por planilla: se emiten, se envían, se aplica su retorno.",
       "months": {
         "1": "enero",

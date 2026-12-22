@@ -136,7 +136,7 @@ test.describe('UC-TRE-008 Void a bank movement', () => {
       const dialog = finance.locator('mat-dialog-container');
       await expect(dialog).toContainText(movement.entry.number);
       const confirm = dialog.getByRole('button', { name: 'Anular' });
-      await expect(confirm).toBeDisabled();
+      await expect(confirm).toBeEnabled();
       await dialog.getByLabel('Motivo de la anulación').fill('Se registró en la cuenta equivocada');
       await confirm.click();
 

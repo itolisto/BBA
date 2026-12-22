@@ -4,7 +4,8 @@
       "noResults": "Sin resultados"
     },
     "confirm": {
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "reasonHint": "Obligatorio: queda en la bitácora"
     },
     "date": {
       "openCalendar": "Abrir el calendario"
@@ -132,6 +133,12 @@
       "secure": "Acceso seguro",
       "signature": "Blue Business",
       "version": "Versión {{version}}"
+    },
+    "monthInput": {
+      "previous": "Mes anterior",
+      "next": "Mes siguiente",
+      "month": "Mes",
+      "year": "Año"
     },
     "infoTip": {
       "label": "Más información",

@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Injectable, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injectable, computed, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { FormControl, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -37,12 +37,17 @@ export interface ConfirmOptions {
    */
   readonly action?: (reason: string, date: string | null) => Promise<unknown> | Observable<unknown>;
   /**
-   * Asks for a written reason first (a void, a reopen). The confirm button stays disabled until the text, trimmed, is not empty;
-   * the reason is handed to `action`.
+   * Asks for a written reason first (a void, a reopen). The field is marked required and says "Obligatorio: queda en la bitácora"; the
+   * confirm button stays enabled (UX-1) and, pressed with the text empty or shorter than `minLength`, shows the error under the field
+   * and does not run `action`. The reason, trimmed, is handed to `action`.
    */
   readonly reason?: {
     readonly label: string;
     readonly maxLength: number;
+    /** The least characters, trimmed, the reason needs; 3 by default. */
+    readonly minLength?: number;
+    /** The hint under the field, a translation key; "Obligatorio: queda en la bitácora" by default. */
+    readonly hint?: string;
     /**
      * A one-line input instead of the text area, for a reason the API keeps on one line (it answers `INVALID_FORMAT` on a line
      * break: a deposit correction's void, UC-POS-011).
@@ -107,6 +112,7 @@ export interface ConfirmErrorLink {
           [control]="reasonControl"
           [multiline]="!reason.singleLine"
           [maxLength]="reason.maxLength"
+          [hint]="reason.hint ?? 'ui.confirm.reasonHint' | translate"
           [required]="true"
           [autofocus]="true"
         />
@@ -147,7 +153,7 @@ export interface ConfirmErrorLink {
         [icon]="data.icon ?? null"
         [label]="data.confirmLabel | translate"
         [loading]="running()"
-        [disabled]="(!!data.reason && !reasonText()) || (!!data.date && !dateValid())"
+        [disabled]="!!data.date && !dateValid()"
         (clicked)="accept()"
       />
     </mat-dialog-actions>
@@ -173,6 +179,7 @@ export class ConfirmDialogComponent {
   protected readonly data = inject<ConfirmOptions>(MAT_DIALOG_DATA);
   private readonly ref = inject<MatDialogRef<ConfirmDialogComponent, boolean>>(MatDialogRef);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly running = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown>; link: ConfirmErrorLink | null } | null>(null);
   protected readonly reasonControl = new FormControl('', {
@@ -204,8 +211,21 @@ export class ConfirmDialogComponent {
     if (!this.running()) this.ref.close(false);
   }
 
+  /** The reason is asked and the text, trimmed, is too short: the error shows under the field and nothing runs (UX-1: validate on submit). */
+  private reasonRefused(): boolean {
+    const reason = this.data.reason;
+    if (!reason) return false;
+    const minLength = reason.minLength ?? MIN_REASON_LENGTH;
+    const length = this.reasonText().length;
+    if (length >= minLength) return false;
+    this.reasonControl.setErrors(length === 0 ? { required: true } : { minlength: { requiredLength: minLength, actualLength: length } });
+    this.reasonControl.markAsTouched();
+    this.host.nativeElement.querySelector<HTMLElement>('.reason textarea, .reason input')?.focus();
+    return true;
+  }
+
   protected async accept(): Promise<void> {
-    if (this.running()) return;
+    if (this.running() || this.reasonRefused()) return;
     const action = this.data.action;
     if (!action) {
       this.ref.close(true);
@@ -237,6 +257,9 @@ export class ConfirmDialogComponent {
     }
   }
 }
+
+/** The least characters a required reason has, trimmed (UX-1); a screen may ask for more with `reason.minLength`. */
+export const MIN_REASON_LENGTH = 3;
 
 /** A title longer than this (translated, with its params) opens the confirmation at `md`, so it does not wrap over three lines at 440 px. */
 export const LONG_CONFIRM_TITLE = 46;

@@ -273,7 +273,7 @@ test.describe('UC-PER-004 Request the reopening of a period', () => {
     try {
       await december(page).getByRole('button', { name: 'Solicitar reapertura' }).click();
       const confirm = dialog(page).getByRole('button', { name: 'Solicitar reapertura' });
-      await expect(confirm).toBeDisabled();
+      await expect(confirm).toBeEnabled();
       await dialog(page).getByLabel('Motivo').fill('Ajuste autorizado por gerencia');
       await expect(confirm).toBeEnabled();
       await confirm.click();
@@ -318,7 +318,7 @@ test.describe('UC-PER-009 Reject a reopening', () => {
       await finance.goto(`/contabilidad/periodos?anio=${YEAR}`);
       await december(finance).getByRole('button', { name: 'Rechazar la reapertura' }).click();
       const confirm = dialog(finance).getByRole('button', { name: 'Rechazar' });
-      await expect(confirm).toBeDisabled();
+      await expect(confirm).toBeEnabled();
       await dialog(finance).getByLabel('Motivo').fill('No corresponde: el ajuste va en el mes en curso');
       await confirm.click();
       await expect(december(finance).getByTestId('period-state')).toContainText('Cerrado');

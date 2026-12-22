@@ -497,6 +497,15 @@ body .mat-mdc-dialog-container .mat-mdc-dialog-title + .mat-mdc-dialog-content {
     text-transform: none;
   }
 }
+// A tab strip with `wrap`: the tabs flow onto more lines and nothing hides behind the pagination arrows (INVENTORY-10).
+bba-tabs.wrap .mat-mdc-tab-nav-bar {
+  .mat-mdc-tab-links {
+    flex-wrap: wrap;
+  }
+  .mat-mdc-tab-list {
+    transform: none !important; // design-audit-ignore: Material scrolls the list with an inline transform; a wrapped list never scrolls
+  }
+}
 // V231's tabs (`.bp137-tabs`, `.ex-nav`): a white bar under a hairline, each tab an outlined button, the chosen one filled with the
 // accent; Material's ink bar gives way to the fill. `bba-tabs` is Material's tab nav, skinned here as the dialogs are.
 .navy-workspace bba-tabs {

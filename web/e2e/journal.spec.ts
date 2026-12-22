@@ -428,7 +428,7 @@ test.describe('UC-JRN-004 Void a journal entry', () => {
     await page.getByRole('button', { name: 'Anular partida' }).click();
     await expect(dialog(page).getByRole('heading', { name: `¿Anular la partida ${entry.number}?` })).toBeVisible();
     const confirm = dialog(page).getByRole('button', { name: 'Anular partida' });
-    await expect(confirm).toBeDisabled();
+    await expect(confirm).toBeEnabled();
     await dialog(page).getByLabel('Motivo').fill('Registrada contra la cuenta equivocada');
     await confirm.click();
 

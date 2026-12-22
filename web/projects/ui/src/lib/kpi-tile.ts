@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { InfoTipComponent } from './info-tip';
 
 /**
  * A count or figure with its label (components.md, "bba-kpi-tile"). With [pressed] set it is a toggle button that filters what it
@@ -10,6 +11,9 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   selector: 'bba-kpi-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (infoTip(); as tip) {
+      <bba-info-tip class="tip" [text]="tip" [topic]="label()" />
+    }
     @if (pressed() === null) {
       <div class="tile">
         <ng-container *ngTemplateOutlet="content" />
@@ -28,10 +32,18 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
     </ng-template>
   `,
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, InfoTipComponent],
   styles: `
     :host {
       display: block;
+      position: relative;
+    }
+    // The ⓘ sits on the tile's corner, a sibling of it and never inside a toggle's button (no control in a control).
+    .tip {
+      position: absolute;
+      inset-block-start: var(--space-1);
+      inset-inline-end: var(--space-1);
+      z-index: 1;
     }
     .tile {
       display: flex;
@@ -82,6 +94,8 @@ export class KpiTileComponent {
   /** Already formatted (formatCount, formatMoney). */
   readonly value = input.required<string>();
   readonly caption = input<string | null>(null);
+  /** An ⓘ on the tile's corner explaining the figure: a translation key (components.md, "Help"). */
+  readonly infoTip = input<string | null>(null);
   /** null: a plain tile; true or false: a toggle, on or off. */
   readonly pressed = input<boolean | null>(null);
   readonly toggled = output<void>();

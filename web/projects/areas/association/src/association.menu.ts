@@ -88,7 +88,8 @@ export const ASSOCIATION_MENU: MenuGroup = {
       icon: 'receipt_long',
       route: '/asociacion/descuentos',
       permission: 'association_lot.read',
-      group: 'associates'
+      group: 'associates',
+      keywords: 'web.menu.keywords.asocLots'
     },
     {
       id: 'asoc-exceptions',

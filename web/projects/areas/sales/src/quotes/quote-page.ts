@@ -65,10 +65,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (quote(); as q) {
-          <a class="back link no-print" data-testid="page-back" [routerLink]="backTree">
-            <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: backTarget.label } }}
-          </a>
           <bba-print-header
+            [back]="backTarget"
             [title]="('sales.quotePage.printTitle' | translate) + ' ' + q.number"
             [subtitle]="'sales.quotePage.subtitle' | translate: { party: partyName(q), date: date(q.quoteDate) }"
             [cut]="'sales.quotePage.printCut' | translate: { date: date(q.quoteDate), until: date(q.validUntil) }"

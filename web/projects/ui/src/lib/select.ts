@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatOption } from '@angular/material/core';
-import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { hasRequiredValidator } from './field';
+import { InfoTipComponent } from './info-tip';
 import { MatSelect } from '@angular/material/select';
 
 let nextId = 0;
@@ -57,7 +58,7 @@ export interface SelectOption {
  */
 @Component({
   selector: 'bba-select',
-  imports: [ReactiveFormsModule, MatFormField, MatLabel, MatHint, MatSelect, MatOption],
+  imports: [ReactiveFormsModule, MatFormField, MatLabel, MatHint, MatSuffix, MatSelect, MatOption, InfoTipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -75,6 +76,9 @@ export interface SelectOption {
           <mat-option [value]="option.value" [disabled]="option.disabled ?? false">{{ option.label }}</mat-option>
         }
       </mat-select>
+      @if (infoTip(); as tip) {
+        <bba-info-tip matSuffix [text]="tip" [topic]="label()" />
+      }
       @if (hint()) {
         <mat-hint>{{ hint() }}</mat-hint>
       }
@@ -98,6 +102,8 @@ export class SelectComponent {
   readonly options = input.required<readonly SelectOption[]>();
   readonly emptyLabel = input<string | null>(null);
   readonly hint = input<string | null>(null);
+  /** An ⓘ at the field's end explaining it: a translation key (components.md, "Help"). */
+  readonly infoTip = input<string | null>(null);
   protected readonly selectId = `bba-select-${nextId++}`;
   private readonly select = viewChild.required(MatSelect);
 

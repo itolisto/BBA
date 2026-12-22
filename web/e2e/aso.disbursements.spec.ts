@@ -264,7 +264,7 @@ test.describe('UC-ASO-054 Void the disbursement', () => {
         await expect(page.getByRole('heading', { name: 'Orden de desembolso', level: 1 })).toBeVisible();
         await page.getByTestId('void-disbursement').click();
         const dialog = page.getByRole('dialog');
-        await expect(dialog.getByRole('button', { name: 'Anular' })).toBeDisabled();
+        await expect(dialog.getByRole('button', { name: 'Anular' })).toBeEnabled();
         await dialog.getByLabel('Motivo de la anulación').fill('Desembolso registrado por error');
         await dialog.getByRole('button', { name: 'Anular' }).click();
         await expect(dialog).toHaveCount(0);

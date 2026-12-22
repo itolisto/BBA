@@ -418,8 +418,8 @@ test.describe('UC-INT-006 Discard a row', () => {
       await target.getByTestId('row-discard').click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toContainText(`¿Descartar el DTE E2E-304-${file.run}?`);
-      // The reason is required: "Descartar" waits for it.
-      await expect(dialog.getByRole('button', { name: 'Descartar', exact: true })).toBeDisabled();
+      // The reason is required and says so; the button stays enabled (UX-1).
+      await expect(dialog.getByRole('button', { name: 'Descartar', exact: true })).toBeEnabled();
       await confirmDialog(page, 'Descartar', 'No es una compra de la empresa');
       await expect(page.getByText(`Se descartó el DTE E2E-304-${file.run}.`)).toBeVisible();
       await expect(target.getByTestId('row-status')).toHaveText('Descartada');
