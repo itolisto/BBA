@@ -8,7 +8,19 @@
       "profiles": "Perfiles y permisos",
       "users": "Usuarios",
       "plans": "Planes de autorización",
-      "segregation": "Segregación de funciones"
+      "segregation": "Segregación de funciones",
+      "lead": {
+        "users": "Quién entra a la empresa y con qué perfil",
+        "profiles": "Lo que cada perfil permite hacer, por área de trabajo",
+        "plans": "Los pasos que exige cada documento antes de surtir efecto",
+        "segregation": "Lo que el sistema impide a cada persona en una aprobación, aunque tenga el permiso"
+      },
+      "title": {
+        "users": "Usuarios y perfiles",
+        "profiles": "Perfiles y permisos",
+        "plans": "Planes de autorización",
+        "segregation": "Segregación de funciones"
+      }
     },
     "status": {
       "ACTIVE": "Activo",
@@ -47,7 +59,10 @@
       "subtitle": "Quién entra a la empresa y con qué perfil",
       "title": "Usuarios y perfiles",
       "until": "Vence el {{time}}",
-      "user": "Usuario"
+      "user": "Usuario",
+      "noProfileNote": "No puede entrar a ninguna pantalla.",
+      "profileTip": "El perfil decide a qué pantallas entra la persona y qué puede hacer en ellas.",
+      "statusTip": "Pendiente: la invitación se envió y aún no se acepta. Invitación vencida: hay que reenviarla. Inactivo: no puede entrar, pero su historial se conserva."
     },
     "dialog": {
       "cancel": "Cancelar",
@@ -92,7 +107,36 @@
       "reactivate": "Reactivar",
       "reactivated": "Se reactivó el perfil {{name}}.",
       "saved": "Se guardó el perfil {{name}}.",
-      "users": "usuarios: {{count}}"
+      "users": "usuarios: {{count}}",
+      "area": {
+        "ledger": "Contabilidad",
+        "reporting": "Reportería y presupuestos",
+        "organization": "Empresa, usuarios y auditoría",
+        "purchasing": "Compras y proveedores",
+        "treasury": "Tesorería y pagos",
+        "sales": "Ventas y clientes",
+        "inventory": "Inventarios",
+        "assets": "Activos fijos",
+        "payroll": "Nómina",
+        "association": "Asociación Solidarista",
+        "other": "Otros"
+      },
+      "matrix": {
+        "title": "Permisos por perfil",
+        "resource": "Permiso sobre",
+        "code": "Código",
+        "search": "Buscar un permiso",
+        "noneHeld": "Ninguno",
+        "noneHeldSr": "Sin permisos sobre esto",
+        "tip": "Cada celda lista lo que el perfil puede hacer sobre esa área de trabajo. Una celda vacía: no puede hacer nada con ella.",
+        "tipTopic": "Permisos por perfil",
+        "empty": "Ningún permiso coincide con la búsqueda.",
+        "permissions": "Permisos: {{count}}"
+      },
+      "deactivateBlocked": "Tiene {{count}} usuarios activos: cambie su perfil antes de desactivarlo.",
+      "deactivateBlockedOne": "Tiene 1 usuario activo: cambie su perfil antes de desactivarlo.",
+      "originTip": "Un perfil del sistema no se edita: se copia y la copia se ajusta a la empresa. Uno personalizado se edita y se desactiva.",
+      "originTopic": "Origen del perfil"
     },
     "resources": {
       "account": "Catálogo de cuentas",
@@ -216,33 +260,105 @@
       "segregationIntro": "Lo que el sistema impide a cada persona en una aprobación, aunque tenga el permiso.",
       "submit": "Lo envía quien puede:",
       "subject": {
-        "SUPPLIER": "Proveedor: alta y cambios sensibles",
-        "CUSTOMER": "Cliente: alta y cambios sensibles",
-        "STOCK_TRANSFER": "Traslado entre sucursales",
-        "PURCHASE_ORDER": "Orden de compra (total con IVA)",
-        "PURCHASE_ORDER_REVISION": "Revisión de una orden de compra aprobada (nuevo total con IVA)",
-        "PAYMENT": "Pago a proveedor",
-        "SAT_PAYMENT": "Pago a SAT (retenciones de ISR u otros impuestos)",
-        "SUPPLIER_INVOICE": "Factura de proveedor con diferencias contra su orden",
-        "SUPPLIER_REGULARISATION": "Regularización de proveedor: cargo o abono",
-        "EXPENSE_REPORT": "Liquidación de gastos de un anticipo a empleado",
-        "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
-        "YEAR_CLOSE": "Asiento de cierre del ejercicio",
-        "PAYROLL": "Planilla de nómina",
-        "PAYROLL_CHANGE": "Cambio de pago de un empleado: sueldo, concepto, préstamo o cuota",
-        "PAYROLL_HELD_CASE": "Caso retenido de una planilla: la respuesta del contador antes de su liberación",
-        "PAYROLL_FILE_CHANGE": "Cambio del expediente laboral de un empleado: identidad, libro, organización, contrato o pago",
-        "ASOC_CREDIT": "Crédito de un asociado: su aprobación por la Gerencia o la Junta según el límite",
-        "ASOC_RELEASE": "Liberación de un crédito aprobado: dos firmas de dos personas distintas, cada una con uno de los puestos de Presidencia, Vicepresidencia o Tesorería, sobre el pagaré firmado",
-        "ASOC_LOT_CANCEL": "Anulación de un lote de descuentos para RR. HH.: la pide quien tiene el permiso de anular lotes y la decide otra persona con el permiso de aprobar la anulación; quien la pidió no la decide",
-        "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
-        "BUDGET": "Versión del presupuesto anual",
-        "BUDGET_SEGMENT": "Segmento del presupuesto anual",
-        "STOCK_ADJUSTMENT": "Ajuste de inventario",
-        "CUSTOMER_NOTE": "Nota de regularización de cliente: cargo o abono",
-        "SALE_NOTE": "Nota de crédito de venta (NCRE): su anulación o devolución",
-        "IMPORT_CLOSE": "Cierre de un expediente de importación (costo puesto en bodega)",
-        "STORE_CREDIT_MATRIX": "Versión de la matriz de cuotas de crédito de tienda"
+        "SUPPLIER": {
+          "title": "Proveedor",
+          "note": "Alta y cambios sensibles."
+        },
+        "CUSTOMER": {
+          "title": "Cliente",
+          "note": "Alta y cambios sensibles."
+        },
+        "STOCK_TRANSFER": {
+          "title": "Traslado entre sucursales"
+        },
+        "PURCHASE_ORDER": {
+          "title": "Orden de compra",
+          "note": "Según su total con IVA."
+        },
+        "PURCHASE_ORDER_REVISION": {
+          "title": "Modificación de una orden de compra aprobada",
+          "note": "Según el nuevo total con IVA."
+        },
+        "PAYMENT": {
+          "title": "Pago a proveedor"
+        },
+        "SAT_PAYMENT": {
+          "title": "Pago a SAT",
+          "note": "Retenciones de ISR u otros impuestos."
+        },
+        "SUPPLIER_INVOICE": {
+          "title": "Factura de proveedor con diferencias",
+          "note": "Cuando difiere de su orden de compra."
+        },
+        "SUPPLIER_REGULARISATION": {
+          "title": "Regularización de proveedor",
+          "note": "Un cargo o un abono."
+        },
+        "EXPENSE_REPORT": {
+          "title": "Liquidación de gastos",
+          "note": "De un anticipo a un empleado."
+        },
+        "PERIOD_REOPEN": {
+          "title": "Reapertura de un período contable cerrado"
+        },
+        "YEAR_CLOSE": {
+          "title": "Asiento de cierre del ejercicio"
+        },
+        "PAYROLL": {
+          "title": "Planilla de nómina"
+        },
+        "PAYROLL_CHANGE": {
+          "title": "Cambio de pago de un empleado",
+          "note": "Sueldo, concepto, préstamo o cuota."
+        },
+        "PAYROLL_HELD_CASE": {
+          "title": "Caso retenido de una planilla",
+          "note": "La respuesta del contador antes de su liberación."
+        },
+        "PAYROLL_FILE_CHANGE": {
+          "title": "Cambio del expediente laboral de un empleado",
+          "note": "Identidad, libro, organización, contrato o pago."
+        },
+        "ASOC_CREDIT": {
+          "title": "Crédito de un asociado",
+          "note": "Lo aprueba la Gerencia o la Junta, según el límite."
+        },
+        "ASOC_RELEASE": {
+          "title": "Liberación de un crédito aprobado",
+          "note": "Dos firmas de dos personas distintas, cada una con uno de los puestos de Presidencia, Vicepresidencia o Tesorería, sobre el pagaré firmado."
+        },
+        "ASOC_LOT_CANCEL": {
+          "title": "Anulación de un lote de descuentos para RR. HH.",
+          "note": "La pide quien tiene el permiso de anular lotes y la decide otra persona con el permiso de aprobar la anulación; quien la pidió no la decide."
+        },
+        "FIXED_ASSET_MOVEMENT": {
+          "title": "Movimiento de activo fijo",
+          "note": "Traslado o baja, y la autorización de una venta."
+        },
+        "BUDGET": {
+          "title": "Versión del presupuesto anual"
+        },
+        "BUDGET_SEGMENT": {
+          "title": "Segmento del presupuesto anual"
+        },
+        "STOCK_ADJUSTMENT": {
+          "title": "Ajuste de inventario"
+        },
+        "CUSTOMER_NOTE": {
+          "title": "Nota de regularización de cliente",
+          "note": "Un cargo o un abono."
+        },
+        "SALE_NOTE": {
+          "title": "Nota de crédito de venta (NCRE)",
+          "note": "Su anulación o devolución."
+        },
+        "IMPORT_CLOSE": {
+          "title": "Cierre de un expediente de importación",
+          "note": "Costo puesto en bodega."
+        },
+        "STORE_CREDIT_MATRIX": {
+          "title": "Versión de la matriz de cuotas de crédito de tienda"
+        }
       },
       "tier": {
         "any": "Cualquier monto",
@@ -266,7 +382,30 @@
       },
       "everyDocument": "En todo documento",
       "noVoidByAuthor": "Quien registró, emitió o preparó un documento, o contabilizó una partida manual, no lo anula.",
-      "adminBound": "El administrador está sujeto a estas reglas como cualquier usuario."
+      "adminBound": "El administrador está sujeto a estas reglas como cualquier usuario.",
+      "module": {
+        "assets": "Activos fijos",
+        "inventory": "Inventarios",
+        "ledger": "Contabilidad",
+        "partners": "Clientes y proveedores",
+        "purchasing": "Compras y pagos",
+        "sales": "Ventas",
+        "reporting": "Presupuestos",
+        "payroll": "Nómina",
+        "association": "Asociación Solidarista"
+      },
+      "unnamedStep": {
+        "default": "Lo decide la persona del puesto que el sistema indica, no un permiso.",
+        "ASOC_RELEASE": "Firma una persona de la Junta con el puesto de Presidencia, Vicepresidencia o Tesorería; cada firma, una persona distinta."
+      },
+      "allModules": "Todos los módulos",
+      "moduleFilter": "Módulo",
+      "count": "Planes: {{count}}",
+      "countFiltered": "Coinciden: {{count}}",
+      "hint": {
+        "tierInfo": "Cada rango incluye su monto máximo: un documento de exactamente ese monto sigue el paso de ese rango."
+      },
+      "tiersTopic": "Rangos de monto"
     }
   }
 }
