@@ -438,7 +438,7 @@ test.describe('UC-PUR-007 Authorise a purchase order', () => {
       await expect(status(logistics)).toHaveText('Pendiente de autorización');
       await expect(logistics.getByTestId('order-level')).toContainText('Nivel 3');
       await expect(logistics.getByTestId('approve').getByRole('button')).toBeDisabled();
-      await expect(logistics.getByTestId('barred')).toHaveText('Requiere autorización de Dirección.');
+      await expect(logistics.getByTestId('barred')).toContainText('Requiere autorización de Dirección.');
 
       const admin = team.admin!;
       await admin.goto(`/compras/ordenes/${order.id}`);

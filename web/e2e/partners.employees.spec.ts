@@ -62,7 +62,9 @@ test.describe('UC-SUP-010..015 The employee record', () => {
       const dialog = page.getByRole('dialog');
       await dialog.getByLabel('Nombre').fill(name);
       await dialog.getByLabel('CUI').fill(freshCui());
-      await dialog.getByLabel('Banco').fill('Banco Demo');
+      // PARTNERS-08: the bank is picked from the list, as the suppliers' is.
+      await dialog.getByRole('combobox', { name: 'Banco', exact: true }).click();
+      await page.getByRole('option', { name: 'Banrural', exact: true }).click();
       await dialog.getByRole('combobox', { name: 'Tipo de cuenta' }).click();
       await page.getByRole('option', { name: 'Ahorro', exact: true }).click();
       await dialog.getByLabel('Número de cuenta').fill('0009000909');

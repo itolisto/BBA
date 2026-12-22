@@ -90,7 +90,7 @@ export async function expectAgingChart(page: Page, totals: AgingTotals, options:
   const table = await tableView(chart);
   expect(table.rows).toEqual(BUCKETS.map((bucket, i) => [BUCKET_LABELS[i], amount(totals[bucket])]));
   expect(table.total).toEqual(['Total', amount(totals.total)]);
-  // Cuentas por cobrar shows one total tile (SALES-04); the buckets are the chart's: `bucketTiles: false`.
+  // Cuentas por cobrar (SALES-04) and Cuentas por pagar (PURCHASING-04) show one total tile; the buckets are the chart's: `bucketTiles: false`.
   if (options.bucketTiles !== false) {
     for (const bucket of BUCKETS) await expect(page.getByTestId(`tile-${bucket}`)).toContainText(amount(totals[bucket]));
   }

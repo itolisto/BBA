@@ -3,23 +3,24 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { EmployeePaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
-  ErrorStateComponent,
-  type KeyValueItem,
   dialogSize,
+  ErrorStateComponent,
+  formatDate,
+  formatMoney,
   KeyValueComponent,
+  type KeyValueItem,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   type StatusTone,
-  ToastService,
-  formatDate,
-  formatMoney
+  ToastService
 } from '@bba/ui';
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -53,7 +54,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -62,24 +64,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'purchasing.employeePaymentPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.employeePaymentPage.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.employeePaymentPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.employeePaymentPage.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (payment(); as p) {
           <bba-page-header
+            [back]="backTo"
             [title]="p.number"
             [subtitle]="'purchasing.employeePaymentPage.subtitle' | translate: { employee: p.employee.name }"
           >
             <div meta>
               <bba-status-tag data-testid="employee-payment-status" [tone]="tone()" [label]="statusLabel(p.status)" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.employeePaymentPage.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -123,13 +119,24 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }
             </div>
             @if (barredNote(); as key) {
-              <p class="text-secondary" data-testid="barred">{{ key | translate }}</p>
+              <bba-reason data-testid="barred" [text]="key" />
             }
           }
 
           <div class="sections">
             <bba-card [heading]="'purchasing.employeePaymentPage.data' | translate">
               <bba-key-value data-testid="employee-payment-data" [items]="data()" />
+              @if (canEmployee) {
+                <p class="partner-link no-print">
+                  <a
+                    class="link"
+                    data-testid="employee-page-link"
+                    [routerLink]="['/socios/empleados', p.employee.id]"
+                    [state]="origin.from()"
+                    >{{ 'purchasing.links.employee' | translate }}</a
+                  >
+                </p>
+              }
             </bba-card>
             @if (salary(); as advance) {
               <bba-card [heading]="'purchasing.salaryAdvance.heading' | translate" data-testid="salary-advance-panel">
@@ -187,9 +194,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dd>
                     @if (p.entry; as entry) {
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                          entry.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', entry.id]"
+                          [state]="origin.from()"
+                          >{{ entry.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                       }
@@ -210,6 +221,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
   `,
   styles: `
+    .partner-link {
+      margin: var(--space-2) 0 0;
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -238,10 +252,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-variant-numeric: tabular-nums;
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class EmployeePaymentPage {
@@ -251,8 +261,15 @@ export class EmployeePaymentPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/pagos-empleados',
+    label: this.translate.instant('purchasing.employeePayments.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly canEmployee = this.session.can('employee.read');
   private readonly dialog = inject(MatDialog);
 
   protected readonly canJournal = this.session.can('journal.read');
@@ -349,10 +366,6 @@ export class EmployeePaymentPage {
 
   protected barred(action: { show: boolean; barred?: boolean }): boolean {
     return action.show && !!action.barred;
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/compras/pagos-empleados']);
   }
 
   protected async reload(): Promise<void> {

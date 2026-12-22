@@ -7,7 +7,7 @@ import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { PurApi } from '@bba/api/pur';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -184,9 +184,13 @@ const SIZE = 50;
                   <tr [attr.data-id]="file.id" [attr.data-number]="file.number">
                     <td class="cell-nowrap hide-xs">{{ date(file.fileDate) }}</td>
                     <th scope="row" class="cell-nowrap">
-                      <a class="mono link" data-testid="import-link" [routerLink]="['/compras/importaciones', file.id]">{{
-                        file.number
-                      }}</a>
+                      <a
+                        class="mono link"
+                        data-testid="import-link"
+                        [routerLink]="['/compras/importaciones', file.id]"
+                        [state]="origin.from()"
+                        >{{ file.number }}</a
+                      >
                       <span class="caption text-secondary date-inline">{{ date(file.fileDate) }}</span>
                     </th>
                     <td>
@@ -250,10 +254,6 @@ const SIZE = 50;
     .caption {
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .wide-col {
       display: none;
       @include bp.up(lg) {
@@ -285,6 +285,7 @@ export class ImportsPage implements OnInit {
   private readonly dimensions = inject(DimApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
@@ -398,11 +399,11 @@ export class ImportsPage implements OnInit {
   }
 
   protected create(): void {
-    void this.router.navigate(['/compras/importaciones/nuevo']);
+    void this.origin.open(this.router.createUrlTree(['/compras/importaciones/nuevo']));
   }
 
   protected newDocument(): void {
-    void this.router.navigate(['/compras/importaciones/documento']);
+    void this.origin.open(this.router.createUrlTree(['/compras/importaciones/documento']));
   }
 
   private navigate(params: Record<string, string | number | null>): void {

@@ -188,7 +188,7 @@ test.describe('UC-PAY-019 See a payment to SAT', () => {
       await admin.goto(`/compras/pagos-sat/${sat.id}`);
       await expect(admin.getByTestId('approve').getByRole('button')).toBeDisabled();
       await expect(admin.getByTestId('reject').getByRole('button')).toBeDisabled();
-      await expect(admin.getByTestId('barred')).toHaveText('Usted preparó este pago.');
+      await expect(admin.getByTestId('barred')).toContainText('Usted preparó este pago.');
     } finally {
       await finishIsr(finance, ids);
       await admin.context().close();

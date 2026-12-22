@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, EmployeeAdvanceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -23,6 +23,7 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom } from 'rxjs';
 import { PAYMENT_NOTES_LENGTH, REFERENCE_LENGTH, REFERENCE_PATTERN, payingAccounts, referenceRequired } from '../payment-rules';
 import { EMPLOYEE_PAYMENT_METHODS, FIRST_EMPLOYEE_DATE, employeePaymentBody } from './expense-rules';
@@ -41,6 +42,7 @@ type Load =
 @Component({
   selector: 'bba-employee-payment-form-page',
   imports: [
+    RouterLink,
     ReactiveFormsModule,
     PageHeaderComponent,
     ButtonComponent,
@@ -57,13 +59,10 @@ type Load =
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header
+      [back]="backLink()"
       [title]="'purchasing.employeePaymentForm.title' | translate"
       [subtitle]="'purchasing.employeePaymentForm.subtitle' | translate"
-    >
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.employeePaymentForm.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -74,7 +73,16 @@ type Load =
           icon="payments"
           [title]="'purchasing.employeePaymentForm.missingTitle' | translate"
           [body]="'purchasing.employeePaymentForm.missingBody' | translate"
-        />
+        >
+          <a
+            class="link"
+            data-testid="missing-link"
+            [routerLink]="['/compras/anticipos-empleados']"
+            [queryParams]="{ estado: 'PENDIENTE_PAGO' }"
+            [state]="origin.from()"
+            >{{ 'purchasing.missing.toAdvances' | translate }}</a
+          >
+        </bba-empty-state>
       }
       @case ('error') {
         <bba-error-state [error]="$any(load()).error" (retry)="start()" />
@@ -223,6 +231,19 @@ export class EmployeePaymentFormPage implements OnInit {
   private readonly api = inject(PayApi);
   private readonly treasury = inject(TreApi);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/pagos-empleados',
+    label: this.translate.instant('purchasing.employeePayments.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.anticipo();
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/compras/anticipos-empleados/' + id, label: this.translate.instant('purchasing.origin.employeeAdvance') as string };
+  });
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly key = new IdempotencyKey();
@@ -305,9 +326,9 @@ export class EmployeePaymentFormPage implements OnInit {
     return formatDate(iso);
   }
 
+  /** Cancelar: back to where the form was opened from (UX-2), as the header's link does. */
   protected back(): void {
-    const id = this.anticipo();
-    void this.router.navigate(id ? ['/compras/anticipos-empleados', id] : ['/compras/anticipos-empleados']);
+    void this.router.navigateByUrl(this.backLink().url);
   }
 
   protected async save(): Promise<void> {
@@ -334,7 +355,7 @@ export class EmployeePaymentFormPage implements OnInit {
         )
       );
       this.toast.success('purchasing.employeePaymentForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/pagos-empleados', saved.id]);
+      void this.router.navigate(['/compras/pagos-empleados', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       const failure = toApiError(error);
       if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();

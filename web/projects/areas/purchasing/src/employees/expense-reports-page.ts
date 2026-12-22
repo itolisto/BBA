@@ -4,22 +4,23 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { ExpenseReportResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  ButtonComponent,
   ButtonToggleGroupComponent,
   DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  formatDate,
+  formatMoney,
   PageHeaderComponent,
   SearchComponent,
   SortHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
-  type ToggleOption,
-  formatDate,
-  formatMoney
+  type ToggleOption
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
@@ -50,6 +51,7 @@ const SIZE = 50;
   imports: [
     RouterLink,
     PageHeaderComponent,
+    ButtonComponent,
     ButtonToggleGroupComponent,
     FiltersBarComponent,
     SearchComponent,
@@ -100,14 +102,27 @@ const SIZE = 50;
       }
       @default {
         @if ($any(load()).items.length === 0 && page() === 1) {
-          @if (filtered()) {
+          @if (onlyDefaultChip()) {
+            <bba-empty-state data-testid="empty-pending" icon="task_alt" [title]="'purchasing.expenseReports.nonePending' | translate">
+              <bba-button variant="text" data-testid="show-all" [label]="'purchasing.showAll' | translate" (clicked)="showAll()" />
+            </bba-empty-state>
+          } @else if (filtered()) {
             <bba-empty-state variant="filtered" (clearFilters)="clearFilters()" />
           } @else {
             <bba-empty-state
               icon="receipt_long"
               [title]="'purchasing.expenseReports.emptyTitle' | translate"
               [body]="'purchasing.expenseReports.emptyBody' | translate"
-            />
+            >
+              <a
+                class="link"
+                data-testid="to-employee-advances"
+                [routerLink]="['/compras/anticipos-empleados']"
+                [queryParams]="{ estado: 'PAGADO' }"
+                [state]="origin.from()"
+                >{{ 'purchasing.expenseReports.toAdvances' | translate }}</a
+              >
+            </bba-empty-state>
           }
         } @else {
           <bba-table
@@ -135,9 +150,13 @@ const SIZE = 50;
                 <tr [attr.data-id]="report.id" [attr.data-number]="report.number">
                   <td class="cell-nowrap hide-xs">{{ date(report.reportDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="expense-report-link" [routerLink]="['/compras/liquidaciones', report.id]">{{
-                      report.number
-                    }}</a>
+                    <a
+                      class="mono link"
+                      data-testid="expense-report-link"
+                      [routerLink]="['/compras/liquidaciones', report.id]"
+                      [state]="origin.from()"
+                      >{{ report.number }}</a
+                    >
                   </th>
                   <td>{{ report.advance?.employee?.name ?? report.fund?.name }}</td>
                   <td class="mono hide-xs">{{ report.advance?.number ?? ('purchasing.expenseReports.pettyCash' | translate) }}</td>
@@ -172,10 +191,6 @@ const SIZE = 50;
         flex: 1 1 8rem;
       }
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class ExpenseReportsPage implements OnInit {
@@ -190,6 +205,7 @@ export class ExpenseReportsPage implements OnInit {
   private readonly api = inject(PayApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
@@ -225,11 +241,13 @@ export class ExpenseReportsPage implements OnInit {
     (EXPENSE_REPORT_SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : DEFAULT_EXPENSE_REPORT_SORT
   );
   protected readonly page = computed(() => orderPageOf(this.pagina()));
-  protected readonly filtered = computed(
-    () =>
-      this.statusFilter().length > 0 ||
-      !!(idFilterOf(this.anticipo()) || dateFilterOf(this.desde()) || dateFilterOf(this.hasta()) || this.qFilter())
+  /** Every filter but the status chip. */
+  protected readonly otherFilters = computed(
+    () => !!(idFilterOf(this.anticipo()) || dateFilterOf(this.desde()) || dateFilterOf(this.hasta()) || this.qFilter())
   );
+  protected readonly filtered = computed(() => this.statusFilter().length > 0 || this.otherFilters());
+  /** Only the approver's default chip is on, so an empty list means nothing waits: not a search that found nothing (PURCHASING-06). */
+  protected readonly onlyDefaultChip = computed(() => this.approver && this.estado() === undefined && !this.otherFilters());
 
   constructor() {
     effect(() => {
@@ -287,6 +305,11 @@ export class ExpenseReportsPage implements OnInit {
 
   protected goToPage(page: number): void {
     this.navigate({ pagina: page === 1 ? null : page });
+  }
+
+  /** "Ver todos": clears the default chip, every status. */
+  protected showAll(): void {
+    this.navigate({ estado: 'todos', pagina: null });
   }
 
   protected clearFilters(): void {

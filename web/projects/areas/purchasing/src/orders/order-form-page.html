@@ -1,8 +1,4 @@
-<bba-page-header [title]="title()" [subtitle]="'purchasing.form.subtitle' | translate">
-  <div actions>
-    <bba-button variant="text" icon="arrow_back" [label]="'purchasing.form.back' | translate" (clicked)="back()" />
-  </div>
-</bba-page-header>
+<bba-page-header [back]="backTo" [title]="title()" [subtitle]="'purchasing.form.subtitle' | translate" />
 
 @switch (choices().state) {
   @case ('loading') {

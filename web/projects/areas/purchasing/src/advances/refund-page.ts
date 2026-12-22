@@ -1,23 +1,25 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import type { AdvanceRefundResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
   ErrorStateComponent,
-  type KeyValueItem,
-  KeyValueComponent,
-  PrintHeaderComponent,
-  SpinnerComponent,
-  StatusTagComponent,
-  ToastService,
   formatDate,
   formatInstant,
-  formatMoney
+  formatMoney,
+  KeyValueComponent,
+  type KeyValueItem,
+  PrintHeaderComponent,
+  ReasonComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  ToastService
 } from '@bba/ui';
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -36,6 +38,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   selector: 'bba-refund-page',
   imports: [
     RouterLink,
+    MatIcon,
     PrintHeaderComponent,
     ButtonComponent,
     CardComponent,
@@ -44,7 +47,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -53,20 +57,22 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'purchasing.refundPage.loading' | translate" />
       }
       @case ('error') {
-        <div class="no-print">
-          <bba-button variant="text" icon="arrow_back" [label]="'purchasing.refundPage.back' | translate" (clicked)="back()" />
-        </div>
+        <a class="back link no-print" data-testid="page-back" [routerLink]="backTree">
+          <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: backTo.label } }}
+        </a>
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (refund(); as r) {
+          <a class="back link no-print" data-testid="page-back" [routerLink]="backTree">
+            <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: backTo.label } }}
+          </a>
           <bba-print-header
             [title]="('purchasing.refundPage.printTitle' | translate) + ' ' + r.number"
             [subtitle]="'purchasing.refundPage.subtitle' | translate: { supplier: r.supplier.legalName, date: date(r.refundDate) }"
             [cut]="'purchasing.refundPage.printCut' | translate: { advance: r.advance.number, date: date(r.refundDate) }"
           >
             <ng-container actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.refundPage.back' | translate" (clicked)="back()" />
               @if (voiding().show) {
                 <bba-button
                   variant="outlined"
@@ -85,7 +91,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-status-tag data-testid="refund-status" [tone]="tone()" [label]="label('refundStatus.' + r.status, r.status)" />
           </div>
           @if (barred()) {
-            <p class="text-secondary note no-print" data-testid="barred">{{ 'purchasing.refundPage.voidBarred' | translate }}</p>
+            <bba-reason data-testid="barred" [text]="'purchasing.refundPage.voidBarred'" />
           }
           @if (r.status === 'ANULADO') {
             <bba-banner tone="info" data-testid="voided-note">{{
@@ -103,11 +109,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           <bba-card [heading]="'purchasing.refundPage.data' | translate">
             <bba-key-value data-testid="refund-data" [items]="data()" />
             <p class="links no-print">
-              <a class="link" data-testid="advance-link" [routerLink]="['/compras/anticipos', r.advance.id]">{{
+              <a class="link" data-testid="advance-link" [routerLink]="['/compras/anticipos', r.advance.id]" [state]="origin.from()">{{
                 'purchasing.refundPage.openAdvance' | translate: { number: r.advance.number }
               }}</a>
               @if (canJournal) {
-                <a class="link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', r.entry.id]">{{
+                <a class="link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', r.entry.id]" [state]="origin.from()">{{
                   'purchasing.refundPage.openEntry' | translate: { number: r.entry.number }
                 }}</a>
               }
@@ -140,6 +146,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       gap: var(--space-2);
     }
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+    }
     .note,
     .trail,
     .amount-line {
@@ -153,10 +164,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       flex-wrap: wrap;
       gap: var(--space-4);
       margin: var(--space-3) 0 0;
-    }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
     }
     .signatures {
       display: grid;
@@ -178,7 +185,15 @@ export class RefundPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/anticipos?vista=reintegros',
+    label: this.translate.instant('purchasing.advances.title') as string
+  });
   private readonly router = inject(Router);
+  /** The back link's address with its query string (the print header has no back slot: ui owns it). */
+  protected readonly backTree = this.router.parseUrl(this.backTo.url);
   private readonly session = inject(SessionStore);
 
   protected readonly canJournal = this.session.can('journal.read');
@@ -236,10 +251,6 @@ export class RefundPage {
 
   protected money(cents: number): string {
     return formatMoney(cents);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/compras/anticipos'], { queryParams: { vista: 'reintegros' } });
   }
 
   /** UC-PAY-034: "Anular reintegro" with a reason, its version as `If-Match`; the reversal posts on its date or today (BR-JRN-019). */

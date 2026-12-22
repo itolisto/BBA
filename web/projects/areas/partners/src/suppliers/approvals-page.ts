@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { SupplierResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SpinnerComponent,
   type TabLink,
@@ -29,8 +30,6 @@ const SIZE = 200;
  */
 @Component({
   selector: 'bba-approvals-page',
-  // V231's navy workspace, tabs included (ADR-0024 stage 5c, the user's decision of 2026-12-08), as the suppliers' list and page.
-  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,
@@ -40,6 +39,7 @@ const SIZE = 200;
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,7 +49,7 @@ const SIZE = 200;
         <bba-button variant="text" icon="local_shipping" [label]="'partners.tray.toList' | translate" (clicked)="toList()" />
       </div>
     </bba-page-header>
-    <bba-tabs [label]="'partners.tray.tabs' | translate" [tabs]="tabs">
+    <bba-tabs [label]="'partners.tray.tabs' | translate" [tabs]="tabs()">
       @switch (load().state) {
         @case ('loading') {
           <bba-spinner [label]="'partners.list.loading' | translate" />
@@ -71,7 +71,10 @@ const SIZE = 200;
                   <th scope="col">{{ 'partners.list.code' | translate }}</th>
                   <th scope="col">{{ 'partners.list.supplier' | translate }}</th>
                   <th scope="col">{{ 'partners.list.nit' | translate }}</th>
-                  <th scope="col" class="secondary">{{ 'partners.tray.round' | translate }}</th>
+                  <th scope="col" class="secondary">
+                    {{ 'partners.tray.round' | translate
+                    }}<bba-info-tip text="partners.tray.roundTip" [topic]="'partners.tray.round' | translate" />
+                  </th>
                   <th scope="col" class="secondary">{{ 'partners.tray.updatedAt' | translate }}</th>
                 </tr>
               </thead>
@@ -80,9 +83,13 @@ const SIZE = 200;
                   <tr [attr.data-code]="supplier.code">
                     <td class="mono">{{ supplier.code }}</td>
                     <th scope="row">
-                      <a class="name" data-testid="supplier-link" [routerLink]="['/socios/proveedores', supplier.id]">{{
-                        supplier.legalName
-                      }}</a>
+                      <a
+                        class="link name"
+                        data-testid="supplier-link"
+                        [routerLink]="['/socios/proveedores', supplier.id]"
+                        [state]="origin.from()"
+                        >{{ supplier.legalName }}</a
+                      >
                     </th>
                     <td class="mono">{{ supplier.nit }}</td>
                     <td class="mono secondary">{{ supplier.round.number }}</td>
@@ -104,7 +111,6 @@ const SIZE = 200;
       gap: var(--space-4);
     }
     .name {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .secondary {
@@ -120,21 +126,16 @@ export class ApprovalsPage {
 
   private readonly api = inject(SupApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly translate = inject(TranslateService);
 
   protected readonly load = signal<Load>({ state: 'loading' });
-  protected readonly tabs: TabLink[] = [
-    {
-      id: 'review',
-      label: this.translate.instant('partners.tray.review') as string,
-      route: '/socios/proveedores/aprobaciones/por-revisar'
-    },
-    {
-      id: 'approval',
-      label: this.translate.instant('partners.tray.approval') as string,
-      route: '/socios/proveedores/aprobaciones/por-aprobar'
-    }
-  ];
+  /** How many requests wait in each stage (PARTNERS-09), so the approver sees where the work is without opening each tab. */
+  private readonly counts = signal<Partial<Record<SupplierStatus, number>>>({});
+  protected readonly tabs = computed<TabLink[]>(() => [
+    this.tab('review', 'PENDIENTE_VALIDACION', '/socios/proveedores/aprobaciones/por-revisar'),
+    this.tab('approval', 'PENDIENTE_APROBACION', '/socios/proveedores/aprobaciones/por-aprobar')
+  ]);
   private readonly stageValue = computed(() => this.stage());
   private generation = 0;
 
@@ -145,6 +146,12 @@ export class ApprovalsPage {
     });
   }
 
+  private tab(id: string, stage: SupplierStatus, route: string): TabLink {
+    const label = this.translate.instant(`partners.tray.${id}`) as string;
+    const count = this.counts()[stage];
+    return { id, label: count === undefined ? label : this.translate.instant('partners.tray.tabCount', { label, count }), route };
+  }
+
   protected updated(supplier: SupplierResponse): string {
     return formatInstant(supplier.updatedAt);
   }
@@ -153,7 +160,20 @@ export class ApprovalsPage {
     void this.router.navigate(['/socios/proveedores']);
   }
 
+  /** One cheap request per stage, only for its `total`. A failure leaves the tab without a count. */
+  private async loadCounts(): Promise<void> {
+    for (const stage of ['PENDIENTE_VALIDACION', 'PENDIENTE_APROBACION'] as const) {
+      try {
+        const answer = await firstValueFrom(this.api.listSuppliers({ query: { status: [stage], size: 1 } }));
+        this.counts.update((counts) => ({ ...counts, [stage]: answer.page.total ?? undefined }));
+      } catch {
+        this.counts.update((counts) => ({ ...counts, [stage]: undefined }));
+      }
+    }
+  }
+
   protected async reload(): Promise<void> {
+    void this.loadCounts();
     const generation = ++this.generation;
     this.load.set({ state: 'loading' });
     try {

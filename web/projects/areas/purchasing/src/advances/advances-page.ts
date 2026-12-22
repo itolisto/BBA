@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { AdvanceRefundResponse, AdvanceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -198,9 +198,13 @@ const SIZE = 50;
                       <tr [attr.data-id]="advance.id" [attr.data-number]="advance.number">
                         <td class="cell-nowrap hide-xs">{{ date(advance.advanceDate) }}</td>
                         <th scope="row" class="cell-nowrap">
-                          <a class="mono link" data-testid="advance-link" [routerLink]="['/compras/anticipos', advance.id]">{{
-                            advance.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="advance-link"
+                            [routerLink]="['/compras/anticipos', advance.id]"
+                            [state]="origin.from()"
+                            >{{ advance.number }}</a
+                          >
                           <span class="caption text-secondary">{{ kindLabel(advance.kind) }}</span>
                           <span class="caption text-secondary date-inline">{{ date(advance.advanceDate) }}</span>
                         </th>
@@ -287,9 +291,13 @@ const SIZE = 50;
                       <tr [attr.data-id]="refund.id" [attr.data-number]="refund.number">
                         <td class="cell-nowrap hide-xs">{{ date(refund.refundDate) }}</td>
                         <th scope="row" class="cell-nowrap">
-                          <a class="mono link" data-testid="refund-link" [routerLink]="['/compras/anticipos/reintegros', refund.id]">{{
-                            refund.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="refund-link"
+                            [routerLink]="['/compras/anticipos/reintegros', refund.id]"
+                            [state]="origin.from()"
+                            >{{ refund.number }}</a
+                          >
                           <span class="caption text-secondary date-inline">{{ date(refund.refundDate) }}</span>
                         </th>
                         <td>
@@ -361,10 +369,6 @@ const SIZE = 50;
     .caption {
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .wide-col {
       display: none;
       @include bp.up(lg) {
@@ -403,6 +407,7 @@ export class AdvancesPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
@@ -517,7 +522,7 @@ export class AdvancesPage implements OnInit {
 
   protected shownLabel(advance: AdvanceResponse): string {
     const shown = advanceShownOf(advance);
-    return this.label(`advanceStatus.${shown}`, shown);
+    return shown === 'LIQUIDADO' ? this.label('advance.paidSettled', shown) : this.label(`advanceStatus.${shown}`, shown);
   }
 
   protected kindLabel(kind: string): string {
@@ -582,7 +587,7 @@ export class AdvancesPage implements OnInit {
     );
     if (!saved) return;
     this.toast.success('purchasing.advanceDialog.done', { number: saved.number });
-    void this.router.navigate(['/compras/anticipos', saved.id]);
+    void this.origin.open(this.router.createUrlTree(['/compras/anticipos', saved.id]));
   }
 
   private navigate(params: Record<string, string | number | null>): void {

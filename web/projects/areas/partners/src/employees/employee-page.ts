@@ -1,9 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
 import type { EmployeeResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -13,6 +12,7 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   ToastService,
@@ -44,6 +44,7 @@ const REASON_LENGTH = 500;
     KeyValueComponent,
     BannerComponent,
     StatusTagComponent,
+    ReasonComponent,
     SpinnerComponent,
     ErrorStateComponent,
     TranslatePipe
@@ -55,16 +56,12 @@ const REASON_LENGTH = 500;
         <bba-spinner [label]="'partners.employees.page.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'partners.employees.list.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'partners.employees.page.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'partners.employees.list.title' | translate" [back]="backTo" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (employee(); as e) {
-          <bba-page-header [title]="e.name" [subtitle]="e.code">
+          <bba-page-header [title]="e.name" [subtitle]="e.code" [back]="backTo">
             <div meta>
               <bba-status-tag
                 data-testid="employee-status"
@@ -76,9 +73,6 @@ const REASON_LENGTH = 500;
                 [tone]="bankTone()"
                 [label]="'partners.employees.bank.' + bank() | translate"
               />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'partners.employees.page.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -130,7 +124,7 @@ const REASON_LENGTH = 500;
             }
           </div>
           @if (session.can('employee.verify') && (bar() === 'self' || bar() === 'linked' || bar() === 'inactive')) {
-            <p class="text-secondary barred" data-testid="verify-barred">{{ 'partners.employees.page.barred.' + bar() | translate }}</p>
+            <bba-reason data-testid="verify-barred" [text]="'partners.employees.page.barred.' + bar()" />
           }
 
           <div class="sections">
@@ -156,9 +150,6 @@ const REASON_LENGTH = 500;
       flex-wrap: wrap;
       gap: var(--space-2);
     }
-    .barred {
-      margin: 0;
-    }
     .sections {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
@@ -174,8 +165,13 @@ export class EmployeePage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly router = inject(Router);
   protected readonly session = inject(SessionStore);
+  private readonly origin = inject(OriginNav);
+  /** UX-2: back to the page the employee was opened from, else the employee list. */
+  protected readonly backTo = this.origin.back({
+    url: '/socios/empleados',
+    label: this.translate.instant('partners.employees.list.title') as string
+  });
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly employee = computed(() => {
@@ -233,10 +229,6 @@ export class EmployeePage {
 
   protected when(instant: string | null | undefined): string {
     return instant ? formatInstant(instant) : '—';
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/socios/empleados']);
   }
 
   protected async reload(): Promise<void> {

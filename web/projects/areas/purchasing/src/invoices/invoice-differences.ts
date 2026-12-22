@@ -7,11 +7,12 @@ import {
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
-  TableComponent,
-  ToastService,
   formatInstant,
   formatMoney,
-  formatQuantity
+  formatQuantity,
+  ReasonComponent,
+  TableComponent,
+  ToastService
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
@@ -36,7 +37,7 @@ type Difference = NonNullable<SupplierInvoiceResponse['differences']>[number];
  */
 @Component({
   selector: 'bba-invoice-differences',
-  imports: [BannerComponent, ButtonComponent, CardComponent, TableComponent, TranslatePipe],
+  imports: [BannerComponent, ButtonComponent, CardComponent, TableComponent, TranslatePipe, ReasonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let i = invoice();
@@ -131,7 +132,7 @@ type Difference = NonNullable<SupplierInvoiceResponse['differences']>[number];
             }
           </div>
           @for (key of notes(); track key) {
-            <p class="text-secondary note" data-testid="waiting-barred">{{ key | translate }}</p>
+            <bba-reason data-testid="waiting-barred" [text]="key" />
           }
         }
 

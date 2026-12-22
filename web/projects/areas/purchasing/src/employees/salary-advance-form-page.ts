@@ -6,16 +6,18 @@ import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
-  type ComboOption,
   ComboboxComponent,
+  type ComboOption,
   DateInputComponent,
   ErrorStateComponent,
   FieldComponent,
+  KeyValueComponent,
+  type KeyValueItem,
   MoneyInputComponent,
   PageHeaderComponent,
   SelectComponent,
@@ -25,6 +27,7 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom } from 'rxjs';
 import { loadDimensionChoices } from '../account-choices';
 import { REFERENCE_LENGTH, payingAccounts } from '../payment-rules';
@@ -66,24 +69,16 @@ const PURPOSE_LENGTH = 200;
     MoneyInputComponent,
     SelectComponent,
     SpinnerComponent,
-    TranslatePipe
+    TranslatePipe,
+    KeyValueComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header
+      [back]="backLink()"
       [title]="'purchasing.salaryAdvanceForm.title' | translate"
       [subtitle]="'purchasing.salaryAdvanceForm.subtitle' | translate"
-    >
-      <div actions>
-        <bba-button
-          variant="text"
-          icon="arrow_back"
-          data-testid="salary-advance-back"
-          [label]="(batches() ? 'purchasing.salaryAdvanceForm.backToBatches' : 'purchasing.salaryAdvanceForm.back') | translate"
-          (clicked)="back()"
-        />
-      </div>
-    </bba-page-header>
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -100,6 +95,51 @@ const PURPOSE_LENGTH = 200;
           <bba-banner tone="warning" data-testid="no-employee">{{ 'purchasing.salaryAdvanceForm.noEmployee' | translate }}</bba-banner>
         }
         <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
+          <bba-card [heading]="'purchasing.salaryAdvanceForm.advance' | translate">
+            <div class="fields">
+              <bba-combobox
+                data-testid="salary-advance-employee"
+                [label]="'purchasing.employeeAdvance.employee' | translate"
+                [control]="form.controls.employeeId"
+                [options]="employeeOptions()"
+              />
+              <div class="pair">
+                <bba-combobox
+                  data-testid="salary-advance-branch"
+                  [label]="'purchasing.employeeAdvance.branch' | translate"
+                  [control]="form.controls.branchId"
+                  [options]="branches()"
+                />
+                <bba-money-input
+                  data-testid="salary-advance-amount"
+                  [label]="'purchasing.employeeAdvance.amount' | translate"
+                  [control]="form.controls.amount"
+                  name="amount"
+                />
+              </div>
+              <div class="pair">
+                <bba-date-input
+                  data-testid="salary-advance-discount"
+                  [label]="'purchasing.salaryAdvanceForm.discountDate' | translate"
+                  [control]="form.controls.discountDate"
+                  [min]="form.controls.advanceDate.value"
+                  [max]="latest()"
+                  name="discountDate"
+                />
+                <bba-key-value data-testid="salary-advance-discounted-by" [items]="discountedBy()" />
+              </div>
+              <bba-field
+                data-testid="salary-advance-purpose"
+                [label]="'purchasing.employeeAdvance.purpose' | translate"
+                [control]="form.controls.purpose"
+                [maxLength]="purposeLength"
+                name="purpose"
+              />
+              <p class="text-secondary text-caption" data-testid="salary-advance-note">
+                {{ 'purchasing.salaryAdvanceForm.note' | translate }}
+              </p>
+            </div>
+          </bba-card>
           <bba-card [heading]="'purchasing.salaryAdvanceForm.payment' | translate">
             <div class="fields">
               <div class="pair">
@@ -136,56 +176,6 @@ const PURPOSE_LENGTH = 200;
                   name="advanceDate"
                 />
               </div>
-            </div>
-          </bba-card>
-          <bba-card [heading]="'purchasing.salaryAdvanceForm.advance' | translate">
-            <div class="fields">
-              <bba-combobox
-                data-testid="salary-advance-employee"
-                [label]="'purchasing.employeeAdvance.employee' | translate"
-                [control]="form.controls.employeeId"
-                [options]="employeeOptions()"
-              />
-              <div class="pair">
-                <bba-combobox
-                  data-testid="salary-advance-branch"
-                  [label]="'purchasing.employeeAdvance.branch' | translate"
-                  [control]="form.controls.branchId"
-                  [options]="branches()"
-                />
-                <bba-money-input
-                  data-testid="salary-advance-amount"
-                  [label]="'purchasing.employeeAdvance.amount' | translate"
-                  [control]="form.controls.amount"
-                  name="amount"
-                />
-              </div>
-              <div class="pair">
-                <bba-date-input
-                  data-testid="salary-advance-discount"
-                  [label]="'purchasing.salaryAdvanceForm.discountDate' | translate"
-                  [control]="form.controls.discountDate"
-                  [min]="form.controls.advanceDate.value"
-                  [max]="latest()"
-                  name="discountDate"
-                />
-                <bba-field
-                  data-testid="salary-advance-discounted-by"
-                  [label]="'purchasing.salaryAdvanceForm.discountedBy' | translate"
-                  [control]="discountedBy"
-                  name="discountedBy"
-                />
-              </div>
-              <bba-field
-                data-testid="salary-advance-purpose"
-                [label]="'purchasing.employeeAdvance.purpose' | translate"
-                [control]="form.controls.purpose"
-                [maxLength]="purposeLength"
-                name="purpose"
-              />
-              <p class="text-secondary text-caption" data-testid="salary-advance-note">
-                {{ 'purchasing.salaryAdvanceForm.note' | translate }}
-              </p>
             </div>
           </bba-card>
           @if (failure(); as failure) {
@@ -251,6 +241,19 @@ export class SalaryAdvanceFormPage implements OnInit {
   private readonly dimensions = inject(DimApi);
   private readonly session = inject(SessionStore);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/pagos-empleados',
+    label: this.translate.instant('purchasing.employeePayments.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.batches();
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/nomina/lotes', label: this.translate.instant('purchasing.origin.payrollBatches') as string };
+  });
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly key = new IdempotencyKey();
@@ -283,11 +286,13 @@ export class SalaryAdvanceFormPage implements OnInit {
     discountDate: new FormControl(monthEnd(this.today), { nonNullable: true, validators: [Validators.required] }),
     purpose: new FormControl(DEFAULT_PURPOSE, { nonNullable: true, validators: [Validators.maxLength(PURPOSE_LENGTH)] })
   });
-  /** "Descuento: Nómina de fin de mes" (read only): payroll counts the advance in the closing run of the discount date's month. */
-  protected readonly discountedBy = new FormControl(
-    { value: this.translate.instant('purchasing.salaryAdvanceForm.closingRun') as string, disabled: true },
-    { nonNullable: true }
-  );
+  /** "Descuento: Nómina de fin de mes" (read only, so a line of text and not a disabled field): payroll counts the advance in the closing run of the discount date's month. */
+  protected readonly discountedBy = computed<KeyValueItem[]>(() => [
+    {
+      label: this.translate.instant('purchasing.salaryAdvanceForm.discountedBy') as string,
+      value: this.translate.instant('purchasing.salaryAdvanceForm.closingRun') as string
+    }
+  ]);
   private readonly method = signal<string | null>('CHEQUE');
   private readonly advanceDate = signal(this.today);
 
@@ -339,8 +344,9 @@ export class SalaryAdvanceFormPage implements OnInit {
     }
   }
 
+  /** Cancelar: back to where the form was opened from (UX-2), as the header's link does. */
   protected back(): void {
-    void this.router.navigate([this.batches() ? '/nomina/lotes' : '/compras/pagos-empleados']);
+    void this.router.navigateByUrl(this.backLink().url);
   }
 
   protected async save(): Promise<void> {
@@ -368,7 +374,7 @@ export class SalaryAdvanceFormPage implements OnInit {
         )
       );
       this.toast.success('purchasing.salaryAdvanceForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/pagos-empleados', saved.id]);
+      void this.router.navigate(['/compras/pagos-empleados', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       const failure = toApiError(error);
       if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();

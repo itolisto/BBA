@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, EmployeeResponse, PettyCashFundResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -24,6 +24,7 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom } from 'rxjs';
 import { EMPLOYEE_PAYMENT_METHODS, FIRST_EMPLOYEE_DATE, employeePaymentBody } from '../employees/expense-rules';
 import { PAYMENT_NOTES_LENGTH, REFERENCE_LENGTH, REFERENCE_PATTERN, payingAccounts, referenceRequired } from '../payment-rules';
@@ -47,6 +48,7 @@ const MAX_EMPLOYEE_PAGES = 20;
 @Component({
   selector: 'bba-fund-restore-form-page',
   imports: [
+    RouterLink,
     ReactiveFormsModule,
     PageHeaderComponent,
     ButtonComponent,
@@ -64,13 +66,10 @@ const MAX_EMPLOYEE_PAGES = 20;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header
+      [back]="backLink()"
       [title]="'purchasing.fundRestoreForm.title' | translate"
       [subtitle]="'purchasing.fundRestoreForm.subtitle' | translate"
-    >
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.fundRestoreForm.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -81,7 +80,13 @@ const MAX_EMPLOYEE_PAGES = 20;
           icon="savings"
           [title]="'purchasing.fundRestoreForm.missingTitle' | translate"
           [body]="'purchasing.fundRestoreForm.missingBody' | translate"
-        />
+        >
+          @if (canFunds) {
+            <a class="link" data-testid="missing-link" [routerLink]="['/tesoreria/cajas-chicas']" [state]="origin.from()">{{
+              'purchasing.missing.toFunds' | translate
+            }}</a>
+          }
+        </bba-empty-state>
       }
       @case ('error') {
         <bba-error-state [error]="$any(load()).error" (retry)="start()" />
@@ -250,6 +255,20 @@ export class FundRestoreFormPage implements OnInit {
   private readonly sup = inject(SupApi);
   private readonly session = inject(SessionStore);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  protected readonly canFunds = inject(SessionStore).can('petty_cash.read');
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/pagos-empleados',
+    label: this.translate.instant('purchasing.employeePayments.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.fondo();
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/tesoreria/cajas-chicas/' + id, label: this.translate.instant('purchasing.origin.fund') as string };
+  });
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly key = new IdempotencyKey();
@@ -356,9 +375,9 @@ export class FundRestoreFormPage implements OnInit {
     return formatMoney(cents);
   }
 
+  /** Cancelar: back to where the form was opened from (UX-2), as the header's link does. */
   protected back(): void {
-    const id = this.fondo();
-    void this.router.navigate(id ? ['/tesoreria/cajas-chicas', id] : ['/compras/pagos-empleados']);
+    void this.router.navigateByUrl(this.backLink().url);
   }
 
   protected async save(): Promise<void> {
@@ -392,7 +411,7 @@ export class FundRestoreFormPage implements OnInit {
         )
       );
       this.toast.success('purchasing.employeePaymentForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/pagos-empleados', saved.id]);
+      void this.router.navigate(['/compras/pagos-empleados', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       const failure = toApiError(error);
       if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
