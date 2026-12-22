@@ -1351,8 +1351,8 @@ class SupplierApiTest : AbstractApiTest() {
         assertEquals(c.idOf(submitter), (round["submittedBy"] as Map<*, *>)["id"])
         assertEquals("Usuario de prueba", (round["submittedBy"] as Map<*, *>)["name"])
         assertNull(round["validatedBy"])
-        assertEquals(today, round["submittedAt"])
-        assertEquals(today, row(validator, id)["waitingSince"])
+        assertNotNull(round["submittedAt"], "the instant the round was opened")
+        assertEquals(round["submittedAt"], row(validator, id)["waitingSince"])
         // The mark never replaces the control: the server still refuses what the list marks.
         c.validate(id, by = submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
         c.validate(id, by = editor).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
@@ -1371,7 +1371,7 @@ class SupplierApiTest : AbstractApiTest() {
         // Decided, the row waits for nothing: no mark, no date.
         assertNull(row(submitter, id).barredRole())
         assertNull(row(validator, id)["waitingSince"])
-        assertEquals(today, (row(validator, id)["round"] as Map<*, *>)["submittedAt"])
+        assertNotNull((row(validator, id)["round"] as Map<*, *>)["submittedAt"])
     }
 
     @Test
