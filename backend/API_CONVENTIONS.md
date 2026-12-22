@@ -68,6 +68,7 @@ Every persisted resource carries `id`, `version`, `createdAt`, `createdBy`, `upd
 - `GET` returns `ETag: "<version>"`.
 - Every `PATCH`, `DELETE` and action requires `If-Match: "<version>"`. A stale version answers `412 VERSION_CONFLICT`; a missing header answers `428 VERSION_REQUIRED`.
 - The version changes in the same transaction as the row, with an atomic conditional `UPDATE ... WHERE id = :id AND version = :version` (`db/CLAUDE.md`, "Queries").
+- A sub-record saved under its parent's `If-Match` without moving the parent's version (one employee's deductions or ISR entry of a payroll run, UC-PRL-088, UC-PRL-089) carries its own expected version in the body (`expectedRowVersion`, required, 0 when it does not exist yet; answers give `rowVersion`); any other stored version answers `412 VERSION_CONFLICT`.
 
 ## 8. Idempotency
 

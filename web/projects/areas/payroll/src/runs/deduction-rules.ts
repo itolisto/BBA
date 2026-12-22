@@ -82,7 +82,9 @@ const isCents = (value: number): boolean => Number.isInteger(value) && value >= 
 const lengthOk = (text: string, max: number): boolean => text.length >= DEDUCTION_LIMITS.textMin && text.length <= max;
 
 /** The body of UC-PRL-088 from the draft, or the first problem the form can see before asking the server (which stays the control). */
-export function deductionBody(draft: DeductionDraft): { body: RunDeductionRequest } | { problem: DeductionProblem; field: DeductionField } {
+export function deductionBody(
+  draft: DeductionDraft
+): { body: Omit<RunDeductionRequest, 'expectedRowVersion'> } | { problem: DeductionProblem; field: DeductionField } {
   const judicial = draft.judicial ?? 0;
   if (!isCents(judicial)) return { problem: 'moneyInvalid', field: 'judicial' };
   const order = draft.courtOrder.trim();
@@ -152,7 +154,9 @@ export interface IsrDraft {
 export type IsrProblem = 'amountRequired' | 'moneyInvalid' | 'referenceRequired' | 'textLength';
 
 /** The body of UC-PRL-089: `OPERADOR` carries the amount (0 allowed) and its reference, `AUTOMATICO` neither. */
-export function isrBody(draft: IsrDraft): { body: RunIsrEntryRequest } | { problem: IsrProblem; field: 'amount' | 'reference' } {
+export function isrBody(
+  draft: IsrDraft
+): { body: Omit<RunIsrEntryRequest, 'expectedRowVersion'> } | { problem: IsrProblem; field: 'amount' | 'reference' } {
   if (draft.mode === 'AUTOMATICO') return { body: { mode: 'AUTOMATICO', amount: null, reference: null } };
   if (draft.amount === null) return { problem: 'amountRequired', field: 'amount' };
   if (!isCents(draft.amount)) return { problem: 'moneyInvalid', field: 'amount' };

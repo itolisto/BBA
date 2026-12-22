@@ -68,8 +68,9 @@ function advanceControls(advance: RunSalaryAdvanceResponse): FormGroup<AdvanceCo
  * "Descuentos" of one employee of the draft settlement (UC-PRL-088, BR-PRL-058..060): the judicial amount with its court order, the
  * month's override of the loan's instalment and of the association fee, each with its document, and the decision on every salary advance
  * open for the employee (discounted whole or deferred with a reason). A save replaces the employee's whole row, so what is left empty
- * goes back to the standing value. The run's version goes as `If-Match`; a `412` reads the run's rows and advances again and asks only
- * when this employee's moved (GEN-11).
+ * goes back to the standing value. The run's version goes as `If-Match` and the employee's row's as `expectedRowVersion` (another person's
+ * save moves only the row); a `412` reads the run's rows and advances again, takes both versions from that read and asks only when this
+ * employee's data moved (GEN-11).
  */
 @Component({
   selector: 'bba-deduction-dialog',
@@ -397,7 +398,7 @@ export class DeductionDialog {
       const saved = await firstValueFrom(
         this.api.saveRunDeductions(
           { path: { id: this.data.runId, employeeId: this.data.employeeId }, header: { 'If-Match': this.conflict.ifMatch() } },
-          result.body
+          { ...result.body, expectedRowVersion: this.conflict.stored().saved?.rowVersion ?? 0 }
         )
       );
       this.dialogRef.close(saved);

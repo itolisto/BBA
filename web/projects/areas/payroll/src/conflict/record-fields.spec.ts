@@ -172,6 +172,7 @@ describe('what each dialog compares and shows (GEN-11)', () => {
     const saved: RunDeductionResponse = {
       employeeId: 'f1',
       runVersion: 4,
+      rowVersion: 2,
       advances: [],
       judicialAmount: 50_000,
       courtOrder: 'Oficio 1',

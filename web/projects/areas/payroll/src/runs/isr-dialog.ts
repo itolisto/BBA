@@ -42,8 +42,9 @@ interface Read {
 /**
  * "ISR del mes" of one employee of the draft settlement (UC-PRL-089, BR-PRL-061): the ISR the run withholds when the operator, not the
  * rule, sets it. `OPERADOR` takes the amount (0 allowed) and its reference; `AUTOMATICO` goes back to the rule. A labour file whose method
- * is `OPERADOR` needs this entry in every settlement before it is sent. The run's version goes as `If-Match`; a `412` reads the run's
- * entries again and asks only when this employee's moved (GEN-11).
+ * is `OPERADOR` needs this entry in every settlement before it is sent. The run's version goes as `If-Match` and the employee's entry's as
+ * `expectedRowVersion` (another person's save moves only the entry); a `412` reads the run's entries again, takes both versions from that
+ * read and asks only when this employee's moved (GEN-11).
  */
 @Component({
   selector: 'bba-isr-dialog',
@@ -235,7 +236,7 @@ export class IsrDialog {
       const saved = await firstValueFrom(
         this.api.saveRunIsrEntry(
           { path: { id: this.data.runId, employeeId: this.data.employeeId }, header: { 'If-Match': this.conflict.ifMatch() } },
-          result.body
+          { ...result.body, expectedRowVersion: this.conflict.stored().entry?.rowVersion ?? 0 }
         )
       );
       this.dialogRef.close(saved);
