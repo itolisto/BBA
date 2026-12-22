@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-CLI-001, BR-CLI-005, BR-CLI-013, BR-APR-005
+**Rules:** BR-CLI-001, BR-CLI-005, BR-CLI-013, BR-APR-005, BR-APR-008
+
+**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; not built; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
 
 **Prototype:** `VISTAS.clientes` L6982, `VISTAS.aprobacionClientes` L6996. Deliberate differences: rows of "Prototype parity".
 

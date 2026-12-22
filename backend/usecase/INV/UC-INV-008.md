@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-INV-005, BR-INV-043, BR-APR-005
+**Rules:** BR-INV-005, BR-INV-043, BR-APR-005, BR-APR-008
+
+**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; not built; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
 
 **Revision UX-31 (designed 2026-12-21; BR-INV-043; not built):** a transfer has lines, so each item answers `lineCount` and `firstLine` (`{ product, quantity }` of its first line) in place of the one `product` and `quantity`; the whole lines are UC-INV-044. The `q` search also matches the code or name of any line's product. The table shows "Producto" as the first product with "+N más" when there are more, the quantity of the first line, and a row opens the transfer's page (UC-INV-044). The sample below is the shape before the revision; its `product` and `quantity` move into `firstLine`.
 

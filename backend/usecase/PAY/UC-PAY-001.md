@@ -23,7 +23,9 @@
 
 **Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-013):** each row carries `payable` (the total less what an advance pays) and its `advance` `{ id, number, applied, isr }` or null; `balance` and the open filter count the payable part, so an invoice an advance pays whole is never open (TC-PAY-003-59).
 
-**Rules:** BR-PAY-013, BR-PAY-021, BR-PAY-041, BR-APR-005
+**Rules:** BR-PAY-013, BR-PAY-021, BR-PAY-041, BR-APR-005, BR-APR-008
+
+**Revision UX-19 (designed 2026-12-21; the user's decision UX-19, "show, marked"; BR-APR-008; not built; provisional on the field's name and shape, Claude's recommendation, user pre-authorised 2026-12-21):** each item also answers `barred`: `null` when the session may act on it or it is not waiting for a decision the session holds the permission for, else `{ "role": "SUBMITTER" | "EDITOR" | "VALIDATOR" }`, the role BR-APR-002 bars the user as on that item's open round. The web shows the row marked ("Usted lo registró", "Usted lo modificó" or "Usted lo revisó") with no action; the server refuses the action as before. No parameter, filter or error changes.
 
 **Prototype:** `invoicesView` L7731-7737, table "Documentos contabilizados" L7736. Deliberate differences: rows of "Prototype parity".
 
