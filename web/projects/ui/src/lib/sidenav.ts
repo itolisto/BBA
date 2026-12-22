@@ -639,11 +639,14 @@ export class SidenavComponent {
     const text = fold(this.query().trim());
     if (text && this.searchOpen()) {
       const has = (key: string) => fold(this.translate.instant(key)).includes(text);
+      // An entry is found by its label or by one of its keywords: the page's title, tabs, acronyms and synonyms (UX-3, SHELL-02).
+      const found = (entry: RailLink | RailSoon) =>
+        has(entry.label) || (entry.kind === 'link' && (entry.keywords ?? []).some((key) => has(key)));
       const results = this.groups()
         .map((group) => {
           // A submenu's entries are listed flat under their group; the trigger itself is no result.
           const entries = flatEntries(group).filter((entry): entry is RailLink | RailSoon => entry.kind !== 'heading');
-          return { group, entries: has(group.label) ? entries : entries.filter((entry) => has(entry.label)) };
+          return { group, entries: has(group.label) ? entries : entries.filter(found) };
         })
         .filter((result) => result.entries.length > 0);
       return { kind: 'search', id: 'search', label: 'ui.sidenav.results', results };
