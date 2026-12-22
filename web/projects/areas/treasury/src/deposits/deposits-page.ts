@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { Router, RouterLink } from '@angular/router';
@@ -49,6 +50,7 @@ const SORTS = new Set(['depositDate', '-depositDate', 'amount', '-amount']);
   selector: 'bba-deposits-page',
   imports: [
     RouterLink,
+    MatButton,
     MatIcon,
     MatMenu,
     MatMenuContent,
