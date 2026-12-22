@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
@@ -44,6 +45,7 @@ const PAGE_SIZE = 200;
 @Component({
   selector: 'bba-terminals-page',
   imports: [
+    MatButton,
     MatIcon,
     MatMenu,
     MatMenuContent,
@@ -140,7 +142,8 @@ const PAGE_SIZE = 200;
                       <button
                         type="button"
                         data-testid="terminal-menu"
-                        mat-button [matMenuTriggerFor]="rowMenu"
+                        matButton="text"
+                        [matMenuTriggerFor]="rowMenu"
                         [matMenuTriggerData]="{ terminal }"
                         [attr.aria-label]="'sales.terminals.rowActions' | translate: { code: terminal.code }"
                       >

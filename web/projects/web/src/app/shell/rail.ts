@@ -465,6 +465,7 @@ export function buildRail(
             icon: entry.icon,
             route: entry.route,
             query: entry.query,
+            alsoRoutes: entry.alsoRoutes,
             keywords: entry.keywords ? [entry.keywords] : undefined
           }
         : null;

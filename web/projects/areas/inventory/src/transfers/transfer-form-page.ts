@@ -72,11 +72,10 @@ type Line = ReturnType<typeof newLine>;
  * "Nuevo traslado" (UC-INV-009, BR-INV-043): the origin and the destination (another branch) and 1 to 100 lines, each an active
  * product of kind PRODUCTO (once) and a quantity. Each line shows the origin's stock of its product and refuses a quantity above
  * it, as the API does (BR-INV-002); the stock moves only when someone else authorises the request (UC-INV-010). One
- * `Idempotency-Key` for the form's life; it opens the new transfer's page. The navy workspace of ADR-0024.
+ * `Idempotency-Key` for the form's life; it opens the new transfer's page. Light, like the rest of Inventarios (UX-40).
  */
 @Component({
   selector: 'bba-transfer-form-page',
-  host: { class: 'navy-workspace' },
   imports: [
     ReactiveFormsModule,
     MatIcon,

@@ -19,6 +19,8 @@ export const SALES_MENU: MenuGroup = {
       label: 'sales.menu.receivables',
       icon: 'request_quote',
       route: '/ventas/cuentas-por-cobrar',
+      // The customer statement opens from here (and by direct link): its mark stays on Cuentas por cobrar, not on `/ventas`.
+      alsoRoutes: ['/ventas/estado-de-cuenta'],
       permission: 'sale.read',
       keywords: 'web.menu.keywords.receivables'
     },

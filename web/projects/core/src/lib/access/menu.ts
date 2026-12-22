@@ -19,6 +19,12 @@ export interface MenuEntry {
   readonly query?: Readonly<Record<string, string>>;
   readonly permission: string;
   /**
+   * More paths that belong to this entry for the rail's current-page mark when no entry of their own lists them and a shorter route
+   * would otherwise claim them (`/ventas/estado-de-cuenta`, a page of "Cuentas por cobrar", sits under "Facturas de venta"'s `/ventas`).
+   * Never a link: the entry still opens [route].
+   */
+  readonly alsoRoutes?: readonly string[];
+  /**
    * The rail group this entry sits in when the shell's rail catalogue (`web/src/app/shell/rail.ts`) does not list its id yet: a screen
    * V231 has no slot for names its group here, so shipping it never edits a shell file. An id the catalogue lists (every V231 entry,
    * built or "Próximamente") is placed there and this field is ignored.
@@ -76,6 +82,8 @@ export interface RailLink {
   readonly icon: string;
   readonly route: string;
   readonly query?: Readonly<Record<string, string>>;
+  /** More paths that mark this entry as the current page (`MenuEntry.alsoRoutes`). */
+  readonly alsoRoutes?: readonly string[];
   /** Translation keys of more words the search matches besides the label: the entry's `keywords`, and the area's own label when the rail shows its own. Each text lists terms separated by commas. */
   readonly keywords?: readonly string[];
   /** A count shown beside the entry (UX-4: the work waiting on "Por atender"); absent or 0 shows nothing. */

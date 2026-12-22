@@ -22,7 +22,10 @@ import { TranslatePipe } from '@ngx-translate/core';
   styles: `
     :host {
       display: flex;
-      flex: 1 1 12rem;
+      /* A zero basis with a minimum width: in an action row it takes the free space and wraps below 12rem, as before; in a column
+         container (a page's stack) the basis is height, which a 12rem basis made 192 px of blank band. */
+      flex: 1 1 0;
+      min-inline-size: 12rem;
       align-items: center;
       gap: var(--space-2);
       margin-inline-end: auto;

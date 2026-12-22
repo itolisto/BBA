@@ -32,12 +32,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 /**
  * A transfer's page, "Traslado TRA-…" (UC-INV-044): its data, every line (product, quantity and, once completed for who holds
  * `stock_cost.read`, the value moved) and the approval round (`bba-stepper`). On a pending transfer "Autorizar" and "Rechazar"
- * follow the list's rule (UC-INV-008): `stock_transfer.approve`, disabled with the reason for its requester (BR-APR-002). The navy
- * workspace of ADR-0024.
+ * follow the list's rule (UC-INV-008): `stock_transfer.approve`, disabled with the reason for its requester (BR-APR-002). Light, like the rest of
+ * Inventarios (UX-40).
  */
 @Component({
   selector: 'bba-transfer-page',
-  host: { class: 'navy-workspace' },
   imports: [
     PageHeaderComponent,
     ButtonComponent,
