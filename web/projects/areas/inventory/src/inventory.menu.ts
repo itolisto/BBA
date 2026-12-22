@@ -10,14 +10,16 @@ export const INVENTORY_MENU: MenuGroup = {
       label: 'inventory.menu.products',
       icon: 'inventory_2',
       route: '/inventario/articulos',
-      permission: 'product.read'
+      permission: 'product.read',
+      keywords: 'web.menu.keywords.products'
     },
     {
       id: 'catalogue',
       label: 'inventory.menu.catalogue',
       icon: 'account_tree',
       route: '/inventario/clases',
-      permission: 'product.read'
+      permission: 'product.read',
+      keywords: 'web.menu.keywords.catalogue'
     },
     // "Fijación de precios" (slice 12d, T-PRICE) fills the five slots of V231's group `pricing` (ADR-0024 1g): one screen, its tab
     // in `?vista=`. "Lista de venta" names its view too, so the others are active on theirs (the first entry wins only when none
@@ -33,7 +35,8 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/precios',
       query: { vista: 'modificar' },
       permission: 'product.read',
-      alsoRequires: ['stock_cost.read', 'sale_price.update']
+      alsoRequires: ['stock_cost.read', 'sale_price.update'],
+      keywords: 'web.menu.keywords.priceBatch'
     },
     {
       id: 'price-integration',
@@ -42,7 +45,8 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/precios',
       query: { vista: 'cedula' },
       permission: 'product.read',
-      alsoRequires: ['stock_cost.read']
+      alsoRequires: ['stock_cost.read'],
+      keywords: 'web.menu.keywords.priceIntegration'
     },
     {
       id: 'price-lists',
@@ -51,7 +55,8 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/precios',
       query: { vista: 'listas' },
       permission: 'product.read',
-      alsoRequires: ['stock_cost.read']
+      alsoRequires: ['stock_cost.read'],
+      keywords: 'web.menu.keywords.priceLists'
     },
     {
       id: 'price-margins',
@@ -60,7 +65,8 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/precios',
       query: { vista: 'abc' },
       permission: 'product.read',
-      alsoRequires: ['stock_cost.read', 'report.read']
+      alsoRequires: ['stock_cost.read', 'report.read'],
+      keywords: 'web.menu.keywords.priceMargins'
     },
     {
       id: 'price-history',
@@ -69,7 +75,8 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/precios',
       query: { vista: 'historial' },
       permission: 'product.read',
-      alsoRequires: ['stock_cost.read']
+      alsoRequires: ['stock_cost.read'],
+      keywords: 'web.menu.keywords.priceHistory'
     },
     // T-PRICE stage 5 (UC-INV-027, UC-INV-028): replaces the rail's "Próximamente" of the same id in "Cuentas por cobrar" (ADR-0024 1g).
     {
@@ -77,14 +84,16 @@ export const INVENTORY_MENU: MenuGroup = {
       label: 'inventory.menu.segmentDiscounts',
       icon: 'savings',
       route: '/inventario/descuentos',
-      permission: 'product.read'
+      permission: 'product.read',
+      keywords: 'web.menu.keywords.segmentDiscounts'
     },
     {
       id: 'stock',
       label: 'inventory.menu.stock',
       icon: 'warehouse',
       route: '/inventario/existencias',
-      permission: 'stock.read'
+      permission: 'stock.read',
+      keywords: 'web.menu.keywords.stock'
     },
     // Slice 17-adj (UC-INV-030): replaces the rail's "Próximamente" of the same id (ADR-0024 1g), in V231's place after "Existencias".
     {
@@ -92,21 +101,24 @@ export const INVENTORY_MENU: MenuGroup = {
       label: 'inventory.menu.adjustments',
       icon: 'inventory',
       route: '/inventario/ajustes',
-      permission: 'stock_adjustment.read'
+      permission: 'stock_adjustment.read',
+      keywords: 'web.menu.keywords.stockAdjustments'
     },
     {
       id: 'inventory-book',
       label: 'inventory.menu.book',
       icon: 'inventory',
       route: '/inventario/libro',
-      permission: 'report.read'
+      permission: 'report.read',
+      keywords: 'web.menu.keywords.inventoryBook'
     },
     {
       id: 'transfers',
       label: 'inventory.menu.transfers',
       icon: 'swap_horiz',
       route: '/inventario/traslados',
-      permission: 'stock_transfer.read'
+      permission: 'stock_transfer.read',
+      keywords: 'web.menu.keywords.transfers'
     },
     {
       id: 'opening-loads',
@@ -115,7 +127,8 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/carga-inicial',
       permission: 'stock_cost.read',
       // Not in V231's rail (a load is one item there, seen on the kardex): it closes the group "Inventarios".
-      group: 'inventory'
+      group: 'inventory',
+      keywords: 'web.menu.keywords.openingLoads'
     }
   ]
 };

@@ -107,7 +107,7 @@ test('TC-REP-016-01 the report on screen', async ({ page, browser }) => {
   await signIn(page, USERS.finance);
   expect(await menuIds(page)).toContain('budget-execution');
   await openMenuEntry(page, 'budget-execution');
-  await expect(page.getByRole('heading', { name: `Ejecución y alertas ${CURRENT_YEAR}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ejecución y alertas', level: 1 })).toBeVisible();
   await expect(page.getByTestId('preliminary')).toHaveText('Preliminar');
 
   // The year, the months and the tab are the URL's; the 18d address still opens the report.
@@ -185,7 +185,7 @@ test('TC-REP-016-01 the report on screen', async ({ page, browser }) => {
   await page.emulateMedia({ media: 'print' });
   const head = page.getByTestId('print-head');
   await expect(head).toContainText('Empresa Demo, S.A.');
-  await expect(head).toContainText(`Ejecución y alertas ${CURRENT_YEAR}`);
+  await expect(head).toContainText('Ejecución y alertas');
   await expect(head).toContainText('PRELIMINAR');
   await expect(page.getByTestId('from')).toBeHidden();
   // The tab bar is a control, and a long table is not clipped to its screen box (its sticky header is plain on paper).

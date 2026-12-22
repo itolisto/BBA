@@ -30,7 +30,10 @@ interface RailGroupDefinition {
   readonly entries: readonly (string | { readonly heading: string } | LabelledEntry | SubmenuDefinition)[];
 }
 
-/** An entry shown under a label of the rail's own (the `web` namespace), not its area's (V338's names, V338:Q6). */
+/**
+ * An entry shown under a label of the rail's own (the `web` namespace), not its area's: V338's names (V338:Q6) and, since UX-3
+ * (2026-12-21), the page's own title where the area's label differed from it. The area's label stays a search keyword (`link`).
+ */
 interface LabelledEntry {
   readonly id: string;
   readonly label: string;
@@ -76,24 +79,55 @@ interface AlwaysEntry {
  * Configuración (1c).
  */
 export const ALWAYS: Readonly<Record<string, AlwaysEntry>> = {
-  pending: { link: { kind: 'link', id: 'pending', label: 'web.menu.pending', icon: 'inbox', route: '/por-atender' }, group: 'dashboards' },
+  pending: {
+    link: {
+      kind: 'link',
+      id: 'pending',
+      label: 'web.menu.pending',
+      icon: 'inbox',
+      route: '/por-atender',
+      keywords: ['web.menu.keywords.pending']
+    },
+    group: 'dashboards'
+  },
   'executive-home': {
     link: { kind: 'link', id: 'executive-home', label: 'web.menu.executiveHome', icon: 'home', route: '/tableros/inicio-ejecutivo' },
     group: 'dashboards',
     withPermission: true
   },
   'fx-rates': {
-    link: { kind: 'link', id: 'fx-rates', label: 'web.menu.fxRates', icon: 'payments', route: '/contabilidad/tipos-de-cambio' },
+    link: {
+      kind: 'link',
+      id: 'fx-rates',
+      label: 'web.menu.fxRates',
+      icon: 'payments',
+      route: '/contabilidad/tipos-de-cambio',
+      keywords: ['web.menu.keywords.fxRates']
+    },
     group: 'finance',
     withPermission: true
   },
   'integrations-centre': {
-    link: { kind: 'link', id: 'integrations-centre', label: 'web.menu.integrationsCentre', icon: 'link', route: '/integraciones/centro' },
+    link: {
+      kind: 'link',
+      id: 'integrations-centre',
+      label: 'web.menu.integrationsCentre',
+      icon: 'link',
+      route: '/integraciones/centro',
+      keywords: ['web.menu.keywords.integrationsCentre']
+    },
     group: 'integrations',
     withPermission: true
   },
   'my-account': {
-    link: { kind: 'link', id: 'my-account', label: 'web.menu.myAccount', icon: 'key', route: '/mi-cuenta' },
+    link: {
+      kind: 'link',
+      id: 'my-account',
+      label: 'web.menu.myAccount',
+      icon: 'key',
+      route: '/mi-cuenta',
+      keywords: ['web.menu.keywords.myAccount']
+    },
     group: 'settings'
   }
 };
@@ -110,20 +144,15 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'finance',
     label: 'web.menu.group.finance',
     icon: 'bar_chart',
+    // UX-10: the financial statements live in Reportería; Finanzas keeps the operational screens (the two books stay in both, as in
+    // V231). UX-27: the received-DTE inbox and the equivalences moved to Compras.
     entries: [
-      'received-dtes',
-      // Slice 17-rest (UC-INT-013): the supplier's item equivalences, beside the DTEs they prefill.
-      'dte-item-map',
       // Slice 14f stage 4 (UC-REP-026): the IVA withheld from the company, the 14f list's "Contabilidad > Impuestos".
       'vat-withheld',
       'fx-rates',
-      'new-entry',
+      { id: 'new-entry', label: 'web.menu.label.newEntry' },
       'journal-book',
-      'general-ledger',
-      'balance-sheet',
-      'income-statement',
-      'trial-balance',
-      'equity-changes',
+      { id: 'general-ledger', label: 'web.menu.label.generalLedger' },
       'chart-of-accounts',
       'dimensions',
       'periods',
@@ -160,9 +189,9 @@ export const RAIL: readonly RailGroupDefinition[] = [
     // the credit notes), then the employees' (their advances, the reports that settle them, the payments to them, and the petty-cash
     // vouchers the custodians record).
     entries: [
-      'suppliers',
-      'payables',
-      'supplier-approvals',
+      { id: 'suppliers', label: 'web.menu.label.suppliers' },
+      { id: 'payables', label: 'web.menu.label.payables' },
+      { id: 'supplier-approvals', label: 'web.menu.label.supplierApprovals' },
       'isr-withholdings',
       'supplier-payments',
       'sat-payments',
@@ -180,22 +209,27 @@ export const RAIL: readonly RailGroupDefinition[] = [
     label: 'web.menu.group.purchases',
     icon: 'shopping_cart',
     // Slice 17-rest's two purchase reports close the group, after the documents.
-    entries: ['purchase-orders', 'imports', 'purchase-history', 'supplier-invoices', 'replenishment', 'purchases-by-supplier']
+    entries: [
+      { id: 'purchase-orders', label: 'web.menu.label.purchaseOrders' },
+      'imports',
+      'purchase-history',
+      'supplier-invoices',
+      'replenishment',
+      'purchases-by-supplier'
+    ]
   },
   {
     id: 'sales',
     label: 'web.menu.group.sales',
     icon: 'receipt_long',
-    // Ours, after the till: 15b's terminals and shortages, 12d's price changes and 21a's batch billing. 20f's payroll instalments
-    // name this group in their own entry and follow them (T-AR's A3 removes them).
+    // Ours, after the till: 15b's shortages, 12d's price changes and 21a's batch billing. UX-23: the register catalogue "Cajas" moved to
+    // Configuración and UX-25: the fiscal notes to Cuentas por cobrar, beside the internal ones.
     entries: [
-      'sale-invoices',
-      'counter',
+      { id: 'sale-invoices', label: 'web.menu.label.saleInvoices' },
+      { id: 'counter', label: 'web.menu.label.counter' },
       'quotes',
-      'credit-debit-notes',
       'cash-desk',
       'cash-sessions',
-      'cash-terminals',
       'cash-shortages',
       'price-changes',
       'batch-billing'
@@ -206,8 +240,17 @@ export const RAIL: readonly RailGroupDefinition[] = [
     label: 'web.menu.group.receivables',
     icon: 'paid',
     // V270's "Descuentos por planilla" is third (T-AR); slice 15c's `customer-notes` ("Notas de cargo y abono", UC-SAL-027..033)
-    // has no V270 slot: it follows the receipts it corrects.
-    entries: ['customers', 'receivables', 'payroll-deductions', 'customer-approvals', 'segment-discounts', 'receipts', 'customer-notes']
+    // has no V270 slot: it follows the receipts it corrects. UX-25: the fiscal "Notas de crédito y débito" (slice 15d) sit beside it,
+    // each lead pointing to the other; UX-27: "Descuentos por segmento" moved to Fijación de precios.
+    entries: [
+      { id: 'customers', label: 'web.menu.label.customers' },
+      { id: 'receivables', label: 'web.menu.label.receivables' },
+      'payroll-deductions',
+      { id: 'customer-approvals', label: 'web.menu.label.customerApprovals' },
+      'receipts',
+      'customer-notes',
+      'credit-debit-notes'
+    ]
   },
   {
     id: 'treasury',
@@ -215,9 +258,9 @@ export const RAIL: readonly RailGroupDefinition[] = [
     icon: 'account_balance',
     // V270's "Lotes de nómina" is second (T-PRL); ours, closing the group: 18e's rubros, 14g's tray and 14c-3's petty-cash funds.
     entries: [
-      'bank-accounts',
+      { id: 'bank-accounts', label: 'web.menu.label.bankAccounts' },
       'payroll-batches',
-      'bank-reconciliation',
+      { id: 'bank-reconciliation', label: 'web.menu.label.bankReconciliation' },
       'deposits-in-transit',
       'cash-flow',
       'bank-movements',
@@ -231,7 +274,15 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'inventory',
     label: 'web.menu.group.inventory',
     icon: 'inventory_2',
-    entries: ['products', 'stock', 'stock-adjustments', 'inventory-book', 'transfers', 'catalogue', 'opening-loads']
+    entries: [
+      'products',
+      'stock',
+      'stock-adjustments',
+      'inventory-book',
+      { id: 'transfers', label: 'web.menu.label.transfers' },
+      'catalogue',
+      { id: 'opening-loads', label: 'web.menu.label.openingLoads' }
+    ]
   },
   {
     id: 'pricing',
@@ -239,7 +290,15 @@ export const RAIL: readonly RailGroupDefinition[] = [
     icon: 'sell',
     // Every entry is built: "Rentabilidad ABC" (N-3) under `price-margins` and "Integración de precios" (the break-even sheet) under
     // `price-integration` since T-PRICE stage 3, 12d's margins a tab of its screen; "Lista de venta" is V231's name (gap G-54).
-    entries: ['price-batch', 'price-integration', 'price-history', 'price-lists', 'price-margins']
+    // UX-27: "Descuentos por segmento" (T-PRICE stage 5) closes the group, from Cuentas por cobrar.
+    entries: [
+      'price-batch',
+      { id: 'price-integration', label: 'web.menu.label.priceIntegration' },
+      { id: 'price-history', label: 'web.menu.label.priceHistory' },
+      'price-lists',
+      'price-margins',
+      'segment-discounts'
+    ]
   },
   {
     id: 'assets',
@@ -269,15 +328,17 @@ export const RAIL: readonly RailGroupDefinition[] = [
           { id: 'payroll', label: 'web.menu.label.payrollRun' }
         ]
       },
-      'labour-files',
+      { id: 'labour-files', label: 'web.menu.label.labourFiles' },
       'payroll-changes',
       'payroll-approvals',
       { id: 'payroll-reports', label: 'web.menu.label.payrollReports' },
-      'payroll-entries',
+      { id: 'payroll-entries', label: 'web.menu.label.payrollEntries' },
       'salary-book',
       'payroll-settlements',
       { id: 'payroll-batches', label: 'web.menu.label.payrollBatches' },
       { id: 'legal-rules', label: 'web.menu.label.legalRules' },
+      // Ours, with no V338 slot. UX-38: the held cases keep their own entry; their count is a line of "Por atender" (UC-REP-004).
+      'payroll-held-cases',
       'employees',
       'attendance',
       'payroll-contributions'
@@ -286,21 +347,36 @@ export const RAIL: readonly RailGroupDefinition[] = [
   // V338's 17th group, for the association (V338:Q1, ADR-0030): no entry named here, the association's areas declare theirs with
   // `group: 'associates'`; with none the group is not shown, so a company without those codes never sees it.
   { id: 'associates', label: 'web.menu.group.associates', icon: 'diversity_3', entries: [] },
-  { id: 'integrations', label: 'web.menu.group.integrations', icon: 'link', entries: ['integrations-centre', 'fel-queue'] },
+  {
+    id: 'integrations',
+    label: 'web.menu.group.integrations',
+    icon: 'link',
+    // UX-27 (provisional): the received-DTE inbox and, slice 17-rest (UC-INT-013), the supplier's item equivalences beside the DTEs
+    // they prefill, moved here from Finanzas.
+    entries: [
+      'integrations-centre',
+      { id: 'received-dtes', label: 'web.menu.label.receivedDtes' },
+      'dte-item-map',
+      { id: 'fel-queue', label: 'web.menu.label.felQueue' }
+    ]
+  },
   {
     id: 'reports',
     label: 'web.menu.group.reports',
     icon: 'description',
     entries: [
       'journal-book',
-      'general-ledger',
+      { id: 'general-ledger', label: 'web.menu.label.generalLedger' },
       'purchase-book',
       'sales-book',
+      // UX-10: every financial statement, with the changes in equity (from Finanzas) and the cash flow statement.
       'balance-sheet',
       'income-statement',
-      'trial-balance',
+      { id: 'trial-balance', label: 'web.menu.label.trialBalance' },
+      { id: 'equity-changes', label: 'web.menu.label.equityChanges' },
+      { id: 'cash-flow-statement', label: 'web.menu.label.cashFlowStatement' },
       'result-by-region',
-      'result-by-business-line'
+      { id: 'result-by-business-line', label: 'web.menu.label.resultByBusinessLine' }
     ]
   },
   { id: 'audit', label: 'web.menu.group.audit', icon: 'verified', entries: ['control-centre', 'audit-log'] },
@@ -308,7 +384,9 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'settings',
     label: 'web.menu.group.settings',
     icon: 'settings',
-    entries: ['users', 'approval-plans', 'settings-backups', 'number-series']
+    // UX-23: the register catalogue "Cajas" and UX-16: "Cuentas del sistema" join the configuration screens ("Empresa" and "Mi cuenta"
+    // follow, as built screens that name this group).
+    entries: ['users', 'approval-plans', 'settings-backups', 'number-series', 'cash-terminals', 'system-accounts']
   }
 ];
 
@@ -354,7 +432,13 @@ export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
  * user holds every code it names; a "Próximamente" is never shown for an id an area declares, even one the user may not open; a heading
  * with no visible entry before the next heading, or the group's end, is dropped; a group with nothing left is not shown.
  */
-export function buildRail(menu: readonly MenuGroup[], can: (permission: string) => boolean, showSoon: boolean): RailGroup[] {
+export function buildRail(
+  menu: readonly MenuGroup[],
+  can: (permission: string) => boolean,
+  showSoon: boolean,
+  /** A count to show beside an entry, by id (UX-4: "Por atender"); an entry with none, or 0, shows no badge. */
+  badges: Readonly<Record<string, number>> = {}
+): RailGroup[] {
   const declared = menu.flatMap((area) => area.entries);
   const opens = (entry: MenuEntry) => [entry.permission, ...(entry.anyOf ?? [])].some(can) && (entry.alsoRequires ?? []).every(can);
   const openable = new Map(declared.filter(opens).map((e) => [e.id, e]));
@@ -363,7 +447,8 @@ export function buildRail(menu: readonly MenuGroup[], can: (permission: string) 
 
   const always = (id: string): RailLink | null => {
     const entry = ALWAYS[id];
-    return entry && (!entry.withPermission || showSoon) ? entry.link : null;
+    if (!entry || (entry.withPermission && !showSoon)) return null;
+    return badges[id] ? { ...entry.link, badge: badges[id] } : entry.link;
   };
   const link = (item: string | LabelledEntry): RailLink | null => {
     const id = entryId(item);
@@ -371,10 +456,19 @@ export function buildRail(menu: readonly MenuGroup[], can: (permission: string) 
     const built = ALWAYS[id]
       ? always(id)
       : entry
-        ? { kind: 'link' as const, id, label: entry.label, icon: entry.icon, route: entry.route, query: entry.query }
+        ? {
+            kind: 'link' as const,
+            id,
+            label: entry.label,
+            icon: entry.icon,
+            route: entry.route,
+            query: entry.query,
+            keywords: entry.keywords ? [entry.keywords] : undefined
+          }
         : null;
     // The rail's own label replaces the area's (V338's names), never the area's `es.json`: T-UI edits no file the payroll tracks edit.
-    return built && typeof item !== 'string' ? { ...built, label: item.label } : built;
+    // The area's label stays searchable (UX-3): a person who knows the entry by it still finds it.
+    return built && typeof item !== 'string' ? { ...built, label: item.label, keywords: [built.label, ...(built.keywords ?? [])] } : built;
   };
   const soon = (item: string | LabelledEntry): RailSoon | null => {
     const id = entryId(item);

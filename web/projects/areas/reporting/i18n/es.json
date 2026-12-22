@@ -591,7 +591,7 @@
       "DESCARTADA": "Descartada"
     },
     "budgetExecution": {
-      "title": "Ejecución y alertas {{year}}",
+      "title": "Ejecución y alertas",
       "subtitle": "El presupuesto en vigor frente a los libros, por grupo, por celda y por mes",
       "loading": "Cargando la ejecución del presupuesto…",
       "version": "Versión {{number}} en vigor, aprobada el {{date}}",

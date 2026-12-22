@@ -35,13 +35,9 @@ export const TREASURY_ROUTES: Routes = [
   { path: 'liquidaciones/:id', component: SettlementPage, canActivate: canRead },
   // Slice 18e (UC-TRE-026..031): the cash-flow rubros and the map of accounts to them; read with `report.read`, as the statement.
   { path: 'rubros-de-flujo', component: RubrosPage, canActivate: [requirePermission('report.read')] },
-  // Slice 14g: the treasury tray (UC-REP-025, any of its kinds' read codes) and the cash-flow projection (UC-REP-027, UC-REP-028,
-  // UC-TRE-036..043).
-  {
-    path: 'bandeja',
-    component: TrayPage,
-    canActivate: [requireAnyPermission('payment.read', 'advance.read', 'receipt.read', 'cash.read', 'bank.read')]
-  },
+  // Slice 14g: the treasury tray (UC-REP-025) and the cash-flow projection (UC-REP-027, UC-REP-028, UC-TRE-036..043). UX-22: the
+  // tray opens for `payment.read` or `bank.read`, as the endpoint does (UC-REP-025); each kind then shows by its own read code.
+  { path: 'bandeja', component: TrayPage, canActivate: [requireAnyPermission('payment.read', 'bank.read')] },
   { path: 'flujo-de-caja', component: ProjectionPage, canActivate: [requirePermission('cash_flow_plan.read')] },
   // Slice 14c-3 (UC-TRE-032..035): the petty-cash funds, read with `petty_cash.read`.
   { path: 'cajas-chicas', component: PettyCashFundsPage, canActivate: [requirePermission('petty_cash.read')] },

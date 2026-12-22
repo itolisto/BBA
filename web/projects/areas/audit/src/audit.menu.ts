@@ -10,7 +10,8 @@ export const AUDIT_MENU: MenuGroup = {
       label: 'audit.menu.log',
       icon: 'history',
       route: '/bitacora',
-      permission: 'audit.read'
+      permission: 'audit.read',
+      keywords: 'web.menu.keywords.auditLog'
     }
   ]
 };

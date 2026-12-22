@@ -460,7 +460,7 @@ test.describe('UC-PAY-005 See the payables aged by supplier', () => {
 
       const treasury = await personPage(browser, USERS.treasury);
       await openMenuEntry(treasury, 'payables');
-      await expect(treasury.getByRole('heading', { name: 'Cuentas por pagar', level: 1 })).toBeVisible();
+      await expect(treasury.getByRole('heading', { name: 'Saldos por pagar', level: 1 })).toBeVisible();
       await expect(treasury.getByTestId('tile-total')).toBeVisible();
       await expect(treasury.getByTestId('tile-current')).toBeVisible();
       await expect(treasury.getByTestId('totals-row')).toBeVisible();
@@ -499,7 +499,7 @@ test.describe('UC-PAY-005 See the payables aged by supplier', () => {
       await expect.poll(() => treasury.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
       await treasury.emulateMedia({ media: 'print' });
       await expect(treasury.getByTestId('print-head')).toContainText('Empresa Demo, S.A.');
-      await expect(treasury.getByTestId('print-head')).toContainText('Cuentas por pagar');
+      await expect(treasury.getByTestId('print-head')).toContainText('Saldos por pagar');
       await expect(treasury.getByTestId('print-head')).toContainText(`Al ${todayGT().split('-').reverse().join('/')}`);
       await expect(treasury.getByTestId('totals-row')).toBeVisible();
       await expect(treasury.getByTestId('print')).toBeHidden();

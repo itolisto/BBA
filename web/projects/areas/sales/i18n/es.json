@@ -525,7 +525,7 @@
       "openCustomer": "Abrir el cliente"
     },
     "receivables": {
-      "title": "Cuentas por cobrar",
+      "title": "Saldos por cobrar",
       "subtitle": "Saldos por cliente y antigüedad al {{date}}",
       "printTitle": "Antigüedad de saldos",
       "printCut": "Al {{date}}",

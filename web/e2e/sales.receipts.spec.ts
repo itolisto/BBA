@@ -75,7 +75,7 @@ test.describe('UC-SAL-006 See the receivables aged by customer', () => {
       expect(expected.current).toBeGreaterThanOrEqual(sale.total);
 
       await openMenuEntry(treasury, 'receivables');
-      await expect(treasury.getByRole('heading', { name: 'Cuentas por cobrar', level: 1 })).toBeVisible();
+      await expect(treasury.getByRole('heading', { name: 'Saldos por cobrar', level: 1 })).toBeVisible();
       await expect(treasury.getByTestId('tile-total')).toBeVisible();
       await expect(treasury.getByTestId('tile-current')).toBeVisible();
       await expect(treasury.getByTestId('totals-row')).toBeVisible();
@@ -134,7 +134,7 @@ test.describe('UC-SAL-006 See the receivables aged by customer', () => {
       await expect.poll(() => treasury.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
       await treasury.emulateMedia({ media: 'print' });
       await expect(treasury.getByTestId('print-head')).toContainText('Empresa Demo, S.A.');
-      await expect(treasury.getByTestId('print-head')).toContainText('Cuentas por cobrar');
+      await expect(treasury.getByTestId('print-head')).toContainText('Saldos por cobrar');
       await expect(treasury.getByTestId('print-head')).toContainText(`Antigüedad de saldos · Al ${shown(today())}`);
       await expect(treasury.getByTestId('receivables').locator(`tbody tr[data-customer="${customer.code}"]`)).toBeVisible();
       await expect(treasury.getByTestId('totals-row')).toBeVisible();
