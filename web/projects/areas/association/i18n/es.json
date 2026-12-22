@@ -19,7 +19,7 @@
     },
     "members": {
       "list": {
-        "title": "Maestro de socios",
+        "title": "Maestro de asociados",
         "subtitle": "Los asociados de la asociación solidarista, sus datos bancarios y su instrucción de descuento",
         "new": "Nuevo asociado",
         "search": "Buscar por nombre, código o número",
@@ -33,7 +33,12 @@
         "bank": "Datos bancarios",
         "instruction": "Instrucción",
         "statement": "Estado de cuenta",
-        "statementLink": "Ver estado de cuenta"
+        "statementLink": "Ver el estado de cuenta de {{name}}",
+        "actions": "Acciones",
+        "noInstruction": "Sin instrucción",
+        "bankTip": "Sin datos: aún no se registran. Por verificar: los registró una persona y otra debe verificarlos. Verificados: otra persona ya los verificó.",
+        "instructionTip": "Es la orden de descuento por planilla del asociado. Pendiente espera su habilitación, Habilitada se descuenta por planilla, Suspendida no se descuenta y Sin instrucción es que aún no se registra.",
+        "statusTip": "Por confirmar: el asociado se registró y falta confirmarlo. Activo e Inactivo dicen si hoy participa en la asociación."
       },
       "fields": {
         "number": "Número",
@@ -79,7 +84,6 @@
       },
       "page": {
         "loading": "Cargando al asociado…",
-        "back": "Volver al maestro",
         "edit": "Editar",
         "profile": "Datos del asociado",
         "bank": "Datos bancarios",
@@ -115,6 +119,12 @@
           "MONETARIA": "Monetaria",
           "AHORRO": "Ahorro"
         }
+      },
+      "loans": {
+        "title": "Préstamos y solicitudes",
+        "empty": "Este asociado no tiene solicitudes de préstamo.",
+        "new": "Nueva solicitud",
+        "all": "Ver todas sus solicitudes"
       }
     },
     "instruction": {
@@ -151,7 +161,7 @@
         "extraordinary": "Extraordinario",
         "employer": "Patronal aparte",
         "employerNote": "3 % del salario, no se descuenta",
-        "deduction": "Descuento fijo del socio",
+        "deduction": "Descuento fijo del asociado",
         "deductionNote": "Ordinario + extraordinario + otros"
       },
       "columns": {
@@ -205,7 +215,13 @@
         "note": "Un acuerdo de la Junta: queda con su acta y su motivo y no se borra.",
         "rateHint": "Entre 0.01 y 100.00",
         "save": "Registrar acuerdo",
-        "saved": "Acuerdo registrado."
+        "saved": "Acuerdo registrado.",
+        "current": "Tasa vigente: {{rate}} desde {{since}}",
+        "currentNone": "Esta banda todavía no tiene tasa vigente."
+      },
+      "group": {
+        "loans": "Préstamos",
+        "savings": "Ahorro"
       }
     },
     "matrix": {
@@ -217,12 +233,13 @@
       "routing": "La Gerencia aprueba los créditos hasta {{limit}}, inclusive; los de más de {{limit}} los aprueba la Junta.",
       "routingZero": "Con el límite en Q 0.00, todos los créditos los aprueba la Junta.",
       "seats": "Cargos",
-      "officersNote": "Los cargos son los usuarios que tienen el permiso del cargo (Usuarios y perfiles).",
+      "officersNote": "Los titulares son los usuarios cuyo perfil incluye el permiso del cargo.",
       "noOfficer": "Sin titular",
       "columns": {
         "seat": "Cargo",
-        "permission": "Permiso",
-        "officers": "Titulares"
+        "permission": "Qué puede hacer",
+        "officers": "Titulares",
+        "code": "Código"
       },
       "seat": {
         "PRESIDENCIA": "Presidencia",
@@ -245,7 +262,15 @@
         "save": "Cambiar límite",
         "saved": "Límite cambiado.",
         "conflict": "La matriz cambió mientras usted editaba. Cierre y revise el límite actual."
-      }
+      },
+      "permission": {
+        "PRESIDENCIA": "Firma de la liberación · Presidencia",
+        "VICEPRESIDENCIA": "Firma de la liberación · Vicepresidencia",
+        "TESORERIA": "Firma de la liberación · Tesorería",
+        "GERENCIA": "Aprobar créditos hasta el límite",
+        "JUNTA": "Aprobar créditos sin límite"
+      },
+      "usersLink": "Ver usuarios y perfiles"
     },
     "savings": {
       "title": "Ahorro por planilla",
@@ -412,7 +437,8 @@
         "RETIRO": "Retiro {{number}} registrado."
       },
       "balances": "Saldos del asociado",
-      "openMember": "Ver los ahorros del asociado"
+      "openMember": "Ver los ahorros del asociado",
+      "recent": "Últimos registros del asociado"
     },
     "simulator": {
       "title": "Simulador de préstamos",
@@ -445,7 +471,6 @@
         "AGUINALDO": "Aguinaldo"
       },
       "productNote": {
-        "INSTALMENTS": "Cuotas mensuales, de {{min}} a {{max}} meses.",
         "SINGLE_PAYMENT": "Pago único. Se entrega en {{months}}; vence por defecto el {{maturity}}. Bases de días: {{bases}}."
       },
       "month": {
@@ -569,7 +594,10 @@
           "meaning": "Se devuelve el capital junto con el interés en la fecha pactada."
         }
       },
-      "saveRequest": "Guardar como solicitud"
+      "saveRequest": "Guardar como solicitud",
+      "titleNew": "Nueva solicitud",
+      "subtitleNew": "Simule el plan con el asociado; si lo acepta, guárdelo como solicitud.",
+      "saveReason": "Simule primero el plan para poder guardarlo como solicitud."
     },
     "requests": {
       "list": {
@@ -684,7 +712,6 @@
       },
       "page": {
         "loading": "Cargando solicitud…",
-        "back": "Solicitudes",
         "xlsx": "Descargar plan (XLSX)",
         "conflict": "Otra persona cambió la solicitud mientras usted la editaba. Se cargó lo guardado: revíselo y repita su cambio.",
         "next": "Siguiente paso",
@@ -705,7 +732,17 @@
         "disbursement": "Desembolso",
         "disbursementPending": "La orden de desembolso espera su registro en Tesorería.",
         "plan": "Plan de pagos",
-        "history": "Historial"
+        "history": "Historial",
+        "index": "En esta página",
+        "sections": {
+          "next": "Siguiente paso",
+          "documents": "Documentos",
+          "terms": "Condiciones",
+          "credit": "Dictamen",
+          "plan": "Plan de pagos",
+          "collections": "Cobros",
+          "history": "Historial"
+        }
       },
       "stage": {
         "COTIZACION": "Cotización guardada. Reciba la solicitud firmada por el asociado y registre el dictamen del análisis; mientras tanto puede cambiar las condiciones o descartarla.",
@@ -803,7 +840,7 @@
     "documents": {
       "subtitle": "Se imprime desde el navegador con los datos aprobados.",
       "print": "Imprimir / PDF",
-      "back": "Volver a la solicitud",
+      "back": "Volver a {{label}}",
       "loading": "Cargando documento…",
       "mismatch": "El documento no concuerda con las condiciones aprobadas de la solicitud: no se imprime. Recargue la página; si persiste, avise a quien administra el sistema.",
       "notice": {
@@ -852,16 +889,17 @@
       "annex": "Plan de pagos",
       "footer": "Ensayo interno · Pendiente de revisión legal",
       "hash": "Huella de las condiciones aprobadas (SHA-256)",
-      "documentDate": "Fecha del documento"
+      "documentDate": "Fecha del documento",
+      "request": "la solicitud"
     },
     "approvals": {
       "title": "Autorizaciones de crédito",
       "subtitle": "Los créditos por decidir y las liberaciones por firmar, según los permisos de quien entra.",
       "kind": "Tipo",
       "allKinds": "Todos los tipos",
-      "decide": "Mostrar",
+      "decide": "Decisiones",
       "allRows": "Todas",
-      "mine": "Solo las que puedo decidir",
+      "mine": "Pendientes de mí",
       "loading": "Cargando las autorizaciones…",
       "emptyTitle": "No hay nada por autorizar",
       "emptyBody": "Los créditos y las liberaciones que esperan una decisión aparecen aquí.",
@@ -871,9 +909,9 @@
       },
       "fields": {
         "kind": "Tipo",
-        "stage": "Instancia",
+        "stage": "Decide",
         "openedAt": "Desde",
-        "actions": "Acciones"
+        "actions": "Decisión"
       },
       "route": {
         "GERENCIA": "Gerencia",
@@ -900,19 +938,24 @@
         "dateHint": "Debe ser la fecha planeada del préstamo y no haber pasado.",
         "issuePlace": "Lugar de emisión del pagaré",
         "paymentPlace": "Lugar de pago del pagaré",
-        "placesHint": "Opcional: con los dos lugares el pagaré se emite al aprobar; con ninguno, se emite después.",
+        "placesHint": "Opcional: con los dos lugares el pagaré se emite al aprobar; con ninguno, se emite después. Con uno solo no se puede aprobar: complete el otro o deje ambos vacíos.",
         "loading": "Cargando el préstamo…",
         "save": "Aprobar crédito",
-        "done": "Crédito aprobado."
+        "done": "Crédito aprobado.",
+        "term": "Plazo",
+        "termValue": "{{count}} meses",
+        "rate": "Tasa anual",
+        "instalment": "Primera cuota",
+        "route": "Decide"
       },
       "rejectCredit": {
         "title": "¿Rechazar el crédito {{folio}}?",
-        "message": "La solicitud termina rechazada y el motivo queda en su historial. Una necesidad que cambió es una solicitud nueva.",
+        "message": "La solicitud termina rechazada. El motivo es obligatorio y queda en su historial. Una necesidad que cambió es una solicitud nueva.",
         "done": "Crédito rechazado."
       },
       "rejectRelease": {
         "title": "¿Rechazar la liberación de {{folio}}?",
-        "message": "La liberación se cierra con el motivo que escriba.",
+        "message": "La liberación se cierra con el motivo que escriba. El motivo es obligatorio y queda en el historial.",
         "warning": "El préstamo termina rechazado: no se desembolsa.",
         "done": "Liberación rechazada."
       },
@@ -926,7 +969,9 @@
         "save": "Firmar liberación",
         "done": "Firma registrada.",
         "authorised": "Liberación autorizada: la orden de desembolso espera en Tesorería."
-      }
+      },
+      "open": "Abrir la solicitud para decidir",
+      "stageTip": "Quién toma la decisión: la Gerencia o la Junta, según el monto del crédito frente al límite de la Gerencia; en una liberación, la firma que falta."
     },
     "disbursements": {
       "title": "Desembolso de préstamos",
@@ -943,7 +988,7 @@
       "disbursedEmptyBody": "Los préstamos con su desembolso registrado aparecen aquí.",
       "disbursedTitle": "Préstamos desembolsados",
       "inactive": "Asociado inactivo",
-      "order": "Orden",
+      "order": "Ver orden",
       "fields": {
         "order": "Orden",
         "member": "Asociado",
@@ -1000,13 +1045,14 @@
         "print": "Imprimir orden",
         "close": "Cerrar",
         "toast": "Desembolso {{number}} registrado."
-      }
+      },
+      "treasuryNote": "El pago lo registra Tesorería en esta misma pantalla."
     },
     "order": {
       "title": "Orden de desembolso",
       "subtitle": "Se imprime desde el navegador con los datos autorizados.",
       "print": "Imprimir / PDF",
-      "back": "Volver a Tesorería",
+      "back": "Volver a {{label}}",
       "loading": "Cargando la orden…",
       "mismatch": "La orden no concuerda con las condiciones aprobadas del préstamo: no se imprime. Recargue la página; si persiste, avise a quien administra el sistema.",
       "notice": {
@@ -1127,12 +1173,12 @@
         "amount": "Monto",
         "interest": "Interés",
         "capital": "Capital",
-        "reason": "Motivo"
+        "reason": "Motivo",
+        "difference": "Diferencia con lo solicitado"
       },
       "detail": {
         "loading": "Cargando el lote",
         "subtitle": "Lote de descuentos de {{month}}",
-        "back": "Volver a los lotes",
         "download": "Descargar XLSX",
         "conflict": "El lote cambió mientras usted lo veía: se volvió a leer, revise y repita.",
         "cancelWaiting": "Una anulación espera la decisión de otra persona. Motivo: {{reason}}",
@@ -1167,17 +1213,6 @@
         "REASON_REQUIRED": "Si se descontó menos, falta el motivo.",
         "REASON_TOO_LONG": "El motivo pasa de 300 caracteres.",
         "FILE_CHANGED": "El archivo guardado cambió."
-      },
-      "event": {
-        "association_lot.issue": "Lote emitido",
-        "association_lot.send": "Envío registrado",
-        "association_lot.return": "Retorno subido",
-        "association_lot.apply": "Retorno aplicado",
-        "association_lot.cancel_request": "Anulación pedida",
-        "association_lot.cancel_approve": "Anulación aprobada",
-        "association_lot.cancel_reject": "Anulación rechazada",
-        "association_entry.post": "Movimiento de la asociación contabilizado",
-        "association_entry.void": "Contabilización de la asociación anulada"
       },
       "send": {
         "open": "Registrar envío",
@@ -1257,7 +1292,12 @@
           "difference": "Diferencia (lotes aplicados)",
           "rowsWithDifference": "Descuentos con diferencia"
         }
-      }
+      },
+      "difference": {
+        "less": "{{amount}} de menos",
+        "more": "{{amount}} de más"
+      },
+      "differenceTip": "Es lo solicitado menos lo que Recursos Humanos devolvió como descontado. En cada cobro aplicado, el motivo dice por qué se descontó menos."
     },
     "exceptions": {
       "title": "Excepciones",
@@ -1271,7 +1311,10 @@
         "JUNTA": "La decide la Junta",
         "APPROVE": "La decide la Gerencia",
         "APPROVE_UNLIMITED": "La decide la Junta"
-      }
+      },
+      "pays": "Pagará de la cuota",
+      "paysOf": "Q {{amount}} de Q {{planned}}",
+      "barred": "Las excepciones pendientes las decide la Gerencia o la Junta: su perfil no incluye esa decisión, por eso la lista no ofrece acciones."
     },
     "collections": {
       "title": "Cobros",
@@ -1281,9 +1324,9 @@
       "openLot": "El préstamo está en el lote {{number}}: sus cuotas se cobran por el lote.",
       "openLotLink": "Abrir el lote",
       "blocked": {
-        "STATUS": "Solo un préstamo vigente recibe pagos o excepciones.",
-        "OPEN_LOT": "El préstamo está en un lote abierto: se cobra por el lote.",
-        "OPEN_EXCEPTION": "Hay una excepción abierta sobre su próxima cuota."
+        "STATUS": "Registrar pago y Solicitar excepción no están disponibles: solo un préstamo vigente recibe pagos o excepciones.",
+        "OPEN_LOT": "Registrar pago y Solicitar excepción no están disponibles: el préstamo está en un lote abierto y se cobra por el lote.",
+        "OPEN_EXCEPTION": "Registrar pago y Solicitar excepción no están disponibles: hay una excepción abierta sobre su próxima cuota, espere su decisión."
       },
       "standing": {
         "balance": "Saldo",
@@ -1303,7 +1346,7 @@
         "REVOCADA": "Revocada"
       },
       "planSource": {
-        "ORIGINAL": "El plan original: no hubo pagos que lo cambien.",
+        "ORIGINAL": "El plan vigente es el plan original de arriba: ningún pago lo ha cambiado.",
         "REVISED": "El plan revisado por los pagos registrados."
       },
       "instalment": {
@@ -1425,7 +1468,7 @@
       },
       "fields": {
         "number": "Movimiento",
-        "reference": "Referencia",
+        "reference": "Referencia del movimiento",
         "date": "Fecha",
         "kind": "Tipo",
         "member": "Asociado",
@@ -1475,7 +1518,9 @@
           "BANK_ACCOUNT": "Es la cuenta contable de una cuenta bancaria: se mueve solo con sus extractos y movimientos de banco. Elija otra.",
           "LOAN_RECEIVABLE": "Es la cuenta por cobrar de los préstamos: se mueve solo con el capital de cada préstamo.",
           "SAME_ACCOUNT": "La contrapartida no puede ser la misma cuenta de otra línea de la partida."
-        }
+        },
+        "openMissing": "Elegir cuentas y contabilizar",
+        "missing": "Faltan {{count}} cuenta(s) por elegir: el formulario las pide antes de contabilizar."
       },
       "void": {
         "open": "Anular contabilización",
@@ -1485,11 +1530,12 @@
         "reason": "Motivo",
         "confirm": "Anular contabilización",
         "done": "Contabilización de {{number}} anulada."
-      }
+      },
+      "referenceTip": "Debajo del número del movimiento va su referencia en la asociación (el número del ahorro, del pago o del lote)."
     },
     "statement": {
       "title": "Estado de cuenta",
-      "subtitle": "Los ahorros y los préstamos del asociado a una fecha. Se imprime desde el navegador.",
+      "subtitle": "El estado de cuenta del asociado a una fecha, para entregárselo o archivarlo: se imprime desde el navegador o se descarga como copia.",
       "document": "Estado de cuenta del asociado",
       "asOf": "Al {{date}}",
       "copy": "Descargar copia",
@@ -1560,10 +1606,15 @@
         "arrears": "Mora"
       },
       "phone": {
-        "title": "Consulta móvil del socio",
-        "subtitle": "El estado de cuenta en el ancho de un teléfono. Lo prepara el personal: el asociado no ingresa al sistema.",
-        "nextInstalment": "Próxima cuota {{number}} · {{date}}"
-      }
+        "title": "Consulta móvil del asociado",
+        "subtitle": "El estado de cuenta en el ancho de un teléfono, para consultarlo con el asociado en el mostrador. Lo prepara el personal: el asociado no ingresa al sistema.",
+        "nextInstalment": "Próxima cuota {{number}} · {{date}}",
+        "when": "Es la vista corta, para revisar con el asociado. Para imprimir o descargar el documento:",
+        "toStatement": "Abrir el estado de cuenta"
+      },
+      "when": "Es el documento completo. Para ver cómo lo ve el asociado en su teléfono:",
+      "toPhone": "Abrir la consulta móvil",
+      "pickReason": "Elija un asociado para imprimir o descargar su estado de cuenta."
     },
     "board": {
       "title": "Junta Directiva de la Asociación",
@@ -1602,7 +1653,8 @@
         "title": "Bitácora completa",
         "empty": "La bitácora no tiene registros.",
         "emptyTitle": "La bitácora está vacía",
-        "truncated": "Se muestran los 2,000 registros más recientes; la pestaña «Bitácora» tiene todos."
+        "latest": "Últimos {{count}} hechos",
+        "all": "Ver bitácora completa"
       },
       "filters": {
         "subject": "Sujeto",
@@ -1633,72 +1685,9 @@
         "flag": "Marca",
         "flagged": "Marcado",
         "you": "Usted",
-        "system": "Sistema"
-      },
-      "events": {
-        "association_disbursement": {
-          "create": "Desembolso de préstamo registrado",
-          "void": "Desembolso de préstamo anulado"
-        },
-        "association_entry": {
-          "post": "Movimiento de la asociación contabilizado",
-          "void": "Contabilización de la asociación anulada"
-        },
-        "association_exception": {
-          "request": "Excepción de cuota solicitada",
-          "decide": "Excepción de cuota resuelta",
-          "revoke": "Excepción de cuota revocada"
-        },
-        "association_lot": {
-          "issue": "Lote de descuentos emitido",
-          "send": "Lote de descuentos enviado a RR. HH.",
-          "return": "Retorno de RR. HH. cargado",
-          "apply": "Retorno de RR. HH. aplicado: pagos del lote registrados",
-          "cancel_request": "Anulación del lote solicitada",
-          "cancel_approve": "Anulación del lote aprobada",
-          "cancel_reject": "Anulación del lote rechazada"
-        },
-        "association_instruction": {
-          "create": "Instrucción de descuento del asociado registrada",
-          "export": "Archivo de descuentos de la planilla descargado"
-        },
-        "association_loan": {
-          "quote": "Cotización de préstamo guardada",
-          "update": "Cotización de préstamo modificada",
-          "discard": "Cotización de préstamo descartada",
-          "receive": "Solicitud de préstamo recibida y analizada",
-          "approve": "Crédito aprobado",
-          "reject": "Crédito rechazado",
-          "promissory_issue": "Pagaré emitido",
-          "promissory_upload": "Pagaré firmado adjuntado",
-          "sign": "Firma de la liberación del préstamo",
-          "release_reject": "Liberación del préstamo rechazada",
-          "export": "Plan de préstamo descargado"
-        },
-        "association_member": {
-          "create": "Asociado registrado",
-          "update": "Asociado modificado",
-          "bank_set": "Datos bancarios del asociado registrados",
-          "bank_verify": "Datos bancarios del asociado verificados"
-        },
-        "association_payment": {
-          "create": "Pago de préstamo registrado",
-          "void": "Pago de préstamo anulado"
-        },
-        "association_rate": {
-          "create": "Acuerdo de tasa registrado"
-        },
-        "association_saving": {
-          "create": "Ahorro del asociado registrado",
-          "void": "Ahorro del asociado anulado"
-        },
-        "association_settings": {
-          "accounts": "Cuenta predeterminada de la asociación cambiada",
-          "limit": "Límite de aprobación de la Gerencia cambiado"
-        },
-        "association_statement": {
-          "copy": "Copia del estado de cuenta del asociado descargada"
-        }
+        "system": "Sistema",
+        "someone": "Otro usuario",
+        "flagTip": "Una fila se marca cuando el hecho es una diferencia, un rechazo, una excepción de cuota o un cambio de límite o de tasa."
       }
     }
   }

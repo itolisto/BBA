@@ -1,11 +1,20 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { AssociationLoanResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { ButtonComponent, DateInputComponent, FieldComponent, SpinnerComponent, formatMoney } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import {
+  ButtonComponent,
+  DateInputComponent,
+  FieldComponent,
+  type KeyValueItem,
+  KeyValueComponent,
+  SpinnerComponent,
+  formatMoney
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { bpsToPercent } from '../members/member-rules';
 import { firstValueFrom } from 'rxjs';
 import { type Failure, failureOf } from '../loans/dialog-failure';
 import { PLACE_MAX } from '../loans/request-rules';
@@ -39,6 +48,7 @@ export interface CreditApproveDialogData {
     ButtonComponent,
     DateInputComponent,
     FieldComponent,
+    KeyValueComponent,
     SpinnerComponent,
     TranslatePipe
   ],
@@ -54,6 +64,7 @@ export interface CreditApproveDialogData {
             <p class="text-secondary" data-testid="approve-summary">
               {{ 'association.approvals.approve.note' | translate: { member: data.memberName, amount: money(data.amount) } }}
             </p>
+            <bba-key-value data-testid="approve-terms" [items]="terms()" />
             <bba-date-input
               name="disbursementDate"
               data-testid="approve-date"
@@ -112,6 +123,7 @@ export class CreditApproveDialog {
   protected readonly data = inject<CreditApproveDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<CreditApproveDialog, AssociationLoanResponse | 'conflict'>>(MatDialogRef);
   private readonly api = inject(AsoApi);
+  private readonly translate = inject(TranslateService);
 
   protected readonly placeMax = PLACE_MAX;
   protected readonly form = new FormGroup({
@@ -120,13 +132,37 @@ export class CreditApproveDialog {
     paymentPlace: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(PLACE_MAX)] })
   });
   protected readonly loaded = signal(false);
+  private readonly loan = signal<AssociationLoanResponse | null>(null);
+  /** The terms the approver decides on (ASO-10): term, rate, instalment and who decides. */
+  protected readonly terms = computed<KeyValueItem[]>(() => {
+    const loan = this.loan();
+    if (!loan) return [];
+    const t = (key: string, params?: Record<string, unknown>) =>
+      this.translate.instant(`association.approvals.approve.${key}`, params) as string;
+    const first = loan.plan?.instalments?.[0];
+    return [
+      { label: t('term'), value: loan.termMonths != null ? t('termValue', { count: loan.termMonths }) : null },
+      { label: t('rate'), value: `${bpsToPercent(loan.rateBps)} %` },
+      { label: t('instalment'), value: first ? this.money(first.payment) : null },
+      {
+        label: t('route'),
+        value:
+          (loan.route ?? loan.approvalRoute)
+            ? (this.translate.instant(`association.approvals.route.${loan.route ?? loan.approvalRoute}`) as string)
+            : null
+      }
+    ];
+  });
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
 
   constructor() {
     // The loan's planned date is what the approver confirms. A reader who cannot open the loan types it: the server compares.
     firstValueFrom(this.api.getAssociationLoan({ path: { id: this.data.loanId } }))
-      .then((loan) => this.form.controls.disbursementDate.setValue(loan.disbursedOn))
+      .then((loan) => {
+        this.loan.set(loan);
+        this.form.controls.disbursementDate.setValue(loan.disbursedOn);
+      })
       .catch(() => undefined)
       .finally(() => this.loaded.set(true));
   }

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router } from '@angular/router';
 import type { LedgerRow, MemberResponse, SavingResponse, SavingsLedgerResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -114,7 +114,7 @@ const RECENT = 10;
           @if (rows().length === 0) {
             <p class="text-secondary note" data-testid="no-savings">{{ 'association.savings.card.empty' | translate }}</p>
           } @else {
-            <bba-table data-testid="saving-ledger" [label]="'association.savings.card.ledger' | translate">
+            <bba-table data-testid="saving-ledger" [stickyFirstColumn]="true" [label]="'association.savings.card.ledger' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'association.savings.fields.number' | translate }}</th>
@@ -233,6 +233,7 @@ export class SavingsCard {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   protected readonly session = inject(SessionStore);
+  private readonly origin = inject(OriginNav);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly showAll = signal(false);
@@ -271,7 +272,7 @@ export class SavingsCard {
   }
 
   protected go(path: string): void {
-    void this.router.navigate([path], { queryParams: { socio: this.member().id } });
+    void this.origin.open(this.router.createUrlTree([path], { queryParams: { socio: this.member().id } }));
   }
 
   protected async reload(): Promise<void> {

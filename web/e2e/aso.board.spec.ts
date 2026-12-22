@@ -71,6 +71,9 @@ test.describe('UC-ASO-085 UC-ASO-087 The Board report and the log on screen', ()
       await expect(loan.locator('li[data-seat="PRESIDENCIA"]')).toContainText('Presidencia');
       await expect(loan.locator('li[data-seat="TESORERIA"]')).toContainText('Tesorería de la Junta');
       await expect(board.getByTestId('board-log').locator('tr[data-event="association_loan.reject"]').first()).toBeVisible();
+      // The report shows the latest events only; the whole log is its own tab, one link away (ASO-02).
+      expect(await board.getByTestId('board-log').locator('tbody tr').count()).toBeLessThanOrEqual(20);
+      await expect(board.getByTestId('log-all')).toBeVisible();
 
       // The paper: the report only, with its heading; no tabs and no button.
       await expect(board.getByTestId('print').getByRole('button')).toHaveText(/Imprimir \/ PDF/);

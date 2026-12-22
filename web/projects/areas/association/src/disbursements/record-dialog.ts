@@ -303,7 +303,11 @@ export class RecordDialog {
     ];
     // The payee of a transfer: the bank and the account the money goes to (the number as the server gives it to this caller).
     if (raw.method !== 'CHEQUE' && payee)
-      items.push({ label: t('payee'), value: `${payee.bankName} · ${payee.accountType} · ${payee.accountNumber}`, mono: true });
+      items.push({
+        label: t('payee'),
+        value: `${payee.bankName} · ${this.translate.instant(`association.members.bank.type.${payee.accountType}`) as string} · ${payee.accountNumber}`,
+        mono: true
+      });
     else items.push({ label: t('payee'), value: this.order.memberName });
     return items;
   }

@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { StatementResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, FileDownload, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -12,6 +12,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   PrintHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   formatDate,
   todayInGuatemala
@@ -44,6 +45,8 @@ const HTML = 'text/html';
     ErrorStateComponent,
     MemberPicker,
     PrintHeaderComponent,
+    ReasonComponent,
+    RouterLink,
     SpinnerComponent,
     StatementPhone,
     StatementView,
@@ -59,6 +62,9 @@ const HTML = 'text/html';
       [cut]="cut()"
       [printable]="statement() !== null"
     >
+      @if (statement() === null) {
+        <bba-reason actions data-testid="statement-reason" text="association.statement.pickReason" />
+      }
       <bba-button
         actions
         variant="outlined"
@@ -70,6 +76,18 @@ const HTML = 'text/html';
         (clicked)="download()"
       />
     </bba-print-header>
+
+    <p class="twin no-print" data-testid="statement-twin">
+      <span class="text-secondary">{{ (phone() ? 'association.statement.phone.when' : 'association.statement.when') | translate }}</span>
+      <a
+        class="link"
+        data-testid="statement-twin-link"
+        [routerLink]="[twinBase(), ...(id() ? [id()] : [])]"
+        [queryParams]="{ fecha: fecha() ?? null }"
+        [state]="origin.from()"
+        >{{ (phone() ? 'association.statement.phone.toStatement' : 'association.statement.toPhone') | translate }}</a
+      >
+    </p>
 
     <section class="filters no-print" [attr.aria-label]="'association.statement.filters' | translate">
       <div class="member" data-testid="member-picker">
@@ -131,6 +149,12 @@ const HTML = 'text/html';
       flex-direction: column;
       gap: var(--space-4);
     }
+    .twin {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin: 0;
+    }
     .filters {
       display: flex;
       flex-wrap: wrap;
@@ -158,6 +182,7 @@ export class StatementPage {
   private readonly api = inject(AsoApi);
   private readonly router = inject(Router);
   private readonly files = inject(FileDownload);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly today = todayInGuatemala();
   protected readonly firstDate = STATEMENT_FIRST_DATE;
@@ -169,6 +194,8 @@ export class StatementPage {
   private generation = 0;
 
   protected readonly phone = computed(() => this.layout() === 'phone');
+  /** The other of the two pages (UX-36): the phone view from the statement and the statement from the phone view. */
+  protected readonly twinBase = computed(() => (this.phone() ? '/asociacion/estado-de-cuenta' : '/asociacion/consulta-movil'));
   protected readonly date = computed(() => statementDate(this.fecha()));
   protected readonly statement = computed(() => {
     const load = this.load();

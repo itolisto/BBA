@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { AssociationLoanListItem } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -122,6 +122,7 @@ const SIZE = 50;
           </p>
           <bba-table
             data-testid="requests"
+            [stickyFirstColumn]="true"
             [label]="'association.requests.list.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -144,10 +145,23 @@ const SIZE = 50;
               @for (loan of $any(load()).items; track loan.id) {
                 <tr [attr.data-folio]="loan.folio">
                   <th scope="row" class="cell-nowrap">
-                    <a class="name" data-testid="request-link" [routerLink]="['/asociacion/solicitudes', loan.id]">{{ loan.folio }}</a>
+                    <a
+                      class="link"
+                      data-testid="request-link"
+                      [routerLink]="['/asociacion/solicitudes', loan.id]"
+                      [state]="origin.from()"
+                      >{{ loan.folio }}</a
+                    >
                   </th>
                   <td data-testid="request-member">
-                    {{ loan.memberName }} <span class="text-secondary mono">{{ loan.memberNumber }}</span>
+                    <a
+                      class="link"
+                      data-testid="request-member-link"
+                      [routerLink]="['/asociacion/socios', loan.memberId]"
+                      [state]="origin.from()"
+                      >{{ loan.memberName }}</a
+                    >
+                    <span class="text-secondary mono">{{ loan.memberNumber }}</span>
                   </td>
                   <td class="hide-sm" data-testid="request-product">{{ 'association.simulator.product.' + loan.product | translate }}</td>
                   <td class="num cell-nowrap" data-testid="request-amount">Q {{ money(loan.amount) }}</td>
@@ -183,10 +197,6 @@ const SIZE = 50;
         flex: 1 1 100%;
       }
     }
-    .name {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .num {
       text-align: right;
       font-variant-numeric: tabular-nums;
@@ -212,6 +222,7 @@ export class RequestsPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
+  protected readonly origin = inject(OriginNav);
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -290,7 +301,7 @@ export class RequestsPage implements OnInit {
 
   /** A quote is made from simulated terms (UC-ASO-040): the simulator is where a new request starts. */
   protected create(): void {
-    void this.router.navigate(['/asociacion/simulador']);
+    void this.router.navigate(['/asociacion/simulador'], { queryParams: { nueva: 'si', socio: this.socio() ?? null } });
   }
 
   private navigate(params: Record<string, string | number | null>): void {
