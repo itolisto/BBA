@@ -174,6 +174,19 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     // No header is open while the results show.
     await expect(page.locator('[data-group-head][aria-expanded="true"]')).toHaveCount(0);
 
+    // Words that are no menu label find the entry by its keywords (UX-3): the page's own title, a synonym, an acronym.
+    for (const [text, id] of [
+      ['orden de compra', 'purchase-orders'],
+      ['balanza', 'trial-balance'],
+      ['punto de venta', 'counter'],
+      ['permisos', 'users'],
+      ['kardex', 'stock'],
+      ['planilla', 'payroll']
+    ]) {
+      await search.fill(text);
+      await expect(page.locator(`[data-results-group] [data-menu="${id}"]`).first()).toBeVisible();
+    }
+
     await search.fill('zzzz');
     await expect(panel(page, 'search').getByText('Ningún módulo o reporte coincide con la búsqueda.')).toBeVisible();
 

@@ -10,7 +10,8 @@ export const PURCHASING_MENU: MenuGroup = {
       label: 'purchasing.menu.purchaseOrders',
       icon: 'shopping_cart',
       route: '/compras/ordenes',
-      permission: 'purchase_order.read'
+      permission: 'purchase_order.read',
+      keywords: 'web.menu.keywords.purchaseOrders'
     },
     {
       // Slice 16c (UC-PUR-020): "Importaciones", in place of the rail's "Próximamente" of the same id (V231's slot, after the orders).
@@ -18,21 +19,24 @@ export const PURCHASING_MENU: MenuGroup = {
       label: 'purchasing.menu.importFiles',
       icon: 'local_shipping',
       route: '/compras/importaciones',
-      permission: 'import_file.read'
+      permission: 'import_file.read',
+      keywords: 'web.menu.keywords.imports'
     },
     {
       id: 'supplier-invoices',
       label: 'purchasing.menu.supplierInvoices',
       icon: 'receipt',
       route: '/compras/facturas',
-      permission: 'supplier_invoice.read'
+      permission: 'supplier_invoice.read',
+      keywords: 'web.menu.keywords.supplierInvoices'
     },
     {
       id: 'payables',
       label: 'purchasing.menu.payables',
       icon: 'request_quote',
       route: '/compras/cuentas-por-pagar',
-      permission: 'payment.read'
+      permission: 'payment.read',
+      keywords: 'web.menu.keywords.payables'
     },
     {
       id: 'supplier-payments',
@@ -46,14 +50,16 @@ export const PURCHASING_MENU: MenuGroup = {
       label: 'purchasing.menu.isrWithholdings',
       icon: 'receipt',
       route: '/compras/retenciones-isr',
-      permission: 'payment.read'
+      permission: 'payment.read',
+      keywords: 'web.menu.keywords.isrWithholdings'
     },
     {
       id: 'sat-payments',
       label: 'purchasing.menu.satPayments',
       icon: 'account_balance',
       route: '/compras/pagos-sat',
-      permission: 'payment.read'
+      permission: 'payment.read',
+      keywords: 'web.menu.keywords.satPayments'
     },
     {
       // Slice 14c-1 stage d (UC-PAY-027, UC-PAY-031): the advances and their refunds, in "Cuentas por pagar" after "Pagos a SAT".

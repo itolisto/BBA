@@ -76,24 +76,55 @@ interface AlwaysEntry {
  * Configuración (1c).
  */
 export const ALWAYS: Readonly<Record<string, AlwaysEntry>> = {
-  pending: { link: { kind: 'link', id: 'pending', label: 'web.menu.pending', icon: 'inbox', route: '/por-atender' }, group: 'dashboards' },
+  pending: {
+    link: {
+      kind: 'link',
+      id: 'pending',
+      label: 'web.menu.pending',
+      icon: 'inbox',
+      route: '/por-atender',
+      keywords: ['web.menu.keywords.pending']
+    },
+    group: 'dashboards'
+  },
   'executive-home': {
     link: { kind: 'link', id: 'executive-home', label: 'web.menu.executiveHome', icon: 'home', route: '/tableros/inicio-ejecutivo' },
     group: 'dashboards',
     withPermission: true
   },
   'fx-rates': {
-    link: { kind: 'link', id: 'fx-rates', label: 'web.menu.fxRates', icon: 'payments', route: '/contabilidad/tipos-de-cambio' },
+    link: {
+      kind: 'link',
+      id: 'fx-rates',
+      label: 'web.menu.fxRates',
+      icon: 'payments',
+      route: '/contabilidad/tipos-de-cambio',
+      keywords: ['web.menu.keywords.fxRates']
+    },
     group: 'finance',
     withPermission: true
   },
   'integrations-centre': {
-    link: { kind: 'link', id: 'integrations-centre', label: 'web.menu.integrationsCentre', icon: 'link', route: '/integraciones/centro' },
+    link: {
+      kind: 'link',
+      id: 'integrations-centre',
+      label: 'web.menu.integrationsCentre',
+      icon: 'link',
+      route: '/integraciones/centro',
+      keywords: ['web.menu.keywords.integrationsCentre']
+    },
     group: 'integrations',
     withPermission: true
   },
   'my-account': {
-    link: { kind: 'link', id: 'my-account', label: 'web.menu.myAccount', icon: 'key', route: '/mi-cuenta' },
+    link: {
+      kind: 'link',
+      id: 'my-account',
+      label: 'web.menu.myAccount',
+      icon: 'key',
+      route: '/mi-cuenta',
+      keywords: ['web.menu.keywords.myAccount']
+    },
     group: 'settings'
   }
 };
@@ -372,10 +403,19 @@ export function buildRail(menu: readonly MenuGroup[], can: (permission: string) 
     const built = ALWAYS[id]
       ? always(id)
       : entry
-        ? { kind: 'link' as const, id, label: entry.label, icon: entry.icon, route: entry.route, query: entry.query }
+        ? {
+            kind: 'link' as const,
+            id,
+            label: entry.label,
+            icon: entry.icon,
+            route: entry.route,
+            query: entry.query,
+            keywords: entry.keywords ? [entry.keywords] : undefined
+          }
         : null;
     // The rail's own label replaces the area's (V338's names), never the area's `es.json`: T-UI edits no file the payroll tracks edit.
-    return built && typeof item !== 'string' ? { ...built, label: item.label } : built;
+    // The area's label stays searchable (UX-3): a person who knows the entry by it still finds it.
+    return built && typeof item !== 'string' ? { ...built, label: item.label, keywords: [built.label, ...(built.keywords ?? [])] } : built;
   };
   const soon = (item: string | LabelledEntry): RailSoon | null => {
     const id = entryId(item);

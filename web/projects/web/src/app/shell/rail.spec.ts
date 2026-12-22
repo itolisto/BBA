@@ -111,6 +111,24 @@ describe('buildRail', () => {
     }
   });
 
+  it("carries each entry's keywords to the rail, and keeps the area's own label searchable under the rail's label (UX-3)", () => {
+    const rail = buildRail(MENU, () => true, true);
+    const entry = (id: string) => {
+      for (const group of rail) {
+        for (const item of group.entries) {
+          const found = item.kind === 'submenu' ? item.entries.find((child) => child.id === id) : item.id === id ? item : undefined;
+          if (found) return found;
+        }
+      }
+      return undefined;
+    };
+    const orders = entry('purchase-orders');
+    expect(orders?.kind === 'link' ? orders.keywords : null).toEqual(['web.menu.keywords.purchaseOrders']);
+    // `payroll` shows V338's "Grabación de nóminas" in the rail: the area's label ("Planillas") remains a search term.
+    const run = entry('payroll');
+    expect(run?.kind === 'link' ? run.keywords : null).toEqual(['payroll.menu.runs', 'web.menu.keywords.payroll']);
+  });
+
   it('moves the entries of UX-16, UX-23 and UX-27 to their groups', () => {
     const rail = buildRail(MENU, () => true, true);
     const groupsOf = (id: string) => rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id);

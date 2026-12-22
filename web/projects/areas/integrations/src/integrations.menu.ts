@@ -10,14 +10,16 @@ export const INTEGRATIONS_MENU: MenuGroup = {
       label: 'integrations.menu.felQueue',
       icon: 'receipt_long',
       route: '/integraciones/cola-fel',
-      permission: 'sale.read'
+      permission: 'sale.read',
+      keywords: 'web.menu.keywords.felQueue'
     },
     {
       id: 'received-dtes',
       label: 'integrations.menu.receivedDtes',
       icon: 'inbox',
       route: '/integraciones/dte-recibidos',
-      permission: 'dte_import.read'
+      permission: 'dte_import.read',
+      keywords: 'web.menu.keywords.receivedDtes'
     },
     {
       id: 'dte-item-map',
@@ -27,7 +29,8 @@ export const INTEGRATIONS_MENU: MenuGroup = {
       permission: 'dte_import.read',
       alsoRequires: ['product.read'],
       // UX-27: the rail lists it in Compras, after the received DTEs it prefills.
-      group: 'purchases'
+      group: 'purchases',
+      keywords: 'web.menu.keywords.dteItemMap'
     }
   ]
 };

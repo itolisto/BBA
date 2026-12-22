@@ -111,7 +111,8 @@ export const ASSOCIATION_MENU: MenuGroup = {
       icon: 'groups',
       route: '/asociacion/junta-directiva',
       permission: 'association_report.read',
-      group: 'associates'
+      group: 'associates',
+      keywords: 'web.menu.keywords.asocBoard'
     },
     {
       id: 'asoc-ledger',

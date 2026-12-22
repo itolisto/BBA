@@ -15,7 +15,8 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'badge',
       route: '/nomina/planillas',
       permission: 'payroll.read',
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.payroll'
     },
     {
       id: 'labour-files',
@@ -23,7 +24,8 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'badge',
       route: '/nomina/expedientes',
       permission: 'payroll.read',
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.labourFiles'
     },
     // V338 HR-3: the pay changes, file changes and staff documents together (V338's nomCambiosGT), in place of its "Próximamente".
     {
@@ -41,7 +43,8 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'request_quote',
       route: '/nomina/liquidaciones',
       permission: 'payroll.read',
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.payrollSettlements'
     },
     // V338 HR-1: "Altas", "Bajas" and "Suspensiones del IGSS", in place of their "Próximamente"; T-UI's
     // "Proceso" panel lists them (ADR-0028 amendment 1).
@@ -51,7 +54,8 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'person_add',
       route: '/nomina/personal/altas',
       permission: 'payroll.read',
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.payrollHires'
     },
     {
       id: 'payroll-terminations',
@@ -59,7 +63,8 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'person_off',
       route: '/nomina/personal/bajas',
       permission: 'payroll.read',
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.payrollTerminations'
     },
     {
       id: 'payroll-suspensions',
@@ -67,7 +72,8 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'block',
       route: '/nomina/personal/suspensiones',
       permission: 'payroll.read',
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.payrollSuspensions'
     },
     // V338 HR-2: "Control de personal", the fifth entry of the "Proceso" panel, in place of its "Próximamente"; `payroll.employee` declares and confirms.
     {
@@ -104,7 +110,8 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'balance',
       route: '/nomina/reglas',
       permission: 'payroll.read',
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.legalRules'
     },
     {
       id: 'payroll-contributions',
@@ -113,7 +120,8 @@ export const PAYROLL_MENU: MenuGroup = {
       route: '/nomina/cuotas',
       permission: 'payroll.read',
       anyOf: ['payroll.pay'],
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.payrollContributions'
     },
     {
       id: 'payroll-reports',
@@ -122,7 +130,8 @@ export const PAYROLL_MENU: MenuGroup = {
       route: '/nomina/reportes',
       permission: 'payroll.read',
       anyOf: ['payroll.payment_control'],
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.payrollReports'
     },
     // T-PRL P4: the yearly page of the book (UC-PRL-033) and the payroll entries (UC-PRL-024: the journal, filtered to payroll's `PL-`).
     {
@@ -140,7 +149,8 @@ export const PAYROLL_MENU: MenuGroup = {
       route: '/contabilidad/partidas',
       query: { q: 'PL-' },
       permission: 'journal.read',
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.payrollEntries'
     },
     {
       id: 'attendance',
@@ -149,7 +159,8 @@ export const PAYROLL_MENU: MenuGroup = {
       route: '/nomina/asistencia',
       permission: 'payroll.attendance',
       anyOf: ['payroll.validate'],
-      group: 'payroll'
+      group: 'payroll',
+      keywords: 'web.menu.keywords.attendance'
     }
   ]
 };
