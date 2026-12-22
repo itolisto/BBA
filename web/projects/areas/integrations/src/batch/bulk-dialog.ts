@@ -41,7 +41,7 @@ const PAGE = 200;
  * `bulkReady=true`): the ones the user picked on the batch's page that are still ready, or every ready row when none was picked (the
  * dialog says which, and how many picked rows are no longer ready), with their supplier, account, cost centre, base, IVA and total,
  * the sums by supplier and the grand sums (base and IVA "—" for a reader who cannot see the expense). "Registrar" asks first (each DTE
- * becomes a posted invoice), then sends the rows in requests of 50 in row order, each with its own key and the batch's version the
+ * becomes a posted invoice), then sends the rows in requests of 50 in row order, each with the key of its rows and the batch's version the
  * previous answer gave (A1). A refusal stops the requests: the reason is said (the row and why, E4 and E5), the ready rows are read
  * again, a row purchasing refused is left out, and "Registrar" offers the rest. Closes with how many were recorded.
  */
@@ -301,6 +301,8 @@ export class BulkDialog implements OnInit {
   protected readonly failure = signal<string | null>(null);
   private version = this.data.version;
   private stopped = false;
+  /** One key per chunk of rows, kept across a retry of the same rows; other rows are another request. */
+  private readonly keys = new Map<string, IdempotencyKey>();
 
   ngOnInit(): void {
     void this.loadBranches();
@@ -388,13 +390,16 @@ export class BulkDialog implements OnInit {
     this.dialogRef.disableClose = true;
     try {
       for (const ids of bulkChunks(rows)) {
-        const key = new IdempotencyKey();
+        const chunk = ids.join(',');
+        const key = this.keys.get(chunk) ?? new IdempotencyKey();
+        this.keys.set(chunk, key);
         const answer = await firstValueFrom(
           this.api.recordDteRows(
             { path: { id: this.data.batchId }, header: { 'If-Match': ifMatch(this.version), 'Idempotency-Key': key.current() } },
             { branchId: this.branch.value!, rowIds: ids }
           )
         );
+        this.keys.delete(chunk);
         this.version = answer.version;
         this.recorded.update((count) => count + (answer.recorded?.length ?? ids.length));
         this.recordedIds.update((set) => new Set([...set, ...ids]));
@@ -405,7 +410,7 @@ export class BulkDialog implements OnInit {
       this.stopped = true;
       await this.refused(toApiError(error));
       this.dialogRef.disableClose = false;
-    } finally {
+      // Only after a refusal: a dialog that closes on success stays locked while it fades out.
       this.saving.set(false);
     }
   }

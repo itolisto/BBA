@@ -304,14 +304,16 @@ export class MarginLights implements OnInit {
         confirmLabel: node ? 'inventory.pricing.lights.useParent' : 'inventory.pricing.lights.useDefault',
         icon: 'undo',
         reason: { label: 'inventory.pricing.dialog.reason', maxLength: REASON_MAX, singleLine: true },
+        refresh: () => this.reload(),
         action: (reason) =>
           firstValueFrom(
             this.api.clearMarginLightRule({ path: { id: node?.id ?? ROOT }, header: { 'If-Match': `"${own.version}"` } }, { reason })
           )
       })
     );
+    // After a success the confirmation has already read the rules again.
     if (done) this.toast.success('inventory.pricing.lights.clearedDone');
-    await this.reload();
+    else await this.reload();
   }
 
   protected async reload(): Promise<void> {

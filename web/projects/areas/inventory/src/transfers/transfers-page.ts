@@ -412,13 +412,13 @@ export class TransfersPage implements OnInit {
 
   /** UC-INV-010: the confirmation names the lines; the refusal is said in a toast with its figures. */
   protected async approve(transfer: TransferResponse): Promise<void> {
-    if (await this.decisions.approve(transfer.id)) await this.reload();
+    await this.decisions.approve(transfer.id, () => this.reload());
   }
 
   /** UC-INV-011: a required reason, then the request inside the confirmation. */
   protected async reject(transfer: TransferResponse): Promise<void> {
-    await this.decisions.reject(transfer);
-    await this.reload();
+    // After a success the confirmation has already read the page again.
+    if (!(await this.decisions.reject(transfer, () => this.reload()))) await this.reload();
   }
 
   protected async reload(): Promise<void> {

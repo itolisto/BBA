@@ -129,6 +129,8 @@ export class MapDialog implements OnInit {
   protected readonly loadError = signal<ApiError | null>(null);
   protected readonly saving = signal(false);
   protected readonly failure = signal<string | null>(null);
+  /** The confirmation is open: no second one. Not `saving`, which would take the focus Material gives back on "Cancelar". */
+  private asking = false;
   protected readonly facts = [
     { label: this.t('map.nit'), value: this.data.issuerNit },
     { label: this.t('map.description'), value: this.data.description },
@@ -150,11 +152,12 @@ export class MapDialog implements OnInit {
   }
 
   protected async save(): Promise<void> {
-    if (this.saving()) return;
+    if (this.saving() || this.asking) return;
     this.form.markAllAsTouched();
     const productId = this.form.controls.productId.value;
     const factor = factorOf(this.form.controls.factor.value);
     if (this.form.invalid || !productId || factor === null) return;
+    this.asking = true;
     const ok = await firstValueFrom(
       this.confirm.confirm({
         title: 'integrations.map.confirmTitle',
@@ -163,7 +166,9 @@ export class MapDialog implements OnInit {
         icon: 'link'
       })
     );
+    this.asking = false;
     if (!ok) return;
+    // Stays locked through the close: unlocked only when nothing was saved.
     this.saving.set(true);
     this.failure.set(null);
     try {
@@ -188,7 +193,6 @@ export class MapDialog implements OnInit {
         return;
       }
       this.failure.set(this.errorText(refused));
-    } finally {
       this.saving.set(false);
     }
   }

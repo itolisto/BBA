@@ -390,13 +390,11 @@ export class PriceBatch implements OnInit {
     if (on) next.add(line.product.id);
     else next.delete(line.product.id);
     this.picks.set(next);
-    this.key.renew();
   }
 
   protected pickAll(on: boolean): void {
     const lines = (this.answer()?.lines ?? []).filter((line) => this.pickable(line));
     this.picks.set(new Set(on ? lines.map((line) => line.product.id) : []));
-    this.key.renew();
   }
 
   protected priceControl(line: PriceBatchPreviewLine): FormControl<number | null> {
@@ -412,6 +410,7 @@ export class PriceBatch implements OnInit {
 
   /** UC-INV-041: the selection and the method; typed prices from the grid. */
   protected async runPreview(): Promise<void> {
+    if (this.preview().state === 'loading') return;
     this.selectionError.set(null);
     const marginBp = this.method.value === 'MARGIN' ? parsePercent(this.margin.value) : null;
     if (this.method.value === 'MARGIN' && (marginBp === null || marginBp > MAX_MARGIN_BP)) {
@@ -445,7 +444,6 @@ export class PriceBatch implements OnInit {
       this.edited.set(false);
       this.picks.set(new Set(answer.lines.filter((line) => this.pickable(line)).map((line) => line.product.id)));
       this.confirm.setValue(false);
-      this.key.renew();
     } catch (error) {
       const failure = toApiError(error);
       if (failure.code === 'VALIDATION_FAILED' && failure.fieldErrors.some((field) => field.code === 'TOO_LONG')) {
@@ -488,6 +486,7 @@ export class PriceBatch implements OnInit {
           }
         )
       );
+      this.key.renew();
       this.toast.success('inventory.pricing.batch.published', { number: batch.number, count: batch.lineCount });
       await this.router.navigate([ROUTE], { queryParams: { vista: 'historial', lote: batch.number } });
     } catch (error) {
@@ -508,7 +507,7 @@ export class PriceBatch implements OnInit {
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }
-      // The key stays: a refusal stored nothing, and a retry after a timeout must reach the same answer.
+      // The key stays on every failure and edit: a refusal stored nothing, and a retry after a lost answer must reach the same answer.
     } finally {
       this.publishing.set(false);
     }

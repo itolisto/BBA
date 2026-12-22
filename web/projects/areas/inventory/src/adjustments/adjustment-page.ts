@@ -431,13 +431,13 @@ export class AdjustmentPage {
   }
 
   protected async approve(a: StockAdjustmentResponse): Promise<void> {
-    if (await this.decisions.approve(a.id)) await this.reload();
+    await this.decisions.approve(a.id, () => this.reload());
   }
 
   protected async reject(a: StockAdjustmentResponse): Promise<void> {
-    await this.decisions.reject(a);
-    // A refusal was said in the dialog (a 412, decided meanwhile): the page shows what is stored now.
-    await this.reload();
+    // A refusal was said in the dialog (a 412, decided meanwhile): the page shows what is stored now. After a success the
+    // confirmation has already read it.
+    if (!(await this.decisions.reject(a, () => this.reload()))) await this.reload();
   }
 
   protected async reload(): Promise<void> {

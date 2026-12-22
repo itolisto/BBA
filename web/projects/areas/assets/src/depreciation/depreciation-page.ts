@@ -450,6 +450,7 @@ export class DepreciationPage implements OnInit {
         confirmLabel: 'assets.depreciation.generate',
         icon: 'event',
         errorParams: (error) => this.errorParams(error),
+        refresh: () => this.reload(),
         action: () =>
           firstValueFrom(
             this.api.generateDepreciation({ header: { 'Idempotency-Key': key.current() } }, { year: month.year, month: month.month })
@@ -459,7 +460,9 @@ export class DepreciationPage implements OnInit {
             return run;
           })
       })
-      .subscribe(() => void this.reload());
+      .subscribe((done) => {
+        if (!done) void this.reload();
+      });
   }
 
   /** UC-AST-009: the run voided with a reason; its entry reversed and its month waiting again. */
@@ -474,12 +477,13 @@ export class DepreciationPage implements OnInit {
         icon: 'block',
         reason: { label: 'assets.depreciation.reason', maxLength: LIMITS.reason },
         errorParams: (error) => this.errorParams(error),
+        refresh: () => this.reload(),
         action: (reason) =>
           firstValueFrom(this.api.voidDepreciationRun({ path: { id: run.id }, header: { 'If-Match': `"${run.version}"` } }, { reason }))
       })
       .subscribe((done) => {
         if (done) this.toast.success('assets.depreciation.voided');
-        void this.reload();
+        else void this.reload();
       });
   }
 

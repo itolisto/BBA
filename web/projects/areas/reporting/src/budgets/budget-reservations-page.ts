@@ -687,7 +687,7 @@ export class BudgetReservationsPage implements OnInit {
     }
   }
 
-  /** "Liberar" (UC-REP-043): asks first; the answer replaces the row, a refusal is said in the dialog. */
+  /** "Liberar" (UC-REP-043): asks first; the list is read again, a refusal is said in the dialog. */
   protected async release(item: BudgetReservationResponse): Promise<void> {
     this.releaseFailure.set(null);
     const confirmed = await firstValueFrom(
@@ -699,13 +699,15 @@ export class BudgetReservationsPage implements OnInit {
         confirmLabel: 'reporting.reservations.release.confirm',
         cancelLabel: 'reporting.reservations.release.keep',
         icon: 'lock_open',
+        refresh: () => this.reload(),
         action: async () => {
           await firstValueFrom(this.api.releaseBudgetReservation({ path: { id: item.id }, header: { 'If-Match': `"${item.version}"` } }));
         }
       })
     );
+    // After a success the confirmation has already read the list again.
     if (confirmed) this.toast.success('reporting.reservations.done.released', { reference: item.reference });
-    await this.reload();
+    else await this.reload();
     void this.loadAvailability();
   }
 

@@ -39,8 +39,8 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
  * "Trasladar" and "Dar de baja" on an `ACTIVO` asset's page (UC-AST-011). Both show "Ubicación actual" and ask "Motivo". A transfer
  * asks "Sucursal destino" and "Centro de costo destino" (active values, `dimension.read`) and "Nuevo custodio" (optional: empty keeps
  * the asset's, A1). A write-off asks "Causa", "Fecha del hecho" (not after today, E10) and "Referencia de evidencia" (required for a
- * theft or a loss). A sale's authorisation asks "Precio mínimo de venta" (cents, IVA included, 1 or more; slice 19c). The request is sent with one `Idempotency-Key` kept across a retry of the same form and renewed after a refusal;
- * every field error goes under its field, any other refusal on the dialog's error line. Closes with the movement `PENDIENTE`.
+ * theft or a loss). A sale's authorisation asks "Precio mínimo de venta" (cents, IVA included, 1 or more; slice 19c). The request is sent with one `Idempotency-Key`, kept across every retry of
+ * the same form (a failure never changes it); every field error goes under its field, any other refusal on the dialog's error line. Closes with the movement `PENDIENTE`.
  */
 @Component({
   selector: 'bba-movement-dialog',
@@ -291,8 +291,6 @@ export class MovementDialog implements OnInit {
       this.dialogRef.close(saved);
     } catch (error) {
       const failure = toApiError(error);
-      // A refusal is final for this body: the next try is a new request. A lost answer or a lock wait keeps the key (E8, E9).
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
           const control = this.form.get(field.field);

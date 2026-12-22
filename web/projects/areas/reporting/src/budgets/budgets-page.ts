@@ -382,7 +382,7 @@ export class BudgetsPage implements OnInit {
         this.api.createBudgetVersion({ header: { 'Idempotency-Key': this.createKey.current() } }, { year: answer.year })
       );
       this.createKey.renew();
-      this.opened(created);
+      await this.opened(created);
     } catch (error) {
       const failure = toApiError(error);
       this.toast.error(errorKey(failure.code), failure.params);
@@ -413,19 +413,17 @@ export class BudgetsPage implements OnInit {
               { year: answer.year, reason: reason.trim() }
             )
           );
-        }
+          this.createKey.renew();
+        },
+        // The confirmation stays until the new version's page shows.
+        refresh: () => this.opened(result.created!)
       })
     );
-    if (done && result.created) {
-      this.createKey.renew();
-      this.opened(result.created);
-    } else {
-      await this.reload();
-    }
+    if (!done) await this.reload();
   }
 
-  private opened(created: BudgetVersionResponse): void {
+  private async opened(created: BudgetVersionResponse): Promise<void> {
     this.toast.success('reporting.budgets.created', { year: created.year, number: created.number });
-    void this.router.navigate(['/reportes/presupuestos', created.id]);
+    await this.router.navigate(['/reportes/presupuestos', created.id]);
   }
 }
