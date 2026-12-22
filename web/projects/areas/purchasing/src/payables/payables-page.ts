@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
+import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import type { PayablesResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -57,6 +58,7 @@ const PRINT_MAX_ROWS = 5000;
   imports: [
     RouterLink,
     PrintHeaderComponent,
+    MatIcon,
     ButtonComponent,
     CardComponent,
     ColumnChartComponent,
@@ -115,15 +117,8 @@ const PRINT_MAX_ROWS = 5000;
               data-testid="tile-total"
               [label]="'purchasing.payables.total' | translate"
               [value]="'Q ' + money(a.totals.total)"
-              [caption]="'purchasing.payables.invoiceCount' | translate: { count: count(a.totals.invoiceCount) }"
+              [caption]="overdueCaption(a.totals)"
             />
-            @for (bucket of buckets; track bucket) {
-              <bba-kpi-tile
-                [attr.data-testid]="'tile-' + bucket"
-                [label]="'purchasing.payables.bucket.' + bucket | translate"
-                [value]="'Q ' + money(a.totals[bucket])"
-              />
-            }
           </div>
 
           @if (a.items.length === 0 && page() === 1) {
@@ -164,7 +159,7 @@ const PRINT_MAX_ROWS = 5000;
                   <th scope="col" class="num hide-xs">{{ 'purchasing.payables.invoices' | translate }}</th>
                   <th class="num" bba-sort-header="total" [label]="'purchasing.payables.balance' | translate"></th>
                   @for (bucket of buckets; track bucket) {
-                    <th scope="col" class="num">{{ 'purchasing.payables.bucket.' + bucket | translate }}</th>
+                    <th scope="col" class="num">{{ 'purchasing.payables.bucketShort.' + bucket | translate }}</th>
                   }
                   @if (canPay || canStatement) {
                     <th scope="col" class="actions no-print">
@@ -183,12 +178,23 @@ const PRINT_MAX_ROWS = 5000;
                           data-testid="supplier-link"
                           [routerLink]="['/compras/facturas']"
                           [queryParams]="{ proveedor: row.supplier.id, saldo: 'si' }"
+                          [state]="origin.from()"
                           >{{ row.supplier.legalName }}</a
                         >
                       } @else {
                         <span class="name">{{ row.supplier.legalName }}</span>
                       }
-                      <span class="caption text-secondary mono">{{ row.supplier.code }}</span>
+                      @if (canSuppliers) {
+                        <a
+                          class="caption link mono"
+                          data-testid="supplier-page-link"
+                          [routerLink]="['/socios/proveedores', row.supplier.id]"
+                          [state]="origin.from()"
+                          >{{ row.supplier.code }}</a
+                        >
+                      } @else {
+                        <span class="caption text-secondary mono">{{ row.supplier.code }}</span>
+                      }
                     </th>
                     <td class="mono cell-nowrap hide-xs">{{ row.supplier.nit }}</td>
                     <td class="num hide-xs">{{ count(row.invoiceCount) }}</td>
@@ -206,7 +212,8 @@ const PRINT_MAX_ROWS = 5000;
                               [routerLink]="['/compras/estado-de-cuenta']"
                               [queryParams]="{ proveedor: row.supplier.id, hasta: asOfFilter() }"
                               [attr.aria-label]="'purchasing.statement.linkOf' | translate: { supplier: row.supplier.legalName }"
-                              >{{ 'purchasing.statement.link' | translate }}</a
+                              [state]="origin.from()"
+                              ><mat-icon aria-hidden="true">receipt_long</mat-icon></a
                             >
                           }
                           @if (canPay) {
@@ -273,10 +280,6 @@ const PRINT_MAX_ROWS = 5000;
         grid-template-columns: minmax(0, 1fr);
       }
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     th[scope='row'] {
       font-weight: var(--font-weight-regular);
     }
@@ -309,6 +312,7 @@ export class PayablesPage implements OnInit {
   private readonly api = inject(PayApi);
   private readonly suppliers = inject(SupApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
   private readonly toast = inject(ToastService);
@@ -411,6 +415,17 @@ export class PayablesPage implements OnInit {
     return cents === 0 ? '—' : formatMoney(cents);
   }
 
+  /** "Facturas: 12 · vencido Q 1,200.00 (30 %)": the overdue share beside the total, in place of six more tiles (PURCHASING-04). */
+  protected overdueCaption(totals: { total: number; invoiceCount: number; current: number }): string {
+    const overdue = totals.total - totals.current;
+    const share = totals.total > 0 ? Math.round((overdue * 100) / totals.total) : 0;
+    return this.translate.instant('purchasing.payables.invoiceCount', {
+      count: this.count(totals.invoiceCount),
+      overdue: this.money(overdue),
+      share
+    }) as string;
+  }
+
   protected money(cents: number): string {
     return formatMoney(cents);
   }
@@ -428,7 +443,7 @@ export class PayablesPage implements OnInit {
   }
 
   protected pay(supplier: string): void {
-    void this.router.navigate(['/compras/pagos/nuevo'], { queryParams: { proveedor: supplier } });
+    void this.origin.open(this.router.createUrlTree(['/compras/pagos/nuevo'], { queryParams: { proveedor: supplier } }));
   }
 
   protected goToPage(page: number): void {

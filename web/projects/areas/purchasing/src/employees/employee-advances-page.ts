@@ -5,25 +5,26 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { EmployeeAdvanceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
   DateInputComponent,
+  dialogSize,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  formatDate,
+  formatMoney,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   SortHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
-  type ToggleOption,
   ToastService,
-  dialogSize,
-  formatDate,
-  formatMoney
+  type ToggleOption
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
@@ -66,7 +67,8 @@ const SIZE = 50;
     ErrorStateComponent,
     EmptyStateComponent,
     StatusTagComponent,
-    TranslatePipe
+    TranslatePipe,
+    InfoTipComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -145,7 +147,10 @@ const SIZE = 50;
                 <th scope="col">{{ 'purchasing.employeeAdvance.employee' | translate }}</th>
                 <th scope="col" class="hide-xs">{{ 'purchasing.employeeAdvance.purpose' | translate }}</th>
                 <th class="num" bba-sort-header="amount" [label]="'purchasing.employeeAdvance.amount' | translate"></th>
-                <th class="num hide-xs" scope="col">{{ 'purchasing.employeeAdvance.balance' | translate }}</th>
+                <th class="num hide-xs" scope="col">
+                  {{ 'purchasing.employeeAdvance.balance' | translate
+                  }}<bba-info-tip text="purchasing.employeeAdvance.balanceTip" [topic]="'purchasing.employeeAdvance.balance' | translate" />
+                </th>
                 <th scope="col">{{ 'purchasing.employeeAdvance.statusColumn' | translate }}</th>
               </tr>
             </thead>
@@ -154,9 +159,13 @@ const SIZE = 50;
                 <tr [attr.data-id]="advance.id" [attr.data-number]="advance.number">
                   <td class="cell-nowrap hide-xs">{{ date(advance.advanceDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="employee-advance-link" [routerLink]="['/compras/anticipos-empleados', advance.id]">{{
-                      advance.number
-                    }}</a>
+                    <a
+                      class="mono link"
+                      data-testid="employee-advance-link"
+                      [routerLink]="['/compras/anticipos-empleados', advance.id]"
+                      [state]="origin.from()"
+                      >{{ advance.number }}</a
+                    >
                   </th>
                   <td>{{ advance.employee.name }}</td>
                   <td class="hide-xs">
@@ -170,7 +179,9 @@ const SIZE = 50;
                     }
                   </td>
                   <td class="num cell-nowrap" data-testid="employee-advance-amount">{{ money(advance.amount) }}</td>
-                  <td class="num cell-nowrap hide-xs">{{ money(advance.balance) }}</td>
+                  <td class="num cell-nowrap hide-xs">
+                    {{ advance.status === 'PENDIENTE_PAGO' ? ('purchasing.employeeAdvance.toPay' | translate) : money(advance.balance) }}
+                  </td>
                   <td>
                     <bba-status-tag
                       data-testid="employee-advance-status"
@@ -205,10 +216,6 @@ const SIZE = 50;
         flex: 1 1 8rem;
       }
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class EmployeeAdvancesPage implements OnInit {
@@ -223,6 +230,7 @@ export class EmployeeAdvancesPage implements OnInit {
   private readonly api = inject(PayApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
   private readonly dialog = inject(MatDialog);
@@ -309,7 +317,7 @@ export class EmployeeAdvancesPage implements OnInit {
     );
     if (!saved) return;
     this.toast.success('purchasing.employeeAdvanceDialog.done', { number: saved.number });
-    void this.router.navigate(['/compras/anticipos-empleados', saved.id]);
+    void this.origin.open(this.router.createUrlTree(['/compras/anticipos-empleados', saved.id]));
   }
 
   /** No chip on means every status; a payer's "every status" is written down, or the page would land on the waiting ones again. */

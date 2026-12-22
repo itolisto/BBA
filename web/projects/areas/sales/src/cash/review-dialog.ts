@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -60,7 +61,7 @@ type Decision = 'CONFIRM' | 'REJECT';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ 'sales.cash.review.title' | translate: { number: session.number } }}</h2>
-    <form [formGroup]="form" (ngSubmit)="decide('CONFIRM')" novalidate>
+    <form [formGroup]="form" (ngSubmit)="decide()" novalidate>
       <mat-dialog-content>
         <div class="form-stack">
           <dl class="facts" data-testid="review-facts">
@@ -91,11 +92,13 @@ type Decision = 'CONFIRM' | 'REJECT';
               <dd>{{ session.closeNotes || '—' }}</dd>
             </div>
           </dl>
-          <p class="text-secondary note">
-            {{ (shortage ? 'sales.cash.review.confirmShortage' : 'sales.cash.review.confirmOption') | translate }}
-          </p>
-          <p class="text-secondary note">{{ 'sales.cash.review.rejectOption' | translate }}</p>
-          @if (shortage) {
+          <bba-radio-group
+            data-testid="review-decision"
+            [label]="'sales.cash.review.decision' | translate"
+            [control]="decision"
+            [options]="decisions"
+          />
+          @if (chosen() === 'CONFIRM' && shortage) {
             <bba-radio-group
               data-testid="review-bearer"
               [label]="'sales.cash.review.bearer' | translate"
@@ -110,6 +113,7 @@ type Decision = 'CONFIRM' | 'REJECT';
             [multiline]="true"
             [rows]="2"
             [maxLength]="reasonLength"
+            [hint]="'sales.cash.review.reasonHint' | translate"
           />
           <bba-banner tone="warning">{{ 'sales.cash.review.warning' | translate }}</bba-banner>
         </div>
@@ -131,23 +135,13 @@ type Decision = 'CONFIRM' | 'REJECT';
       <mat-dialog-actions align="end">
         <bba-button variant="text" [label]="'sales.cash.cancel' | translate" [disabled]="saving() !== null" (clicked)="cancel()" />
         <bba-button
-          variant="outlined"
-          tone="warn"
-          icon="undo"
-          data-testid="review-reject"
-          [label]="'sales.cash.review.reject' | translate"
-          [loading]="saving() === 'REJECT'"
-          [disabled]="saving() !== null"
-          (clicked)="decide('REJECT')"
-        />
-        <bba-button
           type="submit"
           variant="filled"
-          icon="task_alt"
-          data-testid="review-confirm"
-          [label]="'sales.cash.review.confirmAction' | translate"
-          [loading]="saving() === 'CONFIRM'"
-          [disabled]="saving() !== null"
+          [tone]="chosen() === 'REJECT' ? 'warn' : 'default'"
+          [icon]="chosen() === 'REJECT' ? 'undo' : 'task_alt'"
+          data-testid="review-submit"
+          [label]="submitLabel() | translate"
+          [loading]="saving() !== null"
         />
       </mat-dialog-actions>
     </form>
@@ -199,13 +193,42 @@ export class ReviewCloseDialog {
   /** BR-POS-013: a shortage's confirmation names who bears it; an overage has no bearer. */
   protected readonly shortage = (this.session.difference ?? 0) < 0;
   protected readonly bearer = new FormControl<string | null>(null, [Validators.required, required('sales.cash.review.bearerRequired')]);
+  /** The review's decision (GAP-SALES-03): chosen first, then who bears a shortage (only to confirm) and the reason. */
+  protected readonly decision = new FormControl<Decision | null>(null, [
+    Validators.required,
+    required('sales.cash.review.decisionRequired')
+  ]);
+  protected readonly decisions: RadioOption[] = [
+    {
+      value: 'CONFIRM',
+      label: this.translate.instant(
+        this.shortage ? 'sales.cash.review.decisionConfirmShortage' : 'sales.cash.review.decisionConfirmOverage'
+      ) as string,
+      hint: this.translate.instant(this.shortage ? 'sales.cash.review.confirmShortage' : 'sales.cash.review.confirmOption') as string
+    },
+    {
+      value: 'REJECT',
+      label: this.translate.instant('sales.cash.review.decisionReject') as string,
+      hint: this.translate.instant('sales.cash.review.rejectOption') as string
+    }
+  ];
+  protected readonly chosen = toSignal(this.decision.valueChanges, { initialValue: null });
+  /** One primary whose label follows the decision. */
+  protected readonly submitLabel = computed(() => {
+    const chosen = this.chosen();
+    return chosen === 'CONFIRM'
+      ? 'sales.cash.review.confirmAction'
+      : chosen === 'REJECT'
+        ? 'sales.cash.review.reject'
+        : 'sales.cash.review.submit';
+  });
   protected readonly bearers: RadioOption[] = (['CASHIER', 'COMPANY'] as const).map((value) => ({
     value,
     label: this.translate.instant(`sales.cash.shortageBearer.${value}`) as string,
     hint: this.translate.instant(`sales.cash.review.bearerHint.${value}`) as string
   }));
   /** The form's group, so its submit is Angular's (a bare form would submit natively and reload the page). */
-  protected readonly form = new FormGroup({ reason: this.reason });
+  protected readonly form = new FormGroup({ decision: this.decision, reason: this.reason });
   protected readonly saving = signal<Decision | null>(null);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown>; systemAccounts?: boolean } | null>(null);
   protected readonly difference = (() => {
@@ -234,13 +257,15 @@ export class ReviewCloseDialog {
     void this.router.navigate(['/contabilidad/cuentas-del-sistema']);
   }
 
-  protected async decide(decision: Decision): Promise<void> {
+  protected async decide(): Promise<void> {
     if (this.saving() !== null) return;
+    this.decision.markAsTouched();
     this.reason.markAsTouched();
+    const decision = this.decision.value;
     // The bearer only for a shortage's confirmation (E8): a rejection or an overage sends none.
     const withBearer = decision === 'CONFIRM' && this.shortage;
     if (withBearer) this.bearer.markAsTouched();
-    if (this.reason.invalid || (withBearer && this.bearer.invalid)) return;
+    if (decision === null || this.reason.invalid || (withBearer && this.bearer.invalid)) return;
     const body = {
       decision,
       reason: this.reason.value.trim(),

@@ -13,7 +13,8 @@ import {
   TableComponent,
   formatDate,
   formatMoney,
-  todayInGuatemala
+  todayInGuatemala,
+  InfoTipComponent
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -31,6 +32,7 @@ import { type BookMonth, bookMonth, bookMonths, bookYears } from '../sales-book/
 @Component({
   selector: 'bba-vat-withheld-page',
   imports: [
+    InfoTipComponent,
     ReportHeaderComponent,
     SelectComponent,
     TableComponent,

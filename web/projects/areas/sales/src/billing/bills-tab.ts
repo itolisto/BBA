@@ -16,7 +16,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BatchResponse, BillResponse, BillResult, GenerateResponse } from '@bba/api';
 import { BilApi } from '@bba/api/bil';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -27,6 +27,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -69,6 +70,7 @@ interface Refusal {
     BannerComponent,
     ButtonComponent,
     CheckboxComponent,
+    ReasonComponent,
     FiltersBarComponent,
     SelectComponent,
     DateInputComponent,
@@ -160,6 +162,7 @@ interface Refusal {
       @if (canReview || canEmit) {
         <div class="review-bar">
           @if (canReview) {
+            <bba-reason [text]="reviewCount() === 0 ? 'sales.billing.bills.block.review' : null" />
             <bba-button
               variant="filled"
               icon="task_alt"
@@ -171,6 +174,7 @@ interface Refusal {
             />
           }
           @if (canEmit) {
+            <bba-reason [text]="emitCount() === 0 ? 'sales.billing.bills.block.emit' : null" />
             <bba-button
               variant="filled"
               icon="receipt_long"
@@ -233,7 +237,7 @@ interface Refusal {
               <bba-table
                 data-testid="bills"
                 [label]="'sales.billing.tabs.pre-facturas' | translate"
-                [paged]="true"
+                [paged]="page() > 1 || data.hasNext"
                 [page]="page()"
                 [hasNext]="data.hasNext"
                 (pageChange)="goToPage($event)"
@@ -277,9 +281,13 @@ interface Refusal {
                         </td>
                       }
                       <th scope="row">
-                        <a class="mono link" data-testid="bill-link" [routerLink]="['/ventas/facturacion-masiva', bill.id]">{{
-                          bill.contract.reference
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="bill-link"
+                          [routerLink]="['/ventas/facturacion-masiva', bill.id]"
+                          [state]="origin.from()"
+                          >{{ bill.contract.reference }}</a
+                        >
                         <span class="sub">{{ bill.contract.unit }}</span>
                       </th>
                       <td class="hide-xs">{{ bill.customer.legalName }}</td>
@@ -343,15 +351,13 @@ interface Refusal {
     }
     .review-bar {
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       justify-content: flex-end;
       margin: var(--space-2) 0;
     }
     .tick {
       width: var(--control-height);
-    }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
     }
     .sub {
       display: block;
@@ -385,6 +391,7 @@ export class BillsTab implements OnInit {
 
   private readonly api = inject(BilApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly session = inject(SessionStore);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);

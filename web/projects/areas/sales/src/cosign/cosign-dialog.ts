@@ -67,6 +67,7 @@ const REASON_MAX = 200;
               data-testid="cosign-price"
               [label]="'sales.cosign.price' | translate"
               [control]="price"
+              [required]="true"
               [hint]="'sales.cosign.priceHint' | translate: { list: listText }"
             />
           }

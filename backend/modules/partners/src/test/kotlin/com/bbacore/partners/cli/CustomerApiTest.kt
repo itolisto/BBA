@@ -12,6 +12,7 @@ import com.bbacore.testsupport.TestTenants
 import com.jayway.jsonpath.JsonPath
 import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -117,6 +118,36 @@ class CustomerApiTest : CustomerTestBase() {
         val descending = c.assistant.get(path, "sort" to "-legalName").read<List<String>>("$.items[*].id")
         assertEquals(listOf(zeta, c.finalConsumer, alfa1, alfa2), descending)
         c.assistant.get(path, "sort" to "nit").expectError(400, "SORT_FIELD_INVALID")
+    }
+
+    @Test
+    fun `TC-CLI-001-20 the round's people are named and the wait is dated (BR-AUD-005, UX-6)`() {
+        val c = Company()
+        val waiting = c.request()
+        val validated = c.request()
+        c.validate(validated).andExpect(status().isOk)
+        val decided = c.active()
+        val list = c.reviewer.get(path).andExpect(status().isOk)
+        val items = list.read<List<Map<String, Any?>>>("$.items").associateBy { it["id"] as String }
+        val assistant = c.idOf(c.assistant)
+
+        @Suppress("UNCHECKED_CAST")
+        fun round(id: String) = items.getValue(id)["round"] as Map<String, Any?>
+
+        @Suppress("UNCHECKED_CAST")
+        fun person(
+            id: String,
+            field: String,
+        ) = round(id)[field] as Map<String, Any?>?
+        assertEquals(assistant, person(waiting, "submittedBy")?.get("id"))
+        assertNotNull(person(waiting, "submittedBy")?.get("name"), "the name comes with the id")
+        assertNull(person(waiting, "validatedBy"), "nobody validated it yet")
+        assertEquals(c.idOf(c.reviewer), person(validated, "validatedBy")?.get("id"))
+        assertNotNull(person(validated, "validatedBy")?.get("name"))
+        assertNotNull(round(waiting)["submittedAt"])
+        assertNotNull(items.getValue(waiting)["waitingSince"], "an open round is waiting since its submission")
+        assertEquals(round(waiting)["submittedAt"], items.getValue(waiting)["waitingSince"])
+        assertNull(items.getValue(decided)["waitingSince"], "an approved customer waits for nobody")
     }
 
     @Test
@@ -258,7 +289,7 @@ class CustomerApiTest : CustomerTestBase() {
                 .andExpect(jsonPath("$.receivablesAccount").isEmpty)
                 .andExpect(jsonPath("$.round.number").value(1))
                 .andExpect(jsonPath("$.round.status").value("OPEN"))
-                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+                .andExpect(jsonPath("$.round.submittedBy.id").value(caller))
                 .andExpect(jsonPath("$.round.validatedBy").isEmpty)
         val id = UUID.fromString(answer.read<String>("$.id"))
         assertEquals("/api/v1/customers/$id", answer.andReturn().response.getHeader("Location"))
@@ -627,7 +658,7 @@ class CustomerApiTest : CustomerTestBase() {
                 .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
                 .andExpect(jsonPath("$.round.number").value(2))
                 .andExpect(jsonPath("$.round.status").value("OPEN"))
-                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+                .andExpect(jsonPath("$.round.submittedBy.id").value(caller))
             assertEquals(listOf("APPROVED", "OPEN"), c.rounds(id), change)
         }
         val events = auditEvents(c.tenant, "customer.update")
@@ -874,7 +905,7 @@ class CustomerApiTest : CustomerTestBase() {
             .validate(id)
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("PENDIENTE_APROBACION"))
-            .andExpect(jsonPath("$.round.validatedBy").value(reviewer))
+            .andExpect(jsonPath("$.round.validatedBy.id").value(reviewer))
             .andExpect(jsonPath("$.version").value(2))
         assertEquals(
             listOf("SUBMIT" to UUID.fromString(requester), "VALIDATE" to UUID.fromString(reviewer)),
@@ -1023,6 +1054,60 @@ class CustomerApiTest : CustomerTestBase() {
         c.approve(id, by = editor).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
         c.approve(id, by = approver).andExpect(status().isOk)
         assertEquals(PendingCount(0, 0), c.pendingFor(approver, StepKind.APPROVE))
+    }
+
+    /** The list's row of [id] as [by] sees it (UC-CLI-001), `barred` and `round` included. */
+    private fun row(
+        by: TestClient,
+        id: String,
+    ): Map<String, Any?> = by.get(path, "size" to "200").read<List<Map<String, Any?>>>("$.items[?(@.id=='$id')]").single()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun Map<String, Any?>.barredRole(): String? = (this["barred"] as Map<String, Any?>?)?.get("role") as String?
+
+    /**
+     * BR-APR-008 (UX-19), UX-6: the list marks a row the session holds the permission for and segregation of duties bars it from, by
+     * the very rule that refuses the action; the refusal stays (BR-APR-002), and a row the session lacks the permission for is not
+     * marked. The round's people come with their names and the queue says since when it waits.
+     */
+    @Test
+    fun `TC-CLI-001-11 barred marks what segregation keeps the session from, the server still refuses`() {
+        val c = Company()
+        val submitter = c.admin
+        val editor = signedIn(c.tenant, READ, UPDATE, REVIEW, APPROVE)
+        val validator = signedIn(c.tenant, READ, REVIEW, APPROVE)
+        val id = c.request(by = submitter)
+        editor.patch("$path/$id", """{"phone":"1"}""", "\"${c.version(id)}\"").andExpect(status().isOk)
+
+        assertEquals("SUBMITTER", row(submitter, id).barredRole())
+        assertEquals("EDITOR", row(editor, id).barredRole())
+        assertNull(row(validator, id).barredRole())
+        assertNull(row(c.reviewer, id).barredRole())
+        assertNull(row(c.assistant, id).barredRole(), "no permission to validate: the missing action says so, not a bar")
+        assertNull(row(c.manager, id).barredRole(), "the approver cannot validate: not a bar of segregation")
+        assertNull(row(validator, c.finalConsumer).barredRole(), "the consumer final has no round")
+        val round = row(validator, id)["round"] as Map<*, *>
+        assertEquals(c.idOf(submitter), (round["submittedBy"] as Map<*, *>)["id"])
+        assertEquals("Usuario de prueba", (round["submittedBy"] as Map<*, *>)["name"])
+        assertNull(round["validatedBy"])
+        assertNotNull(round["submittedAt"], "the instant the round was opened")
+        assertEquals(round["submittedAt"], row(validator, id)["waitingSince"])
+        c.validate(id, by = submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c.validate(id, by = editor).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.validate(id, by = validator).andExpect(status().isOk)
+
+        assertEquals("SUBMITTER", row(submitter, id).barredRole())
+        assertEquals("EDITOR", row(editor, id).barredRole())
+        assertEquals("VALIDATOR", row(validator, id).barredRole())
+        assertNull(row(c.manager, id).barredRole())
+        assertNull(row(c.reviewer, id).barredRole(), "the reviewer cannot approve: no permission, no bar")
+        assertEquals(c.idOf(validator), ((row(c.manager, id)["round"] as Map<*, *>)["validatedBy"] as Map<*, *>)["id"])
+        c.approve(id, by = validator).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("VALIDATOR"))
+        c.approve(id, by = c.manager).andExpect(status().isOk)
+
+        assertNull(row(submitter, id).barredRole())
+        assertNull(row(validator, id)["waitingSince"])
+        assertNotNull((row(validator, id)["round"] as Map<*, *>)["submittedAt"])
     }
 
     @Test
@@ -1217,7 +1302,7 @@ class CustomerApiTest : CustomerTestBase() {
             .post("$path/$blocked/reactivate", null, ifMatch(c.version(blocked)))
             .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
             .andExpect(jsonPath("$.round.number").value(2))
-            .andExpect(jsonPath("$.round.submittedBy").value(manager))
+            .andExpect(jsonPath("$.round.submittedBy.id").value(manager))
             .andExpect(jsonPath("$.stopReason").isEmpty)
         val reviewingManager = signedIn(c.tenant, READ, REVIEW, BLOCK)
         val other = c.active()

@@ -61,11 +61,16 @@ export class Translations {
   private readonly loader = inject(NamespaceLoader);
   private readonly translate = inject(TranslateService);
 
-  /** Loads a namespace once into the current language; later language loads include it. */
+  /**
+   * Loads a namespace once into the current language; later language loads include it. It waits for the start-up files of the language
+   * first: `use()` replaces the language's catalogue when they arrive, so a namespace merged before that (the app initializer loads
+   * every menu group's at the same time) was dropped while `has()` still answered true, and its screens showed raw keys.
+   */
   async load(namespace: string): Promise<void> {
     if (this.loader.has(namespace)) return;
     const lang = this.translate.getCurrentLang() ?? LANGUAGE;
-    const catalogue = await firstValueFrom(this.loader.fetch(lang, namespace));
+    const [catalogue] = await Promise.all([firstValueFrom(this.loader.fetch(lang, namespace)), firstValueFrom(this.translate.use(lang))]);
+    if (this.loader.has(namespace)) return;
     this.translate.setTranslation(lang, catalogue, true);
     this.loader.add(namespace);
   }

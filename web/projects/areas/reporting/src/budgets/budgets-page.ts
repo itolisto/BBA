@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BudgetVersionListResponse, BudgetVersionResponse } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError, OriginNav } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -20,7 +20,8 @@ import {
   ToastService,
   formatCount,
   formatInstant,
-  todayInGuatemala
+  todayInGuatemala,
+  InfoTipComponent
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -47,6 +48,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 @Component({
   selector: 'bba-budgets-page',
   imports: [
+    InfoTipComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -124,12 +126,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (answer(); as a) {
+          <p class="text-secondary how" data-testid="budget-how">
+            {{ 'reporting.budgets.tips.how' | translate }}
+            <bba-info-tip text="reporting.budgets.tips.glossary" [topic]="'reporting.budgets.title' | translate" />
+          </p>
           <dl class="summary" data-testid="budget-summary">
             @if (a.inForce; as inForce) {
               <div>
                 <dt>{{ 'reporting.budgets.inForce' | translate }}</dt>
                 <dd data-testid="in-force">
-                  <a [routerLink]="['/reportes/presupuestos', inForce.id]">{{
+                  <a class="link" [state]="origin.from()" [routerLink]="['/reportes/presupuestos', inForce.id]">{{
                     'reporting.budgets.versionNumber' | translate: { number: inForce.number }
                   }}</a>
                 </dd>
@@ -138,7 +144,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <div>
                   <dt>{{ 'reporting.budgets.original' | translate }}</dt>
                   <dd data-testid="original">
-                    <a [routerLink]="['/reportes/presupuestos', a.original.id]">{{
+                    <a class="link" [state]="origin.from()" [routerLink]="['/reportes/presupuestos', a.original.id]">{{
                       'reporting.budgets.versionNumber' | translate: { number: a.original.number }
                     }}</a>
                   </dd>
@@ -161,7 +167,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           } @else if (rows().length === 0) {
             <bba-empty-state variant="filtered" (clearFilters)="clearStatus()" />
           } @else {
-            <bba-table data-testid="budget-versions" [label]="'reporting.budgets.tableLabel' | translate: { year: a.year }">
+            <bba-table
+              [stickyFirstColumn]="true"
+              data-testid="budget-versions"
+              [label]="'reporting.budgets.tableLabel' | translate: { year: a.year }"
+            >
               <thead>
                 <tr>
                   <th scope="col">{{ 'reporting.budgets.version' | translate }}</th>
@@ -177,7 +187,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 @for (item of rows(); track item.id) {
                   <tr data-testid="budget-version" [attr.data-number]="item.number" [attr.data-status]="item.status">
                     <th scope="row" class="cell-nowrap">
-                      <a [routerLink]="['/reportes/presupuestos', item.id]">{{
+                      <a class="link" [state]="origin.from()" [routerLink]="['/reportes/presupuestos', item.id]">{{
                         'reporting.budgets.versionNumber' | translate: { number: item.number }
                       }}</a>
                     </th>
@@ -241,6 +251,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   `
 })
 export class BudgetsPage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   readonly anio = input<string | undefined>();
   readonly estado = input<string | undefined>();
 

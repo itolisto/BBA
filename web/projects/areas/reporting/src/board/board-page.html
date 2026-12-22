@@ -112,7 +112,7 @@
     <!-- The table and its chart side by side from lg; one above the other below it and on paper. -->
     <div class="beside regions">
       @let regions = report.regions;
-      <bba-table data-testid="regions" [label]="regionsHeading()">
+      <bba-table [stickyFirstColumn]="true" data-testid="regions" [label]="regionsHeading()">
         <thead>
           <tr>
             <th scope="col" class="value">{{ 'reporting.board.region' | translate }}</th>

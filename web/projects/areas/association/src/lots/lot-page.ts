@@ -3,10 +3,11 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { AssociationLotResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
+  InfoTipComponent,
   ConfirmDialogService,
   ErrorStateComponent,
   type KeyValueItem,
@@ -21,6 +22,7 @@ import {
   formatInstant,
   formatMoney
 } from '@bba/ui';
+import { EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ApplyDialog, type ApplyDialogData } from './apply-dialog';
@@ -44,6 +46,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     BannerComponent,
     ButtonComponent,
     ErrorStateComponent,
+    InfoTipComponent,
     KeyValueComponent,
     PageHeaderComponent,
     SpinnerComponent,
@@ -62,10 +65,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (lot(); as lot) {
-          <bba-page-header [title]="lot.number" [subtitle]="'association.lots.detail.subtitle' | translate: { month: lot.month }">
-            <a actions class="link" data-testid="back" [routerLink]="['/asociacion/descuentos']" [queryParams]="{ mes: lot.month }">{{
-              'association.lots.detail.back' | translate
-            }}</a>
+          <bba-page-header
+            [title]="lot.number"
+            [subtitle]="'association.lots.detail.subtitle' | translate: { month: monthText(lot.month) }"
+            [back]="back()"
+          >
+            <bba-status-tag
+              meta
+              data-testid="lot-status"
+              [tone]="tone(lot.status)"
+              [label]="'association.lots.status.' + lot.status | translate"
+            />
           </bba-page-header>
 
           @if (conflict()) {
@@ -78,11 +88,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           }
 
           <div class="state-row">
-            <bba-status-tag
-              data-testid="lot-status"
-              [tone]="tone(lot.status)"
-              [label]="'association.lots.status.' + lot.status | translate"
-            />
             <div class="actions" data-testid="lot-actions">
               @if (actions().download) {
                 <bba-button
@@ -149,6 +154,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           </div>
 
           <bba-key-value data-testid="lot-summary" [items]="summary()" />
+          @if (difference(); as gap) {
+            <p class="difference" data-testid="lot-difference">
+              <span class="text-secondary">{{ 'association.lots.fields.difference' | translate }}</span>
+              <strong class="mono">{{ gap.text }}</strong>
+              <bba-info-tip text="association.lots.differenceTip" [topic]="'association.lots.fields.difference' | translate" />
+            </p>
+          }
 
           @if (lot.returns.length > 0) {
             <h2 class="section">{{ 'association.lots.detail.returns' | translate }}</h2>
@@ -199,7 +211,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           }
 
           <h2 class="section">{{ 'association.lots.detail.rows' | translate }}</h2>
-          <bba-table data-testid="lot-rows" [label]="'association.lots.detail.rows' | translate">
+          <bba-table data-testid="lot-rows" [stickyFirstColumn]="true" [label]="'association.lots.detail.rows' | translate">
             <thead>
               <tr>
                 <th scope="col">{{ 'association.lots.fields.member' | translate }}</th>
@@ -217,7 +229,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     {{ row.memberName }} <span class="text-secondary mono">{{ row.memberCode }}</span>
                   </th>
                   <td class="mono cell-nowrap">
-                    <a class="link" [routerLink]="['/asociacion/solicitudes', row.loanId]">{{ row.loanNumber }}</a>
+                    <a class="link" [routerLink]="['/asociacion/solicitudes', row.loanId]" [state]="origin.from()">{{ row.loanNumber }}</a>
                   </td>
                   <td class="hide-sm">{{ row.instalment }}</td>
                   <td class="hide-sm cell-nowrap">{{ day(row.dueOn) }}</td>
@@ -234,7 +246,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
           @if (lot.payments.length > 0) {
             <h2 class="section">{{ 'association.lots.detail.payments' | translate }}</h2>
-            <bba-table data-testid="lot-payments" [label]="'association.lots.detail.payments' | translate">
+            <bba-table data-testid="lot-payments" [stickyFirstColumn]="true" [label]="'association.lots.detail.payments' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'association.lots.fields.payment' | translate }}</th>
@@ -249,7 +261,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 @for (payment of lot.payments; track payment.id) {
                   <tr [attr.data-payment]="payment.number">
                     <th scope="row" class="mono cell-nowrap">{{ payment.number }}</th>
-                    <td class="mono cell-nowrap">{{ payment.loanNumber }}</td>
+                    <td class="mono cell-nowrap">
+                      <a class="link" [routerLink]="['/asociacion/solicitudes', payment.loanId]" [state]="origin.from()">{{
+                        payment.loanNumber
+                      }}</a>
+                    </td>
                     <td class="num cell-nowrap">Q {{ money(payment.amount) }}</td>
                     <td class="num cell-nowrap hide-sm">Q {{ money(payment.interest) }}</td>
                     <td class="num cell-nowrap hide-sm">Q {{ money(payment.capital) }}</td>
@@ -266,6 +282,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <li [attr.data-action]="event.action">
                 <span class="text-secondary">{{ instant(event.at) }}</span>
                 {{ eventLabel(event.action) }}
+                @if (eventDetail(event.detail); as detail) {
+                  <span class="text-secondary">{{ detail }}</span>
+                }
               </li>
             }
           </ul>
@@ -322,9 +341,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       padding-inline-start: 0;
       list-style: none;
     }
-    .link {
-      color: var(--accent-text);
-      font-weight: var(--font-weight-semibold);
+    .difference {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      margin: 0;
     }
     .num {
       text-align: right;
@@ -346,6 +367,17 @@ export class LotPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
+  private readonly events = inject(EventFormatter);
+  protected readonly origin = inject(OriginNav);
+  private readonly parent = this.origin.back({
+    url: '/asociacion/descuentos',
+    label: this.translate.instant('association.lots.title') as string
+  });
+  /** "Volver a <the page the lot was opened from>", else the lots of the lot's own month. */
+  protected readonly back = computed(() => {
+    const lot = this.lot();
+    return !this.parent.fromOrigin && lot ? { ...this.parent, url: `${this.parent.url}?mes=${lot.month}` } : this.parent;
+  });
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly conflict = signal(false);
@@ -371,7 +403,7 @@ export class LotPage {
     const t = (key: string) => this.translate.instant(`association.lots.fields.${key}`) as string;
     const last = lastReturn(lot);
     return [
-      { label: t('month'), value: lot.month },
+      { label: t('month'), value: this.monthText(lot.month) },
       { label: t('rows'), value: String(lot.rowCount) },
       { label: t('expected'), value: `Q ${formatMoney(lot.expectedTotal)}` },
       { label: t('sentReference'), value: lot.sentReference ?? null, mono: true },
@@ -401,13 +433,37 @@ export class LotPage {
     return formatInstant(iso);
   }
 
-  /** The history's event as words: the lot catalogue, then the board's; one neither has shows its raw code. */
+  /** A month as `MM/AAAA` (never the ISO `AAAA-MM`). */
+  protected monthText(month: string): string {
+    return /^\d{4}-\d{2}$/.test(month) ? `${month.slice(5)}/${month.slice(0, 4)}` : month;
+  }
+
+  /** What HR deducted less (or more) than the lot asked, once a return gives its total (BR-ASO-025). */
+  protected readonly difference = computed(() => {
+    const lot = this.lot();
+    const last = lot ? lastReturn(lot) : null;
+    if (!lot || !last || last.actualTotal === null || last.actualTotal === undefined) return null;
+    const cents = lot.expectedTotal - last.actualTotal;
+    const amount = `Q ${formatMoney(Math.abs(cents))}`;
+    return {
+      cents,
+      text:
+        cents === 0 ? amount : (this.translate.instant(`association.lots.difference.${cents > 0 ? 'less' : 'more'}`, { amount }) as string)
+    };
+  });
+
+  /** The history's event as words (the shared event catalogue); one it lacks shows its stored code. */
   protected eventLabel(action: string): string {
-    for (const key of [`association.lots.event.${action}`, `association.board.events.${action.replace('.', '.')}`]) {
-      const text = this.translate.instant(key) as string;
-      if (text !== key) return text;
-    }
-    return action;
+    return this.events.label(action).text;
+  }
+
+  /** The history row's detail in words, never a key, an id or cents (UX-6). */
+  protected eventDetail(detail: unknown): string {
+    const payload = detail && typeof detail === 'object' ? (detail as Record<string, unknown>) : null;
+    return this.events
+      .describe({ action: '', payload })
+      .rows.map((row) => `${row.label}: ${row.value}`)
+      .join(' · ');
   }
 
   /** The text of a cell code; one the web has no text for shows its raw code. */

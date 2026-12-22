@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { PayrollLotResponse, PayrollRunResponse, RunEmployeeResponse, RunLotResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -16,6 +16,7 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -80,6 +81,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   selector: 'bba-payroll-run-page',
   imports: [
     PageHeaderComponent,
+    ReasonComponent,
     ButtonComponent,
     CardComponent,
     CheckboxComponent,
@@ -107,22 +109,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'payroll.runs.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'payroll.runs.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'payroll.runs.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'payroll.runs.title' | translate" [back]="backTarget" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (run(); as r) {
           <div class="run-body" [class.no-print]="annexShown(r) || reportPrint()">
-            <bba-page-header [title]="r.number" [subtitle]="subtitle(r)">
+            <bba-page-header [title]="r.number" [subtitle]="subtitle(r)" [back]="backTarget">
               <div meta>
                 <bba-status-tag data-testid="run-status" [tone]="tone(r.status)" [label]="'payroll.runs.status.' + r.status | translate" />
-              </div>
-              <div actions>
-                <bba-button variant="text" icon="arrow_back" [label]="'payroll.runs.back' | translate" (clicked)="back()" />
               </div>
             </bba-page-header>
 
@@ -130,9 +125,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <bba-banner tone="warning" data-testid="run-stale">{{ 'payroll.runs.staleBanner' | translate }}</bba-banner>
             }
             @if (r.pendingKeys.length > 0) {
-              <bba-banner tone="info" data-testid="run-pending-keys">{{
-                'payroll.runs.pendingKeys' | translate: { keys: r.pendingKeys.join(', ') }
-              }}</bba-banner>
+              <bba-banner tone="info" data-testid="run-pending-keys">
+                {{ 'payroll.runs.pendingKeys' | translate: { n: r.pendingKeys.length } }}
+                <a class="link" routerLink="/nomina/reglas" [state]="origin.from()">{{ 'payroll.runs.pendingKeysOpen' | translate }}</a>
+              </bba-banner>
             }
             @if (isDraft(r.status) && r.pendingEmployees.length > 0) {
               <bba-banner tone="warning" data-testid="run-pending-employees" [attr.data-count]="r.pendingEmployees.length">{{
@@ -147,7 +143,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             @if (r.advanceRunId) {
               <bba-banner tone="info" data-testid="run-advance-netted">
                 {{ 'payroll.runs.advanceNetted' | translate }}
-                <a [routerLink]="['/nomina/planillas', r.advanceRunId]" data-testid="advance-link">{{
+                <a class="link" [routerLink]="['/nomina/planillas', r.advanceRunId]" [state]="origin.from()" data-testid="advance-link">{{
                   'payroll.runs.advanceOpen' | translate
                 }}</a>
               </bba-banner>
@@ -296,7 +292,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </div>
 
             @if (submitHint(r); as hint) {
-              <p class="text-secondary" data-testid="submit-hint">{{ hint | translate }}</p>
+              <bba-reason data-testid="submit-hint" [text]="hint" />
             }
 
             @if (operatorCheckShown(r)) {
@@ -309,14 +305,20 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   (checkedChange)="operatorChecked.set($event)"
                 />
                 @if (operatorBlock(r); as block) {
-                  <p class="text-secondary" data-testid="operator-hint" [attr.data-block]="block">
-                    {{ 'payroll.operator.check.block.' + block | translate }}
-                  </p>
+                  <bba-reason data-testid="operator-hint" [attr.data-block]="block" [text]="'payroll.operator.check.block.' + block" />
                 }
               </div>
             }
 
-            <div class="sections">
+            <nav class="index no-print" data-testid="run-index" [attr.aria-label]="'payroll.runs.index.label' | translate">
+              @for (part of index(r); track part) {
+                <a class="link" [href]="'#run-' + part" [attr.data-testid]="'run-index-' + part" (click)="goTo($event, part)">{{
+                  'payroll.runs.index.' + part | translate
+                }}</a>
+              }
+            </nav>
+
+            <div class="sections" id="run-summary">
               <bba-card [heading]="'payroll.runs.totals' | translate">
                 <bba-key-value data-testid="run-totals" [items]="totals()" />
               </bba-card>
@@ -329,10 +331,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <bba-advance-cut-panel [run]="r" (changed)="reload()" (dirtyChange)="cutDirty.set($event)" />
             }
 
-            <bba-monthly-entries-panel [run]="r" (changed)="reload()" />
-
-            <bba-run-deductions-panel [run]="r" (changed)="reload()" />
-            <bba-operator-cards-panel [run]="r" (changed)="reload()" />
+            <div class="group" id="run-news">
+              <bba-monthly-entries-panel [run]="r" (changed)="reload()" />
+              <bba-run-deductions-panel [run]="r" (changed)="reload()" />
+              <bba-operator-cards-panel [run]="r" (changed)="reload()" />
+            </div>
 
             @if (liveLots(r).length > 0) {
               <section class="section" data-testid="run-lots-section">
@@ -351,7 +354,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     @for (lot of liveLots(r); track lot.id) {
                       <tr data-testid="run-lot" [attr.data-number]="lot.number" [attr.data-status]="lot.status">
                         <td class="cell-nowrap">
-                          <a class="mono" data-testid="lot-link" [routerLink]="['/nomina/lotes', lot.id]">{{ lot.number }}</a>
+                          <a class="link mono" data-testid="lot-link" [routerLink]="['/nomina/lotes', lot.id]" [state]="origin.from()">{{
+                            lot.number
+                          }}</a>
                           @if (lot.sequence > 0) {
                             <span class="text-secondary" data-testid="lot-complement">
                               · {{ 'payroll.lots.complement' | translate: { n: lot.sequence } }}</span
@@ -423,7 +428,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </section>
             }
 
-            <section class="section">
+            <section class="section" id="run-employees">
               <h2 class="heading">{{ 'payroll.runs.employees' | translate }}</h2>
               <bba-table data-testid="run-employees" [label]="'payroll.runs.employees' | translate">
                 <thead>
@@ -522,7 +527,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </section>
 
             @if (r.payments.length > 0) {
-              <section class="section">
+              <section class="section" id="run-payments">
                 <h2 class="heading">{{ 'payroll.runs.payments' | translate }}</h2>
                 <bba-table data-testid="run-payments" [label]="'payroll.runs.payments' | translate">
                   <thead>
@@ -540,7 +545,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     @for (payment of r.payments; track payment.id) {
                       <tr data-testid="run-payment" [attr.data-status]="payment.status">
                         <td>{{ date(payment.paymentDate) }}</td>
-                        <td class="mono" data-testid="run-payment-lot">{{ payment.lotNumber ?? '—' }}</td>
+                        <td class="mono" data-testid="run-payment-lot">
+                          @if (payment.lotId) {
+                            <a class="link" [routerLink]="['/nomina/lotes', payment.lotId]" [state]="origin.from()">{{
+                              payment.lotNumber
+                            }}</a>
+                          } @else {
+                            {{ payment.lotNumber ?? '—' }}
+                          }
+                        </td>
                         <td>{{ payment.bankAccountName }}</td>
                         <td class="num">{{ money(payment.amount) }}</td>
                         <td data-testid="run-payment-split">
@@ -566,7 +579,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         </td>
                         <td>
                           {{ payment.recordedByName ?? '—' }}
-                          <span class="text-secondary mono"> {{ payment.entryNumber }}</span>
+                          @if (payment.entryId) {
+                            <a class="link mono" [routerLink]="['/contabilidad/partidas', payment.entryId]" [state]="origin.from()">{{
+                              payment.entryNumber
+                            }}</a>
+                          } @else {
+                            <span class="text-secondary mono"> {{ payment.entryNumber }}</span>
+                          }
                         </td>
                       </tr>
                     }
@@ -575,13 +594,24 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </section>
             }
 
-            <section class="section">
-              <h2 class="heading">{{ 'payroll.runs.entry' | translate }}</h2>
+            <section class="section" id="run-entry">
+              <h2 class="heading">{{ (r.entryNumber ? 'payroll.runs.entryPostedTitle' : 'payroll.runs.entry') | translate }}</h2>
               @if (isAdvance(r.kind)) {
                 <p class="text-secondary" data-testid="run-entry-advance">{{ 'payroll.runs.entryAdvance' | translate }}</p>
               } @else {
                 <p class="text-secondary">
-                  {{ (r.entryNumber ? 'payroll.runs.entryPosted' : 'payroll.runs.entryPreview') | translate: { number: r.entryNumber } }}
+                  @if (r.entryNumber && r.entryId) {
+                    {{ 'payroll.runs.entryPostedLead' | translate }}
+                    <a
+                      class="link mono"
+                      data-testid="run-entry-link"
+                      [routerLink]="['/contabilidad/partidas', r.entryId]"
+                      [state]="origin.from()"
+                      >{{ r.entryNumber }}</a
+                    >
+                  } @else {
+                    {{ (r.entryNumber ? 'payroll.runs.entryPosted' : 'payroll.runs.entryPreview') | translate: { number: r.entryNumber } }}
+                  }
                 </p>
                 <bba-table data-testid="run-entry" [label]="'payroll.runs.entry' | translate">
                   <thead>
@@ -622,6 +652,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </section>
           </div>
           <bba-operator-report-panel
+            id="run-report"
             [run]="r"
             [dimensions]="dimensions()"
             [class.no-print]="!reportPrint()"
@@ -644,6 +675,23 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
     .run-body {
       display: contents;
+    }
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .index {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-4);
+    }
+    #run-summary,
+    #run-news,
+    #run-employees,
+    #run-payments,
+    #run-entry {
+      scroll-margin-block-start: var(--space-6);
     }
     .actions {
       display: flex;
@@ -722,6 +770,12 @@ export class PayrollRunPage {
   private readonly dim = inject(DimApi);
   private readonly heldCases = inject(HeldCaseActions);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a …": the page the run was opened from, else the list of runs (UX-2). */
+  protected readonly backTarget = this.origin.back({
+    url: '/nomina/planillas',
+    label: this.translate.instant('payroll.runs.back') as string
+  });
   /** The names of the cost centres and business lines the preview's pairs show; empty when the person may not read them. */
   protected readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
 
@@ -825,8 +879,18 @@ export class PayrollRunPage {
     }
   }
 
-  protected back(): void {
-    void this.router.navigate(['/nomina/planillas']);
+  /** The sections the run's index jumps to (PAY-04): the operator report only when the run has one. */
+  protected index(run: PayrollRunResponse): string[] {
+    const parts = ['summary', 'news', 'employees'];
+    if (run.payments.length > 0) parts.push('payments');
+    parts.push('entry');
+    if (hasReport(run)) parts.push('report');
+    return parts;
+  }
+
+  protected goTo(event: Event, part: string): void {
+    event.preventDefault();
+    this.document.getElementById(`run-${part}`)?.scrollIntoView({ block: 'start' });
   }
 
   protected voidable = isVoidable;
@@ -1139,7 +1203,7 @@ export class PayrollRunPage {
 
   /** UC-PRL-028: the pay slips of a paid lot. */
   protected lotPayslips(run: PayrollRunResponse, lot: RunLotResponse): void {
-    void this.router.navigate(['/nomina/planillas', run.id, 'boletas'], { queryParams: { lote: lot.id } });
+    void this.router.navigate(['/nomina/planillas', run.id, 'boletas'], { queryParams: { lote: lot.id }, state: this.origin.from() });
   }
 
   /** UC-PRL-029: another person voids the lot's payment; both entries are reversed and the lot is payable again. */
@@ -1194,7 +1258,7 @@ export class PayrollRunPage {
 
   /** UC-PRL-028: the pay slips to print and sign. */
   protected payslips(run: PayrollRunResponse): void {
-    void this.router.navigate(['/nomina/planillas', run.id, 'boletas']);
+    void this.router.navigate(['/nomina/planillas', run.id, 'boletas'], { state: this.origin.from() });
   }
 
   /** UC-PRL-029: another person voids the payment; its entry is reversed and the run is payable again. */

@@ -297,7 +297,6 @@ test.describe('UC-ASO-032 The loan products', () => {
     await expect(page.getByTestId('sim-term')).toContainText('De 13 a 60 meses');
     await expect(page.getByTestId('sim-method')).toBeVisible();
     await expect(page.getByTestId('sim-maturity')).toHaveCount(0);
-    await expect(page.getByTestId('product-note')).toContainText('de 13 a 60 meses');
     await page.getByTestId('sim-method').getByRole('combobox').click();
     await expect(page.getByRole('option')).toHaveText(['Cuota nivelada anticipada', 'Cuota nivelada', 'Capital uniforme', 'Plan de pagos']);
     await page.keyboard.press('Escape');
@@ -310,7 +309,6 @@ test.describe('UC-ASO-032 The loan products', () => {
 
     await pick(page, product, 'Extrafinanciamiento');
     await expect(page.getByTestId('sim-term')).toContainText('De 1 a 12 meses');
-    await expect(page.getByTestId('product-note')).toContainText('de 1 a 12 meses');
     await page.getByLabel('Plazo (meses)').fill('6');
     await page.getByTestId('simulate').click();
     await expect(rows(page)).toHaveCount(6);

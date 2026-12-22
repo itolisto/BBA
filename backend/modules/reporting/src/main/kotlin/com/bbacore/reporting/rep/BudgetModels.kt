@@ -1,5 +1,6 @@
 package com.bbacore.reporting.rep
 
+import com.bbacore.approval.api.Barred
 import com.bbacore.reporting.fin.ChartClassification
 import com.bbacore.reporting.fin.IncomeSection
 import io.swagger.v3.oas.annotations.media.ArraySchema
@@ -110,6 +111,8 @@ internal data class BudgetVersionItem(
     val createdBy: BudgetPersonRef,
     val createdAt: Instant,
     @field:Schema(description = "How many lines it has") val lineCount: Int,
+    @field:Schema(description = "BR-APR-008: why segregation of duties keeps the session from deciding this version; null when it does not")
+    val barred: Barred?,
     val version: Long,
 )
 

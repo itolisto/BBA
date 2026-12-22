@@ -2,6 +2,7 @@ package com.bbacore.reporting.rep
 
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestTenants
+import com.bbacore.testsupport.TestUsers
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -229,5 +230,35 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
             .andExpect(jsonPath("$.params.permission").value("approval_plan.read"))
+    }
+
+    @Test
+    fun `TC-APR-001-07 inUse follows the active profiles of the company`() {
+        val tenant = TestTenants.create()
+        // A profile that opens purchase orders, one that could open suppliers but is inactive, and the reader's own.
+        TestUsers.createProfile(tenant, "COMPRAS_X", "purchase_order.create")
+        val inactive = TestUsers.createProfile(tenant, "PROV_X", "supplier.create")
+        TestTenants.asOwner(tenant) { connection ->
+            connection.prepareStatement("UPDATE profile SET active = false, version = version + 1 WHERE id = ?").use {
+                it.setObject(1, inactive)
+                it.executeUpdate()
+            }
+        }
+        val inUse =
+            JsonPath.parse(
+                signedIn(tenant, "approval_plan.read")
+                    .get(path)
+                    .andExpect(status().isOk)
+                    .andReturn()
+                    .response.contentAsString,
+            )
+        val types = inUse.read<List<String>>("$.items[*].subjectType")
+        val flags = inUse.read<List<Boolean>>("$.items[*].inUse")
+        val byType = types.zip(flags).toMap()
+        assertEquals(types.size, byType.size)
+        assertEquals(true, byType["PURCHASE_ORDER"])
+        assertEquals(false, byType["SUPPLIER"], "a plan only an inactive profile can open is not in use")
+        assertEquals(false, byType["ASOC_CREDIT"])
+        assertEquals(false, byType["BUDGET"], "no profile of this company grants a budget's submit permission")
     }
 }

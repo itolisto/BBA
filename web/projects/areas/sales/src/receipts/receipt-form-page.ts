@@ -15,7 +15,7 @@ import { CliApi } from '@bba/api/cli';
 import { PosApi } from '@bba/api/pos';
 import { SalApi } from '@bba/api/sal';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -27,6 +27,7 @@ import {
   FieldComponent,
   MoneyInputComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -151,6 +152,7 @@ type Line = ReturnType<typeof newLine>;
     ReactiveFormsModule,
     RouterLink,
     PageHeaderComponent,
+    ReasonComponent,
     ButtonComponent,
     BannerComponent,
     FieldComponent,
@@ -164,6 +166,7 @@ type Line = ReturnType<typeof newLine>;
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'navy-workspace' },
   templateUrl: './receipt-form-page.html',
   styleUrl: './receipt-form-page.scss'
 })
@@ -183,6 +186,12 @@ export class ReceiptFormPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page that opened this one (the list, the aging, a customer or a sale), else to the receipts. Read once. */
+  protected readonly backTarget = this.origin.back({
+    url: '/ventas/cobros',
+    label: this.translate.instant('sales.receipts.title') as string
+  });
 
   protected readonly today = todayInGuatemala();
   /** UC-SAL-009 E4: a bank form needs `bank.read`; without it the page offers cash only and never reads the bank accounts. */
@@ -208,10 +217,8 @@ export class ReceiptFormPage implements OnInit {
 
   protected readonly customerId = new FormControl<string | null>(null, Validators.required);
   protected readonly receiptDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
-  protected readonly form = new FormControl<string | null>(
-    this.canCash ? 'EFECTIVO' : this.canBanks ? 'TRANSFERENCIA' : null,
-    Validators.required
-  );
+  /** SALES-09: who may use the bank accounts chooses the form (it starts empty, so no till warning shows before a choice); the cashier's only form is cash. */
+  protected readonly form = new FormControl<string | null>(this.canBanks ? null : this.canCash ? 'EFECTIVO' : null, Validators.required);
   protected readonly bankAccountId = new FormControl<string | null>(null);
   protected readonly branchId = new FormControl<string | null>(null);
   protected readonly reference = new FormControl('', {
@@ -276,6 +283,12 @@ export class ReceiptFormPage implements OnInit {
     })
   );
 
+  /** The till warning and the branch of the cash session belong to cash alone, so they wait until "Efectivo" is chosen (SALES-09). */
+  protected readonly cashForm = computed(() => {
+    this.groupChanges();
+    return this.form.value === 'EFECTIVO';
+  });
+
   protected readonly bankForm = computed(() => {
     this.groupChanges();
     return isBankForm(this.form.value);
@@ -290,6 +303,15 @@ export class ReceiptFormPage implements OnInit {
   protected readonly sessionMissing = computed(() => {
     this.groupChanges();
     return this.form.value === 'EFECTIVO' && this.choices() !== null && this.choices()!.sessions.length === 0;
+  });
+
+  /** Why "Registrar cobro" is not available: the first thing missing, said beside the button (UX-1). */
+  protected readonly sendBlock = computed(() => {
+    this.groupChanges();
+    if (this.load().state !== 'ready') return null;
+    if (!this.customerId.value) return 'sales.collect.block.customer';
+    if (this.sales().state === 'ready' && this.lines.length === 0) return 'sales.collect.block.noSales';
+    return null;
   });
 
   /** "Referencia", named by the form: the transfer's, the deposit slip's or the customer's cheque number; optional for cash. */
@@ -368,8 +390,9 @@ export class ReceiptFormPage implements OnInit {
     else if (!this.bankAccountId.value && this.choices()?.banks.length === 1) this.bankAccountId.setValue(this.choices()!.banks[0].id);
     this.reference.setValidators([...(bank ? [Validators.required] : []), Validators.maxLength(RECEIPT_REFERENCE_LENGTH), referenceText]);
     // 7d (E12): cash names the branch of one of the recorder's open sessions, the first proposed.
-    this.branchId.setValidators(bank ? null : Validators.required);
-    if (bank) this.branchId.setValue(null, { emitEvent: false });
+    const cash = this.form.value === 'EFECTIVO';
+    this.branchId.setValidators(cash ? Validators.required : null);
+    if (!cash) this.branchId.setValue(null, { emitEvent: false });
     else if (!this.branchId.value && this.choices()?.branchOptions.length) this.branchId.setValue(this.choices()!.branchOptions[0].value);
     this.branchId.updateValueAndValidity({ emitEvent: false });
     this.bankAccountId.updateValueAndValidity({ emitEvent: false });
@@ -540,10 +563,6 @@ export class ReceiptFormPage implements OnInit {
 
   protected date(iso: string): string {
     return formatDate(iso);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/ventas/cobros']);
   }
 
   /** "Registrar cobro": checks the page, asks (the receipt posts at once), then records it. */

@@ -105,6 +105,13 @@ export function nextEffectiveDate(todayIso: string): string {
   return month === 12 ? `${year + 1}-01-01` : `${year}-${pad(month + 1)}-01`;
 }
 
+/** The latest 1st or 16th on or before [todayIso]: the date a salary proposal falls back to when the next one has no minimum wage loaded. */
+export function previousEffectiveDate(todayIso: string): string {
+  const [year, month, day] = todayIso.split('-').map(Number);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${year}-${pad(month)}-${day >= 16 ? '16' : '01'}`;
+}
+
 /**
  * The bounds of a loan's monthly instalment (BR-PRL-046): the principal over 24 months and over 5, each rounded up to the cent, in
  * integer cents like the API's `minimum` and `maximum`.

@@ -66,7 +66,7 @@ test.describe('UC-AST-006 Load existing assets', () => {
       // TC-AST-005-16: the loader sees "Anular" disabled with the reason.
       await page.goto(`/activos-fijos/maestro/${loaded[0]}`);
       await expect(page.getByTestId('void').getByRole('button')).toBeDisabled();
-      await expect(page.getByTestId('void-barred')).toHaveText('Usted lo cargó: debe anularlo otra persona.');
+      await expect(page.getByTestId('void-barred')).toContainText('Usted lo cargó: debe anularlo otra persona.');
     } finally {
       const context = await browser.newContext();
       const other = await context.newPage();

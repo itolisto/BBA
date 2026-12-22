@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, BankMovementResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   DateInputComponent,
@@ -136,6 +136,7 @@ const ACCOUNTS_PAGE = 200;
         } @else {
           <bba-table
             data-testid="movements"
+            [stickyFirstColumn]="true"
             [label]="'treasury.movements.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -173,9 +174,13 @@ const ACCOUNTS_PAGE = 200;
                   </td>
                   <td class="kind-col">{{ kindLabel(movement.kind) }}</td>
                   <td>
-                    <a class="mono link cell-nowrap" data-testid="movement-link" [routerLink]="['/tesoreria/movimientos', movement.id]">{{
-                      movement.bankReference
-                    }}</a>
+                    <a
+                      class="mono link cell-nowrap"
+                      data-testid="movement-link"
+                      [routerLink]="['/tesoreria/movimientos', movement.id]"
+                      [state]="origin.from()"
+                      >{{ movement.bankReference }}</a
+                    >
                     <!-- From sm to xl the concept goes under the reference, so the row fits beside the menu; on a phone it is on the movement's page. -->
                     <span class="caption text-secondary concept-inline">{{ movement.concept }}</span>
                   </td>
@@ -189,7 +194,15 @@ const ACCOUNTS_PAGE = 200;
                   <td>
                     <bba-status-tag data-testid="movement-status" [tone]="tone(movement.status)" [label]="statusLabel(movement.status)" />
                   </td>
-                  <td class="entry mono cell-nowrap" data-testid="movement-entry">{{ movement.entry.number }}</td>
+                  <td class="entry mono cell-nowrap" data-testid="movement-entry">
+                    @if (canJournal) {
+                      <a class="link" [routerLink]="['/contabilidad/partidas', movement.entry.id]" [state]="origin.from()">{{
+                        movement.entry.number
+                      }}</a>
+                    } @else {
+                      {{ movement.entry.number }}
+                    }
+                  </td>
                 </tr>
               }
             </tbody>
@@ -227,10 +240,6 @@ const ACCOUNTS_PAGE = 200;
     .caption {
       display: block;
       font-size: var(--font-size-caption);
-    }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
     }
     .concept {
       display: none;
@@ -274,6 +283,8 @@ export class MovementsPage implements OnInit {
   private readonly session = inject(SessionStore);
 
   protected readonly canRecord = this.session.can('bank_movement.create');
+  protected readonly canJournal = this.session.can('journal.read');
+  protected readonly origin = inject(OriginNav);
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly accountOptions = signal<SelectOption[]>([]);
   protected readonly account = new FormControl<string | null>(null);

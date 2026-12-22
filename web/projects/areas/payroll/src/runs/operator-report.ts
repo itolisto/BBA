@@ -80,10 +80,17 @@ type Detail =
             @if (report()) {
               <bba-button
                 variant="outlined"
+                [icon]="open() ? 'expand_less' : 'expand_more'"
+                data-testid="toggle-report"
+                [label]="(open() ? 'payroll.operator.report.hideDetail' : 'payroll.operator.report.showDetail') | translate"
+                (clicked)="open.set(!open())"
+              />
+              <bba-button
+                variant="outlined"
                 icon="print"
                 data-testid="print-report"
                 [label]="'payroll.operator.report.print' | translate"
-                (clicked)="printRequested.emit()"
+                (clicked)="print()"
               />
             }
           </div>
@@ -120,7 +127,7 @@ type Detail =
             }}</bba-banner>
           }
 
-          @switch (detail().state) {
+          @switch (open() ? detail().state : 'idle') {
             @case ('loading') {
               <bba-spinner class="no-print" [label]="'payroll.operator.report.loading' | translate" />
             }
@@ -278,6 +285,8 @@ export class OperatorReportPanel {
   protected readonly session = inject(SessionStore);
   private readonly key = new IdempotencyKey();
 
+  /** The report's detail (totals, employees, the people left out, the readout) is closed until asked for: the run page already shows those figures (PAY-04). */
+  protected readonly open = signal(false);
   protected readonly busy = signal(false);
   protected readonly detail = signal<Detail>({ state: 'idle' });
   protected readonly shown = computed(() => hasReport(this.run()));
@@ -304,6 +313,12 @@ export class OperatorReportPanel {
         else this.detail.set({ state: 'idle' });
       });
     });
+  }
+
+  /** The printed report holds its detail: it opens before the page prints. */
+  protected print(): void {
+    this.open.set(true);
+    this.printRequested.emit();
   }
 
   protected reload(): void {

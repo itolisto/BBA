@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.approval.api.Barred
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -64,7 +65,7 @@ internal data class PaymentLineWithholding(
 @Schema(description = "The advance an `ANTICIPO` line pays whole (BR-PAY-045, slice 14c-1)")
 internal data class PaymentAdvanceRef(
     val id: UUID,
-    @field:Schema(description = "`ANT-YYYY-NNNNNN`") val number: String,
+    @field:Schema(description = "`ANT-YYYY-NNNNNN`, or `AEM-YYYY-NNNNNN` for an employee's advance (BR-NUM-004)") val number: String,
     val kind: AdvanceKind,
     val advanceDate: LocalDate,
     @field:Schema(description = "Cents") val amount: Long,
@@ -163,6 +164,8 @@ internal data class SupplierPaymentResponse(
     val preparedBy: InvoicePerson,
     val decidedBy: InvoicePerson?,
     val decidedAt: Instant?,
+    @field:Schema(description = "BR-APR-008: why segregation of duties keeps the session from deciding this payment; null when it does not")
+    val barred: Barred?,
     val entry: InvoiceEntryRef?,
     val reversal: InvoiceReversalRef?,
     val voidReason: String?,

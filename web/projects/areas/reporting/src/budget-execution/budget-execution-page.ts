@@ -6,7 +6,7 @@ import { RouterLink } from '@angular/router';
 import type { BudgetExecutionGroup, BudgetExecutionResponse, BudgetExecutionRow } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { RepApi } from '@bba/api/rep';
-import { SessionStore } from '@bba/core';
+import { SessionStore, OriginNav } from '@bba/core';
 import {
   ButtonComponent,
   ErrorStateComponent,
@@ -19,7 +19,8 @@ import {
   TabsComponent,
   type TabLink,
   formatInstant,
-  formatMoney
+  formatMoney,
+  InfoTipComponent
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -56,6 +57,7 @@ const ROUTE = '/reportes/ejecucion-y-alertas';
 @Component({
   selector: 'bba-budget-execution-page',
   imports: [
+    InfoTipComponent,
     ReportHeaderComponent,
     MonthsFilterComponent,
     SelectComponent,
@@ -75,6 +77,7 @@ const ROUTE = '/reportes/ejecucion-y-alertas';
   styleUrl: './budget-execution-page.scss'
 })
 export class BudgetExecutionPage extends MonthsPage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   readonly vista = input<string | undefined>();
   readonly centro = input<string | undefined>();
   readonly linea = input<string | undefined>();

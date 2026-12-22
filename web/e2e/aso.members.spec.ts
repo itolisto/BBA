@@ -13,7 +13,7 @@ test.describe('UC-ASO-003..010 The member master', () => {
   test('TC-ASO-003-03 The list on screen', async ({ page }) => {
     await signIn(page, USERS.asoOperations);
     await openMenuEntry(page, 'asoc-members');
-    await expect(page.getByRole('heading', { name: 'Maestro de socios', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Maestro de asociados', level: 1 })).toBeVisible();
     const rows = page.getByTestId('members').locator('tbody tr');
     await expect(rows.filter({ hasText: 'Asociado demo 1' }).getByTestId('member-bank')).toHaveText('Verificados');
     await expect(rows.filter({ hasText: 'Asociado demo 7' }).getByTestId('member-bank')).toHaveText('Por verificar');

@@ -1,15 +1,17 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { PeriodResponse } from '@bba/api';
 import { PerApi } from '@bba/api/per';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   ToastService,
@@ -20,7 +22,7 @@ import {
   TableComponent,
   dialogSize
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { PeriodChecksDialogComponent, type PeriodChecksDialogData } from './period-checks-dialog';
 import { canDecide, lastOpenDay, reopenLastDay } from './period-checks';
@@ -40,6 +42,9 @@ const MOTIVE_LENGTH = 500;
   selector: 'bba-periods-page',
   imports: [
     TableComponent,
+    RouterLink,
+    InfoTipComponent,
+    ReasonComponent,
     PageHeaderComponent,
     ButtonComponent,
     SpinnerComponent,
@@ -60,6 +65,8 @@ export class PeriodsPage implements OnInit {
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly dialog = inject(MatDialog);
+  private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
   private readonly toast = inject(ToastService);
   protected readonly session = inject(SessionStore);
 
@@ -225,8 +232,14 @@ export class PeriodsPage implements OnInit {
     return status === 'OPEN' ? 'success' : status === 'FUTURE' ? 'info' : 'neutral';
   }
 
+  /** "noviembre 2026": the month in words, in the titles and notices (GAP-LED-01). */
   protected periodName(period: PeriodResponse): string {
-    return `${period.year}-${String(period.month).padStart(2, '0')}`;
+    return `${(this.translate.instant(this.monthKey(period.month)) as string).toLowerCase()} ${period.year}`;
+  }
+
+  /** Whether "Cerrar" is offered but would be refused: a blocking check still fails (BR-PER-008). */
+  protected closeBlocked(period: PeriodResponse): boolean {
+    return (period.checks?.blocking ?? 0) > 0;
   }
 
   protected monthKey(month: number): string {

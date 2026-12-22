@@ -285,6 +285,25 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
         authorize(id, c.approver()).andExpect(status().isOk)
     }
 
+    /** BR-APR-008: the list and the page mark a waiting invoice its recorder may not decide, and the server still refuses it. */
+    @Test
+    fun `TC-PAY-001-08 barred marks the waiting invoice the session recorded and still refuses it`() {
+        val c = company()
+        val order = c.order()
+        val both = signedIn(c.tenant, INV_READ, INV_POST, INV_APPROVE)
+        val id = c.waiting(order, by = both)
+        val role = { by: TestClient -> by.get(INVOICES).read<List<String?>>("$.items[?(@.id == '$id')].barred.role").singleOrNull() }
+
+        assertEquals("SUBMITTER", role(both), "the recorder holds the approving code and is barred (BR-PAY-022)")
+        assertNull(role(c.approver()), "another holder of the code may decide it")
+        assertNull(role(c.accountant), "no approving code: the permission's reason, not this field's")
+        assertEquals("SUBMITTER", both.get("$INVOICES/$id").read<String>("$.barred.role"))
+        authorize(id, both).refused(422, "APR_SEGREGATION_OF_DUTIES")
+        reject(id, both).refused(422, "APR_SEGREGATION_OF_DUTIES")
+        authorize(id, c.approver()).andExpect(status().isOk)
+        assertNull(role(both), "a posted invoice waits for nothing")
+    }
+
     @Test
     fun `TC-PAY-012-04 the differences changed since the round opened`() {
         val c = company()

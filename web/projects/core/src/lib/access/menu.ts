@@ -31,6 +31,12 @@ export interface MenuEntry {
    * resources, `payroll.attendance`, or the operations head, `payroll.validate`). `alsoRequires` still applies to all.
    */
   readonly anyOf?: readonly string[];
+  /**
+   * Words a person may type to find the entry besides its label (UX-3, SHELL-02): the page's own title when it differs from the label,
+   * the tabs and sections it holds, acronyms (FEL, IVA, POS) and common synonyms. A translation key (the shell's, `web.menu.keywords.*`)
+   * whose text lists the terms separated by commas. Never shown: only the rail's search reads it, ignoring case and accents.
+   */
+  readonly keywords?: string;
 }
 
 /** The ids of the rail's 17 groups (V270's menu in V270's order, ADR-0028, and V338's "Atención al asociado" after Nóminas, amendment 1): the one list `MenuEntry.group` and the shell's catalogue are typed with. */
@@ -70,6 +76,10 @@ export interface RailLink {
   readonly icon: string;
   readonly route: string;
   readonly query?: Readonly<Record<string, string>>;
+  /** Translation keys of more words the search matches besides the label: the entry's `keywords`, and the area's own label when the rail shows its own. Each text lists terms separated by commas. */
+  readonly keywords?: readonly string[];
+  /** A count shown beside the entry (UX-4: the work waiting on "Por atender"); absent or 0 shows nothing. */
+  readonly badge?: number;
 }
 
 /** A rail entry for a screen that is not built yet: shown greyed out with "Próximamente", never a link. */

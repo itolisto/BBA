@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { StoreCreditLedgerPlan, StoreCreditLedgerResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -13,6 +13,7 @@ import {
   ComboboxComponent,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   KpiTileComponent,
   type SelectOption,
   SelectComponent,
@@ -52,6 +53,7 @@ const PAGE_SIZE = 200;
     ComboboxComponent,
     EmptyStateComponent,
     ErrorStateComponent,
+    InfoTipComponent,
     KpiTileComponent,
     SelectComponent,
     SpinnerComponent,
@@ -62,6 +64,10 @@ const PAGE_SIZE = 200;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-card>
+      <p class="lead text-secondary">
+        {{ 'sales.storeCredit.ledger.lead' | translate
+        }}<bba-info-tip text="sales.storeCredit.ledger.tip" [topic]="'sales.storeCredit.tabs.cedula' | translate" />
+      </p>
       <div class="filters">
         <bba-combobox
           class="wide"
@@ -162,7 +168,7 @@ const PAGE_SIZE = 200;
                 <div class="tags">
                   <h3 class="plan-title mono">
                     @if (canOpenSale) {
-                      <a class="link" [routerLink]="['/ventas', plan.saleId]">{{ plan.saleNumber }}</a>
+                      <a class="link" [routerLink]="['/ventas', plan.saleId]" [state]="origin.from()">{{ plan.saleNumber }}</a>
                     } @else {
                       {{ plan.saleNumber }}
                     }
@@ -302,9 +308,8 @@ const PAGE_SIZE = 200;
       grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
       gap: var(--space-4);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
+    .lead {
+      margin: 0 0 var(--space-3);
     }
     .num {
       text-align: end;
@@ -324,6 +329,7 @@ export class LedgerTab implements OnInit {
   private readonly session = inject(SessionStore);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly canOpenSale = this.session.can('sale.read');
   private readonly canReadCustomers = this.session.can('customer.read');

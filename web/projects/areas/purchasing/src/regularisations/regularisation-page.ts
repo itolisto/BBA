@@ -2,24 +2,25 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { SupplierRegularisationResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
   ErrorStateComponent,
-  type KeyValueItem,
+  formatDate,
+  formatInstant,
+  formatMoney,
   KeyValueComponent,
+  type KeyValueItem,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   StepperComponent,
   type StepperStep,
-  ToastService,
-  formatDate,
-  formatInstant,
-  formatMoney
+  ToastService
 } from '@bba/ui';
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -51,7 +52,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StepperComponent,
     SpinnerComponent,
     ErrorStateComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -60,24 +62,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'purchasing.regularisationPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.regularisations.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.regularisationPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.regularisations.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (note(); as n) {
           <bba-page-header
+            [back]="backTo"
             [title]="n.number"
             [subtitle]="'purchasing.regularisationPage.subtitle' | translate: { kind: kindLabel(n.kind), supplier: n.supplier.legalName }"
           >
             <div meta>
               <bba-status-tag data-testid="regularisation-status" [tone]="tone()" [label]="statusLabel(n.status)" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.regularisationPage.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -139,7 +135,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }
             </div>
             @if (barredNote(); as key) {
-              <p class="text-secondary barred" data-testid="barred">{{ key | translate }}</p>
+              <bba-reason data-testid="barred" [text]="key" />
             }
           }
 
@@ -158,9 +154,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dd>
                       @if (n.entry; as entry) {
                         @if (canJournal) {
-                          <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                            entry.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="entry-link"
+                            [routerLink]="['/contabilidad/partidas', entry.id]"
+                            [state]="origin.from()"
+                            >{{ entry.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                         }
@@ -174,9 +174,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <dt class="text-caption">{{ 'purchasing.regularisationPage.reversal' | translate }}</dt>
                       <dd>
                         @if (canJournal) {
-                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                            reversal.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="reversal-link"
+                            [routerLink]="['/contabilidad/partidas', reversal.id]"
+                            [state]="origin.from()"
+                            >{{ reversal.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
                         }
@@ -253,10 +257,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-variant-numeric: tabular-nums;
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class RegularisationPage {
@@ -266,6 +266,12 @@ export class RegularisationPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/regularizaciones',
+    label: this.translate.instant('purchasing.regularisations.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
 
@@ -357,10 +363,6 @@ export class RegularisationPage {
 
   protected money(cents: number): string {
     return formatMoney(cents);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/compras/regularizaciones']);
   }
 
   protected async reload(): Promise<void> {

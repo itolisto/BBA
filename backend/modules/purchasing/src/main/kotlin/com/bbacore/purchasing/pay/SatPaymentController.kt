@@ -106,7 +106,10 @@ internal class SatPaymentController(
         description = "`paymentDate`, `number`, `total`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<SatPaymentResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<SatPaymentResponse> {
         val list = listSpec.parse(request.parameterMap)
         val statuses =
             list.filter(STATUS).map { value -> SatPaymentStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
@@ -126,7 +129,7 @@ internal class SatPaymentController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return payments.list(list, SatPaymentFilter(statuses, kind, month, bank, from, to, q, taxType = taxType))
+        return payments.list(list, SatPaymentFilter(statuses, kind, month, bank, from, to, q, taxType = taxType), session)
     }
 
     @RequiresPermission(PayPermissions.PAYMENT_READ)
@@ -148,7 +151,8 @@ internal class SatPaymentController(
     @Operation(operationId = "getSatPayment", summary = "UC-PAY-019: See a payment to SAT")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<SatPaymentResponse> = answer(payments.get(uuid(id)))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SatPaymentResponse> = answer(payments.get(uuid(id), session))
 
     @RequiresPermission(PayPermissions.PAYMENT_PREPARE)
     @PostMapping(PATH)

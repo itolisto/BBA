@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { QuoteResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -124,7 +124,7 @@ const SIZE = 50;
             data-testid="quotes"
             [label]="'sales.quotes.title' | translate"
             [sort]="sort()"
-            [paged]="true"
+            [paged]="page() > 1 || $any(load()).hasNext"
             [page]="page()"
             [hasNext]="$any(load()).hasNext"
             (sortChange)="sortBy($event)"
@@ -144,7 +144,13 @@ const SIZE = 50;
               @for (quote of $any(load()).items; track quote.id) {
                 <tr [attr.data-id]="quote.id" [attr.data-number]="quote.number">
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="quote-link" [routerLink]="['/ventas/cotizaciones', quote.id]">{{ quote.number }}</a>
+                    <a
+                      class="mono link"
+                      data-testid="quote-link"
+                      [routerLink]="['/ventas/cotizaciones', quote.id]"
+                      [state]="origin.from()"
+                      >{{ quote.number }}</a
+                    >
                     <span class="caption text-secondary date-inline">{{ date(quote.quoteDate) }}</span>
                   </th>
                   <td class="cell-nowrap hide-xs">{{ date(quote.quoteDate) }}</td>
@@ -197,10 +203,6 @@ const SIZE = 50;
     .caption {
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .date-inline {
       display: none;
       font-weight: var(--font-weight-regular);
@@ -225,6 +227,7 @@ export class QuotesPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly canCreate = this.session.can('sale.create');
   protected readonly canCustomers = this.session.can('customer.read');
@@ -321,7 +324,7 @@ export class QuotesPage implements OnInit {
   }
 
   protected create(): void {
-    void this.router.navigate(['/ventas/cotizaciones/nueva']);
+    void this.router.navigate(['/ventas/cotizaciones/nueva'], { state: this.origin.from() });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

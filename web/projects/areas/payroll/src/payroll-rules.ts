@@ -1,5 +1,5 @@
 import type { StatusTone } from '@bba/ui';
-import { formatMoney, formatQuantity } from '@bba/ui';
+import { formatDate, formatMoney, formatQuantity } from '@bba/ui';
 
 /** A labour file's states (UC-PRL-004; V338 HR-1: an Alta not yet authorised and a withdrawn one, BR-PRL-019). */
 export const FILE_STATUSES = ['ACTIVO', 'BAJA', 'ALTA_REGISTRADA', 'ALTA_RETIRADA'] as const;
@@ -86,6 +86,37 @@ export function parameterValue(value: number, unit: string): { key: string; valu
     default:
       return { key: String(value), value: String(value) };
   }
+}
+
+/**
+ * A legal parameter's name in Spanish (UX-6: the constant `SALARIO_MINIMO_CE1_NO_AGRICOLA` is never on screen). A key with no name
+ * answers the generic one, never the constant.
+ */
+export function parameterName(translator: { instant(key: string): unknown }, key: string): string {
+  const path = `payroll.rules.param.${key}`;
+  const name = translator.instant(path);
+  return typeof name === 'string' && name !== path ? name : (translator.instant('payroll.rules.unnamed') as string);
+}
+
+/** The figures of `payroll.errors.missingParameter`: the parameter's name, the day and its year (UX-6: no constant, and a next step). */
+export function missingParameterParams(
+  translator: { instant(key: string): unknown },
+  params: Record<string, unknown>
+): Record<string, unknown> {
+  const iso = String(params['date'] ?? '');
+  return { name: parameterName(translator, String(params['key'] ?? '')), date: formatDate(iso), year: iso.slice(0, 4) };
+}
+
+/** The names of the keys, joined for a sentence. */
+export function parameterNames(translator: { instant(key: string): unknown }, keys: readonly string[]): string {
+  return keys.map((key) => parameterName(translator, key)).join('; ');
+}
+
+/** A month written out for a title or a lead: "2026-12" is "diciembre 2026" (never ISO on screen; tables use `MM/AAAA`). */
+export function monthTitle(translator: { instant(key: string): unknown }, month: string): string {
+  const [year, number] = month.split('-');
+  const name = translator.instant(`payroll.attendance.month.${Number(number)}`);
+  return typeof name === 'string' && !name.startsWith('payroll.') ? `${name} ${year}` : month;
 }
 
 /** Vacation days are thousandths (BR-PRL-011): 15000 → "15". */

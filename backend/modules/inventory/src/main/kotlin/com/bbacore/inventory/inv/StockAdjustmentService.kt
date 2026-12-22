@@ -2,9 +2,12 @@ package com.bbacore.inventory.inv
 
 import com.bbacore.approval.api.ApprovalRound
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.OpenRound
+import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -803,6 +806,11 @@ internal class StockAdjustmentService(
         private val entries =
             if (JOURNAL_READ in session.permissions) postings.states(rows.mapNotNull { it.entryId }.distinct()) else emptyMap()
         val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.map { it.roundId })
+
+        /** BR-APR-008 (UX-19): the open rounds with the session's bar (BR-APR-002), for the marks of the rows. */
+        val open: Map<UUID, OpenRound> =
+            approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
+        val mayApprove: Boolean = InvPermissions.STOCK_ADJUSTMENT_APPROVE in session.permissions
         val people: Map<UUID, String> =
             actors.namesOf((rows.map { it.createdBy } + rounds.values.mapNotNull { it.closedBy }).toSet())
 
@@ -844,6 +852,7 @@ internal class StockAdjustmentService(
             appliedOn = row.appliedOn,
             rejectionReason = row.rejectionReason,
             entry = refs.entry(row.entryId),
+            barred = refs.open.barredFor(row.roundId) { refs.mayApprove },
             version = row.version,
             createdAt = row.createdAt,
             updatedAt = row.updatedAt,
@@ -885,6 +894,7 @@ internal class StockAdjustmentService(
             rejectionReason = row.rejectionReason,
             entry = summary.entry,
             canSeeValues = values,
+            barred = summary.barred,
             round =
                 AdjustmentRound(
                     number = history.number,

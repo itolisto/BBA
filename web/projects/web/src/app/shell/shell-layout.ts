@@ -11,6 +11,7 @@ import { ThemeToggleComponent } from '@bba/ui/theme-toggle';
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, firstValueFrom, map } from 'rxjs';
 import { MENU } from './menu';
+import { PendingCount } from './pending-count';
 import { buildRail } from './rail';
 
 /**
@@ -39,12 +40,16 @@ export class ShellLayout {
   private readonly store = inject(SessionStore);
   private readonly session = inject(SessionService);
   private readonly injector = inject(Injector);
+  private readonly pendingCount = inject(PendingCount);
+  /** When the count of "Por atender" was last read, so coming back to the tab reads it again at most once in three minutes. */
+  private countedAt = 0;
 
   protected readonly me = this.store.me;
   protected readonly menu = computed(() => {
     const permissions = this.store.permissions();
     // "Próximamente" entries show once the user holds any permission; a user with none sees only "Por atender" and "Mi cuenta".
-    return buildRail(MENU, (permission) => permissions.has(permission), permissions.size > 0);
+    // The count of "Por atender" shows as a badge on its entry and on its group's header (UX-4).
+    return buildRail(MENU, (permission) => permissions.has(permission), permissions.size > 0, { pending: this.pendingCount.count() ?? 0 });
   });
   protected readonly narrow = toSignal(
     inject(BreakpointObserver)
@@ -64,6 +69,18 @@ export class ShellLayout {
   protected readonly atSplash = signal(this.isSplash(this.router.url));
 
   constructor() {
+    void this.refreshCount();
+    // The count is read when the shell starts, whenever "Por atender" opens (the person has just seen the lines, and may have
+    // acted on them) and when the tab comes back to the front after three minutes away; never on every navigation (UX-4).
+    const visible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - this.countedAt > 180_000) void this.refreshCount();
+    };
+    document.addEventListener('visibilitychange', visible);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', visible);
+      // Signing out leaves the shell: the next person to sign in on this page starts with no count.
+      this.pendingCount.clear();
+    });
     // Below md the menu is an overlay: it closes once the user has chosen.
     this.router.events
       .pipe(
@@ -72,8 +89,14 @@ export class ShellLayout {
       )
       .subscribe((event) => {
         this.atSplash.set(this.isSplash(event.urlAfterRedirects));
+        if (event.urlAfterRedirects.split(/[?#]/)[0] === '/por-atender') void this.refreshCount();
         if (this.narrow()) void this.drawer().close();
       });
+  }
+
+  private async refreshCount(): Promise<void> {
+    this.countedAt = Date.now();
+    await this.pendingCount.refresh();
   }
 
   private isSplash(url: string): boolean {

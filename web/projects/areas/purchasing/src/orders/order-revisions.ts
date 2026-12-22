@@ -3,20 +3,21 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { OrderRevisionView, PurchaseOrderResponse } from '@bba/api';
 import { PurApi } from '@bba/api/pur';
-import { SessionStore } from '@bba/core';
+import { OriginNav, SessionStore } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
+  dialogSize,
+  formatInstant,
+  formatMoney,
+  formatQuantity,
+  ReasonComponent,
   StatusTagComponent,
   StepperComponent,
   type StepperStep,
   TableComponent,
-  ToastService,
-  dialogSize,
-  formatInstant,
-  formatMoney,
-  formatQuantity
+  ToastService
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
@@ -49,7 +50,8 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
     StatusTagComponent,
     StepperComponent,
     TableComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -85,9 +87,13 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
             <p class="note">
               {{ 'purchasing.revision.summary' | translate: summary(revision) }}
               @if (canInvoices) {
-                <a class="mono link" data-testid="revision-invoice" [routerLink]="['/compras/facturas', revision.invoice.id]">{{
-                  revision.invoice.number
-                }}</a>
+                <a
+                  class="mono link"
+                  data-testid="revision-invoice"
+                  [routerLink]="['/compras/facturas', revision.invoice.id]"
+                  [state]="origin.from()"
+                  >{{ revision.invoice.number }}</a
+                >
               } @else {
                 <span class="mono">{{ revision.invoice.number }}</span>
               }
@@ -175,7 +181,7 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
                   }
                 </div>
                 @if (barredNote(a); as key) {
-                  <p class="text-secondary note" data-testid="revision-barred">{{ key | translate }}</p>
+                  <bba-reason data-testid="revision-barred" [text]="key" />
                 }
               }
             }
@@ -222,10 +228,6 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
     .changed th {
       font-weight: var(--font-weight-semibold);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class OrderRevisions {
@@ -234,6 +236,7 @@ export class OrderRevisions {
   readonly changed = output<PurchaseOrderResponse | null>();
 
   private readonly api = inject(PurApi);
+  protected readonly origin = inject(OriginNav);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);

@@ -1,0 +1,8 @@
+[
+ {"user":"admin","href":"/contabilidad/periodos","area":"ledger","entry":"periods","opener":"Cerrar\\s*$","name":"cerrar-periodo"},
+ {"user":"admin","href":"/tesoreria/rubros-de-flujo","area":"treasury","entry":"cash-flow-rubros","opener":"Nuevo rubro","name":"nuevo-rubro"},
+ {"user":"admin","href":"/tesoreria/rubros-de-flujo","area":"treasury","entry":"cash-flow-rubros","opener":"Editar","name":"editar-rubro"},
+ {"user":"admin","href":"/tesoreria/rubros-de-flujo","area":"treasury","entry":"cash-flow-rubros","tab":"Mapa de cuentas","pagetag2":"tab-mapa-de-cuentas","opener":"Cambiar|Asignar","name":"mapa-cambiar-rubro"},
+ {"user":"admin","href":"/ventas/caja/sesiones","area":"sales","entry":"cash-sessions","pagetag":"admin-with-closed-shortage","opener":"Límite de diferencias","name":"cambiar-limite-de-diferencias"},
+ {"user":"admin","href":"/reportes/control-presupuestario","area":"reporting","entry":"budget-control","pagetag":"admin-managers","opener":"Cambiar","name":"cambiar-gerentes-de-linea"}
+]

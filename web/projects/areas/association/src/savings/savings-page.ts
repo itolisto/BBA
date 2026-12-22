@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { MonthSavingRow, MonthTotals, SavingResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -204,6 +204,7 @@ const SIZE = 50;
           </p>
           <bba-table
             data-testid="savings"
+            [stickyFirstColumn]="true"
             [label]="'association.savings.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -232,9 +233,13 @@ const SIZE = 50;
                 <tr [attr.data-number]="row.saving.number" [attr.data-flagged]="row.saving.flagged">
                   <td class="mono cell-nowrap">{{ row.saving.number }}</td>
                   <th scope="row">
-                    <a class="name" data-testid="saving-member" [routerLink]="['/asociacion/socios', row.member.id]">{{
-                      row.member.name
-                    }}</a>
+                    <a
+                      class="link"
+                      data-testid="saving-member"
+                      [routerLink]="['/asociacion/socios', row.member.id]"
+                      [state]="origin.from()"
+                      >{{ row.member.name }}</a
+                    >
                     <span class="text-secondary mono code">{{ row.member.number }}</span>
                   </th>
                   <td class="hide-sm">{{ 'association.savings.kind.' + row.saving.kind | translate }}</td>
@@ -318,10 +323,6 @@ const SIZE = 50;
     .count {
       margin: 0;
     }
-    .name {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .code {
       margin-left: var(--space-2);
     }
@@ -355,6 +356,7 @@ export class SavingsPage implements OnInit {
   private readonly files = inject(FileDownload);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly today = todayInGuatemala();
   protected readonly currentMonth = this.today.slice(0, 7);

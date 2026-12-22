@@ -268,7 +268,11 @@ const PAGE = 200;
             />
           }
         } @else {
-          <bba-table data-testid="budget-reservations" [label]="'reporting.reservations.tableLabel' | translate: { year: year() }">
+          <bba-table
+            [stickyFirstColumn]="true"
+            data-testid="budget-reservations"
+            [label]="'reporting.reservations.tableLabel' | translate: { year: year() }"
+          >
             <thead>
               <tr>
                 <th scope="col">{{ 'reporting.reservations.reference' | translate }}</th>
@@ -289,7 +293,10 @@ const PAGE = 200;
                 <tr data-testid="budget-reservation" [attr.data-reference]="item.reference" [attr.data-status]="item.status">
                   <th scope="row" class="cell-nowrap">{{ item.reference }}</th>
                   <td class="cell-nowrap">{{ monthName(item.month) }}</td>
-                  <td class="cell-col" data-testid="reservation-cell">{{ cell(item) }}</td>
+                  <td class="cell-col" data-testid="reservation-cell">
+                    <span class="cell-account">{{ item.cell.account.code }} {{ item.cell.account.name }}</span>
+                    <span class="cell-dimensions text-caption text-secondary">{{ cellDimensions(item) }}</span>
+                  </td>
                   <td class="hide-xs cell-nowrap" data-testid="reservation-document">
                     @if (item.document; as document) {
                       {{ 'reporting.reservations.documentName.' + document.type | translate }} {{ document.number ?? '—' }}
@@ -415,6 +422,10 @@ const PAGE = 200;
     .cell-col {
       min-width: 14rem;
       overflow-wrap: break-word;
+    }
+    .cell-account,
+    .cell-dimensions {
+      display: block;
     }
     .actions {
       text-align: right;
@@ -570,13 +581,10 @@ export class BudgetReservationsPage implements OnInit {
     return this.translate.instant(`reporting.month.${month}`) as string;
   }
 
-  protected cell(item: BudgetReservationResponse): string {
-    return cellText(
-      item.cell.account,
-      item.cell.costCenter,
-      item.cell.businessLine,
-      this.translate.instant('reporting.reservations.unassigned') as string
-    );
+  /** "centro de costo · línea de negocio" under the account (REP-02), the unassigned ones said in words. */
+  protected cellDimensions(item: BudgetReservationResponse): string {
+    const none = this.translate.instant('reporting.reservations.unassigned') as string;
+    return `${item.cell.costCenter?.code ?? none} · ${item.cell.businessLine?.code ?? none}`;
   }
 
   /** The state of the cell once the typed amount is added when there is one (UC-REP-040), else the cell's now. */

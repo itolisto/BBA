@@ -77,7 +77,7 @@ test.describe('UC-INV-023 to UC-INV-028 Price setting', () => {
 
     const priced = page.getByTestId('price-list').locator(`tr[data-code="${base}A"]`);
     await expect(priced.getByTestId('list-price')).toHaveText(money(1120));
-    await expect(priced.getByTestId('price-source')).toContainText('Escala');
+    await expect(priced.getByTestId('price-source')).toContainText('Escala por volumen');
     await expect(priced.getByTestId('store-price')).toHaveText(money(storePrice(1120, rate)));
     const unpriced = page.getByTestId('price-list').locator(`tr[data-code="${base}B"]`);
     await expect(unpriced.getByTestId('list-price')).toHaveText('Sin precio');
@@ -105,7 +105,7 @@ test.describe('UC-INV-023 to UC-INV-028 Price setting', () => {
     try {
       await page.goto(`/inventario/precios?sucursal=${branch}&q=${code}`);
       const row = page.getByTestId('price-list').locator(`tr[data-code="${code}"]`);
-      await expect(row.getByTestId('price-source')).toContainText('Escala');
+      await expect(row.getByTestId('price-source')).toContainText('Escala por volumen');
       await row.getByTestId('set-branch-price').click();
 
       const dialog = page.locator('mat-dialog-container');
@@ -115,7 +115,7 @@ test.describe('UC-INV-023 to UC-INV-028 Price setting', () => {
 
       await expect(page.getByText('Precio actualizado.')).toBeVisible();
       await expect(row.getByTestId('list-price')).toHaveText('11.50');
-      await expect(row.getByTestId('price-source')).toContainText('Sucursal');
+      await expect(row.getByTestId('price-source')).toContainText('Precio de la sucursal');
     } finally {
       // The branch returns to the list (the product's base price).
       await putBranchPrice(page, product.id, branch, code, null);

@@ -1,4 +1,9 @@
-<bba-report-header [title]="'reporting.vatWithheld.title' | translate" [range]="periodText()" [csv]="loader.data ? csv() : null" />
+<bba-report-header
+  [title]="'reporting.vatWithheld.title' | translate"
+  [subtitle]="'reporting.vatWithheld.subtitle' | translate"
+  [range]="periodText()"
+  [csv]="loader.data ? csv() : null"
+/>
 
 <div class="filters no-print" role="search">
   <bba-select class="year" data-testid="year" [label]="'reporting.common.year' | translate" [control]="year" [options]="years()" />
@@ -43,7 +48,11 @@
           [body]="'reporting.vatWithheld.emptyBody' | translate"
         />
       } @else {
-        <bba-table data-testid="vat-withheld" [label]="('reporting.vatWithheld.title' | translate) + ', ' + periodText()">
+        <bba-table
+          [stickyFirstColumn]="true"
+          data-testid="vat-withheld"
+          [label]="('reporting.vatWithheld.title' | translate) + ', ' + periodText()"
+        >
           <thead>
             <tr>
               <th scope="col">{{ 'reporting.vatWithheld.date' | translate }}</th>
@@ -52,7 +61,10 @@
               <th scope="col" class="party">{{ 'reporting.vatWithheld.party' | translate }}</th>
               <th scope="col">{{ 'reporting.vatWithheld.nit' | translate }}</th>
               <th scope="col">{{ 'reporting.vatWithheld.sale' | translate }}</th>
-              <th scope="col">{{ 'reporting.vatWithheld.certificate' | translate }}</th>
+              <th scope="col">
+                {{ 'reporting.vatWithheld.certificate' | translate }}
+                <bba-info-tip text="reporting.vatWithheld.tips.certificate" [topic]="'reporting.vatWithheld.certificate' | translate" />
+              </th>
               <th scope="col">{{ 'reporting.vatWithheld.certificateDate' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.vatWithheld.amount' | translate }}</th>
             </tr>

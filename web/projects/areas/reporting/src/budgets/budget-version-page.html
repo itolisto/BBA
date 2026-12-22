@@ -3,11 +3,7 @@
     <bba-spinner [label]="'reporting.budgetPage.loading' | translate" />
   }
   @case ('error') {
-    <bba-report-header [title]="'reporting.budgets.title' | translate" [withCsv]="false">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'reporting.budgetPage.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-report-header>
+    <bba-report-header [title]="'reporting.budgets.title' | translate" [withCsv]="false" [back]="backOrigin" />
     <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
   }
   @default {
@@ -19,10 +15,10 @@
         "
         [range]="'reporting.budgetStatus.' + v.status | translate"
         [csv]="csv()"
+        [back]="backOrigin"
       >
         <bba-status-tag meta data-testid="budget-status" [tone]="tone()" [label]="'reporting.budgetStatus.' + v.status | translate" />
         <div actions class="header-actions">
-          <bba-button variant="text" icon="arrow_back" [label]="'reporting.budgetPage.back' | translate" (clicked)="back()" />
           @if (canStatement) {
             <bba-button
               variant="outlined"
@@ -88,6 +84,14 @@
         <!-- UC-REP-011 step 4 (BR-APR-002): the submitter cannot decide; said in words, never only in a tooltip. -->
         <p class="text-secondary note no-print" data-testid="decision-barred">{{ 'reporting.budgetPage.barred' | translate }}</p>
       }
+      @if (editable()) {
+        <!-- UX-1: a disabled action says why (BR-REP-013: a version is sent saved, with lines). -->
+        <bba-reason
+          class="no-print"
+          data-testid="submit-reason"
+          [text]="dirty() ? 'reporting.budgetPage.needSave' : v.lines.length === 0 ? 'reporting.budgetPage.needLines' : null"
+        />
+      }
       @if (editable() && dirty()) {
         <p class="text-secondary note no-print" data-testid="unsaved">{{ 'reporting.budgetPage.unsaved' | translate }}</p>
       }
@@ -121,6 +125,21 @@
         }
       </div>
 
+      @if (comparing() && baseline(); as base) {
+        <div class="compare no-print" data-testid="version-compare">
+          <bba-switch
+            data-testid="only-changes"
+            [label]="'reporting.budgetPage.onlyChanges' | translate"
+            [hint]="'reporting.budgetPage.comparedWith' | translate: { number: base.number }"
+            [control]="onlyChanges"
+          />
+        </div>
+      }
+      @if (locked().size > 0) {
+        <p class="text-caption text-secondary lock-legend" data-testid="lock-legend">
+          <mat-icon class="lock" aria-hidden="true">lock</mat-icon>{{ 'reporting.budgetPage.lockLegend' | translate }}
+        </p>
+      }
       @if (rows().length === 0) {
         <p class="text-secondary note" data-testid="no-lines">
           {{ (editable() ? 'reporting.budgetPage.noLinesEdit' : 'reporting.budgetPage.noLines') | translate }}
@@ -139,6 +158,11 @@
                 <th scope="col" class="col-dim">{{ 'reporting.budgetPage.costCenter' | translate }}</th>
                 <th scope="col" class="col-dim">{{ 'reporting.budgetPage.businessLine' | translate }}</th>
                 <th scope="col" class="num">{{ 'reporting.budgetPage.annual' | translate }}</th>
+                @if (comparing()) {
+                  <th scope="col" class="num" data-testid="diff-head">
+                    {{ 'reporting.budgetPage.difference' | translate: { number: baseline()!.number } }}
+                  </th>
+                }
                 @for (month of months; track month) {
                   <th scope="col" class="num" [attr.data-closed]="locked().has(month)">
                     {{ 'reporting.monthShort.' + month | translate }}
@@ -156,11 +180,11 @@
             @for (group of sections(); track group.section) {
               <tbody>
                 <tr class="section">
-                  <th scope="rowgroup" [attr.colspan]="16 + (showOriginal() ? 1 : 0)">
+                  <th scope="rowgroup" [attr.colspan]="16 + (showOriginal() ? 1 : 0) + (comparing() ? 1 : 0)">
                     {{ 'reporting.budgetSection.' + group.section | translate }}
                   </th>
                 </tr>
-                @for (row of group.lines; track row.key) {
+                @for (row of visible(group.lines); track row.key) {
                   <tr
                     data-testid="budget-line"
                     [attr.data-account]="row.code"
@@ -168,6 +192,7 @@
                     [attr.data-business-line]="row.businessLine?.code ?? ''"
                     [attr.data-marked]="problems().has(row.key)"
                     [class.marked]="problems().has(row.key)"
+                    [class.changed]="comparing() && lineChanged(row)"
                   >
                     <th scope="row" class="account">
                       <span class="mono">{{ row.code }}</span> {{ row.name }}
@@ -240,8 +265,18 @@
                       }
                     } @else {
                       <td class="num amount" data-testid="line-annual">{{ value(row.annual) }}</td>
+                      @if (comparing()) {
+                        <td class="num amount" data-testid="line-difference">{{ annualDifference(row) }}</td>
+                      }
                       @for (month of months; track month) {
-                        <td class="num amount" [attr.data-month]="month">{{ value(row.months[month - 1]) }}</td>
+                        <td class="num amount" [attr.data-month]="month" [class.changed-cell]="comparing() && monthChanged(row, month)">
+                          {{ value(row.months[month - 1]) }}
+                          @if (comparing() && monthChanged(row, month)) {
+                            <span class="before text-caption text-secondary">{{
+                              'reporting.budgetPage.was' | translate: { amount: monthBefore(row, month) }
+                            }}</span>
+                          }
+                        </td>
                       }
                     }
                     @if (showOriginal()) {
@@ -252,6 +287,9 @@
                 <tr class="total" data-testid="section-total" [attr.data-section]="group.section">
                   <th scope="row" colspan="3">{{ 'reporting.budgetPage.sectionTotal' | translate }}</th>
                   <td class="num amount">{{ money(group.totals.annual) }}</td>
+                  @if (comparing()) {
+                    <td></td>
+                  }
                   @for (month of months; track month) {
                     <td class="num amount">{{ money(group.totals.months[month - 1]) }}</td>
                   }

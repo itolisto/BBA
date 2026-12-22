@@ -92,10 +92,12 @@ internal class BillingHolds(
     override fun count(userId: UUID): BillsToReviewCount =
         jdbc
             .sql(
-                "SELECT count(*) FILTER (WHERE generated_by <> :me AND NOT (CAST(:me AS uuid) = ANY (changed_by))), count(*) " +
+                "SELECT count(*) FILTER (WHERE generated_by <> :me AND NOT (CAST(:me AS uuid) = ANY (changed_by))), count(*), " +
+                    "(min(created_at) FILTER (WHERE generated_by <> :me AND NOT (CAST(:me AS uuid) = ANY (changed_by))) " +
+                    "AT TIME ZONE 'America/Guatemala')::date " +
                     "FROM billing_bill WHERE tenant_id = :tenant AND status = 'BORRADOR'",
             ).param("tenant", TenantContext.require())
             .param("me", userId)
-            .query { rs, _ -> BillsToReviewCount(rs.getLong(1), rs.getLong(2)) }
+            .query { rs, _ -> BillsToReviewCount(rs.getLong(1), rs.getLong(2)).since(rs.getObject(3, LocalDate::class.java)) }
             .single()
 }

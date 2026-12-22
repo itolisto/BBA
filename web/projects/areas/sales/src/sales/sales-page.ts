@@ -6,7 +6,7 @@ import type { SaleResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { DimApi } from '@bba/api/dim';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -89,7 +89,7 @@ const SIZE = 50;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'sales.list.title' | translate" [subtitle]="'sales.list.subtitle' | translate">
+    <bba-page-header [title]="'sales.list.title' | translate" [subtitle]="'sales.list.subtitle' | translate" [back]="back">
       <div actions>
         @if (canCreate) {
           <bba-button variant="filled" icon="add" data-testid="new-sale" [label]="'sales.list.new' | translate" (clicked)="create()" />
@@ -193,7 +193,7 @@ const SIZE = 50;
             data-testid="sales"
             [label]="'sales.list.title' | translate"
             [sort]="sort()"
-            [paged]="true"
+            [paged]="page() > 1 || $any(load()).hasNext"
             [page]="page()"
             [hasNext]="$any(load()).hasNext"
             (sortChange)="sortBy($event)"
@@ -204,7 +204,7 @@ const SIZE = 50;
                 <th bba-sort-header="number" [label]="'sales.sale.number' | translate"></th>
                 <th class="hide-xs" bba-sort-header="saleDate" [label]="'sales.sale.date' | translate"></th>
                 <th scope="col">{{ 'sales.sale.customer' | translate }}</th>
-                <th scope="col" class="wide-col">{{ 'sales.sale.dte' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'sales.sale.dte' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'sales.sale.condition' | translate }}</th>
                 <th class="num" bba-sort-header="total" [label]="'sales.sale.total' | translate"></th>
                 <th scope="col" class="num hide-xs">{{ 'sales.sale.balance' | translate }}</th>
@@ -216,7 +216,9 @@ const SIZE = 50;
               @for (sale of $any(load()).items; track sale.id) {
                 <tr [attr.data-id]="sale.id" [attr.data-number]="sale.number">
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="sale-link" [routerLink]="['/ventas', sale.id]">{{ sale.number }}</a>
+                    <a class="mono link" data-testid="sale-link" [routerLink]="['/ventas', sale.id]" [state]="origin.from()">{{
+                      sale.number
+                    }}</a>
                     <span class="caption text-secondary date-inline">{{ date(sale.saleDate) }}</span>
                   </th>
                   <td class="cell-nowrap hide-xs">{{ date(sale.saleDate) }}</td>
@@ -225,11 +227,8 @@ const SIZE = 50;
                     <span class="caption text-secondary mono">{{
                       (sale.receiver.idKind === 'CUI' ? 'sales.sale.cui' : 'sales.sale.nit') | translate: { nit: sale.receiver.nit }
                     }}</span>
-                    @if (dte(sale); as number) {
-                      <span class="caption text-secondary mono dte-inline">{{ number }}</span>
-                    }
                   </td>
-                  <td class="mono cell-nowrap wide-col" data-testid="sale-dte">{{ dte(sale) ?? '—' }}</td>
+                  <td class="mono cell-nowrap hide-sm" data-testid="sale-dte">{{ dte(sale) ?? '—' }}</td>
                   <td class="hide-sm">{{ label('condition.' + sale.condition, sale.condition) }}</td>
                   <td class="num cell-nowrap" data-testid="sale-total">{{ money(sale.total) }}</td>
                   <td class="num cell-nowrap hide-xs" data-testid="sale-balance">{{ money(sale.balance) }}</td>
@@ -291,25 +290,16 @@ const SIZE = 50;
     .caption {
       font-size: var(--font-size-caption);
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .hide-sm {
       @include bp.down(sm) {
         display: none;
       }
     }
-    /* Below xl the DTE goes under the receiver, and the due date is on the sale's page. */
+    /* Below xl the due date is on the sale's page. */
     .wide-col {
       display: none;
       @include bp.up(xl) {
         display: table-cell;
-      }
-    }
-    .dte-inline {
-      @include bp.up(xl) {
-        display: none;
       }
     }
     .date-inline {
@@ -342,6 +332,9 @@ export class SalesPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** SALES-05: opened from the aging with a customer filter, "Volver a Saldos por cobrar"; from the menu there is no origin and no link. */
+  protected readonly back = this.originBack();
 
   protected readonly canCreate = this.session.can('sale.create');
   /** UC-SAL-003 A14: the invoice of fixed assets lists the authorised assets (`fixed_asset.read`). */
@@ -506,12 +499,18 @@ export class SalesPage implements OnInit {
     });
   }
 
+  /** The page that opened this list, when one did: only a list opened from another page (the aging) names a way back. */
+  private originBack() {
+    const back = this.origin.back({ url: '/ventas', label: this.translate.instant('sales.list.title') as string });
+    return back.fromOrigin ? back : null;
+  }
+
   protected create(): void {
-    void this.router.navigate(['/ventas/nueva']);
+    void this.router.navigate(['/ventas/nueva'], { state: this.origin.from() });
   }
 
   protected createAssetSale(): void {
-    void this.router.navigate(['/ventas/activos-fijos']);
+    void this.router.navigate(['/ventas/activos-fijos'], { state: this.origin.from() });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

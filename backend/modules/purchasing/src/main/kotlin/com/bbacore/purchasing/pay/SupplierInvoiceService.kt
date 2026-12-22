@@ -1,10 +1,12 @@
 package com.bbacore.purchasing.pay
 
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.Barred
 import com.bbacore.approval.api.RoundRole
 import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.approval.api.segregationOfDuties
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
@@ -283,6 +285,7 @@ internal class SupplierInvoiceService(
     fun list(
         request: ListRequest,
         filter: InvoiceFilter,
+        session: CurrentSession,
     ): ListResponse<SupplierInvoiceResponse> {
         val conditions = mutableListOf("tenant_id = :tenant")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -336,18 +339,18 @@ internal class SupplierInvoiceService(
                 .query { rs, _ -> row(rs) }
                 .list()
         return ListResponse(
-            responses(rows.take(request.size), filter.isrDate),
+            responses(rows.take(request.size), session, filter.isrDate),
             PageInfo(size = request.size, hasNext = rows.size > request.size),
         )
     }
 
-    /** UC-PAY-002. The invoice's payments only for [permissions] holding `payment.read`. */
+    /** UC-PAY-002. The invoice's payments only for a [session] holding `payment.read`. */
     @Transactional(readOnly = true)
     fun get(
         id: UUID,
-        permissions: Set<String>,
+        session: CurrentSession,
         isrDate: LocalDate? = null,
-    ): SupplierInvoiceResponse = detail(find(id, lock = false) ?: throw notFound(), permissions, isrDate)
+    ): SupplierInvoiceResponse = detail(find(id, lock = false) ?: throw notFound(), session, isrDate)
 
     // ---- UC-PAY-003 ---------------------------------------------------------------------------------------------------------------
 
@@ -1591,7 +1594,7 @@ internal class SupplierInvoiceService(
                     ),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     // ---- UC-PAY-012, UC-PAY-013, UC-PAY-015 (slice 12c) ----------------------------------------------------------------------------
@@ -1642,7 +1645,7 @@ internal class SupplierInvoiceService(
                     ),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     /** What posting a waiting invoice gave: its entry's number, its stock date and its order's new status. */
@@ -1836,7 +1839,7 @@ internal class SupplierInvoiceService(
                         ),
                 ),
             )
-            return get(id, session.permissions)
+            return get(id, session)
         }
         acceptSupplier(supplier, row.vatCredit, row.dteType) // E6
         val result = postWaiting(row, order, supplier, stored, compared, session, approve = false) // E6
@@ -1860,7 +1863,7 @@ internal class SupplierInvoiceService(
                     ),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     /** UC-PAY-013: rejects a waiting invoice's differences with [reason]; it waits for its order's revision (BR-PAY-022, the revision of stage 4). */
@@ -1889,7 +1892,7 @@ internal class SupplierInvoiceService(
                 after = mapOf("number" to row.number, "status" to InvoiceStatus.DIFERENCIA_RECHAZADA.name, "reason" to reason),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     /**
@@ -1926,7 +1929,7 @@ internal class SupplierInvoiceService(
                 after = mapOf("number" to row.number, "status" to InvoiceStatus.DESCARTADA.name, "reason" to reason),
             ),
         )
-        return get(id, session.permissions)
+        return get(id, session)
     }
 
     /** The invoice [id] locked, in one of [statuses] (E3) at [expectedVersion] (E9); 404 when it is not the tenant's (E2). */
@@ -2577,7 +2580,7 @@ internal class SupplierInvoiceService(
     /** One invoice with its lines (UC-PAY-002; also the answer of every write). */
     private fun detail(
         row: Row,
-        permissions: Set<String>,
+        session: CurrentSession,
         isrDate: LocalDate? = null,
     ): SupplierInvoiceResponse {
         val stored = lines(row.id)
@@ -2599,7 +2602,7 @@ internal class SupplierInvoiceService(
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
         val named = accounts.find(accountIds.filterNotNull().distinct())
         val cells = cellsOf(row, stored, entryLines)
-        return responses(listOf(row), isrDate).single().copy(
+        return responses(listOf(row), session, isrDate).single().copy(
             lines =
                 stored.mapIndexed { index, line ->
                     InvoiceLineView(
@@ -2631,7 +2634,7 @@ internal class SupplierInvoiceService(
                         amountForeign = line.amountForeign,
                     )
                 },
-            payments = if (PayPermissions.PAYMENT_READ in permissions) invoicePayments(jdbc, row.id) else null,
+            payments = if (PayPermissions.PAYMENT_READ in session.permissions) invoicePayments(jdbc, row.id) else null,
             differences = differences,
             differencesChanged =
                 differences
@@ -2721,9 +2724,18 @@ internal class SupplierInvoiceService(
     /** The answers of [rows], with what they name read in one call per kind of reference. */
     private fun responses(
         rows: List<Row>,
+        session: CurrentSession,
         isrDate: LocalDate? = null,
     ): List<SupplierInvoiceResponse> {
         if (rows.isEmpty()) return emptyList()
+        // BR-APR-008 (UX-19): an invoice waiting for the authorisation the session may give, from which segregation bars it: the
+        // recorder first (BR-PAY-022, E4), then the engine's bar on the open round (BR-APR-002). An order under revision is not a bar.
+        val open =
+            approvals.openAmong(
+                rows.filter { it.status == InvoiceStatus.PENDIENTE_AUTORIZACION }.mapNotNull { it.roundId },
+                session.userId,
+            )
+        val mayApprove = PurPermissions.SUPPLIER_INVOICE_APPROVE in session.permissions
         // BR-PAY-026: the ISR each invoice with a mode would suggest at [isrDate] (default today in Guatemala), and what its posted
         // and pending payments withhold (an annulled withholding no longer counts).
         val suggestOn = isrDate ?: BusinessDate.today(clock)
@@ -2853,6 +2865,14 @@ internal class SupplierInvoiceService(
                 createdBy = row.createdBy,
                 updatedAt = row.updatedAt,
                 updatedBy = row.updatedBy,
+                barred =
+                    if (row.status != InvoiceStatus.PENDIENTE_AUTORIZACION || !mayApprove) {
+                        null
+                    } else if (row.createdBy == session.userId) {
+                        Barred(RoundRole.SUBMITTER)
+                    } else {
+                        open.barredFor(row.roundId) { true }
+                    },
             )
         }
     }

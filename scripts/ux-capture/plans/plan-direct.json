@@ -1,0 +1,446 @@
+[
+ {
+  "id": "direct-activos-fijos-movimientos-historial",
+  "href": "/activos-fijos/movimientos/historial",
+  "user": "admin",
+  "area": "assets",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-activos-fijos-carga-inicial",
+  "href": "/activos-fijos/carga-inicial",
+  "user": "admin",
+  "area": "assets",
+  "direct": true,
+  "permissions": [
+   "fixed_asset.import"
+  ]
+ },
+ {
+  "id": "direct-usuarios-perfiles",
+  "href": "/usuarios/perfiles",
+  "user": "admin",
+  "area": "auth",
+  "direct": true,
+  "permissions": [
+   "profile.read"
+  ]
+ },
+ {
+  "id": "direct-usuarios-segregacion",
+  "href": "/usuarios/segregacion",
+  "user": "admin",
+  "area": "auth",
+  "direct": true,
+  "permissions": [
+   "approval_plan.read"
+  ]
+ },
+ {
+  "id": "direct-integraciones-dte-recibidos-importar",
+  "href": "/integraciones/dte-recibidos/importar",
+  "user": "admin",
+  "area": "integrations",
+  "direct": true,
+  "permissions": [
+   "dte_import.create"
+  ]
+ },
+ {
+  "id": "direct-inventario-articulos-importar",
+  "href": "/inventario/articulos/importar",
+  "user": "admin",
+  "area": "inventory",
+  "direct": true,
+  "permissions": [
+   "product.import"
+  ]
+ },
+ {
+  "id": "direct-inventario-carga-inicial-nueva",
+  "href": "/inventario/carga-inicial/nueva",
+  "user": "admin",
+  "area": "inventory",
+  "direct": true,
+  "permissions": [
+   "stock_opening.create"
+  ]
+ },
+ {
+  "id": "direct-inventario-ajustes-nuevo",
+  "href": "/inventario/ajustes/nuevo",
+  "user": "admin",
+  "area": "inventory",
+  "direct": true,
+  "permissions": [
+   "stock_adjustment.create"
+  ]
+ },
+ {
+  "id": "direct-contabilidad-cuentas-del-sistema",
+  "href": "/contabilidad/cuentas-del-sistema",
+  "user": "admin",
+  "area": "ledger",
+  "direct": true,
+  "permissions": [
+   "account.read"
+  ]
+ },
+ {
+  "id": "direct-organizacion-sucursales",
+  "href": "/organizacion/sucursales",
+  "user": "admin",
+  "area": "org",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-organizacion-centros-de-costo",
+  "href": "/organizacion/centros-de-costo",
+  "user": "admin",
+  "area": "org",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-organizacion-lineas-de-negocio",
+  "href": "/organizacion/lineas-de-negocio",
+  "user": "admin",
+  "area": "org",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-organizacion-proyectos",
+  "href": "/organizacion/proyectos",
+  "user": "admin",
+  "area": "org",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-socios-proveedores-aprobaciones-por-revisar",
+  "href": "/socios/proveedores/aprobaciones/por-revisar",
+  "user": "admin",
+  "area": "partners",
+  "direct": true,
+  "permissions": [
+   "supplier.read"
+  ]
+ },
+ {
+  "id": "direct-socios-proveedores-aprobaciones-por-aprobar",
+  "href": "/socios/proveedores/aprobaciones/por-aprobar",
+  "user": "admin",
+  "area": "partners",
+  "direct": true,
+  "permissions": [
+   "supplier.read"
+  ]
+ },
+ {
+  "id": "direct-socios-clientes-aprobaciones-por-revisar",
+  "href": "/socios/clientes/aprobaciones/por-revisar",
+  "user": "admin",
+  "area": "partners",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-socios-clientes-aprobaciones-por-aprobar",
+  "href": "/socios/clientes/aprobaciones/por-aprobar",
+  "user": "admin",
+  "area": "partners",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-socios-clientes-aprobaciones-lotes",
+  "href": "/socios/clientes/aprobaciones/lotes",
+  "user": "admin",
+  "area": "partners",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-socios-clientes-lotes-nuevo",
+  "href": "/socios/clientes/lotes/nuevo",
+  "user": "admin",
+  "area": "partners",
+  "direct": true,
+  "permissions": [
+   "customer.create"
+  ]
+ },
+ {
+  "id": "direct-socios-clientes-depuracion",
+  "href": "/socios/clientes/depuracion",
+  "user": "admin",
+  "area": "partners",
+  "direct": true,
+  "permissions": [
+   "customer.block"
+  ]
+ },
+ {
+  "id": "direct-nomina-casos",
+  "href": "/nomina/casos",
+  "user": "admin",
+  "area": "payroll",
+  "direct": true,
+  "permissions": [
+   "payroll.read",
+   "payroll.review",
+   "payroll.approve"
+  ]
+ },
+ {
+  "id": "direct-compras-ordenes-nueva",
+  "href": "/compras/ordenes/nueva",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-compras-facturas-nueva",
+  "href": "/compras/facturas/nueva",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-compras-estado-de-cuenta",
+  "href": "/compras/estado-de-cuenta",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-compras-pagos-nuevo",
+  "href": "/compras/pagos/nuevo",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "payment.prepare"
+  ]
+ },
+ {
+  "id": "direct-compras-pagos-registrar-y-pagar",
+  "href": "/compras/pagos/registrar-y-pagar",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "supplier_invoice.post",
+   "payment.prepare"
+  ]
+ },
+ {
+  "id": "direct-compras-pagos-sat-nuevo",
+  "href": "/compras/pagos-sat/nuevo",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "payment.prepare"
+  ]
+ },
+ {
+  "id": "direct-compras-importaciones-nuevo",
+  "href": "/compras/importaciones/nuevo",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "import_file.create"
+  ]
+ },
+ {
+  "id": "direct-compras-importaciones-documento",
+  "href": "/compras/importaciones/documento",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "supplier_invoice.post"
+  ]
+ },
+ {
+  "id": "direct-compras-pagos-empleados-nuevo",
+  "href": "/compras/pagos-empleados/nuevo",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "payment.prepare"
+  ]
+ },
+ {
+  "id": "direct-compras-pagos-empleados-anticipo-sueldo",
+  "href": "/compras/pagos-empleados/anticipo-sueldo",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "payment.prepare"
+  ]
+ },
+ {
+  "id": "direct-compras-pagos-empleados-restituir",
+  "href": "/compras/pagos-empleados/restituir",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "payment.prepare"
+  ]
+ },
+ {
+  "id": "direct-compras-liquidaciones-nueva",
+  "href": "/compras/liquidaciones/nueva",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "expense_report.create"
+  ]
+ },
+ {
+  "id": "direct-compras-liquidaciones-caja-chica",
+  "href": "/compras/liquidaciones/caja-chica",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "expense_report.create"
+  ]
+ },
+ {
+  "id": "direct-compras-comprobantes-caja-chica-nuevo",
+  "href": "/compras/comprobantes-caja-chica/nuevo",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": [
+   "petty_cash.operate"
+  ]
+ },
+ {
+  "id": "direct-compras-notas-de-credito-nueva",
+  "href": "/compras/notas-de-credito/nueva",
+  "user": "admin",
+  "area": "purchasing",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-reportes-presupuesto-estado-de-resultados",
+  "href": "/reportes/presupuesto-estado-de-resultados",
+  "user": "admin",
+  "area": "reporting",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-ventas-nueva",
+  "href": "/ventas/nueva",
+  "user": "admin",
+  "area": "sales",
+  "direct": true,
+  "permissions": [
+   "sale.create"
+  ]
+ },
+ {
+  "id": "direct-ventas-activos-fijos",
+  "href": "/ventas/activos-fijos",
+  "user": "admin",
+  "area": "sales",
+  "direct": true,
+  "permissions": [
+   "sale.create",
+   "fixed_asset.read"
+  ]
+ },
+ {
+  "id": "direct-ventas-cotizaciones-nueva",
+  "href": "/ventas/cotizaciones/nueva",
+  "user": "admin",
+  "area": "sales",
+  "direct": true,
+  "permissions": [
+   "sale.create"
+  ]
+ },
+ {
+  "id": "direct-ventas-estado-de-cuenta",
+  "href": "/ventas/estado-de-cuenta",
+  "user": "admin",
+  "area": "sales",
+  "direct": true,
+  "permissions": []
+ },
+ {
+  "id": "direct-ventas-cobros-nuevo",
+  "href": "/ventas/cobros/nuevo",
+  "user": "admin",
+  "area": "sales",
+  "direct": true,
+  "permissions": [
+   "receipt.create"
+  ]
+ },
+ {
+  "id": "direct-ventas-notas-de-cargo-y-abono-nueva",
+  "href": "/ventas/notas-de-cargo-y-abono/nueva",
+  "user": "admin",
+  "area": "sales",
+  "direct": true,
+  "permissions": [
+   "customer_note.create"
+  ]
+ },
+ {
+  "id": "direct-ventas-notas-de-credito-y-debito-nueva",
+  "href": "/ventas/notas-de-credito-y-debito/nueva",
+  "user": "admin",
+  "area": "sales",
+  "direct": true,
+  "permissions": [
+   "sale_note.create"
+  ]
+ },
+ {
+  "id": "direct-ventas-notas-de-credito-y-debito-nueva-debito",
+  "href": "/ventas/notas-de-credito-y-debito/nueva-debito",
+  "user": "admin",
+  "area": "sales",
+  "direct": true,
+  "permissions": [
+   "sale_note.create"
+  ]
+ },
+ {
+  "id": "direct-tesoreria-conciliacion-importar",
+  "href": "/tesoreria/conciliacion/importar",
+  "user": "admin",
+  "area": "treasury",
+  "direct": true,
+  "permissions": [
+   "bank.reconcile"
+  ]
+ },
+ {
+  "id": "direct-tesoreria-conciliacion-estado",
+  "href": "/tesoreria/conciliacion/estado",
+  "user": "admin",
+  "area": "treasury",
+  "direct": true,
+  "permissions": []
+ }
+]

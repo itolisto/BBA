@@ -3,7 +3,7 @@ import { FormControl, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { CleanupCandidate, CleanupResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
-import { type ApiError, IdempotencyKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -14,6 +14,7 @@ import {
   ErrorStateComponent,
   FieldComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -21,7 +22,7 @@ import {
   formatCount,
   formatMoney
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { CLEANUP_REASON_MAX, CLEANUP_REASON_MIN, cleanupRefusals } from './cleanup-rules';
 
@@ -51,15 +52,12 @@ const PAGE_SIZE = 200;
     EmptyStateComponent,
     StatusTagComponent,
     BannerComponent,
+    ReasonComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'partners.cleanup.title' | translate" [subtitle]="'partners.cleanup.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'partners.cleanup.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header [title]="'partners.cleanup.title' | translate" [subtitle]="'partners.cleanup.subtitle' | translate" [back]="backTo" />
     @switch (load().state) {
       @case ('loading') {
         <bba-spinner [label]="'partners.cleanup.loading' | translate" />
@@ -116,7 +114,7 @@ const PAGE_SIZE = 200;
                     </td>
                     <td class="mono cell-nowrap">{{ item.code }}</td>
                     <th scope="row">
-                      <a class="name" [routerLink]="['/socios/clientes', item.id]">{{ item.legalName }}</a>
+                      <a class="link name" [routerLink]="['/socios/clientes', item.id]" [state]="origin.from()">{{ item.legalName }}</a>
                     </th>
                     <td class="mono">{{ item.idKind }} {{ item.nit }}</td>
                     <td class="num">{{ item.creditEnabled ? money(item.creditLimit) : ('partners.cleanup.cash' | translate) }}</td>
@@ -154,6 +152,7 @@ const PAGE_SIZE = 200;
                 [maxLength]="reasonMax"
                 [hint]="'partners.cleanup.reasonHint' | translate: { min: reasonMin }"
               />
+              <bba-reason data-testid="cleanup-reason-line" [text]="blockReason()" />
               <bba-button
                 data-testid="cleanup-confirm"
                 variant="filled"
@@ -180,12 +179,11 @@ const PAGE_SIZE = 200;
       width: var(--space-6);
     }
     .name {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .confirm {
       display: grid;
-      grid-template-columns: minmax(18rem, 1fr) auto;
+      grid-template-columns: minmax(18rem, 1fr) auto auto;
       gap: var(--space-4);
       align-items: start;
     }
@@ -194,6 +192,13 @@ const PAGE_SIZE = 200;
 export class CustomerCleanupPage {
   private readonly api = inject(CliApi);
   private readonly router = inject(Router);
+  private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page the cleanup was opened from, else the customer list. */
+  protected readonly backTo = this.origin.back({
+    url: '/socios/clientes',
+    label: this.translate.instant('partners.customers.list.title') as string
+  });
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
 
@@ -219,6 +224,12 @@ export class CustomerCleanupPage {
   protected readonly allPicked = computed(() => this.pickable().length > 0 && this.pickable().every((item) => this.picked().has(item.id)));
   /** The balances are shown only when the server sends them (`sale.read`). */
   protected readonly showsBalance = computed(() => this.items().some((item) => item.balance != null));
+  /** UX-1: why the confirm button is disabled. */
+  protected readonly blockReason = computed(() => {
+    if (this.saving() || this.sendable()) return null;
+    if (this.picked().size === 0) return 'partners.cleanup.blockedPick';
+    return 'partners.cleanup.blockedReason';
+  });
   protected readonly sendable = computed(() => {
     const reason = this.reasonValue().trim();
     return !this.saving() && this.picked().size > 0 && reason.length >= CLEANUP_REASON_MIN && reason.length <= CLEANUP_REASON_MAX;
@@ -238,10 +249,6 @@ export class CustomerCleanupPage {
 
   protected money(cents: number): string {
     return formatMoney(cents);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/socios/clientes']);
   }
 
   protected toggle(id: string, on: boolean): void {

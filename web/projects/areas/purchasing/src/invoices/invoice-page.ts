@@ -2,24 +2,25 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import type { BudgetCellView, SupplierInvoiceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
   ErrorStateComponent,
-  type KeyValueItem,
-  KeyValueComponent,
-  PageHeaderComponent,
-  SpinnerComponent,
-  StatusTagComponent,
-  TableComponent,
-  ToastService,
   formatDate,
   formatInstant,
   formatMoney,
-  formatQuantity
+  formatQuantity,
+  KeyValueComponent,
+  type KeyValueItem,
+  PageHeaderComponent,
+  ReasonComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  TableComponent,
+  ToastService
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { BudgetHintComponent, type HintInput, budgetHints, cellLabel, cellOf } from '@bba/widgets';
@@ -60,7 +61,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     ErrorStateComponent,
     InvoiceDifferences,
     BudgetHintComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -69,16 +71,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'purchasing.invoicePage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.invoices.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.invoicePage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.invoices.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (invoice(); as i) {
           <bba-page-header
+            [back]="backTo"
             [title]="i.number"
             [subtitle]="'purchasing.invoicePage.subtitle' | translate: { dte: i.dteSeries + '-' + i.dteNumber, supplier: i.supplierName }"
           >
@@ -96,7 +95,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }
             </div>
             <div actions class="header-actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.invoicePage.back' | translate" (clicked)="back()" />
               @if (canPost && i.status === 'CONTABILIZADA') {
                 <!-- Slice 14d-1 (UC-PAY-050): a credit note on a posted invoice, the form opens with its lines. -->
                 <bba-button
@@ -123,10 +121,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
           @if (canVoid && voidable() && recordedByMe()) {
             <!-- UC-PAY-004 E13 (BR-APR-007): whoever recorded the invoice cannot void it. -->
-            <p class="text-secondary note" data-testid="void-barred">{{ 'purchasing.invoicePage.voidBarred' | translate }}</p>
+            <bba-reason data-testid="void-barred" [text]="'purchasing.invoicePage.voidBarred'" />
           }
           @if (canVoid && i.status === 'CONTABILIZADA' && !voidable()) {
-            <p class="text-secondary note" data-testid="void-blocked">{{ 'purchasing.invoicePage.voidBlocked' | translate }}</p>
+            <bba-reason data-testid="void-blocked" text="purchasing.invoicePage.voidBlocked" />
           }
 
           @if (i.status === 'ANULADA') {
@@ -179,7 +177,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </div>
               @if (!support.reviewedBy && canReview(i) && recordedByMe()) {
                 <!-- UC-PAY-037 E5 (BR-APR-002): the recorder cannot review its own invoice's support. -->
-                <p class="text-secondary note" data-testid="review-barred">{{ 'purchasing.invoicePage.support.barred' | translate }}</p>
+                <bba-reason data-testid="review-barred" [text]="'purchasing.invoicePage.support.barred'" />
               }
             </bba-card>
           }
@@ -191,6 +189,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           <div class="sections">
             <bba-card [heading]="'purchasing.invoicePage.data' | translate">
               <bba-key-value data-testid="invoice-data" [items]="data()" />
+              @if (canSupplier) {
+                <p class="partner-link no-print">
+                  <a
+                    class="link"
+                    data-testid="supplier-page-link"
+                    [routerLink]="['/socios/proveedores', i.supplier.id]"
+                    [state]="origin.from()"
+                    >{{ 'purchasing.links.supplier' | translate }}</a
+                  >
+                </p>
+              }
             </bba-card>
             <bba-card [heading]="'purchasing.invoicePage.accounting' | translate">
               <dl class="facts">
@@ -199,9 +208,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'purchasing.invoice.entry' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                          entry.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', entry.id]"
+                          [state]="origin.from()"
+                          >{{ entry.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                       }
@@ -214,9 +227,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'purchasing.invoicePage.reversal' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                          reversal.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="reversal-link"
+                          [routerLink]="['/contabilidad/partidas', reversal.id]"
+                          [state]="origin.from()"
+                          >{{ reversal.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
                       }
@@ -228,7 +245,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dd>
                     @if (i.purchaseOrder; as order) {
                       @if (canOrders) {
-                        <a class="mono link" data-testid="order-link" [routerLink]="['/compras/ordenes', order.id]">{{ order.number }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="order-link"
+                          [routerLink]="['/compras/ordenes', order.id]"
+                          [state]="origin.from()"
+                          >{{ order.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="order-number">{{ order.number }}</span>
                       }
@@ -243,9 +266,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'purchasing.invoice.importFile' | translate }}</dt>
                     <dd data-testid="invoice-import-file">
                       @if (canImports) {
-                        <a class="link" data-testid="import-file-link" [routerLink]="['/compras/importaciones', importFileId]">{{
-                          'purchasing.invoicePage.openImportFile' | translate
-                        }}</a>
+                        <a
+                          class="link"
+                          data-testid="import-file-link"
+                          [routerLink]="['/compras/importaciones', importFileId]"
+                          [state]="origin.from()"
+                          >{{ 'purchasing.invoicePage.openImportFile' | translate }}</a
+                        >
                       } @else {
                         {{ 'purchasing.invoicePage.inImportFile' | translate }}
                       }
@@ -270,9 +297,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'purchasing.invoice.advance' | translate }}</dt>
                     <dd data-testid="invoice-advance">
                       @if (canAdvances) {
-                        <a class="mono link" data-testid="advance-link" [routerLink]="['/compras/anticipos', advance.id]">{{
-                          advance.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="advance-link"
+                          [routerLink]="['/compras/anticipos', advance.id]"
+                          [state]="origin.from()"
+                          >{{ advance.number }}</a
+                        >
                       } @else {
                         <span class="mono">{{ advance.number }}</span>
                       }
@@ -405,9 +436,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <tr [attr.data-number]="payment.number">
                         <td class="cell-nowrap hide-xs">{{ date(payment.paymentDate) }}</td>
                         <th scope="row" class="cell-nowrap">
-                          <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', payment.id]">{{
-                            payment.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="payment-link"
+                            [routerLink]="['/compras/pagos', payment.id]"
+                            [state]="origin.from()"
+                            >{{ payment.number }}</a
+                          >
                         </th>
                         <td class="hide-xs">{{ label('method.' + payment.method, payment.method) }}</td>
                         <td class="mono hide-xs">{{ payment.reference }}</td>
@@ -435,6 +470,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
   `,
   styles: `
+    .partner-link {
+      margin: var(--space-2) 0 0;
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -461,10 +499,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
     .amount {
       font-variant-numeric: tabular-nums;
-      font-weight: var(--font-weight-semibold);
-    }
-    .link {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .item {
@@ -505,8 +539,15 @@ export class InvoicePage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/facturas',
+    label: this.translate.instant('purchasing.invoices.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly canSupplier = this.session.can('supplier.read');
 
   protected readonly canVoid = this.session.can('supplier_invoice.void');
   protected readonly canJournal = this.session.can('journal.read');
@@ -646,13 +687,9 @@ export class InvoicePage {
     return packQuantity(line, line.product?.unit ?? '', (key, params) => this.translate.instant(key, params) as string);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/compras/facturas']);
-  }
-
   /** UC-PAY-050: the credit note's form, for this invoice. */
   protected creditNote(invoice: { id: string }): void {
-    void this.router.navigate(['/compras/notas-de-credito/nueva'], { queryParams: { factura: invoice.id } });
+    void this.origin.open(this.router.createUrlTree(['/compras/notas-de-credito/nueva'], { queryParams: { factura: invoice.id } }));
   }
 
   /** A waiting invoice's action answered it, or was refused: show what it answered, then what is stored now. */
@@ -675,9 +712,9 @@ export class InvoicePage {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'purchasing.invoicePage.confirm.title',
-        message: i.purchaseOrder ? 'purchasing.invoicePage.confirm.messageOrder' : 'purchasing.invoicePage.confirm.message',
+        message: 'purchasing.invoicePage.confirm.built',
         warning: 'purchasing.invoicePage.confirm.warning',
-        params: { number: i.number, entry: i.entry?.number ?? '', order: i.purchaseOrder?.number ?? '' },
+        params: { number: i.number, effects: this.voidEffects(i) },
         tone: 'warn',
         confirmLabel: 'purchasing.invoicePage.confirm.confirm',
         icon: 'block',
@@ -689,6 +726,21 @@ export class InvoicePage {
     if (done) this.toast.success('purchasing.invoicePage.voidedToast');
     // A refusal was said in the confirmation (a 412 or a 409 means the invoice or its stock changed): the page shows what is stored now.
     await this.reload();
+  }
+
+  /** What the void does to this invoice, said from the invoice itself (PURCHASING-17): inventory only when a line is stock, the advance and the order only when it has them. */
+  private voidEffects(i: SupplierInvoiceResponse): string {
+    const parts = [this.translate.instant('purchasing.invoicePage.confirm.effectEntry', { entry: i.entry?.number ?? '' }) as string];
+    if ((i.lines ?? []).some((line) => line.kind === 'INVENTARIO' || line.kind === 'IMPORTACION')) {
+      parts.push(this.translate.instant('purchasing.invoicePage.confirm.effectStock') as string);
+    }
+    if (i.advance) {
+      parts.push(this.translate.instant('purchasing.invoicePage.confirm.effectAdvance', { advance: i.advance.number }) as string);
+    }
+    if (i.purchaseOrder) {
+      parts.push(this.translate.instant('purchasing.invoicePage.confirm.effectOrder', { order: i.purchaseOrder.number }) as string);
+    }
+    return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
   }
 
   /** UC-PAY-037: "Marcar soporte revisado" for a holder of `supplier_invoice.post`, while the invoice is live. */

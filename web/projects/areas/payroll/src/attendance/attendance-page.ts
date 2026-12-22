@@ -179,14 +179,20 @@ interface MatrixLine {
           @if (matrix().length === 0) {
             <p class="text-secondary" data-testid="matrix-empty">{{ 'payroll.attendance.noRows' | translate }}</p>
           } @else {
-            <p class="text-secondary legend">{{ 'payroll.attendance.legend' | translate }}</p>
-            <div class="scroll">
+            <p class="text-secondary legend" data-testid="matrix-legend">
+              {{ 'payroll.attendance.legend' | translate }}
+              <span class="swatch holiday" aria-hidden="true"></span>{{ 'payroll.attendance.holiday' | translate }}
+              <span class="swatch rest" aria-hidden="true"></span>{{ 'payroll.attendance.restDay' | translate }}
+            </p>
+            <div class="scroll" data-testid="matrix-scroll">
               <bba-table data-testid="attendance-matrix" [label]="'payroll.attendance.matrix' | translate">
                 <thead>
                   <tr>
                     <th scope="col">{{ 'payroll.fields.employeeCode' | translate }}</th>
                     @for (day of days(); track day) {
-                      <th scope="col" class="day">{{ day.slice(8) }}</th>
+                      <th scope="col" class="day" [class.holiday]="dayKind(day) === 'holiday'" [class.rest]="dayKind(day) === 'rest'">
+                        {{ day.slice(8) }}
+                      </th>
                     }
                   </tr>
                 </thead>
@@ -237,7 +243,12 @@ interface MatrixLine {
                         <span class="text-secondary">· {{ 'payroll.attendance.holiday' | translate }}</span>
                       }
                     </td>
-                    <td class="mono">{{ row.contractReference }}-{{ row.lineNumber }}</td>
+                    <td>
+                      <span class="mono">{{ row.contractReference }}-{{ row.lineNumber }}</span>
+                      @if (row.postDescription) {
+                        <span class="text-secondary item">{{ row.postDescription }}</span>
+                      }
+                    </td>
                     <td>{{ 'payroll.attendance.mark.' + mark(row) | translate }}</td>
                     <td class="num">{{ hours(row.hours) }}</td>
                     <td class="hide-sm">{{ row.correctedReason }}</td>
@@ -410,18 +421,33 @@ interface MatrixLine {
     .legend {
       margin: 0;
     }
+    /* A shadow at the edge that still has columns behind it, so the scroll is seen at 768. */
     .scroll {
       overflow-x: auto;
+      background:
+        linear-gradient(to right, var(--bg-surface) 30%, transparent) left center / var(--space-6) 100% no-repeat local,
+        linear-gradient(to left, var(--bg-surface) 30%, transparent) right center / var(--space-6) 100% no-repeat local,
+        linear-gradient(to right, var(--border-strong), transparent) left center / var(--space-2) 100% no-repeat scroll,
+        linear-gradient(to left, var(--border-strong), transparent) right center / var(--space-2) 100% no-repeat scroll;
     }
     .day {
       text-align: center;
-      min-width: 2rem;
+      min-width: calc(var(--space-8) - var(--space-1));
+      padding-inline: var(--space-1);
     }
     .holiday {
       background: var(--warning-bg);
     }
     .rest {
-      background: var(--bg-sunken);
+      background: var(--bg-selected);
+    }
+    .swatch {
+      display: inline-block;
+      inline-size: var(--space-3);
+      block-size: var(--space-3);
+      margin-inline: var(--space-2) var(--space-1);
+      border: 1px solid var(--border-strong);
+      vertical-align: middle;
     }
     .code {
       color: var(--text-primary);
@@ -618,13 +644,18 @@ export class AttendancePage implements OnInit {
   protected periodLabel(period: PayrollPeriodResponse): string {
     const [year, month] = period.month.split('-');
     const monthName = this.translate.instant(`payroll.attendance.month.${Number(month)}`);
-    const status = this.translate.instant(`payroll.attendance.status.${period.noveltyStatus}`);
     return this.translate.instant('payroll.attendance.periodLabel', {
       kind: this.translate.instant(`payroll.attendance.kind.${period.kind}`),
       month: monthName,
-      year,
-      status
+      year
     });
+  }
+
+  /** The kind of a day's column: a holiday or a rest day of any guard, for the header and the legend. */
+  protected dayKind(day: string): 'holiday' | 'rest' | null {
+    const cells = this.matrix().map((line) => line.cells.find((cell) => cell.day === day));
+    if (cells.some((cell) => cell?.holiday)) return 'holiday';
+    return cells.some((cell) => cell?.rest) ? 'rest' : null;
   }
 
   protected tone(status: string) {

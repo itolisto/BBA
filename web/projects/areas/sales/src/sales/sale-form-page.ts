@@ -28,7 +28,7 @@ import { InvApi } from '@bba/api/inv';
 import { PosApi } from '@bba/api/pos';
 import { SalApi } from '@bba/api/sal';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -39,6 +39,7 @@ import {
   ConfirmDialogService,
   DateInputComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   dialogSize,
   FieldComponent,
   MoneyInputComponent,
@@ -66,6 +67,7 @@ import {
 } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
+import { FelSimulatedBannerComponent } from '../fel-simulated-banner';
 import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog } from '../cosign/cosign-dialog';
 import {
   type BranchListPrice,
@@ -240,6 +242,8 @@ type AdvanceRow = ReturnType<typeof newAdvanceRow>;
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    FelSimulatedBannerComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -266,6 +270,9 @@ export class SaleFormPage implements OnInit {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page that opened the form (the list, a customer, a quote), else to the invoices. Read once. */
+  protected readonly backTarget = this.origin.back({ url: '/ventas', label: this.translate.instant('sales.list.title') as string });
   private readonly destroy = inject(DestroyRef);
 
   protected readonly today = todayInGuatemala();
@@ -1075,10 +1082,6 @@ export class SaleFormPage implements OnInit {
   protected rateText(): string {
     const rate = this.summary().rate;
     return rate === null ? '' : formatQuantity(rate * 10);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/ventas']);
   }
 
   /** "Emitir factura": checks the form, asks (the sale posts at once and goes to the certifier), then issues it. */

@@ -3,6 +3,7 @@ package com.bbacore.sales.sal
 import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
@@ -167,6 +168,7 @@ internal class SaleNoteService(
     fun list(
         request: ListRequest,
         filter: SaleNoteFilter,
+        session: CurrentSession,
     ): ListResponse<SaleNoteResponse> {
         val conditions = mutableListOf("tenant_id = :tenant")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -242,12 +244,15 @@ internal class SaleNoteService(
                 .query { rs, _ -> row(rs) }
                 .list()
         val page = rows.take(request.size)
-        return ListResponse(responses(page), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(responses(page, session), PageInfo(size = request.size, hasNext = rows.size > request.size))
     }
 
     /** UC-SAL-035. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): SaleNoteResponse = responses(listOf(find(id, lock = false) ?: throw notFound())).single()
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): SaleNoteResponse = responses(listOf(find(id, lock = false) ?: throw notFound()), session).single()
 
     // ---- UC-SAL-036 ---------------------------------------------------------------------------------------------------------------
 
@@ -522,7 +527,7 @@ internal class SaleNoteService(
             val row = checkNotNull(find(id, lock = true)) { "the note was just written" }
             decide(row, session.copy(userId = cosigner), command.coSignatureId)
         }
-        return get(id)
+        return get(id, session)
     }
 
     /**
@@ -657,7 +662,7 @@ internal class SaleNoteService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /**
@@ -764,7 +769,7 @@ internal class SaleNoteService(
                 severity = AuditSeverity.CRITICAL,
             ),
         )
-        return get(row.id)
+        return get(row.id, session)
     }
 
     // ---- UC-SAL-038 ---------------------------------------------------------------------------------------------------------------
@@ -951,7 +956,7 @@ internal class SaleNoteService(
                 severity = AuditSeverity.CRITICAL,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-SAL-039 ---------------------------------------------------------------------------------------------------------------
@@ -978,7 +983,7 @@ internal class SaleNoteService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-SAL-040 ---------------------------------------------------------------------------------------------------------------
@@ -1006,7 +1011,7 @@ internal class SaleNoteService(
                 after = mapOf("number" to row.number, "status" to SaleNoteStatus.RETIRADA.name),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- UC-SAL-041 ---------------------------------------------------------------------------------------------------------------
@@ -1070,7 +1075,7 @@ internal class SaleNoteService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
@@ -1509,8 +1514,15 @@ internal class SaleNoteService(
         )
 
     /** The notes with their lines, their sale's number and their entry's number, in a fixed number of statements. */
-    private fun responses(rows: List<Row>): List<SaleNoteResponse> {
+    private fun responses(
+        rows: List<Row>,
+        session: CurrentSession,
+    ): List<SaleNoteResponse> {
         if (rows.isEmpty()) return emptyList()
+
+        // BR-APR-008 (UX-19): a pending note the session may authorise, from which segregation bars it (BR-APR-002).
+        val open = approvals.openAmong(rows.filter { it.status == SaleNoteStatus.PENDIENTE }.map { it.roundId }, session.userId)
+        val mayAuthorise = SalPermissions.SALE_NOTE_AUTHORIZE in session.permissions
         val tenant = TenantContext.require()
         val lines =
             jdbc
@@ -1594,6 +1606,7 @@ internal class SaleNoteService(
                 createdBy = row.createdBy,
                 updatedAt = row.updatedAt,
                 updatedBy = row.updatedBy,
+                barred = if (row.status == SaleNoteStatus.PENDIENTE) open.barredFor(row.roundId) { mayAuthorise } else null,
             )
         }
     }

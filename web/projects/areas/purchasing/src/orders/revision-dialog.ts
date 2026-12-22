@@ -10,13 +10,14 @@ import {
   BannerComponent,
   ButtonComponent,
   FieldComponent,
-  MoneyInputComponent,
-  SelectComponent,
-  type SelectOption,
-  TableComponent,
   formatMoney,
   formatQuantity,
-  quantityText
+  MoneyInputComponent,
+  quantityText,
+  ReasonComponent,
+  SelectComponent,
+  type SelectOption,
+  TableComponent
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { BudgetHintComponent, type HintInput, budgetHints, cellOf, revisedLineHint, vatRateOn } from '@bba/widgets';
@@ -64,7 +65,8 @@ type LineForm = FormGroup<{ quantity: FormControl<string>; unitPrice: FormContro
     SelectComponent,
     TableComponent,
     BudgetHintComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -150,6 +152,7 @@ type LineForm = FormGroup<{ quantity: FormControl<string>; unitPrice: FormContro
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
+        <bba-reason data-testid="revision-reason-line" [text]="blockReason()" />
         <bba-button variant="text" [label]="'purchasing.revision.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
         <bba-button
           type="submit"
@@ -228,6 +231,14 @@ export class RevisionDialog {
   protected readonly total = computed(() => revisedTotal(this.rows()));
   protected readonly level = computed(() => approvalLevel(this.total()));
   protected readonly changedCount = computed(() => changedRows(this.rows()).length);
+  /** Why "Proponer modificación" is not available yet. */
+  protected readonly blockReason = computed(() =>
+    this.changedCount() === 0
+      ? 'purchasing.revision.dialog.blockedChange'
+      : !this.reasonText()
+        ? 'purchasing.revision.dialog.blockedReason'
+        : null
+  );
   protected readonly quoteMissing = computed(() => {
     this.rows();
     return quoteNeeded(this.total(), this.form.controls.quoteReference.value);

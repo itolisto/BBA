@@ -1,5 +1,6 @@
 package com.bbacore.integrations.sal
 
+import com.bbacore.testsupport.TestClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -207,6 +208,24 @@ class CustomerNoteApiTest : SaleTestBase() {
         assertEquals("PENDIENTE", n.status(id))
         assertNull(n.entry(id))
         n.approve(id).andExpect(status().isOk)
+    }
+
+    /** BR-APR-008: the list and the page mark the note the session requested, and the server still refuses it (UC-SAL-027). */
+    @Test
+    fun `TC-SAL-027-05 barred marks the notes the session requested and still refuses them`() {
+        val c = company()
+        val n = notes(c)
+        val id = n.requested(by = n.admin)
+        val role = { by: TestClient -> by.get(NOTES).read<List<String?>>("$.items[?(@.id == '$id')].barred.role").singleOrNull() }
+
+        assertEquals("SUBMITTER", role(n.admin))
+        assertNull(role(n.approver), "another approver may decide it")
+        assertNull(role(n.reader), "no approving code: the permission's reason, not this field's")
+        assertEquals("SUBMITTER", n.admin.get("$NOTES/$id").read<String>("$.barred.role"))
+        n.approve(id, by = n.admin).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        n.reject(id, by = n.admin).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        n.approved(id)
+        assertNull(role(n.admin), "a posted note waits for nothing")
     }
 
     @Test

@@ -1,8 +1,8 @@
-<bba-page-header [title]="'purchasing.paymentForm.title' | translate" [subtitle]="'purchasing.paymentForm.subtitle' | translate">
-  <div actions>
-    <bba-button variant="text" icon="arrow_back" [label]="'purchasing.paymentForm.back' | translate" (clicked)="back()" />
-  </div>
-</bba-page-header>
+<bba-page-header
+  [back]="backTo"
+  [title]="'purchasing.paymentForm.title' | translate"
+  [subtitle]="'purchasing.paymentForm.subtitle' | translate"
+/>
 
 @switch (load().state) {
   @case ('loading') {
@@ -394,7 +394,7 @@
           <div class="form-error" role="alert" data-testid="form-error">
             <span>{{ failed.key | translate: failed.params }}</span>
             @if (failed.link; as link) {
-              <a class="link" data-testid="failure-link" [routerLink]="link.route" [queryParams]="link.query">{{
+              <a class="link" data-testid="failure-link" [routerLink]="link.route" [queryParams]="link.query" [state]="origin.from()">{{
                 link.label | translate
               }}</a>
             }

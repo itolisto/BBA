@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { SupplierCreditNoteResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
   ButtonToggleGroupComponent,
   DateInputComponent,
@@ -131,9 +131,13 @@ const SIZE = 50;
                 <tr [attr.data-id]="note.id" [attr.data-number]="note.number">
                   <td class="cell-nowrap hide-xs">{{ date(note.noteDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="credit-note-link" [routerLink]="['/compras/notas-de-credito', note.id]">{{
-                      note.number
-                    }}</a>
+                    <a
+                      class="mono link"
+                      data-testid="credit-note-link"
+                      [routerLink]="['/compras/notas-de-credito', note.id]"
+                      [state]="origin.from()"
+                      >{{ note.number }}</a
+                    >
                   </th>
                   <td>{{ note.supplier.legalName }}</td>
                   <td class="mono hide-xs">{{ note.invoice.number }}</td>
@@ -168,10 +172,6 @@ const SIZE = 50;
         flex: 1 1 8rem;
       }
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class CreditNotesPage implements OnInit {
@@ -186,6 +186,7 @@ export class CreditNotesPage implements OnInit {
   private readonly api = inject(PayApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
 
   protected readonly load = signal<Load>({ state: 'loading' });

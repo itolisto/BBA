@@ -1,0 +1,25 @@
+const G = require('./gaplib.cjs');
+const { C } = G;
+const A = 'sales';
+(async () => {
+  const b = await C.launch();
+  const { page } = await G.session(b, 'cajero');
+  const step = async (name, fn) => { try { await fn(); } catch (e) { G.note(`${name}: ${String(e.message).split('\n')[0]}`); await C.closeDialogs(page).catch(() => {}); } };
+  await G.go(page, '/ventas/caja');
+  await G.capPage(page, { area: A, entry: 'cash-desk', user: 'cajero', tag: 'with-sale' });
+  await page.getByRole('button', { name: /Registrar depósito/ }).first().click();
+  await page.locator('mat-dialog-container').waitFor();
+  await C.settle(page, 2000);
+  const d = page.locator('mat-dialog-container');
+  await d.locator('bba-select').first().click();
+  await page.getByRole('option').first().click();
+  await d.locator('bba-money-input input').fill('4.50');
+  await d.locator('bba-field input').fill('UX-0001');
+  await page.waitForTimeout(300);
+  await G.capDialog(page, { area: A, entry: 'cash-desk', user: 'cajero', name: 'registrar-deposito-filled', opener: 'Registrar depósito', close: false });
+  await d.locator('button', { hasText: 'Registrar depósito' }).click();
+  await C.settle(page, 4000);
+  console.log('dialogs left', await page.locator('mat-dialog-container').count(), G.diag().http);
+  console.log((await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 1200));
+  await b.close();
+})();

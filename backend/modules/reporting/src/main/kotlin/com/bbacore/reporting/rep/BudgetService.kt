@@ -4,6 +4,7 @@ import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.barredFor
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -87,6 +88,7 @@ internal class BudgetService(
         year: Int,
         accountId: UUID?,
         sort: List<SortKey>,
+        session: CurrentSession,
     ): BudgetVersionListResponse {
         val tenant = TenantContext.require()
         val direction = if (sort.first().descending) "DESC" else "ASC"
@@ -106,6 +108,14 @@ internal class BudgetService(
         val inForce = rows.map { it.first }.firstOrNull { it.status == BudgetStatus.APROBADA }
         val original = original(rows.map { it.first })
         val approvedAt = inForce?.currentRoundId?.let { approvals.summaries(listOf(it))[it]?.closedAt }
+
+        // BR-APR-008 (UX-19): a version waiting for an approval the session may give, from which segregation bars it (BR-APR-002).
+        val open =
+            approvals.openAmong(
+                rows.map { it.first }.filter { it.status == BudgetStatus.EN_APROBACION }.mapNotNull { it.currentRoundId },
+                session.userId,
+            )
+        val mayApprove = RepPermissions.BUDGET_APPROVE in session.permissions
         val account =
             accountId?.let { id ->
                 val cells = inForce?.let { cellsOf(it.id, id) }.orEmpty()
@@ -148,6 +158,7 @@ internal class BudgetService(
                         createdBy = BudgetPersonRef(row.createdBy, names[row.createdBy]),
                         createdAt = row.createdAt,
                         lineCount = lineCount,
+                        barred = open.barredFor(row.currentRoundId) { mayApprove },
                         version = row.version,
                     )
                 },

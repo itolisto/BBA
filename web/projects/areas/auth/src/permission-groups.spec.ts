@@ -1,5 +1,5 @@
 import catalogue from '../i18n/es.json';
-import { ACTIONS, RESOURCES, groupPermissions } from './permission-groups';
+import { ACTIONS, PERMISSION_AREAS, RESOURCES, areaOf, groupPermissions } from './permission-groups';
 
 describe('groupPermissions', () => {
   it('groups the codes by resource, in the card order, actions read first', () => {
@@ -35,5 +35,12 @@ describe('groupPermissions', () => {
     for (const resource of RESOURCES) expect(labels.resources[resource], resource).toEqual(expect.any(String));
     for (const action of ACTIONS) expect(labels.actions[action], action).toEqual(expect.any(String));
     expect(RESOURCES).toContain('payroll');
+  });
+
+  it('puts every resource under an area with a heading of its own (AUTH-06)', () => {
+    const areas = (catalogue.auth as unknown as { profiles: { area: Record<string, string> } }).profiles.area;
+    for (const resource of RESOURCES) expect(PERMISSION_AREAS as readonly string[], resource).toContain(areaOf(resource));
+    for (const area of [...PERMISSION_AREAS, 'other']) expect(areas[area], area).toEqual(expect.any(String));
+    expect(areaOf('mystery')).toBe('other');
   });
 });

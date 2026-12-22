@@ -5,12 +5,13 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { CustomerResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   KpiTileComponent,
   PageHeaderComponent,
   SearchComponent,
@@ -67,6 +68,7 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
     PageHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     SelectComponent,
     KpiTileComponent,
@@ -140,20 +142,6 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
       }
     </ul>
 
-    <ul class="tiles" data-testid="segment-tiles" [attr.aria-label]="'partners.customers.list.segmentTiles' | translate">
-      @for (segment of segments; track segment) {
-        <li>
-          <bba-kpi-tile
-            [attr.data-tile]="segment"
-            [label]="'partners.customers.segment.' + segment | translate"
-            [value]="segmentCounts()[segment] === undefined ? '…' : formatCount(segmentCounts()[segment]!)"
-            [pressed]="segmentFilter() === segment"
-            (toggled)="pickSegment(segment)"
-          />
-        </li>
-      }
-    </ul>
-
     <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
       <bba-search
         class="search"
@@ -173,7 +161,7 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
         data-field="segment"
         [label]="'partners.customers.fields.segment' | translate"
         [control]="segment"
-        [options]="segmentOptions"
+        [options]="segmentOptions()"
         [emptyLabel]="'partners.customers.list.allSegments' | translate"
       />
     </bba-filters-bar>
@@ -220,12 +208,14 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                 <th scope="col">{{ 'partners.list.nit' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'partners.customers.fields.segment' | translate }}</th>
                 <th scope="col" class="wide-col">{{ 'partners.customers.list.contact' | translate }}</th>
-                <th scope="col" class="hide-xs">{{ 'partners.customers.list.credit' | translate }}</th>
+                <th scope="col" class="hide-xs">
+                  {{ 'partners.customers.list.credit' | translate
+                  }}<bba-info-tip text="partners.customers.list.creditTip" [topic]="'partners.customers.list.credit' | translate" />
+                </th>
                 @if (showBalance()) {
                   <th scope="col" class="num hide-xs">{{ 'partners.customers.list.balance' | translate }}</th>
                 }
                 <th scope="col" class="hide-sm">{{ 'partners.customers.list.vat' | translate }}</th>
-                <th scope="col">{{ 'partners.list.status' | translate }}</th>
                 @if (canInvoice) {
                   <th scope="col">
                     <span class="sr-only">{{ 'partners.customers.list.actions' | translate }}</span>
@@ -238,9 +228,20 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                 <tr [attr.data-code]="customer.code">
                   <td class="mono cell-nowrap">{{ customer.code }}</td>
                   <th scope="row">
-                    <a class="name" data-testid="customer-link" [routerLink]="['/socios/clientes', customer.id]">{{
-                      customer.legalName
-                    }}</a>
+                    <a
+                      class="link name"
+                      data-testid="customer-link"
+                      [routerLink]="['/socios/clientes', customer.id]"
+                      [state]="origin.from()"
+                      >{{ customer.legalName }}</a
+                    >
+                    <!-- PARTNERS-03: the status sits under the name, so the column that says whether a customer can be invoiced never clips. -->
+                    <bba-status-tag
+                      class="tag"
+                      data-testid="customer-status"
+                      [tone]="tone(customer.status)"
+                      [label]="'partners.status.' + customer.status | translate"
+                    />
                     @if (customer.tradeName) {
                       <span class="sub text-secondary">{{ customer.tradeName }}</span>
                     }
@@ -285,14 +286,11 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                     <td class="num hide-xs cell-nowrap" data-testid="customer-balance">{{ money(customer.receivablesBalance ?? 0) }}</td>
                   }
                   <td class="hide-sm">
-                    {{ (customer.vatExempt ? 'partners.customers.vat.exempt' : 'partners.customers.vat.subject') | translate }}
-                  </td>
-                  <td>
-                    <bba-status-tag
-                      data-testid="customer-status"
-                      [tone]="tone(customer.status)"
-                      [label]="'partners.status.' + customer.status | translate"
-                    />
+                    @if (customer.vatExempt) {
+                      <bba-status-tag tone="info" [label]="'partners.customers.vat.exempt' | translate" />
+                    } @else {
+                      <span class="text-secondary">{{ 'partners.customers.vat.subject' | translate }}</span>
+                    }
                   </td>
                   @if (canInvoice) {
                     <td class="cell-nowrap">
@@ -363,7 +361,6 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
       display: block;
     }
     .name {
-      color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
     .sub {
@@ -413,6 +410,7 @@ export class CustomersPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
 
@@ -424,13 +422,19 @@ export class CustomersPage implements OnInit {
     value,
     label: this.translate.instant(`partners.status.${value}`) as string
   }));
-  protected readonly segments = ALL_SEGMENTS;
   protected readonly segmentCounts = signal<Record<string, number | undefined>>({});
   protected readonly segment = new FormControl<string | null>(null);
-  protected readonly segmentOptions: SelectOption[] = ALL_SEGMENTS.map((value) => ({
-    value,
-    label: this.translate.instant(`partners.customers.segment.${value}`) as string
-  }));
+  /** PARTNERS-12: the segment counts live in the filter's options ("Institucional (4)"), not in four more tiles. */
+  protected readonly segmentOptions = computed<SelectOption[]>(() =>
+    ALL_SEGMENTS.map((value) => {
+      const label = this.translate.instant(`partners.customers.segment.${value}`) as string;
+      const count = this.segmentCounts()[value];
+      return {
+        value,
+        label: count === undefined ? label : (this.translate.instant('partners.customers.list.segmentOption', { label, count }) as string)
+      };
+    })
+  );
   protected readonly formatCount = formatCount;
   protected readonly canInvoice = this.session.can('sale.create');
   /** UC-CLI-001 A5: the tray is offered to who reviews, approves or loads rosters; `customer.read` alone keeps the list. */
@@ -510,20 +514,13 @@ export class CustomersPage implements OnInit {
 
   /** UC-SAL-003 trigger: the issue page with this customer chosen. */
   protected invoice(customer: CustomerResponse): void {
-    void this.router.navigate(['/ventas/nueva'], { queryParams: { cliente: customer.id } });
+    void this.origin.open(this.router.createUrlTree(['/ventas/nueva'], { queryParams: { cliente: customer.id } }));
   }
 
   protected pickTile(key: string): void {
     const estado = key === 'all' || this.statusFilter() === key ? null : key;
     this.status.setValue(estado === 'STOPPED' ? null : estado, { emitEvent: false });
     this.navigate({ estado, pagina: null });
-  }
-
-  /** A segment tile filters by its segment; pressed again it clears the filter. */
-  protected pickSegment(segment: CustomerSegment): void {
-    const segmento = this.segmentFilter() === segment ? null : segment;
-    this.segment.setValue(segmento, { emitEvent: false });
-    this.navigate({ segmento, pagina: null });
   }
 
   protected search(text: string): void {
@@ -567,7 +564,7 @@ export class CustomersPage implements OnInit {
     );
     if (!saved) return;
     this.toast.success('partners.customers.dialog.created');
-    void this.router.navigate(['/socios/clientes', saved.id]);
+    void this.origin.open(`/socios/clientes/${saved.id}`);
   }
 
   private navigate(params: Record<string, string | number | null>): void {

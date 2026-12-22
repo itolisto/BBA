@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import type { DteRowResponse, SupplierInvoiceRequest } from '@bba/api';
 import { IntApi } from '@bba/api/int';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, type PageOrigin, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -76,11 +76,11 @@ const DATE_FIELDS = new Set(['invoiceDate']);
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'integrations.record.title' | translate" [subtitle]="'integrations.record.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'integrations.record.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [title]="'integrations.record.title' | translate"
+      [subtitle]="'integrations.record.subtitle' | translate"
+      [back]="backTarget()"
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -146,6 +146,11 @@ export class RecordPage implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  private readonly cameFrom = this.origin.back({
+    url: '/integraciones/dte-recibidos',
+    label: this.translate.instant('integrations.batchPage.title') as string
+  });
   private readonly session = inject(SessionStore);
   private readonly form = viewChild(InvoiceFormComponent);
   protected readonly maxLines = MAX_PREFILL_LINES;
@@ -279,8 +284,13 @@ export class RecordPage implements OnInit {
     }
   };
 
+  /** "Volver a Lote de DTE recibidos": the batch the row is in (the page is opened from it, so the batch with its filters). */
+  protected readonly backTarget = computed<PageOrigin>(() =>
+    this.cameFrom.fromOrigin ? this.cameFrom : { url: `/integraciones/dte-recibidos/${this.id()}`, label: this.cameFrom.label }
+  );
+
   protected back(): void {
-    void this.router.navigate(['/integraciones/dte-recibidos', this.id()]);
+    void this.router.navigateByUrl(this.backTarget().url);
   }
 
   private t(key: string, params?: Record<string, unknown>): string {

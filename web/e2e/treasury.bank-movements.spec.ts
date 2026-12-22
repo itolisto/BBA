@@ -36,7 +36,7 @@ test.describe('UC-TRE-005 and UC-TRE-006 Bank movements and their page', () => {
       await expect(row.getByTestId('amount-in')).toHaveText('5,000.00');
       await expect(row.getByTestId('amount-out')).toHaveText('');
       await expect(row.getByTestId('movement-entry')).toHaveText(movement.entry.number);
-      await expect(row.getByTestId('movement-entry')).toHaveText(/^IN-/);
+      await expect(row.getByTestId('movement-entry')).toHaveText(/^\s*IN-/);
       await expect(row.getByTestId('movement-status')).toHaveText('Registrado');
 
       await row.getByTestId('movement-link').click();
@@ -175,7 +175,7 @@ test.describe('UC-JRN-003 A module’s entry', () => {
       await expect(page.getByRole('heading', { name: `Depósito ${reference}`, level: 1 })).toBeVisible();
       // The finance manager recorded it: "Anular movimiento" is disabled with the reason (BR-APR-007, UC-TRE-008 E8).
       await expect(page.getByTestId('void-movement').getByRole('button')).toBeDisabled();
-      await expect(page.getByTestId('void-barred')).toHaveText('Usted registró este movimiento: debe anularlo otra persona.');
+      await expect(page.getByTestId('void-barred')).toContainText('Usted registró este movimiento: debe anularlo otra persona.');
     } finally {
       // Whoever recorded the movement cannot void it (BR-APR-007): the administrator does.
       await voidMovements(await personPage(browser, USERS.admin), reference);

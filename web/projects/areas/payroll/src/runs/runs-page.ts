@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { PayrollRunItem, PayrollRunResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -111,7 +111,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               @for (run of items; track run.id) {
                 <tr data-testid="run-row" [attr.data-number]="run.number">
                   <td class="cell-nowrap">
-                    <a class="mono" data-testid="run-link" [routerLink]="['/nomina/planillas', run.id]">{{ run.number }}</a>
+                    <a class="link mono" data-testid="run-link" [routerLink]="['/nomina/planillas', run.id]" [state]="origin.from()">{{
+                      run.number
+                    }}</a>
                   </td>
                   <td class="cell-nowrap">{{ date(run.periodStart) }} - {{ date(run.periodEnd) }}</td>
                   <td class="hide-sm">
@@ -157,6 +159,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 })
 export class PayrollRunsPage implements OnInit {
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(PrlApi);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

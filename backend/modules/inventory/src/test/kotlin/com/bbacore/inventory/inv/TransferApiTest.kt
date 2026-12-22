@@ -187,6 +187,31 @@ class TransferApiTest : AbstractApiTest() {
         signedIn(a.tenant, PRODUCT_READ).get(path).expectError(403, "AUTH_FORBIDDEN")
     }
 
+    /** BR-APR-008: the list marks what segregation bars the session from (the role), and the server still refuses. */
+    @Test
+    fun `TC-INV-008-05 barred marks the transfers the session requested and still refuses them`() {
+        val co = Company()
+        val p = co.stocked(units = 100)
+        val own = co.request(p, 1000, by = co.manager).andExpect(status().isCreated).read<String>("$.id")
+        val theirs = co.pending(p, 2000)
+        val roleOf = {
+            by: TestClient,
+            id: String,
+            ->
+            by.get(path).read<List<String?>>("$.items[?(@.id == '$id')].barred.role").singleOrNull()
+        }
+
+        assertEquals("SUBMITTER", roleOf(co.manager, own), "the manager requested it")
+        assertNull(roleOf(co.manager, theirs), "someone else's transfer may be decided")
+        assertNull(roleOf(co.requester, theirs), "no permission to authorise: the permission's reason, not the mark")
+        val other = signedIn(co.tenant, PRODUCT_READ, STOCK_READ, TRANSFER_READ, TRANSFER_APPROVE)
+        assertNull(roleOf(other, own), "a second manager may decide it")
+        co.approve(own).expectError(422, "APR_SEGREGATION_OF_DUTIES") // the mark describes, the server refuses
+        co.reject(own).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        co.approve(theirs).andExpect(status().isOk)
+        assertNull(roleOf(co.manager, theirs), "a decided transfer is waiting for nothing")
+    }
+
     // ---- UC-INV-009 -----------------------------------------------------------------------------------------------------------
 
     @Test

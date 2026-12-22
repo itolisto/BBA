@@ -11,6 +11,7 @@ import {
   ErrorStateComponent,
   type KeyValueItem,
   KeyValueComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -43,6 +44,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
     EmptyStateComponent,
     ErrorStateComponent,
     KeyValueComponent,
+    ReasonComponent,
     SpinnerComponent,
     StatusTagComponent,
     TableComponent,
@@ -61,7 +63,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
           (clicked)="propose()"
         />
         @if (file().pendingChange || openChange()) {
-          <span class="text-secondary" data-testid="propose-blocked">{{ 'payroll.changes.proposeBlocked' | translate }}</span>
+          <bba-reason data-testid="propose-blocked" text="payroll.changes.proposeBlocked" />
         }
       </div>
     }
@@ -99,7 +101,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
             />
           </div>
           @if (own()) {
-            <p class="text-secondary note" data-testid="own-change">{{ 'payroll.changes.ownChange' | translate }}</p>
+            <bba-reason data-testid="own-change" text="payroll.changes.ownChange" />
           }
         }
       </bba-card>

@@ -87,7 +87,10 @@ internal class CustomerNoteController(
         description = "`noteDate`, `number`, `amount`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<CustomerNoteResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<CustomerNoteResponse> {
         val list = listSpec.parse(request.parameterMap)
         val statuses =
             list.filter(STATUS).map { value -> CustomerNoteStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
@@ -101,7 +104,7 @@ internal class CustomerNoteController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return notes.list(list, CustomerNoteFilter(statuses, kind, customer, from, to, q))
+        return notes.list(list, CustomerNoteFilter(statuses, kind, customer, from, to, q), session)
     }
 
     @RequiresPermission(SalPermissions.RECEIPT_READ)
@@ -109,7 +112,8 @@ internal class CustomerNoteController(
     @Operation(operationId = "getCustomerNote", summary = "UC-SAL-028: See a customer note")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<CustomerNoteResponse> = answer(notes.get(uuid(id)))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<CustomerNoteResponse> = answer(notes.get(uuid(id), session))
 
     @RequiresPermission(SalPermissions.CUSTOMER_NOTE_CREATE)
     @PostMapping(PATH)

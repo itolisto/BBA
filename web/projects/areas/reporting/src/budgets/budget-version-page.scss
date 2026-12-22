@@ -106,3 +106,28 @@
   font-variant-numeric: tabular-nums;
   font-weight: var(--font-weight-semibold);
 }
+
+.compare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.lock-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+}
+// A cell that differs from the version it was copied from (UX-11): the new amount, and the old one under it.
+.grid .changed th,
+.grid .changed td.num {
+  background: var(--bg-selected);
+}
+.grid .changed-cell {
+  font-weight: var(--font-weight-semibold);
+}
+.grid .before {
+  display: block;
+  font-weight: var(--font-weight-regular);
+}

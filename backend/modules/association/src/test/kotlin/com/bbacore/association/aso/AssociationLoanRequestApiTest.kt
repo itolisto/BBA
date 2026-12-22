@@ -10,6 +10,7 @@ import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -837,6 +838,8 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         assertNull(answer.read<Any?>("$.round"))
         assertNull(answer.read<Any?>("$.analysisText"))
         assertEquals(listOf("association_loan.quote"), answer.read<List<String>>("$.history[*].action"))
+        assertEquals(org.operatorId, answer.read<String>("$.history[0].actor.id"), "UX-6: the history names who did it")
+        assertNotNull(answer.read<String?>("$.history[0].actor.name"))
         assertEquals("ASO-$NUM_YEAR-000001", answer.read<String>("$.memberNumber"))
         assertEquals(org.operatorId, answer.read<String>("$.createdBy"))
     }
@@ -858,7 +861,7 @@ class AssociationLoanRequestApiTest : AbstractApiTest() {
         assertEquals(round, answer.read<String>("$.round.id"))
         assertEquals("APPROVED", answer.read<String>("$.round.status"))
         assertEquals(listOf("SUBMIT", "EDIT", "APPROVE"), answer.read<List<String>>("$.round.steps[*].kind"))
-        assertEquals(listOf(org.analyst, org.operatorId, org.approver), answer.read<List<String>>("$.round.steps[*].actorId"))
+        assertEquals(listOf(org.analyst, org.operatorId, org.approver), answer.read<List<String>>("$.round.steps[*].actor.id"))
         assertEquals("Cumple", answer.read<String>("$.analysisText"))
     }
 

@@ -112,7 +112,10 @@ internal class SupplierInvoiceController(
         description = "`invoiceDate`, `number`, `total`, `dueDate`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<SupplierInvoiceResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<SupplierInvoiceResponse> {
         val list = listSpec.parse(request.parameterMap)
         val supplier = single(list, SUPPLIER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(SUPPLIER_ID) }
         val statuses =
@@ -145,6 +148,7 @@ internal class SupplierInvoiceController(
         return invoices.list(
             list,
             InvoiceFilter(supplier, statuses, from, to, order, q, open, supportPending, date(list, ISR_DATE)),
+            session,
         )
     }
 
@@ -167,7 +171,7 @@ internal class SupplierInvoiceController(
                 if (!DATE_FORMAT.matches(it)) throw invalid(ISR_DATE)
                 runCatching { LocalDate.parse(it) }.getOrNull() ?: throw invalid(ISR_DATE)
             }
-        return answer(invoices.get(uuid(id), session.permissions, isrDate))
+        return answer(invoices.get(uuid(id), session, isrDate))
     }
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)
@@ -198,7 +202,7 @@ internal class SupplierInvoiceController(
         return idempotency
             .run(key, "POST", PATH, body, session.userId) {
                 // The same service method as purchasing.api.SupplierInvoices.record (UC-INT-004), then the invoice's answer.
-                val created = invoices.get(invoices.record(command, session).id, session.permissions)
+                val created = invoices.get(invoices.record(command, session).id, session)
                 Created(
                     201,
                     mapOf(HttpHeaders.LOCATION to "$PATH/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),

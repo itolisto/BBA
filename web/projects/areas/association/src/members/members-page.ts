@@ -5,12 +5,13 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { MemberResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   type SelectOption,
@@ -45,6 +46,7 @@ const SIZE = 50;
     PageHeaderComponent,
     ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
     SearchComponent,
     SelectComponent,
     TableComponent,
@@ -115,6 +117,7 @@ const SIZE = 50;
           </p>
           <bba-table
             data-testid="members"
+            [stickyFirstColumn]="true"
             [label]="'association.members.list.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -128,10 +131,22 @@ const SIZE = 50;
                 <th bba-sort-header="number" [label]="'association.members.fields.number' | translate"></th>
                 <th bba-sort-header="name" [label]="'association.members.fields.name' | translate"></th>
                 <th scope="col" class="hide-sm">{{ 'association.members.fields.employerCode' | translate }}</th>
-                <th scope="col" class="hide-sm">{{ 'association.members.list.bank' | translate }}</th>
-                <th scope="col" class="hide-sm">{{ 'association.members.list.instruction' | translate }}</th>
-                <th scope="col">{{ 'association.members.list.status' | translate }}</th>
-                <th scope="col">{{ 'association.members.list.statement' | translate }}</th>
+                <th scope="col" class="hide-sm">
+                  {{ 'association.members.list.bank' | translate }}
+                  <bba-info-tip text="association.members.list.bankTip" [topic]="'association.members.list.bank' | translate" />
+                </th>
+                <th scope="col" class="hide-sm">
+                  {{ 'association.members.list.instruction' | translate }}
+                  <bba-info-tip
+                    text="association.members.list.instructionTip"
+                    [topic]="'association.members.list.instruction' | translate"
+                  />
+                </th>
+                <th scope="col">
+                  {{ 'association.members.list.status' | translate }}
+                  <bba-info-tip text="association.members.list.statusTip" [topic]="'association.members.list.status' | translate" />
+                </th>
+                <th scope="col">{{ 'association.members.list.actions' | translate }}</th>
               </tr>
             </thead>
             <tbody>
@@ -139,7 +154,9 @@ const SIZE = 50;
                 <tr [attr.data-number]="member.number">
                   <td class="mono cell-nowrap">{{ member.number }}</td>
                   <th scope="row">
-                    <a class="name" data-testid="member-link" [routerLink]="['/asociacion/socios', member.id]">{{ member.name }}</a>
+                    <a class="link" data-testid="member-link" [routerLink]="['/asociacion/socios', member.id]" [state]="origin.from()">{{
+                      member.name
+                    }}</a>
                   </th>
                   <td class="mono hide-sm">{{ member.employerCode }}</td>
                   <td class="hide-sm">
@@ -157,7 +174,7 @@ const SIZE = 50;
                         [label]="'association.instruction.state.' + instruction.state | translate"
                       />
                     } @else {
-                      <span class="text-secondary">—</span>
+                      <span class="text-secondary">{{ 'association.members.list.noInstruction' | translate }}</span>
                     }
                   </td>
                   <td>
@@ -168,9 +185,14 @@ const SIZE = 50;
                     />
                   </td>
                   <td>
-                    <a class="name" data-testid="member-statement" [routerLink]="['/asociacion/estado-de-cuenta', member.id]">{{
-                      'association.members.list.statementLink' | translate
-                    }}</a>
+                    <bba-button
+                      variant="text"
+                      size="sm"
+                      icon="receipt_long"
+                      data-testid="member-statement"
+                      [ariaLabel]="'association.members.list.statementLink' | translate: { name: member.name }"
+                      (clicked)="openStatement(member)"
+                    />
                   </td>
                 </tr>
               }
@@ -196,10 +218,6 @@ const SIZE = 50;
         flex: 1 1 100%;
       }
     }
-    .name {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .hide-sm {
       @include bp.down(sm) {
         display: none;
@@ -222,6 +240,7 @@ export class MembersPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
+  protected readonly origin = inject(OriginNav);
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -289,6 +308,10 @@ export class MembersPage implements OnInit {
     this.navigate({ q: null, estado: null, pagina: null });
   }
 
+  protected openStatement(member: MemberResponse): void {
+    void this.origin.open(`/asociacion/estado-de-cuenta/${member.id}`);
+  }
+
   /** UC-ASO-005: the new member opens on its page. */
   protected async create(): Promise<void> {
     const saved = await firstValueFrom(
@@ -302,7 +325,7 @@ export class MembersPage implements OnInit {
     );
     if (!saved) return;
     this.toast.success('association.members.dialog.created');
-    void this.router.navigate(['/asociacion/socios', saved.id]);
+    void this.origin.open(`/asociacion/socios/${saved.id}`);
   }
 
   private navigate(params: Record<string, string | number | null>): void {

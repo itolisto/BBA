@@ -112,7 +112,7 @@ export function monthToDate(now = new Date()): { from: string; to: string } {
               [body]="'inventory.pricing.report.emptyBody' | translate"
             />
           } @else {
-            <bba-table data-testid="family-margins" [label]="'inventory.pricing.tabs.families' | translate">
+            <bba-table data-testid="family-margins" [stickyFirstColumn]="true" [label]="'inventory.pricing.tabs.families' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'inventory.pricing.report.family' | translate }}</th>

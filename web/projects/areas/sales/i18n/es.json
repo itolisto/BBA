@@ -1,5 +1,8 @@
 {
   "sales": {
+    "felSimulated": {
+      "banner": "Certificador de prueba: las facturas que emita aquí no se envían a la SAT y no tienen validez fiscal."
+    },
     "menu": {
       "saleInvoices": "Facturación y ventas",
       "receivables": "Saldos y vencimientos",
@@ -73,7 +76,7 @@
       "new": "Nueva factura",
       "felStatus": "Estado FEL",
       "search": "Buscar por número, DTE, cliente o NIT",
-      "record": "Registro",
+      "record": "Emitida o anulada",
       "anyRecord": "Todas",
       "anyCondition": "Contado y crédito",
       "from": "Desde",
@@ -245,7 +248,10 @@
       "dimensionRequiredHint": "Obligatorio: la cuenta contable de la venta lo exige",
       "dimensionRequired": "La cuenta contable de la venta exige este valor.",
       "dimensionInactive": "El valor elegido está inactivo.",
-      "unitPrice": "Precio unitario (IVA incluido)",
+      "unitPrice": "Precio (IVA incl.)",
+      "tip": {
+        "unitPrice": "El precio unitario ya incluye el IVA, como lo muestra el DTE. La base y el IVA de la factura están en el cuadro de totales."
+      },
       "description": "Descripción adicional",
       "serviceNoStock": "Servicio: no mueve inventario",
       "stock": "Existencia en {{branch}}: {{quantity}} {{unit}}",
@@ -446,7 +452,11 @@
       "customerInfoNoBalance": "NIT {{nit}} · {{status}}",
       "date": "Fecha del cobro",
       "form": "Forma de cobro",
-      "cashOnly": "Sin permiso para ver las cuentas bancarias, solo se registra efectivo",
+      "cashOnly": "En su perfil los cobros se reciben en efectivo, en su caja",
+      "block": {
+        "customer": "Elija al cliente para ver sus facturas con saldo.",
+        "noSales": "El cliente no tiene facturas al crédito con saldo que cobrar."
+      },
       "bankAccount": "Cuenta bancaria",
       "noBankAccount": "No hay cuentas bancarias activas en GTQ: registre el cobro en efectivo o pida a Tesorería que active una.",
       "reference": {
@@ -525,7 +535,7 @@
       "openCustomer": "Abrir el cliente"
     },
     "receivables": {
-      "title": "Cuentas por cobrar",
+      "title": "Saldos por cobrar",
       "subtitle": "Saldos por cliente y antigüedad al {{date}}",
       "printTitle": "Antigüedad de saldos",
       "printCut": "Al {{date}}",
@@ -564,6 +574,12 @@
       "collect": "Cobrar",
       "collectOf": "Registrar cobro de {{customer}}",
       "actions": "Acciones",
+      "rowActions": "Más acciones de {{customer}}",
+      "tip": {
+        "total": "Suma del saldo pendiente de las facturas a crédito de todos los clientes a la fecha de corte.",
+        "current": "Facturas que todavía no vencen a la fecha de corte.",
+        "due1To30": "Los tramos cuentan los días transcurridos desde el vencimiento de cada factura hasta la fecha de corte."
+      },
       "csv": "Descargar CSV",
       "tooLargeToPrint": "Hay demasiadas filas para imprimir desde aquí. Filtre por cliente.",
       "emptyTitle": "Sin saldos pendientes",
@@ -597,6 +613,7 @@
       "status": "Estado",
       "session": "Sesión abierta",
       "actions": "Acciones",
+      "rowActions": "Acciones de la caja {{code}}",
       "busy": "En uso",
       "free": "Libre",
       "save": "Guardar",
@@ -640,6 +657,7 @@
       "entry": "Partida",
       "more": "Se muestran los {{size}} más recientes.",
       "seeBalances": "Ver faltantes de cajeros",
+      "balancesNote": "Los faltantes que tesorería carga por un depósito acreditado de menos no son diferencias de una sesión: se ven en Depósitos en tránsito.",
       "statuses": {
         "REGISTRADO": "Registrado",
         "ANULADO": "Anulado"
@@ -651,9 +669,11 @@
         "owed": "Debe Q {{amount}}",
         "session": "Sesión de caja",
         "sessionHint": "Su propia sesión abierta: el efectivo se deposita con el de esa sesión.",
-        "noSession": "Necesita una sesión de caja abierta propia para recibir el efectivo.",
-        "goToDesk": "Ir a Caja",
-        "reason": "Motivo (opcional)",
+        "noSession": "Para registrar un reintegro necesita una sesión de caja abierta propia: el efectivo entra en ella.",
+        "blockNoSession": "Abra su caja para recibir el efectivo.",
+        "blockNobody": "Ningún cajero debe faltantes.",
+        "goToDesk": "Abrir caja",
+        "reason": "Motivo",
         "dimensions": "Dimensiones de la partida",
         "note": "El reintegro se contabiliza de inmediato: débito a caja y crédito a la cuenta por cobrar del cajero.",
         "confirm": "Registrar",
@@ -663,7 +683,7 @@
       },
       "void": {
         "open": "Anular",
-        "title": "Anular el reintegro {{number}}",
+        "title": "¿Anular el reintegro {{number}}?",
         "message": "Se reversará la partida del reintegro de Q {{amount}} y {{cashier}} volverá a deberlo.",
         "reason": "Motivo de la anulación",
         "confirm": "Anular reintegro",
@@ -720,6 +740,8 @@
       "depositsLess": "Depósitos (−)",
       "toDeposit": "Por depositar",
       "toDepositHint": "Lo contado sobre el fondo, menos los depósitos desde el cierre",
+      "toDepositTip": "Lo contado al cierre − fondo inicial − depósitos hechos desde el cierre. Nunca baja de Q 0.00.",
+      "expectedTip": "Fondo inicial + ventas en efectivo + cobros en efectivo + reintegros de faltantes − reintegros de notas de crédito − depósitos. Las ventas con tarjeta no cuentan.",
       "expectedCash": "Efectivo esperado",
       "live": "Fondo + ventas + cobros + reintegros − depósitos, al momento",
       "frozen": "Como quedó al cierre",
@@ -750,7 +772,9 @@
       "depositActions": "Acciones del depósito",
       "depositVoided": "Anulado por {{name}} el {{when}}. Motivo: {{reason}}",
       "depositsNote": "Cada depósito se contabiliza en Depósitos en tránsito hasta que Tesorería lo confirma con la línea del estado de cuenta del banco.",
-      "inTransitAge": "En tránsito hace {{days}} día(s)",
+      "inTransitToday": "En tránsito desde hoy",
+      "inTransitOne": "En tránsito desde hace 1 día",
+      "inTransitAge": "En tránsito desde hace {{days}} días",
       "confirmedAs": "{{kind}} el {{date}} · {{entry}}",
       "confirmationKind": {
         "ACREDITADO": "Acreditado por el banco",
@@ -776,6 +800,10 @@
         "title": "Sesiones de caja",
         "mine": "Mis sesiones de caja",
         "subtitle": "Aperturas, depósitos y arqueos de caja por sucursal y cajero",
+        "subtitleMine": "Sus sesiones de caja: aperturas, depósitos y arqueos",
+        "goDesk": "Ir a mi caja",
+        "queue": "Cierres por revisar",
+        "toReview": "Por revisar ({{count}})",
         "anyStatus": "Todas",
         "bearer": "Faltante a cargo de",
         "anyBearer": "Cualquiera",
@@ -807,6 +835,7 @@
         "floatTooHigh": "El fondo no puede pasar de Q {{max}}.",
         "note": "El fondo debe estar en la gaveta. Desde ahora sus ventas en efectivo y con tarjeta y sus cobros en efectivo en esta sucursal se cuentan en esta caja.",
         "noBranchLeft": "Ya tiene una caja abierta en cada sucursal activa.",
+        "noOtherBranch": "No tiene otra sucursal donde abrir una caja.",
         "loadFailed": "No se pudieron cargar las sucursales o las cajas.",
         "goToSession": "Ir a la caja {{session}}",
         "confirm": "Abrir caja",
@@ -845,7 +874,9 @@
         "dimensions": "Dimensiones de la partida del faltante",
         "dimensionsOverage": "Dimensiones de la partida del sobrante",
         "dimensionRequired": "Obligatorio: la cuenta de la diferencia lo exige",
-        "warning": "Una diferencia dentro del límite se contabiliza de inmediato (un faltante en «Diferencias de caja», a cargo de la empresa; un sobrante en «Sobrantes de caja») y queda en la bitácora como evento crítico. La caja cerrada no se puede reabrir.",
+        "warning": "La caja cerrada no se puede reabrir.",
+        "criticalTopic": "Evento crítico",
+        "criticalTip": "Un faltante dentro del límite se contabiliza en «Diferencias de caja», a cargo de la empresa, y un sobrante en «Sobrantes de caja». El cierre queda en la bitácora como evento crítico: un registro que el auditor ve destacado y no se puede borrar.",
         "conflict": "La caja cambió desde que abrió el arqueo: el efectivo esperado ahora es Q {{expected}}. Cuente de nuevo antes de cerrar.",
         "roleMissing": "Falta configurar la cuenta del sistema «{{role}}»: la diferencia no se puede contabilizar. Conserve el conteo y vuelva a intentar cuando esté configurada.",
         "confirm": "Cerrar caja",
@@ -854,13 +885,18 @@
         "doneOverage": "Caja {{number}} cerrada con un sobrante de Q {{amount}}; se registró la partida {{entry}}.",
         "countRequired": "Ingrese el efectivo contado.",
         "notesRequired": "Explique la diferencia.",
-        "aboveLimit": "La diferencia supera el límite de Q {{limit}}: el cierre quedará pendiente de revisión por otra persona y no se contabilizará hasta que la confirme.",
+        "consequence": {
+          "balanced": "Cuadra: la caja se cierra sin partida.",
+          "withinLimit": "Dentro del límite de Q {{limit}}: la diferencia se contabiliza ahora y queda como evento crítico.",
+          "aboveLimit": "Supera el límite de Q {{limit}}: la revisa otra persona y no se contabiliza hasta que la confirme."
+        },
         "doneReview": "El cierre de la caja {{number}} quedó pendiente de revisión: la diferencia de Q {{amount}} supera el límite de Q {{limit}}.",
         "supervisorNote": "Usted cierra esta caja como supervisor: su cajero ya no puede cerrarla. Cuente el efectivo de la gaveta."
       },
       "voidDeposit": {
         "action": "Anular depósito",
         "barred": "Usted registró este depósito: debe anularlo otra persona.",
+        "accountFallback": "su cuenta bancaria",
         "title": "¿Anular el depósito de Q {{amount}}?",
         "message": "Se reversará la partida {{entry}} del depósito con boleta {{slip}} a {{account}}, y Q {{amount}} volverán al efectivo esperado de la caja {{number}}. El depósito seguirá visible como anulado.",
         "warning": "La anulación no se puede deshacer. Si el depósito se hizo, el cajero debe registrarlo de nuevo con los datos correctos.",
@@ -897,15 +933,21 @@
         "limit": "Límite de diferencias",
         "counter": "Contó",
         "decision": "Decisión",
-        "confirmOption": "Confirmar: el sobrante se contabiliza en «Sobrantes de caja» con la fecha del conteo y la caja se cierra",
-        "confirmShortage": "Confirmar: el faltante se contabiliza con la fecha del conteo según quién lo asume, y la caja se cierra",
+        "decisionConfirmOverage": "Confirmar el sobrante",
+        "decisionConfirmShortage": "Confirmar el faltante",
+        "decisionReject": "Rechazar el conteo",
+        "decisionRequired": "Elija la decisión.",
+        "submit": "Registrar decisión",
+        "reasonHint": "Obligatorio: queda en la bitácora",
+        "confirmOption": "El sobrante se contabiliza en «Sobrantes de caja» con la fecha del conteo y la caja se cierra.",
+        "confirmShortage": "El faltante se contabiliza con la fecha del conteo según quién lo asume, y la caja se cierra.",
         "bearer": "¿Quién asume el faltante?",
         "bearerRequired": "Elija quién asume el faltante.",
         "bearerHint": {
           "CASHIER": "Queda por cobrar al cajero en «Faltantes de caja por cobrar a cajeros».",
           "COMPANY": "Es una pérdida de la empresa en «Diferencias de caja»."
         },
-        "rejectOption": "Rechazar: se descarta el conteo y la caja queda abierta para contarla de nuevo",
+        "rejectOption": "Se descarta el conteo y la caja queda abierta para contarla de nuevo.",
         "reason": "Motivo de la revisión",
         "warning": "La revisión queda en la bitácora como evento crítico y no se puede deshacer.",
         "doneConfirmed": "Cierre de la caja {{number}} confirmado; se registró la partida {{entry}}.",
@@ -919,7 +961,8 @@
         "ABIERTO": "Conciliado en {{period}}, mes abierto"
       },
       "reconciledPeriod": "{{month}} {{year}}",
-      "credited": "Acreditado en su cuenta",
+      "credited": "Acreditado por el banco",
+      "creditedPending": "Por confirmar",
       "creditedShort": "Acreditado: {{amount}}",
       "correctionKind": {
         "OTRA_CUENTA": "Acreditado en otra cuenta",
@@ -1009,10 +1052,11 @@
       "emptyTicketHint": "Busque un producto para empezar el ticket.",
       "qty": "Cant.",
       "price": "Precio",
+      "priceTip": "El ícono de etiqueta de cada línea cambia su precio con la autorización de un supervisor, que firma con su correo y contraseña.",
       "remove": "Quitar {{product}}",
       "clear": "Limpiar ticket",
       "payTitle": "Cobro",
-      "total": "Total a pagar (IVA incluido)",
+      "total": "Total (IVA incl.)",
       "count": "Productos",
       "countValue": "{{lines}} producto(s) · {{units}} unidad(es)",
       "pay": "Cobrar",
@@ -1086,7 +1130,8 @@
       "ANULADA": "Anulada"
     },
     "return": {
-      "title": "Registrar cheque devuelto del cobro {{number}}",
+      "title": "¿Registrar el cheque devuelto del cobro {{number}}?",
+      "reasonHint": "Obligatorio: queda en la bitácora",
       "cheque": "Cheque",
       "entry": "Partida",
       "date": "Fecha",
@@ -1162,7 +1207,7 @@
     },
     "statement": {
       "title": "Estado de cuenta del cliente",
-      "subtitle": "Saldo inicial, movimientos, saldo final y facturas abiertas",
+      "subtitle": "Lo que un cliente compró, pagó y todavía debe en un rango de fechas",
       "customer": "Cliente",
       "chooseTitle": "Elija un cliente",
       "chooseBody": "Elija un cliente para ver su estado de cuenta.",
@@ -1217,7 +1262,12 @@
       "total": "Total",
       "openBalance": "Saldo",
       "daysPastDue": "Días vencidos",
-      "link": "Estado de cuenta"
+      "link": "Estado de cuenta",
+      "tip": {
+        "opening": "Lo que el cliente debía el día anterior al inicio del rango.",
+        "closing": "Saldo inicial + cargos − abonos. Es lo que el cliente debe al final del rango.",
+        "daysPastDue": "Días transcurridos desde el vencimiento de la factura hasta la fecha final. Es 0 si todavía no vence."
+      }
     },
     "quoteStatus": {
       "ABIERTA": "Abierta",
@@ -1312,12 +1362,14 @@
       "title": "Factura de activos fijos",
       "subtitle": "Vende activos con una autorización de venta vigente, a su precio o más. Los precios incluyen IVA.",
       "rules": "Esta factura es de oficina: sin descuento, sin cotización y fuera de Caja y de las sesiones de caja, sea cual sea el segmento del cliente. Se recibe a crédito o en una cuenta bancaria.",
-      "bank": "Cuenta bancaria donde se recibe",
+      "bank": "Cuenta bancaria",
       "cashOnBank": "Contado (en una cuenta bancaria)",
       "lines": "Activos que se venden",
-      "none": "No hay activos con una autorización de venta vigente. Solicítela y apruébela primero en el activo (Autorizar venta).",
+      "noneTitle": "No hay activos con autorización de venta vigente",
+      "none": "Solicite y apruebe primero la autorización en el activo (Autorizar venta); luego podrá facturarlo aquí.",
+      "openAssets": "Ir a los activos fijos",
       "asset": "Activo",
-      "price": "Precio de venta (IVA incluido)",
+      "price": "Precio con IVA",
       "total": "Total: {{total}}",
       "save": "Emitir factura de activos",
       "repeated": "El activo ya está en otra línea.",
@@ -1437,8 +1489,13 @@
       },
       "coverage": {
         "loading": "Cargando la cobertura…",
-        "rangeHint": "Un rango dentro de un mismo mes; sin fechas, el mes actual hasta hoy.",
+        "rangeHint": "El rango debe estar dentro de un mismo mes; sin fechas se muestra el mes actual hasta hoy. Las horas contratadas se prorratean por los días del rango.",
+        "rangeTopic": "Rango de fechas",
         "range": "Del {{from}} al {{to}}",
+        "tip": {
+          "relief": "Horas de relevo: la parte de las horas verificadas que cubrió a otro guardia (relevos), no al titular del puesto.",
+          "coverage": "Cobertura = horas verificadas ÷ horas contratadas del rango. Debajo de 100 % el puesto quedó incompleto."
+        },
         "pending": "{{count}} día(s) del rango aún no tienen las novedades validadas por la nómina: las horas verificadas pueden cambiar.",
         "emptyTitle": "Ningún puesto contratado en el rango",
         "emptyBody": "Los puestos de los contratos de clientes institucionales vigentes en el rango aparecen aquí.",
@@ -1481,6 +1538,10 @@
         "mine": "Generada o modificada por usted",
         "selectAll": "Seleccionar todas las pre-facturas que puede revisar",
         "selectOne": "Seleccionar la pre-factura de {{contract}}",
+        "block": {
+          "review": "Marque pre-facturas en borrador que otra persona generó para revisarlas.",
+          "emit": "Marque pre-facturas revisadas para emitirlas."
+        },
         "reviewSelected": "Revisar seleccionadas ({{count}})",
         "reviewTitle": "Revisar pre-facturas",
         "reviewMessage": "Se marcarán como revisadas {{count}} pre-factura(s) por Q {{total}}. Cada una se revisa por separado.",
@@ -1537,6 +1598,9 @@
       "bill": {
         "loading": "Cargando la pre-factura…",
         "back": "Facturación masiva",
+        "tip": {
+          "billable": "Las horas que se cobran en la línea: las verificadas sin pasar de las contratadas; un servicio adicional cobra solo lo que excede lo contratado. Pueden corregirse a la baja con un motivo."
+        },
         "title": "Pre-factura {{contract}}",
         "subtitle": "{{customer}} · del {{from}} al {{to}}",
         "correct": "Corregir",
@@ -1588,7 +1652,7 @@
     },
     "storeCredit": {
       "title": "Descuentos por planilla",
-      "subtitle": "Los planes de crédito de tienda de los asociados: lo que se descuenta por planilla cada mes, el condensado que se envía a RR. HH., la matriz de cuotas que los define y la cédula de cada asociado.",
+      "subtitle": "Las compras al crédito de los asociados que se descuentan de su sueldo",
       "tabs": {
         "planes": "Planes por factura",
         "matriz": "Matriz general de cuotas",
@@ -1635,6 +1699,9 @@
           "schedule": "Calendario"
         },
         "turnOf": "{{turn}}.ª compra",
+        "tip": {
+          "turn": "Cuántos planes de souvenirs tenía abiertos el asociado al comprar, más uno. Con la primera y la segunda compra se usan las cuotas de la matriz; una tercera espera su conciliación."
+        },
         "matrixNumber": "Matriz {{number}}",
         "showSchedule": "Ver calendario",
         "hideSchedule": "Ocultar calendario",
@@ -1656,7 +1723,11 @@
           "title": "Propuesta pendiente de confirmar",
           "body": "Ninguna versión está aprobada: las ventas que se emitan ahora no toman plan de cuotas para sus Souvenirs."
         },
-        "provisional": "La matriz es provisional mientras la revisión laboral no confirme los plazos (decisión R-33).",
+        "provisional": "La matriz es provisional mientras la revisión laboral no confirme los plazos.",
+        "noRanges": "Agregue al menos un rango antes de enviar a aprobación.",
+        "tip": {
+          "ranges": "Cada rango dice en cuántas cuotas mensuales se descuentan los Souvenirs de una compra de hasta ese monto. La primera columna se usa en la primera compra del asociado y la segunda en la segunda."
+        },
         "versions": "Versiones",
         "loading": "Cargando las versiones…",
         "loadingVersion": "Cargando la versión…",
@@ -1781,6 +1852,11 @@
         "THIRD_PURCHASE": "Tercera compra: fijar las cuotas de los Souvenirs"
       },
       "batch": {
+        "lead": "Lo que se descuenta a cada asociado en el mes, para enviarlo a Recursos Humanos y aplicar su pago.",
+        "tip": {
+          "batch": "El condensado es el archivo mensual con lo que se descuenta por planilla a cada asociado. Recursos Humanos devuelve lo que sí descontó y con eso se aplica el pago.",
+          "arrears": "Cuotas de meses anteriores que no se cobraron y se suman a lo de este mes."
+        },
         "month": "Mes",
         "loading": "Cargando el condensado…",
         "conflict": "La planilla cambió mientras la revisaba: se muestra lo que está guardado ahora. Revise y vuelva a intentarlo.",
@@ -1896,7 +1972,12 @@
         "instalmentsHint": "De {{min}} a {{max}} cuotas mensuales.",
         "instalmentsRange": "Escriba un número de cuotas entre {{min}} y {{max}}.",
         "reason": "Motivo",
-        "reasonHint": "De {{min}} a {{max}} caracteres.",
+        "reasonHint": "Obligatorio: de {{min}} a {{max}} caracteres; queda en la bitácora.",
+        "block": {
+          "amounts": "Escriba lo cobrado fuera de la planilla en Abarrotes y en Souvenirs.",
+          "instalments": "Escriba el número de cuotas de los Souvenirs.",
+          "reason": "Escriba el motivo de la conciliación."
+        },
         "confirm": "Conciliar",
         "invalid": "Revise los datos marcados.",
         "refusal": {
@@ -1914,6 +1995,12 @@
       },
       "apply": {
         "title": "Aplicar el pago de la planilla de {{month}}",
+        "block": {
+          "bank": "Elija la cuenta bancaria donde entró el pago.",
+          "reference": "Escriba la referencia de la transferencia (letras, números, guiones y diagonales).",
+          "received": "Escriba el monto recibido.",
+          "mismatch": "El monto recibido debe ser igual al total del retorno."
+        },
         "sent": "Enviado a RR. HH.",
         "returned": "Total del retorno",
         "shortfall": "Faltante",
@@ -1932,6 +2019,8 @@
         "invalid": "Revise los datos marcados."
       },
       "ledger": {
+        "lead": "Todo lo que un asociado compró al crédito y lo que se le descuenta mes a mes.",
+        "tip": "La cédula analítica es la cuenta de un asociado: cada compra al crédito con sus cuotas de Abarrotes y de Souvenirs, lo programado, lo pagado y lo que falta.",
         "associate": "Asociado",
         "month": "Mes",
         "optionsFromPlans": "Se ofrecen los asociados con plan en el mes elegido.",
@@ -2043,7 +2132,13 @@
     },
     "customerNotes": {
       "title": "Notas de cargo y abono",
-      "subtitle": "Lo que se suma o se resta a lo que cada cliente debe, con la aprobación de otra persona.",
+      "subtitle": "No genera DTE: solo ajusta el saldo del cliente en la contabilidad, con la aprobación de otra persona.",
+      "otherPrompt": "¿Necesita corregir una factura de venta ya certificada?",
+      "otherLink": "Notas de crédito y débito",
+      "tip": {
+        "other": "Estas notas mueven el saldo del cliente (intereses, comisiones, un descuento sin factura) y no se envían a la SAT. Para devolver mercadería, dar un descuento o corregir una factura ya certificada use Notas de crédito y débito: genera un DTE ante la SAT y afecta el libro de ventas.",
+        "kind": "Cargo: suma a lo que el cliente debe (un interés, una comisión). Abono: lo resta y se aplica a sus documentos abiertos."
+      },
       "new": "Nueva nota",
       "search": "Buscar por número",
       "status": "Estado",
@@ -2064,7 +2159,7 @@
       "status": "Estado",
       "entry": "Partida",
       "loading": "Cargando la nota",
-      "back": "Volver a las notas",
+      "pageTitleLoading": "Nota de cargo o abono",
       "pageTitle": "{{kind}} {{number}}",
       "approve": "Aprobar",
       "reject": "Rechazar",
@@ -2081,7 +2176,8 @@
       "applications": "Documentos que baja el abono",
       "nit": "NIT",
       "branch": "Sucursal",
-      "counterAccount": "Cuenta contrapartida",
+      "counterAccountCargo": "Cuenta contrapartida (se acredita)",
+      "counterAccountAbono": "Cuenta contrapartida (se debita)",
       "receivableAccount": "Cuenta por cobrar",
       "dimensions": "Otras dimensiones",
       "requestedBy": "Solicitada por",
@@ -2133,16 +2229,14 @@
     },
     "customerNoteForm": {
       "title": "Nueva nota de cargo o abono",
-      "subtitle": "Se solicita aquí y otra persona la aprueba.",
-      "back": "Volver a las notas",
+      "subtitle": "Un cargo suma lo que el cliente debe y un abono lo resta; no genera DTE. Se solicita aquí y otra persona la aprueba.",
       "loading": "Preparando el formulario",
       "header": "Datos de la nota",
       "kind": "Tipo de nota",
       "customer": "Cliente",
       "date": "Fecha de la nota",
       "amount": "Monto",
-      "accountCargo": "Cuenta que se acredita",
-      "accountAbono": "Cuenta que se debita",
+      "account": "Cuenta contrapartida",
       "branch": "Sucursal",
       "costCenter": "Centro de costo",
       "businessLine": "Línea de negocio",
@@ -2154,8 +2248,8 @@
         "ABONO": "Resta lo que el cliente debe, aplicado a sus documentos abiertos."
       },
       "accountHint": {
-        "CARGO": "Cuenta de ingreso o de otro cobro; el cliente se debita.",
-        "ABONO": "Cuenta de gasto o descuento; el cliente se acredita."
+        "CARGO": "En un cargo la cuenta contrapartida se acredita: una cuenta de ingreso o de otro cobro. El cliente se debita.",
+        "ABONO": "En un abono la cuenta contrapartida se debita: una cuenta de gasto o de descuento. El cliente se acredita."
       },
       "documents": "Documentos que baja el abono",
       "chooseCustomer": "Elija el cliente para ver sus documentos abiertos.",
@@ -2170,6 +2264,7 @@
       "applied": "Aplicado",
       "unapplied": "Sin aplicar",
       "spread": "Distribuir el monto",
+      "spreadNeedsAmount": "Escriba el monto de la nota para distribuirlo.",
       "cannotSpread": "Los documentos abiertos solo suman Q {{open}}: el monto no cabe en ellos.",
       "send": "Solicitar nota",
       "invalid": "Revise los datos marcados.",
@@ -2180,8 +2275,8 @@
       "notApplied": "Los documentos suman Q {{applied}} y el abono es de Q {{amount}}: deben coincidir.",
       "confirm": {
         "title": "¿Solicitar la nota?",
-        "messageCargo": "Se solicita un cargo de Q {{amount}} a {{customer}}.",
-        "messageAbono": "Se solicita un abono de Q {{amount}} a {{customer}} sobre {{count}} documento(s).",
+        "messageCargo": "Se solicita a {{customer}} un cargo de Q {{amount}}.",
+        "messageAbono": "Se solicita a {{customer}} un abono de Q {{amount}} sobre {{count}} documento(s).",
         "warning": "No cambia lo que el cliente debe hasta que otra persona la apruebe.",
         "confirm": "Solicitar"
       },
@@ -2197,12 +2292,23 @@
       "date": "Fecha de la nota",
       "branch": "Sucursal",
       "reason": "Motivo",
+      "reasonHint": "Obligatorio: queda en la bitácora",
+      "blocked": {
+        "noMovements": "Sin una nota de débito del banco no hay comisión que cargar.",
+        "noBranch": "Sin permiso para elegir la sucursal no puede cargar la comisión: pídalo a quien administra las dimensiones."
+      },
       "confirm": "Cargar comisión",
       "done": "La comisión se solicitó en la nota {{number}}: queda por aprobar."
     },
     "saleNotes": {
       "title": "Notas de crédito y débito",
-      "subtitle": "Las notas fiscales sobre las facturas de venta.",
+      "subtitle": "Genera un DTE ante la SAT y afecta el libro de ventas: se emite sobre una factura de venta ya certificada.",
+      "otherPrompt": "¿Solo necesita ajustar el saldo de un cliente, sin DTE?",
+      "otherLink": "Notas de cargo y abono",
+      "tip": {
+        "other": "Estas notas son fiscales: se certifican ante la SAT y corrigen una factura de venta (devolución, descuento, error, anulación). Para un cargo o un abono que solo ajusta el saldo del cliente en la contabilidad, sin DTE, use Notas de cargo y abono.",
+        "type": "Nota de crédito: baja lo que la factura cobra (devolución, descuento, anulación). Nota de débito: lo sube cuando la factura quedó corta."
+      },
       "new": "Nueva nota de crédito",
       "newDebit": "Nueva nota de débito",
       "search": "Buscar por número",
@@ -2229,7 +2335,7 @@
       "status": "Estado",
       "entry": "Partida",
       "loading": "Cargando la nota",
-      "back": "Volver a las notas",
+      "pageTitleLoading": "Nota de crédito o débito",
       "printTitleCredit": "Nota de crédito {{number}}",
       "printTitleDebit": "Nota de débito {{number}}",
       "subtitle": "Factura {{sale}} · {{receiver}} · {{date}}",
@@ -2266,7 +2372,12 @@
       "lines": "Líneas de la nota",
       "saleLine": "Línea de la factura",
       "quantityReturned": "Cantidad devuelta",
-      "reason": "Motivo",
+      "reason": "Explicación",
+      "dteWaiting": "Se certifica al autorizar.",
+      "dteNone": "No se certifica: la nota no llegó a autorizarse.",
+      "tip": {
+        "fel": "El DTE es el documento tributario electrónico que certifica la SAT. «Pendiente»: el certificador aún no responde y la nota ya está contabilizada. «Certificado»: ya tiene número de autorización."
+      },
       "accounting": "Contabilidad",
       "noEntry": "Aún sin partida",
       "voidableUntil": "Se puede anular hasta",
@@ -2309,8 +2420,9 @@
     },
     "noteForm": {
       "title": "Nueva nota de crédito",
-      "subtitle": "Se solicita aquí y otra persona la autoriza.",
-      "back": "Volver",
+      "subtitleCash": "Baja lo que cobra una factura certificada y genera un DTE ante la SAT. Un supervisor la autoriza al enviarla.",
+      "subtitleOther": "Baja lo que cobra una factura certificada y genera un DTE ante la SAT. Otra persona la autoriza.",
+      "backSale": "la factura",
       "loading": "Preparando el formulario",
       "loadingSale": "Leyendo la factura y sus notas",
       "header": "Factura",
@@ -2336,7 +2448,7 @@
       "refundSaldo": "Al saldo de la factura",
       "reason": "Explicación",
       "debitTitle": "Nueva nota de débito",
-      "debitSubtitle": "Cobra de más lo que la factura quedó corta. Se solicita aquí y otra persona la autoriza.",
+      "debitSubtitle": "Sube lo que cobra una factura certificada cuando quedó corta y genera un DTE ante la SAT. Se solicita aquí y otra persona la autoriza.",
       "debitSaleOption": "{{number}} · {{date}} · total Q {{total}}",
       "noDebitSales": "El cliente no tiene facturas certificadas que admitan una nota de débito.",
       "debitSaleInfo": "Factura {{number}} de {{receiver}} del {{date}}: total Q {{total}}.",
@@ -2365,7 +2477,7 @@
       "sold": "Vendido",
       "net": "Neto con IVA",
       "taken": "Ya acreditado",
-      "available": "Aún permite",
+      "available": "Disponible para acreditar",
       "toCredit": "Se acredita",
       "credited": "Se acredita",
       "quantityToReturn": "Cantidad devuelta",
@@ -2389,13 +2501,21 @@
       "failure": {
         "aboveBalance": "La nota supera el saldo abierto de la factura (Q {{available}})."
       },
+      "noSession": "Para reintegrar en efectivo abra su caja en la sucursal de la factura.",
+      "tip": {
+        "refundForm": "Cómo se devuelve el valor al cliente: restándolo de lo que debe (factura al crédito), en efectivo de su caja o por transferencia del banco (factura al contado).",
+        "available": "Lo que aún se puede acreditar de la línea: su neto con IVA menos lo que ya acreditaron otras notas, autorizadas o pendientes.",
+        "toCredit": "Lo que esta nota acredita de la línea. De un bien se escribe la cantidad devuelta y el sistema calcula el monto al precio neto de la línea; de un servicio, el monto con IVA.",
+        "debitToCharge": "El monto que se cobra de más en la línea, con IVA. Una nota de débito no tiene tope contra la factura."
+      },
       "send": "Solicitar nota",
       "confirm": {
         "title": "¿Solicitar la nota de crédito?",
-        "message": "Se solicita una nota de crédito de Q {{total}} sobre la factura {{sale}} de {{customer}} por {{reason}}.",
-        "messageGoods": "Se solicita una nota de crédito{{approximate}} de Q {{total}} sobre la factura {{sale}} de {{customer}} por {{reason}}.",
+        "message": "Se solicita una nota de crédito de Q {{total}} para {{customer}}: factura {{sale}}, motivo «{{reason}}».",
+        "messageGoods": "Se solicita una nota de crédito{{approximate}} de Q {{total}} para {{customer}}: factura {{sale}}, motivo «{{reason}}».",
         "approximate": " (aproximada)",
         "warning": "No baja el saldo de la factura hasta que otra persona la autorice.",
+        "warningCash": "Queda autorizada cuando el supervisor firma el reintegro, que sale de su sesión de caja.",
         "confirm": "Solicitar"
       },
       "done": "La nota {{number}} por Q {{total}} se solicitó: queda por autorizar."

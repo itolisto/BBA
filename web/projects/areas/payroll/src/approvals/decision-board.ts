@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import type { DecisionBoardRow } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -16,6 +16,9 @@ import {
   FieldComponent,
   FiltersBarComponent,
   MoneyInputComponent,
+  type RadioOption,
+  RadioGroupComponent,
+  ReasonComponent,
   SortHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
@@ -56,12 +59,21 @@ import { kindKey, reviewLines } from './decisions-review';
 /** What a row holds while the person chooses: the choice, the note and the salary typed back, with the row they were chosen on. */
 class RowDraft {
   readonly decision = signal<Decision | null>(null);
+  /** What the row's radio group holds: `NONE` or the decision (GAP-PAY-06: a choice for one request is a radio, not a filter chip). */
+  readonly choice = new FormControl<string>('NONE', { nonNullable: true });
   readonly note = new FormControl('', { nonNullable: true });
   readonly salary = new FormControl<number | null>(null);
   private readonly noteText = signal('');
   private readonly salaryValue = signal<number | null>(null);
 
-  constructor(public row: DecisionBoardRow) {
+  constructor(
+    public row: DecisionBoardRow,
+    onChoice: (draft: RowDraft) => void
+  ) {
+    this.choice.valueChanges.subscribe((value) => {
+      this.decision.set(value === 'NONE' ? null : (value as Decision));
+      onChoice(this);
+    });
     this.note.valueChanges.subscribe((value) => this.noteText.set(value));
     this.salary.valueChanges.subscribe((value) => this.salaryValue.set(value));
   }
@@ -72,6 +84,7 @@ class RowDraft {
 
   reset(): void {
     this.decision.set(null);
+    this.choice.setValue('NONE', { emitEvent: false });
     this.note.reset('');
     this.salary.reset(null);
   }
@@ -95,13 +108,6 @@ interface ReceiptLine {
   readonly result: string;
 }
 
-const SELECTED: Readonly<Record<string, readonly string[]>> = {
-  NONE: ['NONE'],
-  AUTORIZAR: ['AUTORIZAR'],
-  DEVOLVER: ['DEVOLVER'],
-  CERRAR: ['CERRAR']
-};
-
 /**
  * Gerencia's board, "Solicitudes de personal" (V338 HR-4; UC-PRL-124, UC-PRL-125, BR-PRL-080): every pay change, file change and staff
  * document waiting in `PENDIENTE`, each with what to review (the request exactly as the API returns it), and one choice per row, saved
@@ -123,6 +129,8 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
     FieldComponent,
     FiltersBarComponent,
     MoneyInputComponent,
+    RadioGroupComponent,
+    ReasonComponent,
     SortHeaderComponent,
     SpinnerComponent,
     StatusTagComponent,
@@ -190,6 +198,7 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
             }
           } @else {
             <bba-table
+              [stickyFirstColumn]="true"
               [label]="'payroll.decisions.title' | translate"
               [sort]="sort()"
               [paged]="true"
@@ -223,30 +232,33 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
                     </td>
                     <td class="cell-nowrap">
                       <a
-                        class="mono"
+                        class="link mono"
                         data-testid="board-link"
+                        [state]="origin.from()"
                         [routerLink]="['/nomina/expedientes', row.employeeId]"
                         [queryParams]="{ vista: view(row) }"
                         >{{ row.employeeCode }}</a
                       >
                     </td>
-                    <td class="hide-sm" data-testid="board-proposed" [attr.data-proposer]="row.proposedBy">
-                      <span>{{ proposer(row) | translate }}</span>
+                    <td class="hide-sm" data-testid="board-proposed" [attr.data-proposer]="row.proposedBy.id">
+                      <span>{{ row.own ? (proposer(row) | translate) : (row.proposedBy.name ?? (proposer(row) | translate)) }}</span>
                       <span class="text-caption">{{ instant(row.proposedAt) }}</span>
                     </td>
-                    <td>
+                    <td class="review-cell">
                       <dl class="review" data-testid="board-review">
                         @for (line of lines(row); track line.id) {
                           <div class="line" [attr.data-field]="line.id">
                             <dt>{{ line.label }}</dt>
                             @if (line.value !== undefined) {
-                              <dd data-testid="review-value">{{ line.value }}</dd>
+                              <dd data-testid="review-value" [class.fit]="(line.value?.length ?? 0) <= 24">{{ line.value }}</dd>
                             } @else {
                               <dd>
-                                <span class="text-secondary" data-testid="review-before">{{ line.before }}</span>
+                                <span class="text-secondary" data-testid="review-before" [class.fit]="(line.before?.length ?? 0) <= 24">{{
+                                  line.before
+                                }}</span>
                                 <span aria-hidden="true"> → </span>
                                 <span class="sr-only">{{ 'payroll.decisions.review.arrow' | translate }}</span>
-                                <span data-testid="review-after">{{ line.after }}</span>
+                                <span data-testid="review-after" [class.fit]="(line.after?.length ?? 0) <= 24">{{ line.after }}</span>
                               </dd>
                             }
                           </div>
@@ -257,13 +269,11 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
                       <div class="decision">
                         @if (row.decidable) {
                           @let draft = draftOf(row);
-                          <bba-button-toggle-group
+                          <bba-radio-group
                             data-testid="board-choice"
                             [label]="'payroll.decisions.choiceFor' | translate: { request: requestText(row) }"
-                            [multiple]="false"
                             [options]="choiceOptions(row)"
-                            [selected]="selected(draft)"
-                            (selectedChange)="choose(row, $event)"
+                            [control]="draft.choice"
                           />
                           @if (draft.decision(); as decision) {
                             @if (decision === 'AUTORIZAR' && row.salaryTypedBack) {
@@ -285,7 +295,14 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
                               />
                             }
                             @if (problemText(row, draft); as problem) {
-                              <p class="problem" data-testid="board-problem" role="status">{{ problem }}</p>
+                              <p
+                                class="problem"
+                                data-testid="board-problem"
+                                role="status"
+                                [class.typed]="draft.note.touched || draft.salary.touched"
+                              >
+                                {{ problem }}
+                              </p>
                             }
                             <p class="text-secondary preview" data-testid="board-preview">
                               {{ 'payroll.decisions.preview.' + decision | translate }}
@@ -341,9 +358,7 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
                 "
                 (clicked)="save()"
               />
-              @if (saveHint(); as hint) {
-                <span class="text-secondary" data-testid="board-save-hint">{{ hint | translate }}</span>
-              }
+              <bba-reason data-testid="board-save-hint" [text]="saveHint()" />
             </div>
           }
         }
@@ -383,7 +398,13 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
     }
     .line dd {
       margin: 0;
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
+    }
+    .fit {
+      white-space: nowrap;
+    }
+    .review-cell {
+      min-inline-size: 18rem;
     }
     .decision {
       display: flex;
@@ -393,6 +414,9 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
     }
     .problem {
       margin: 0;
+      color: var(--text-secondary);
+    }
+    .problem.typed {
       color: var(--danger);
     }
     .preview {
@@ -419,6 +443,7 @@ const SELECTED: Readonly<Record<string, readonly string[]>> = {
   `
 })
 export class DecisionBoard implements OnInit {
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(PrlApi);
   private readonly dim = inject(DimApi);
   private readonly translate = inject(TranslateService);
@@ -426,6 +451,8 @@ export class DecisionBoard implements OnInit {
 
   /** Fires after a batch was saved, so the page's other trays are read again. */
   readonly saved = output<void>();
+  /** The requests waiting, with no filter on (the Autorizaciones page counts what waits). */
+  readonly counted = output<number>();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly types = signal<readonly string[]>([]);
@@ -543,6 +570,7 @@ export class DecisionBoard implements OnInit {
       if (generation !== this.reading) return;
       this.ingest(answer.items, dropKey, !this.filtersActive() && this.page() === 1 && !answer.page.hasNext);
       this.load.set({ state: 'ready', rows: answer.items, total: answer.page.total ?? null, hasNext: answer.page.hasNext });
+      if (!this.filtersActive()) this.counted.emit(answer.page.total ?? answer.items.length);
     } catch (error) {
       if (generation === this.reading) this.load.set({ state: 'error', error: toApiError(error) });
     }
@@ -560,7 +588,7 @@ export class DecisionBoard implements OnInit {
       const key = rowKey(row);
       const draft = this.held.get(key);
       if (draft) draft.row = row;
-      else if (row.decidable) this.held.set(key, new RowDraft(row));
+      else if (row.decidable) this.held.set(key, new RowDraft(row, (changed) => this.chose(changed)));
     }
     this.changedNotice.set(result.changed.length);
     this.draftsVersion.update((value) => value + 1);
@@ -571,7 +599,7 @@ export class DecisionBoard implements OnInit {
     const key = rowKey(row);
     let draft = this.held.get(key);
     if (!draft) {
-      draft = new RowDraft(row);
+      draft = new RowDraft(row, (changed) => this.chose(changed));
       this.held.set(key, draft);
     }
     return draft;
@@ -602,18 +630,13 @@ export class DecisionBoard implements OnInit {
     void this.reload();
   }
 
-  protected choiceOptions(row: DecisionBoardRow): ToggleOption[] {
+  protected choiceOptions(row: DecisionBoardRow): RadioOption[] {
     const t = (key: string) => this.translate.instant(`payroll.decisions.choice.${key}`) as string;
     return [{ value: 'NONE', label: t('NONE') }, ...decisionsOf(row.type).map((decision) => ({ value: decision, label: t(decision) }))];
   }
 
-  protected selected(draft: RowDraft): readonly string[] {
-    return SELECTED[draft.decision() ?? 'NONE'];
-  }
-
-  protected choose(row: DecisionBoardRow, selected: readonly string[]): void {
-    const value = selected[0] ?? 'NONE';
-    this.draftOf(row).decision.set(value === 'NONE' ? null : (value as Decision));
+  /** A radio of a row was chosen: the batch's standing is read again and the last receipt and refusal are put away. */
+  private chose(_draft: RowDraft): void {
     this.receipt.set([]);
     this.refusal.set(null);
     this.draftsVersion.update((version) => version + 1);

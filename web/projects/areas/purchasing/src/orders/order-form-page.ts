@@ -17,7 +17,7 @@ import { InvApi } from '@bba/api/inv';
 import { PurApi } from '@bba/api/pur';
 import { SupApi } from '@bba/api/sup';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -40,6 +40,7 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom, merge, startWith } from 'rxjs';
 import {
   DESCRIPTION_LENGTH,
@@ -170,6 +171,19 @@ export class OrderFormPage implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/ordenes',
+    label: this.translate.instant('purchasing.list.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.existing()?.id;
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/compras/ordenes/' + id, label: this.translate.instant('purchasing.origin.order') as string };
+  });
   private readonly destroy = inject(DestroyRef);
 
   protected readonly today = todayInGuatemala();
@@ -551,11 +565,6 @@ export class OrderFormPage implements OnInit {
     return order ? this.t('form.editTitle', { number: order.number }) : this.t('form.newTitle');
   }
 
-  protected back(): void {
-    const order = this.existing();
-    void this.router.navigate(order ? ['/compras/ordenes', order.id] : ['/compras/ordenes']);
-  }
-
   private draftLines(): DraftLine[] {
     return this.lines.controls.map((row) => {
       const value = row.getRawValue();
@@ -618,7 +627,7 @@ export class OrderFormPage implements OnInit {
     if (mode === 'draft') {
       this.toast.success('purchasing.done.savedDraft', { number: saved.number });
       this.saving.set(null);
-      void this.router.navigate(['/compras/ordenes', saved.id]);
+      void this.router.navigate(['/compras/ordenes', saved.id], carryOrigin(this.backLink()));
       return;
     }
     try {
@@ -626,13 +635,13 @@ export class OrderFormPage implements OnInit {
         this.api.submitPurchaseOrder({ path: { id: saved.id }, header: { 'If-Match': `"${saved.version}"` } })
       );
       this.toast.success('purchasing.done.submittedNumber', { number: submitted.number });
-      void this.router.navigate(['/compras/ordenes', saved.id]);
+      void this.router.navigate(['/compras/ordenes', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       // UC-PUR-003 A1: the draft is saved; its page opens and says why the submission was refused.
       const refusal = toApiError(error);
       const state: { submitRefusal: SubmitRefusal } = { submitRefusal: { code: refusal.code, params: { ...refusal.params } } };
       this.toast.success('purchasing.done.savedDraft', { number: saved.number });
-      void this.router.navigate(['/compras/ordenes', saved.id], { state });
+      void this.router.navigate(['/compras/ordenes', saved.id], { state: { ...state, ...carryOrigin(this.backLink()).state } });
     } finally {
       this.saving.set(null);
     }

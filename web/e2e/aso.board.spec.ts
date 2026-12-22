@@ -49,7 +49,7 @@ test.describe('UC-ASO-085 UC-ASO-087 The Board report and the log on screen', ()
       await board.goto('/asociacion');
       expect(await menuIds(board)).toContain('asoc-board');
       await board.goto('/asociacion/junta-directiva');
-      await expect(board.getByRole('heading', { name: 'Junta Directiva', level: 1 })).toBeVisible();
+      await expect(board.getByRole('heading', { name: 'Junta Directiva de la Asociación', level: 1 })).toBeVisible();
 
       // The tiles, then the alerts, the loans and the full log, in that order.
       for (const tile of ['tile-requests', 'tile-pending', 'tile-capital', 'tile-alerts'])
@@ -71,6 +71,9 @@ test.describe('UC-ASO-085 UC-ASO-087 The Board report and the log on screen', ()
       await expect(loan.locator('li[data-seat="PRESIDENCIA"]')).toContainText('Presidencia');
       await expect(loan.locator('li[data-seat="TESORERIA"]')).toContainText('Tesorería de la Junta');
       await expect(board.getByTestId('board-log').locator('tr[data-event="association_loan.reject"]').first()).toBeVisible();
+      // The report shows the latest events only; the whole log is its own tab, one link away (ASO-02).
+      expect(await board.getByTestId('board-log').locator('tbody tr').count()).toBeLessThanOrEqual(20);
+      await expect(board.getByTestId('log-all')).toBeVisible();
 
       // The paper: the report only, with its heading; no tabs and no button.
       await expect(board.getByTestId('print').getByRole('button')).toHaveText(/Imprimir \/ PDF/);
@@ -104,7 +107,7 @@ test.describe('UC-ASO-085 UC-ASO-087 The Board report and the log on screen', ()
   test('TC-ASO-085-21 the reader sees the report and cannot change anything on it', async ({ browser }) => {
     await withPeople(browser, PEOPLE, async (people) => {
       await people.reader.goto('/asociacion/junta-directiva');
-      await expect(people.reader.getByRole('heading', { name: 'Junta Directiva', level: 1 })).toBeVisible();
+      await expect(people.reader.getByRole('heading', { name: 'Junta Directiva de la Asociación', level: 1 })).toBeVisible();
       await expect(people.reader.getByTestId('tile-requests')).toBeVisible();
       await expect(people.reader.getByRole('button', { name: /Aprobar|Rechazar|Firmar|Anular/ })).toHaveCount(0);
     });

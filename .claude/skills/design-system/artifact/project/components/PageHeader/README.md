@@ -1,8 +1,8 @@
 # PageHeader
 
-Nested pages show the trail from the nav root; top-level pages have neither (`patterns.md`).
+Record and sub-pages pass `[back]`; top-level pages have none (`patterns.md`).
 
-**Variants:** title, subtitle, actions, `[back]` (an `Origin` from `backTarget`, `ui/src/lib/origin.ts`: one link row "← Volver a …" above the title, UX-2), breadcrumbs, `meta` slot
+**Variants:** title, subtitle, actions, `[back]` (a `PageOrigin` from `OriginNav.back` of `@bba/core`: one link row "← Volver a …" above the title, UX-2), `meta` slot
 
 **Replaces in the prototype:** `cab()`, ~15 `*-hero` banners, breadcrumbs
 

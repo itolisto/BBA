@@ -1,5 +1,6 @@
 package com.bbacore.inventory.inv
 
+import com.bbacore.approval.api.Barred
 import com.bbacore.inventory.api.ProductHistorySource
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -321,6 +322,8 @@ internal data class TransferResponse(
     val decidedAt: Instant?,
     val rejectionReason: String?,
     val round: TransferRound,
+    @field:Schema(description = "BR-APR-008: why segregation of duties keeps the session from deciding this row; null when it does not")
+    val barred: Barred?,
     val version: Long,
     val createdAt: Instant,
     val updatedAt: Instant,

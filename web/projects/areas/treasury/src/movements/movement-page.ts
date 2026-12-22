@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { BankMovementResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -12,6 +12,7 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   ToastService,
@@ -45,6 +46,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    ReasonComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,21 +56,20 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         <bba-spinner [label]="'treasury.movementPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'treasury.movements.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'treasury.movementPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'treasury.movements.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (movement(); as m) {
-          <bba-page-header [title]="kindLabel(m.kind) + ' ' + m.bankReference" [subtitle]="m.bankAccount.name + ' · ' + date(m.date)">
+          <bba-page-header
+            [title]="kindLabel(m.kind) + ' ' + m.bankReference"
+            [subtitle]="m.bankAccount.name + ' · ' + date(m.date)"
+            [back]="back"
+          >
             <div meta>
               <bba-status-tag data-testid="movement-status" [tone]="tone()" [label]="statusLabel(m.status)" />
             </div>
             <div actions class="header-actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'treasury.movementPage.back' | translate" (clicked)="back()" />
               @if (canVoid && m.status === 'REGISTRADO') {
                 <bba-button
                   variant="outlined"
@@ -84,7 +85,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           </bba-page-header>
           @if (canVoid && m.status === 'REGISTRADO' && recordedByMe()) {
             <!-- UC-TRE-008 E8 (BR-APR-007): whoever recorded the movement cannot void it. -->
-            <p class="text-secondary text-caption barred" data-testid="void-barred">{{ 'treasury.movementPage.voidBarred' | translate }}</p>
+            <bba-reason data-testid="void-barred" text="treasury.movementPage.voidBarred" />
           }
 
           @if (m.status === 'ANULADO') {
@@ -102,9 +103,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'treasury.movement.entry' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', m.entry.id]">{{
-                          m.entry.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', m.entry.id]"
+                          [state]="origin.from()"
+                          >{{ m.entry.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="entry-number">{{ m.entry.number }}</span>
                       }
@@ -119,9 +124,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <dt class="text-caption">{{ 'treasury.movementPage.reversal' | translate }}</dt>
                       <dd>
                         @if (canJournal) {
-                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                            reversal.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="reversal-link"
+                            [routerLink]="['/contabilidad/partidas', reversal.id]"
+                            [state]="origin.from()"
+                            >{{ reversal.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
                         }
@@ -152,9 +161,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       flex-direction: column;
       gap: var(--space-4);
     }
-    .barred {
-      margin: 0;
-    }
     .header-actions {
       display: flex;
       flex-wrap: wrap;
@@ -179,10 +185,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     dd {
       margin: 0;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .note,
     .trail {
       margin: 0;
@@ -196,8 +198,13 @@ export class MovementPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the person came from>", the movements list on a direct link (UX-2). */
+  protected readonly back = this.origin.back({
+    url: '/tesoreria/movimientos',
+    label: this.translate.instant('treasury.movements.title') as string
+  });
 
   protected readonly canVoid = this.session.can('bank_movement.void');
   protected readonly canJournal = this.session.can('journal.read');
@@ -272,10 +279,6 @@ export class MovementPage {
 
   protected instant(iso: string): string {
     return formatInstant(iso);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/tesoreria/movimientos']);
   }
 
   protected async reload(): Promise<void> {

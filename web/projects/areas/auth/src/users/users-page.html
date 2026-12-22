@@ -51,7 +51,7 @@
         data-testid="users"
         [label]="'auth.users.title' | translate"
         [sort]="sort()"
-        [paged]="true"
+        [paged]="page() > 1 || $any(load()).hasNext"
         [page]="page()"
         [hasNext]="$any(load()).hasNext"
         (sortChange)="sortBy($event)"
@@ -60,8 +60,14 @@
         <thead>
           <tr>
             <th bba-sort-header="name" [label]="'auth.users.user' | translate"></th>
-            <th scope="col">{{ 'auth.users.profile' | translate }}</th>
-            <th scope="col">{{ 'auth.users.status' | translate }}</th>
+            <th scope="col">
+              {{ 'auth.users.profile' | translate }}
+              <bba-info-tip text="auth.users.profileTip" [topic]="'auth.users.profile' | translate" />
+            </th>
+            <th scope="col">
+              {{ 'auth.users.status' | translate }}
+              <bba-info-tip text="auth.users.statusTip" [topic]="'auth.users.status' | translate" />
+            </th>
             <th scope="col" class="actions-col">
               <span class="sr-only">{{ 'auth.users.actions' | translate }}</span>
             </th>
@@ -74,7 +80,14 @@
                 <span class="name">{{ user.name }}</span>
                 <span class="email text-secondary">{{ user.email }}</span>
               </th>
-              <td>{{ user.profile?.name ?? ('auth.users.noProfile' | translate) }}</td>
+              <td>
+                @if (user.profile) {
+                  {{ user.profile.name }}
+                } @else {
+                  <bba-status-tag data-testid="no-profile" tone="warning" [label]="'auth.users.noProfile' | translate" />
+                  <span class="until text-caption">{{ 'auth.users.noProfileNote' | translate }}</span>
+                }
+              </td>
               <td>
                 <bba-status-tag data-testid="user-status" [tone]="tag(user).tone" [label]="tag(user).key | translate" />
                 @if (user.status === 'PENDING' && user.invitationExpiresAt && tag(user).key === 'auth.status.PENDING') {
@@ -98,29 +111,6 @@
                       [loading]="busy() === user.id"
                       (clicked)="resend(user)"
                     />
-                  }
-                  @if (session.can('user.update') && user.id !== myId()) {
-                    @if (user.status === 'INACTIVE') {
-                      <bba-button
-                        size="sm"
-                        variant="text"
-                        icon="how_to_reg"
-                        data-testid="reactivate"
-                        [label]="'auth.users.reactivate' | translate"
-                        [loading]="busy() === user.id"
-                        (clicked)="setActive(user, true)"
-                      />
-                    } @else {
-                      <bba-button
-                        size="sm"
-                        variant="text"
-                        tone="warn"
-                        icon="person_off"
-                        data-testid="deactivate"
-                        [label]="'auth.users.deactivate' | translate"
-                        (clicked)="setActive(user, false)"
-                      />
-                    }
                   }
                 </div>
               </td>

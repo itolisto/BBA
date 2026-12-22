@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { EmployeeAdvanceResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -26,7 +26,8 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { BudgetHintComponent, type HintInput, budgetHints } from '@bba/widgets';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom } from 'rxjs';
 import { type DimensionChoices, loadDimensionChoices, loadPostingAccountChoices } from '../account-choices';
 import {
@@ -81,6 +82,7 @@ function receiptGroup() {
 @Component({
   selector: 'bba-expense-report-form-page',
   imports: [
+    RouterLink,
     ReactiveFormsModule,
     PageHeaderComponent,
     ButtonComponent,
@@ -99,13 +101,10 @@ function receiptGroup() {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header
+      [back]="backLink()"
       [title]="'purchasing.expenseReportForm.title' | translate"
       [subtitle]="'purchasing.expenseReportForm.subtitle' | translate"
-    >
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.expenseReportForm.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -116,7 +115,16 @@ function receiptGroup() {
           icon="receipt_long"
           [title]="'purchasing.expenseReportForm.missingTitle' | translate"
           [body]="'purchasing.expenseReportForm.missingBody' | translate"
-        />
+        >
+          <a
+            class="link"
+            data-testid="missing-link"
+            [routerLink]="['/compras/anticipos-empleados']"
+            [queryParams]="{ estado: 'PAGADO' }"
+            [state]="origin.from()"
+            >{{ 'purchasing.missing.toAdvances' | translate }}</a
+          >
+        </bba-empty-state>
       }
       @case ('error') {
         <bba-error-state [error]="$any(load()).error" (retry)="start()" />
@@ -336,7 +344,7 @@ function receiptGroup() {
       }
     }
     .trio {
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       @include bp.down(sm) {
         grid-template-columns: 1fr;
       }
@@ -359,6 +367,20 @@ export class ExpenseReportFormPage implements OnInit {
   private readonly session = inject(SessionStore);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/liquidaciones',
+    label: this.translate.instant('purchasing.expenseReports.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.anticipo();
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/compras/anticipos-empleados/' + id, label: this.translate.instant('purchasing.origin.employeeAdvance') as string };
+  });
   private readonly key = new IdempotencyKey();
 
   protected readonly today = today;
@@ -461,9 +483,9 @@ export class ExpenseReportFormPage implements OnInit {
     return formatDate(iso);
   }
 
+  /** Cancelar: back to where the form was opened from (UX-2), as the header's link does. */
   protected back(): void {
-    const id = this.anticipo();
-    void this.router.navigate(id ? ['/compras/anticipos-empleados', id] : ['/compras/liquidaciones']);
+    void this.router.navigateByUrl(this.backLink().url);
   }
 
   protected async save(): Promise<void> {
@@ -483,7 +505,7 @@ export class ExpenseReportFormPage implements OnInit {
         )
       );
       this.toast.success('purchasing.expenseReportForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/liquidaciones', saved.id]);
+      void this.router.navigate(['/compras/liquidaciones', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       const failure = toApiError(error);
       if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();

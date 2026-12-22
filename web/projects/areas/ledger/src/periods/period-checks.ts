@@ -93,3 +93,9 @@ export function reopenLastDay(today: string): string {
 export function canDecide(period: Pick<PeriodResponse, 'pendingReopen'>, me: string | null | undefined): boolean {
   return !!period.pendingReopen && !!me && period.pendingReopen.requestedBy !== me;
 }
+
+/** The checks as the dialog lists them: the ones that block the close first, then the warnings, the correct ones last (GAP-LED-01). */
+export function sortChecks<T extends Pick<PeriodCheckItem, 'passed' | 'severity'>>(items: readonly T[]): T[] {
+  const rank = (item: T): number => (item.passed ? 2 : item.severity === 'BLOCKING' ? 0 : 1);
+  return [...items].sort((a, b) => rank(a) - rank(b));
+}

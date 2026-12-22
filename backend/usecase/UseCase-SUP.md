@@ -283,7 +283,7 @@ Changed 2026-11-24 (security review of 7a and the user's decisions of the same d
 
 | UC | Status |
 |---|---|
-| UC-SUP-001 | Implemented (backend and web); revised 2026-11-23 with increment 6c-1: `payablesBalance` and `payablesTotal` (A3), "Saldo CxP" tile and column (TC-SUP-001-08..11; the api tests live in `purchasing`, `SupplierBalanceApiTest`, since the invoices that make a balance are `purchasing`'s) Revision UX-19 (`barred` on each queue item, BR-APR-008): designed 2026-12-21, not built. Revision PARTNERS-09 (`round` people named, `waitingSince`): designed 2026-12-21, not built. |
+| UC-SUP-001 | Implemented (backend and web); revised 2026-11-23 with increment 6c-1: `payablesBalance` and `payablesTotal` (A3), "Saldo CxP" tile and column (TC-SUP-001-08..11; the api tests live in `purchasing`, `SupplierBalanceApiTest`, since the invoices that make a balance are `purchasing`'s) Revision UX-19 (`barred` on each queue item, BR-APR-008): backend built 2026-12-21 (track `api-queues`, TC-SUP-001-14), web adoption pending. Revision PARTNERS-09 (`round` people named, `waitingSince`): built 2026-12-21; web adoption pending. |
 | UC-SUP-002 | Implemented (backend and web); revised 2026-11-23 with increment 6c-1: `payablesBalance` (A2) and the section "Facturas / cuentas por pagar" (A3; TC-SUP-002-06 in `purchasing`'s `SupplierBalanceApiTest`, TC-SUP-002-07); the section "Pagos" and "Registrar pago" (A4) built in the web 2026-11-23 with increment 6c-2 (the latest 10 payments; "Registrar pago" needs `payablesBalance`, so also `supplier_invoice.read`), tested by TC-PAY-008-01 |
 | UC-SUP-003 | Implemented (backend and web) |
 | UC-SUP-004 | Implemented (backend and web) |

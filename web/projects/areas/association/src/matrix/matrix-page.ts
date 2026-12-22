@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
+import { RouterLink } from '@angular/router';
 import type { AuthorisationMatrixResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
@@ -33,6 +34,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   selector: 'bba-matrix-page',
   imports: [
     PageHeaderComponent,
+    RouterLink,
     ButtonComponent,
     CardComponent,
     KeyValueComponent,
@@ -81,7 +83,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <thead>
                 <tr>
                   <th scope="col">{{ 'association.matrix.columns.seat' | translate }}</th>
-                  <th scope="col" class="hide-sm">{{ 'association.matrix.columns.permission' | translate }}</th>
+                  <th scope="col">{{ 'association.matrix.columns.permission' | translate }}</th>
+                  @if (showCodes()) {
+                    <th scope="col" class="hide-sm">{{ 'association.matrix.columns.code' | translate }}</th>
+                  }
                   <th scope="col">{{ 'association.matrix.columns.officers' | translate }}</th>
                 </tr>
               </thead>
@@ -89,7 +94,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 @for (seat of m.seats; track seat.seat) {
                   <tr [attr.data-seat]="seat.seat">
                     <th scope="row">{{ 'association.matrix.seat.' + seat.seat | translate }}</th>
-                    <td class="mono hide-sm">{{ seat.code }}</td>
+                    <td>{{ 'association.matrix.permission.' + seat.seat | translate }}</td>
+                    @if (showCodes()) {
+                      <td class="mono hide-sm" data-testid="seat-code">{{ seat.code }}</td>
+                    }
                     <td data-testid="officers">
                       @if (seat.officers.length === 0) {
                         <span class="text-secondary">{{ 'association.matrix.noOfficer' | translate }}</span>
@@ -101,7 +109,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 }
               </tbody>
             </bba-table>
-            <p class="text-secondary routing">{{ 'association.matrix.officersNote' | translate }}</p>
+            <p class="text-secondary routing">
+              {{ 'association.matrix.officersNote' | translate }}
+              @if (session.can('user.read')) {
+                <a class="link" data-testid="users-link" routerLink="/usuarios">{{ 'association.matrix.usersLink' | translate }}</a>
+              }
+            </p>
           </bba-card>
         }
       }
@@ -131,6 +144,8 @@ export class MatrixPage {
   private readonly translate = inject(TranslateService);
   protected readonly session = inject(SessionStore);
 
+  /** The permission codes are for who administers or audits the profiles (UX-6, like Perfiles y permisos). */
+  protected readonly showCodes = computed(() => this.session.can('profile.read') || this.session.can('audit.read'));
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly matrix = computed(() => {
     const load = this.load();

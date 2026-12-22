@@ -1,5 +1,6 @@
 package com.bbacore.association.aso
 
+import com.bbacore.audit.api.NamedPerson
 import com.bbacore.platform.api.list.PageInfo
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -10,8 +11,10 @@ import java.util.UUID
 internal data class LogRowResponse(
     val id: UUID,
     val at: Instant,
-    @field:Schema(description = "The user who did it; null for a row no user made")
+    @field:Schema(description = "The user who did it; null for a row no user made. Kept for the screens that compare it; `actor` names it")
     val actorId: UUID?,
+    @field:Schema(description = "The user who did it, named (BR-AUD-005); null for a row no user made")
+    val actor: NamedPerson?,
     @field:Schema(description = "The seat the actor acted as, when the event is a seat's")
     val seat: String?,
     @field:Schema(description = "`association_loan.reject`, ...")
@@ -19,6 +22,11 @@ internal data class LogRowResponse(
     @field:Schema(description = "`ASSOCIATION_LOAN`, `ASSOCIATION_LOT`, `ASSOCIATION_MEMBER`, ...")
     val subjectType: String,
     val subjectId: UUID?,
+    @field:Schema(
+        description =
+            "The subject's number or code when it has one (`SC-...`, `ASO-...`, `RH-...`, `AH-...`); null otherwise (BR-AUD-005)",
+    )
+    val subjectNumber: String?,
     @field:Schema(description = "A difference, a rejection, an exception, a limit or a rate change (BR-ASO-032)")
     val flagged: Boolean,
     val detail: Map<String, Any?>,

@@ -4,27 +4,25 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { CreditApprovalItem } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
-  BannerComponent,
-  ButtonComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SortHeaderComponent,
   SpinnerComponent,
   TableComponent,
-  ToastService,
   formatDate,
   formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { APPROVAL_KINDS, APPROVAL_SORTS, DEFAULT_APPROVAL_SORT, kindOf, whyNot } from './approvals-rules';
-import { type DecisionResult, LoanDecisions } from './loan-decisions';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CreditApprovalItem[]; hasNext: boolean };
 
@@ -32,18 +30,19 @@ const SIZE = 50;
 
 /**
  * "Autorizaciones de crédito" (UC-ASO-055): the credits waiting for a decision and the releases waiting for a signature, the oldest
- * first (`?tipo=&decidir=si&orden=&pagina=`). A row the caller may take (`mayDecide`) offers its actions; one the caller may not
- * keeps the reason in words (the engine's bar, a credit above their authority, a release with no seat to sign as), so a person is
- * never offered a decision they will be refused. The decision itself is the server's: this page asks for it and shows its refusals.
+ * first (`?tipo=&decidir=si&orden=&pagina=`). The queue only lists and opens: a credit is decided, and a release signed, on the
+ * request's own page, next to its conditions and its plan (UX-35), and its "Volver" returns here (UX-2). A row the caller may take
+ * (`mayDecide`) links to it; one the caller may not keeps the reason in words (the engine's bar, a credit above their authority, a
+ * release with no seat to sign as), so a person is never offered a decision they will be refused.
  */
 @Component({
   selector: 'bba-approvals-page',
   imports: [
     RouterLink,
     PageHeaderComponent,
-    BannerComponent,
-    ButtonComponent,
     FiltersBarComponent,
+    InfoTipComponent,
+    ReasonComponent,
     SelectComponent,
     TableComponent,
     SortHeaderComponent,
@@ -55,10 +54,6 @@ const SIZE = 50;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header [title]="'association.approvals.title' | translate" [subtitle]="'association.approvals.subtitle' | translate" />
-
-    @if (conflict()) {
-      <bba-banner tone="warning" data-testid="approvals-conflict">{{ 'association.requests.page.conflict' | translate }}</bba-banner>
-    }
 
     <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
       <bba-select
@@ -101,6 +96,7 @@ const SIZE = 50;
         } @else {
           <bba-table
             data-testid="approvals"
+            [stickyFirstColumn]="true"
             [label]="'association.approvals.title' | translate"
             [sort]="sort()"
             [paged]="true"
@@ -116,7 +112,10 @@ const SIZE = 50;
                 <th scope="col">{{ 'association.requests.fields.member' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'association.requests.fields.product' | translate }}</th>
                 <th bba-sort-header="amount" class="num" [label]="'association.requests.fields.amount' | translate"></th>
-                <th scope="col" class="hide-sm">{{ 'association.approvals.fields.stage' | translate }}</th>
+                <th scope="col" class="hide-sm">
+                  {{ 'association.approvals.fields.stage' | translate }}
+                  <bba-info-tip text="association.approvals.stageTip" [topic]="'association.approvals.fields.stage' | translate" />
+                </th>
                 <th bba-sort-header="openedAt" class="hide-sm" [label]="'association.approvals.fields.openedAt' | translate"></th>
                 <th scope="col">{{ 'association.approvals.fields.actions' | translate }}</th>
               </tr>
@@ -126,7 +125,13 @@ const SIZE = 50;
                 <tr [attr.data-folio]="row.folio" [attr.data-kind]="row.kind">
                   <td data-testid="approval-kind">{{ 'association.approvals.kinds.' + row.kind | translate }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="name" data-testid="approval-link" [routerLink]="['/asociacion/solicitudes', row.loanId]">{{ row.folio }}</a>
+                    <a
+                      class="link"
+                      data-testid="approval-link"
+                      [routerLink]="['/asociacion/solicitudes', row.loanId]"
+                      [state]="origin.from()"
+                      >{{ row.folio }}</a
+                    >
                   </th>
                   <td data-testid="approval-member">
                     {{ row.memberName }} <span class="text-secondary mono">{{ row.memberNumber }}</span>
@@ -137,37 +142,15 @@ const SIZE = 50;
                   <td class="hide-sm cell-nowrap" data-testid="approval-opened">{{ day(row.openedAt) }}</td>
                   <td>
                     @if (row.mayDecide) {
-                      <div class="actions">
-                        @if (row.kind === 'CREDIT') {
-                          <bba-button
-                            variant="filled"
-                            icon="check"
-                            data-testid="approve"
-                            [label]="'association.approvals.approve.open' | translate"
-                            (clicked)="approve(row)"
-                          />
-                        } @else {
-                          <bba-button
-                            variant="filled"
-                            icon="how_to_reg"
-                            data-testid="sign"
-                            [label]="'association.approvals.sign.open' | translate"
-                            (clicked)="sign(row)"
-                          />
-                        }
-                        <bba-button
-                          variant="outlined"
-                          tone="warn"
-                          icon="block"
-                          data-testid="reject"
-                          [label]="'association.approvals.reject' | translate"
-                          (clicked)="reject(row)"
-                        />
-                      </div>
+                      <a
+                        class="link"
+                        data-testid="decide-link"
+                        [routerLink]="['/asociacion/solicitudes', row.loanId]"
+                        [state]="origin.from()"
+                        >{{ 'association.approvals.open' | translate }}</a
+                      >
                     } @else {
-                      <span class="text-secondary" data-testid="why" [attr.data-why]="why(row)">{{
-                        'association.approvals.why.' + why(row) | translate
-                      }}</span>
+                      <bba-reason data-testid="why" [attr.data-why]="why(row)" [text]="'association.approvals.why.' + why(row)" />
                     }
                   </td>
                 </tr>
@@ -191,15 +174,6 @@ const SIZE = 50;
         flex: 1 1 100%;
       }
     }
-    .name {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-    }
     .num {
       text-align: right;
       font-variant-numeric: tabular-nums;
@@ -221,11 +195,9 @@ export class ApprovalsPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
-  private readonly toast = inject(ToastService);
-  private readonly decisions = inject(LoanDecisions);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly load = signal<Load>({ state: 'loading' });
-  protected readonly conflict = signal(false);
   protected readonly kind = new FormControl<string | null>(null);
   protected readonly decide = new FormControl<string | null>(null);
   protected readonly kindOptions: SelectOption[] = APPROVAL_KINDS.map((value) => ({
@@ -294,45 +266,6 @@ export class ApprovalsPage implements OnInit {
     this.kind.setValue(null, { emitEvent: false });
     this.decide.setValue(null, { emitEvent: false });
     this.navigate({ tipo: null, decidir: null, pagina: null });
-  }
-
-  protected async approve(row: CreditApprovalItem): Promise<void> {
-    const result = await this.decisions.approve({
-      loanId: row.loanId,
-      version: row.version,
-      folio: row.folio,
-      memberName: row.memberName,
-      amount: row.amount
-    });
-    await this.done(result, 'association.approvals.approve.done');
-  }
-
-  protected async sign(row: CreditApprovalItem): Promise<void> {
-    const result = await this.decisions.sign({ loanId: row.loanId, version: row.version, folio: row.folio, seats: row.seats });
-    await this.done(
-      result,
-      result && result !== 'conflict' && result.status === 'AUTORIZADO'
-        ? 'association.approvals.sign.authorised'
-        : 'association.approvals.sign.done'
-    );
-  }
-
-  protected async reject(row: CreditApprovalItem): Promise<void> {
-    const rejected =
-      row.kind === 'CREDIT'
-        ? await this.decisions.rejectCredit({ id: row.loanId, version: row.version, folio: row.folio })
-        : await this.decisions.rejectRelease({ id: row.loanId, version: row.version, folio: row.folio });
-    // A refusal stays in the dialog; whatever happened, the list shows the truth.
-    if (rejected)
-      this.toast.success(row.kind === 'CREDIT' ? 'association.approvals.rejectCredit.done' : 'association.approvals.rejectRelease.done');
-    await this.reload();
-  }
-
-  private async done(result: DecisionResult, toastKey: string): Promise<void> {
-    if (!result) return;
-    this.conflict.set(result === 'conflict');
-    if (result !== 'conflict') this.toast.success(toastKey);
-    await this.reload();
   }
 
   private navigate(params: Record<string, string | number | null>): void {

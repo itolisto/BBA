@@ -1,4 +1,4 @@
-import { boardViewOf, detailText, flagOf, flagQuery, shortId, subjectOf } from './board-rules';
+import { boardViewOf, detailText, flagOf, flagQuery, subjectOf, subjectRoute } from './board-rules';
 
 describe('the Board screen (UC-ASO-085, 087)', () => {
   it('reads the view, the subject and the flag from the address', () => {
@@ -8,14 +8,21 @@ describe('the Board screen (UC-ASO-085, 087)', () => {
     expect([flagQuery('si'), flagQuery('no'), flagQuery(null)]).toEqual([true, false, undefined]);
   });
 
-  it('writes a row detail as short text, scalars only', () => {
-    expect(detailText({ folio: 'SC-2026-000002', count: 3, nested: { a: 1 }, none: null })).toBe('folio SC-2026-000002 · count 3');
-    expect(detailText({})).toBe('');
-    expect(detailText({ text: 'x'.repeat(200) }, 20)).toHaveLength(20);
+  it('writes a row detail as short text from the formatter rows', () => {
+    const rows = [
+      { label: 'Folio', value: 'SC-2026-000002' },
+      { label: 'Total', value: 'Q 30.00' }
+    ];
+    expect(detailText(rows)).toBe('Folio: SC-2026-000002 · Total: Q 30.00');
+    expect(detailText([])).toBe('');
+    expect(detailText([{ label: 'x', value: 'x'.repeat(200) }], 20)).toHaveLength(20);
   });
 
-  it('shortens an id', () => {
-    expect(shortId('0193d0a0-5a00-7a10-8c01-000000000601')).toBe('0193d0a0');
-    expect(shortId(null)).toBe('');
+  it('links a subject to its page only when it has one', () => {
+    expect(subjectRoute('ASSOCIATION_LOAN', 'a1')).toEqual(['/asociacion/solicitudes', 'a1']);
+    expect(subjectRoute('ASSOCIATION_LOT', 'a1')).toEqual(['/asociacion/descuentos', 'a1']);
+    expect(subjectRoute('ASSOCIATION_MEMBER', 'a1')).toEqual(['/asociacion/socios', 'a1']);
+    expect(subjectRoute('ASSOCIATION_RATE', 'a1')).toBeNull();
+    expect(subjectRoute('ASSOCIATION_LOAN', null)).toBeNull();
   });
 });

@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BranchRef, StockAdjustmentSummary } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   DateInputComponent,
@@ -12,6 +12,7 @@ import {
   ErrorStateComponent,
   FiltersBarComponent,
   KpiTileComponent,
+  ReasonComponent,
   PageHeaderComponent,
   SearchComponent,
   type SelectOption,
@@ -61,16 +62,16 @@ const DEFAULT_SORT = '-number';
  * "Por atender"'s link), `?q=&sucursal=&motivo=&desde=&hasta=&orden=requestedOn&pagina=2`). A row opens the adjustment (UC-INV-031).
  * "Nuevo ajuste" for `stock_adjustment.create` (UC-INV-032). On a pending row "Aprobar" and "Rechazar" for
  * `stock_adjustment.approve` (UC-INV-033, UC-INV-034), disabled with the reason for its requester (BR-APR-002); the API decides.
- * The navy workspace of ADR-0024 ("W"), the rail kept.
+ * Light, like the module's other documents (UX-5).
  */
 @Component({
   selector: 'bba-adjustments-page',
-  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
     KpiTileComponent,
+    ReasonComponent,
     FiltersBarComponent,
     SearchComponent,
     SelectComponent,
@@ -100,12 +101,13 @@ const DEFAULT_SORT = '-number';
       </div>
     </bba-page-header>
 
+    <p class="text-secondary tiles-note">{{ 'inventory.adjustments.tilesNote' | translate }}</p>
     <ul class="tiles" data-testid="adjustment-tiles" [attr.aria-label]="'inventory.adjustments.tilesLabel' | translate">
       @for (key of tiles; track key) {
         <li>
           <bba-kpi-tile
             [attr.data-tile]="key"
-            [label]="'inventory.adjustments.tile.' + key | translate"
+            [label]="tileLabel(key) | translate"
             [value]="counts()[key] === undefined ? '…' : formatCount(counts()[key]!)"
             [caption]="'inventory.adjustments.tileCaption.' + key | translate"
             [pressed]="tile() === key"
@@ -193,7 +195,7 @@ const DEFAULT_SORT = '-number';
                   <th scope="col" class="num">{{ 'inventory.adjustments.value' | translate }}</th>
                 }
                 @if (canDecide) {
-                  <th scope="col" class="actions">{{ 'inventory.adjustments.actions' | translate }}</th>
+                  <th scope="col" class="actions cell-nowrap">{{ 'inventory.adjustments.actions' | translate }}</th>
                 }
               </tr>
             </thead>
@@ -201,7 +203,9 @@ const DEFAULT_SORT = '-number';
               @for (adjustment of $any(load()).items; track adjustment.id) {
                 <tr data-testid="adjustment-row" [attr.data-number]="adjustment.number" [attr.data-status]="adjustment.status">
                   <th scope="row" class="mono cell-nowrap">
-                    <a class="link" [routerLink]="['/inventario/ajustes', adjustment.id]">{{ adjustment.number }}</a>
+                    <a class="link" [routerLink]="['/inventario/ajustes', adjustment.id]" [state]="origin.from()">{{
+                      adjustment.number
+                    }}</a>
                   </th>
                   <td class="cell-nowrap">{{ date(adjustment.requestedOn) }}</td>
                   <td>
@@ -279,7 +283,7 @@ const DEFAULT_SORT = '-number';
                           />
                         </span>
                         @if (barred(adjustment)) {
-                          <span class="sub text-secondary" data-testid="barred">{{ 'inventory.adjustments.barred' | translate }}</span>
+                          <bba-reason data-testid="barred" text="inventory.adjustments.barred" />
                         }
                       }
                     </td>
@@ -298,6 +302,9 @@ const DEFAULT_SORT = '-number';
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
+    }
+    .tiles-note {
+      margin: 0;
     }
     .tiles {
       display: grid;
@@ -328,10 +335,6 @@ const DEFAULT_SORT = '-number';
     .count {
       margin: 0;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .sub {
       display: block;
       font-size: var(--font-size-caption);
@@ -342,6 +345,10 @@ const DEFAULT_SORT = '-number';
       overflow-wrap: anywhere;
     }
     // Stacked, so the column stays narrow enough for the row to fit the page at desktop widths.
+    // The decision column keeps its width: "Aprobar"/"Rechazar" and the reason beside them were cut at 1280 (INVENTORY-04).
+    .actions {
+      min-inline-size: 11rem;
+    }
     .row-actions {
       display: inline-flex;
       flex-direction: column;
@@ -364,11 +371,19 @@ export class AdjustmentsPage implements OnInit {
   private readonly api = inject(InvApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly destroy = inject(DestroyRef);
   protected readonly decisions = inject(AdjustmentDecisions);
   protected readonly session = inject(SessionStore);
 
   protected readonly tiles = ADJUSTMENT_TILES;
+
+  /** The third tile reads "Por aprobar" for who may approve and "En espera de aprobación" for who may only follow (INVENTORY-05). */
+  protected tileLabel(key: AdjustmentTile): string {
+    return key === 'autorizaciones' && !this.canDecide
+      ? 'inventory.adjustments.tile.autorizacionesWaiting'
+      : `inventory.adjustments.tile.${key}`;
+  }
   protected readonly canDecide = this.session.can('stock_adjustment.approve');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly counts = signal<Partial<Record<AdjustmentTile, number>>>({});

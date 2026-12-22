@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { ExtraServiceResponse } from '@bba/api';
 import { BilApi } from '@bba/api/bil';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -20,12 +20,11 @@ import {
   TableComponent,
   ToastService,
   formatDate,
-  formatQuantity,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
-import { BILLING_REASON, EXTRA_STATUSES, EXTRA_TONE, type ExtraStatus, monthOf } from '../billing-rules';
+import { BILLING_REASON, EXTRA_STATUSES, EXTRA_TONE, type ExtraStatus, hoursText, monthOf } from '../billing-rules';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: ExtraServiceResponse[]; hasNext: boolean };
@@ -90,7 +89,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
               <bba-table
                 data-testid="extras"
                 [label]="'sales.billing.tabs.servicios-adicionales' | translate"
-                [paged]="true"
+                [paged]="page() > 1 || data.hasNext"
                 [page]="page()"
                 [hasNext]="data.hasNext"
                 (pageChange)="goToPage($event)"
@@ -130,9 +129,13 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
                       <td>
                         <bba-status-tag data-testid="extra-status" [tone]="tone(extra.status)" [label]="extraLabel(extra.status)" />
                         @if (extra.bill; as bill) {
-                          <a class="sub" data-testid="extra-bill" [routerLink]="['/ventas/facturacion-masiva', bill.id]">{{
-                            'sales.billing.extras.billLink' | translate: { status: billLabel(bill.status) }
-                          }}</a>
+                          <a
+                            class="sub link"
+                            data-testid="extra-bill"
+                            [routerLink]="['/ventas/facturacion-masiva', bill.id]"
+                            [state]="origin.from()"
+                            >{{ 'sales.billing.extras.billLink' | translate: { status: billLabel(bill.status) } }}</a
+                          >
                         }
                         @if (extra.cancelReason) {
                           <span class="sub" data-testid="extra-cancel-reason">{{ extra.cancelReason }}</span>
@@ -210,6 +213,7 @@ export class ExtrasTab implements OnInit {
 
   private readonly api = inject(BilApi);
   private readonly router = inject(Router);
+  protected readonly origin = inject(OriginNav);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -285,7 +289,7 @@ export class ExtrasTab implements OnInit {
   }
 
   protected hours(thousandths: number): string {
-    return formatQuantity(thousandths);
+    return hoursText(thousandths);
   }
 
   protected date(iso: string): string {

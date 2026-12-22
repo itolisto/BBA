@@ -23,7 +23,7 @@
     [options]="levels"
   />
   <bba-select
-    class="level"
+    class="detail"
     data-testid="detail"
     [label]="'reporting.trialBalance.detail.label' | translate"
     [control]="detailControl"
@@ -58,7 +58,11 @@
           [body]="'reporting.common.emptyBody' | translate"
         />
       } @else {
-        <bba-table data-testid="trial-balance" [label]="('reporting.trialBalance.title' | translate) + ', ' + rangeText()">
+        <bba-table
+          [stickyFirstColumn]="true"
+          data-testid="trial-balance"
+          [label]="('reporting.trialBalance.title' | translate) + ', ' + rangeText()"
+        >
           <thead>
             <tr>
               <th scope="col">{{ 'reporting.common.code' | translate }}</th>
@@ -67,7 +71,13 @@
               <th scope="col" class="num hide-xs">{{ 'reporting.trialBalance.openingCredit' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.common.debit' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.common.credit' | translate }}</th>
-              <th scope="col" class="num hide-xs">{{ 'reporting.trialBalance.closingEntryDebit' | translate }}</th>
+              <th scope="col" class="num hide-xs">
+                {{ 'reporting.trialBalance.closingEntryDebit' | translate }}
+                <bba-info-tip
+                  text="reporting.trialBalance.tips.closingEntry"
+                  [topic]="'reporting.trialBalance.closingEntryDebit' | translate"
+                />
+              </th>
               <th scope="col" class="num hide-xs">{{ 'reporting.trialBalance.closingEntryCredit' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.trialBalance.closingDebit' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.trialBalance.closingCredit' | translate }}</th>
@@ -78,7 +88,19 @@
               <tr [attr.data-code]="row.code">
                 <td class="mono cell-nowrap">{{ row.code }}</td>
                 <th scope="row">
-                  {{ row.name }}
+                  <!-- REP-19: a posting account opens its Libro mayor for the same range, the next step when a balance looks wrong. -->
+                  @if (row.level === 6) {
+                    <a
+                      class="link"
+                      data-testid="account-link"
+                      routerLink="/reportes/libro-mayor"
+                      [state]="origin.from()"
+                      [queryParams]="{ cuenta: row.accountId, desde: from(), hasta: to() }"
+                      >{{ row.name }}</a
+                    >
+                  } @else {
+                    {{ row.name }}
+                  }
                   @if (row.accountStatus === 'INACTIVE') {
                     <span class="text-caption" data-testid="inactive-account">({{ 'reporting.accountInactive' | translate }})</span>
                   }

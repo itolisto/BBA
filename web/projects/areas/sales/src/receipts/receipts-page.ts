@@ -6,7 +6,7 @@ import type { ReceiptResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -76,6 +76,7 @@ const BANK_PAGE = 200;
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'navy-workspace' },
   template: `
     <bba-page-header [title]="'sales.receipts.title' | translate" [subtitle]="'sales.receipts.subtitle' | translate">
       <div actions>
@@ -163,7 +164,7 @@ const BANK_PAGE = 200;
             data-testid="receipts"
             [label]="'sales.receipts.title' | translate"
             [sort]="sort()"
-            [paged]="true"
+            [paged]="page() > 1 || $any(load()).hasNext"
             [page]="page()"
             [hasNext]="$any(load()).hasNext"
             (sortChange)="sortBy($event)"
@@ -187,7 +188,9 @@ const BANK_PAGE = 200;
                 <tr [attr.data-id]="receipt.id" [attr.data-number]="receipt.number">
                   <td class="cell-nowrap hide-xs">{{ date(receipt.receiptDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]">{{ receipt.number }}</a>
+                    <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]" [state]="origin.from()">{{
+                      receipt.number
+                    }}</a>
                     <span class="caption text-secondary date-inline">{{ date(receipt.receiptDate) }}</span>
                   </th>
                   <td data-testid="receipt-customer">
@@ -207,9 +210,13 @@ const BANK_PAGE = 200;
                   </td>
                   <td class="cell-nowrap hide-sm">
                     @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', receipt.entry.id]">{{
-                        receipt.entry.number
-                      }}</a>
+                      <a
+                        class="mono link"
+                        data-testid="entry-link"
+                        [routerLink]="['/contabilidad/partidas', receipt.entry.id]"
+                        [state]="origin.from()"
+                        >{{ receipt.entry.number }}</a
+                      >
                     } @else {
                       <span class="mono">{{ receipt.entry.number }}</span>
                     }
@@ -253,10 +260,6 @@ const BANK_PAGE = 200;
     }
     .caption {
       font-size: var(--font-size-caption);
-    }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
     }
     .hide-sm {
       @include bp.down(sm) {
@@ -313,6 +316,7 @@ export class ReceiptsPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly canCreate = this.session.can('receipt.create');
   protected readonly canCustomers = this.session.can('customer.read');
@@ -445,7 +449,7 @@ export class ReceiptsPage implements OnInit {
   }
 
   protected create(): void {
-    void this.router.navigate(['/ventas/cobros/nuevo']);
+    void this.router.navigate(['/ventas/cobros/nuevo'], { state: this.origin.from() });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

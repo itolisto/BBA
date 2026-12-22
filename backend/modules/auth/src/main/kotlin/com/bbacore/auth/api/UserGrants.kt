@@ -20,6 +20,13 @@ interface UserGrants {
      * users who accepted their invitation (UC-AUTH-005's `ACTIVE`: a pending invitee gets no warning).
      */
     fun holders(permission: String): List<GrantHolder>
+
+    /**
+     * The codes among [permissions] that at least one active profile of the bound company grants (UC-APR-001's `inUse`: a company
+     * none of whose profiles can open a round of a subject does not run its plan). Users are not read: a profile nobody holds
+     * still counts, an inactive one never does.
+     */
+    fun grantedByActiveProfiles(permissions: Collection<String>): Set<String>
 }
 
 /** A user who holds a permission, and where an email to them goes (the address is the company user's, already normalised). */

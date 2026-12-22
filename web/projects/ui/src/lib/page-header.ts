@@ -1,25 +1,26 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { PageFrame } from '@bba/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import type { Origin } from './origin';
+import { Router, RouterLink } from '@angular/router';
+import { OriginNav, PageFrame, type PageOrigin } from '@bba/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /**
  * The page title (patterns.md, "Page anatomy"; V136's `.cabecera`): one h1 on a white card, an optional subtitle, key facts in
  * `[meta]` and at most one filled action in `[actions]`. Top-level pages have no back arrow and no breadcrumbs. Inside a frame that
  * shows the title (`PageFrame`, the boards' frame of ADR-0024) the header gives the frame its title and draws no h1 and no band:
- * only its subtitle, meta and actions, in a row. `[back]` (an `Origin`, from `backTarget`, UX-2) adds one link row above the title,
- * "Volver a <where the person came from>": a router link, never `history.back()`.
+ * only its subtitle, meta and actions, in a row. `[back]` (UX-2; a `PageOrigin`, what `OriginNav.back` of `@bba/core` answers: where the
+ * person came from, else the record's parent list) adds one link row above the title, "Volver a <that page>": a router link, never
+ * `history.back()`. The header also tells `OriginNav` its title, which is how the page opened from here names it.
  */
 @Component({
   selector: 'bba-page-header',
-  imports: [RouterLink, MatIcon],
+  imports: [RouterLink, MatIcon, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.framed]': 'framed' },
   template: `
     @if (back(); as back) {
-      <a class="back link" data-testid="page-back" [routerLink]="back.url">
-        <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ back.label }}
+      <a class="back link" data-testid="page-back" [routerLink]="backTree()">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'ui.pageHeader.backTo' | translate: { label: back.label } }}
       </a>
     }
     <div class="heading">
@@ -132,13 +133,23 @@ import type { Origin } from './origin';
 export class PageHeaderComponent {
   readonly title = input.required<string>();
   readonly subtitle = input<string | null>(null);
-  /** The link back (UX-2): `backTarget(router, { url, label })` on a nested page; none on a top-level one. */
-  readonly back = input<Origin | null>(null);
+  /** The link back (UX-2): `OriginNav.back({ url, label })` on a record or sub-page; none on a top-level one. */
+  readonly back = input<PageOrigin | null>(null);
+
+  private readonly router = inject(Router);
+  private readonly origin = inject(OriginNav);
+  /** The target's address parsed, so its query string is a query and not part of a path segment. */
+  protected readonly backTree = computed(() => this.router.parseUrl(this.back()?.url ?? '/'));
 
   private readonly frame = inject(PageFrame, { optional: true });
   protected readonly framed = this.frame !== null;
 
   constructor() {
+    // The page opened from this one names it by this title (`OriginNav.from`); it is forgotten when this page goes away.
+    effect(() => this.origin.setPageTitle(this.title()));
+    inject(DestroyRef).onDestroy(() => {
+      if (this.origin.pageTitle() === this.title()) this.origin.setPageTitle(null);
+    });
     const frame = this.frame;
     if (frame) {
       effect(() => frame.setTitle(this.title()));

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router } from '@angular/router';
 import type { AssociationLoanResponse, LoanDocumentResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -54,7 +54,14 @@ type Load =
       [cut]="cut()"
       [printable]="load().state === 'ready'"
     >
-      <bba-button actions variant="text" icon="arrow_back" [label]="'association.documents.back' | translate" (clicked)="back()" />
+      <bba-button
+        actions
+        variant="text"
+        icon="arrow_back"
+        data-testid="page-back"
+        [label]="'association.documents.back' | translate: { label: parent().label }"
+        (clicked)="back()"
+      />
     </bba-print-header>
 
     @switch (load().state) {
@@ -238,6 +245,15 @@ export class DocumentPage {
   private readonly api = inject(AsoApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  private readonly origin = inject(OriginNav);
+  /** "Volver a <the page the document was opened from>", else its request. */
+  private readonly opener = this.origin.back({
+    url: '/asociacion/solicitudes',
+    label: this.translate.instant('association.documents.request') as string
+  });
+  protected readonly parent = computed(() =>
+    this.opener.fromOrigin ? this.opener : { ...this.opener, url: `/asociacion/solicitudes/${this.id()}` }
+  );
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly document = computed(() => {
@@ -323,7 +339,7 @@ export class DocumentPage {
   }
 
   protected back(): void {
-    void this.router.navigate(['/asociacion/solicitudes', this.id()]);
+    void this.router.navigateByUrl(this.parent().url);
   }
 
   protected async reload(): Promise<void> {

@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BudgetVersionResponse } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, toApiError, OriginNav } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -90,7 +90,7 @@ const MONTH_NUMBERS = Array.from({ length: MONTHS }, (_, index) => index + 1);
             <div>
               <dt>{{ 'reporting.budgets.inForce' | translate }}</dt>
               <dd data-testid="in-force">
-                <a [routerLink]="['/reportes/presupuestos', v.id]">{{
+                <a class="link" [state]="origin.from()" [routerLink]="['/reportes/presupuestos', v.id]">{{
                   'reporting.budgets.versionNumber' | translate: { number: v.number }
                 }}</a>
               </dd>
@@ -177,6 +177,7 @@ const MONTH_NUMBERS = Array.from({ length: MONTHS }, (_, index) => index + 1);
   styleUrl: './budget-maintenance-page.scss'
 })
 export class BudgetMaintenancePage implements OnInit {
+  protected readonly origin = inject(OriginNav);
   readonly anio = input<string | undefined>();
 
   private readonly api = inject(RepApi);

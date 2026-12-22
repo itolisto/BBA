@@ -49,7 +49,11 @@
                 [body]="'reporting.replenishment.emptyBody' | translate"
               />
             } @else {
-              <bba-table data-testid="replenishment" [label]="('reporting.replenishment.title' | translate) + ', ' + rangeText()">
+              <bba-table
+                [stickyFirstColumn]="true"
+                data-testid="replenishment"
+                [label]="('reporting.replenishment.title' | translate) + ', ' + rangeText()"
+              >
                 <thead>
                   <tr>
                     <th scope="col" class="item">{{ 'reporting.purchaseReports.item' | translate }}</th>

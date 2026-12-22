@@ -8,6 +8,7 @@ import {
   needsEnd,
   nextEffectiveDate,
   ownPaper,
+  previousEffectiveDate,
   proposalBody,
   requestActions,
   spanDays,
@@ -148,5 +149,14 @@ describe('the actions a request offers (BR-PRL-077, BR-PRL-078)', () => {
   it('offers nothing on a decided request', () => {
     for (const status of ['APROBADO', 'AUTORIZADA', 'RECHAZADO', 'NO_AUTORIZADA', 'DESCARTADA'])
       expect(requestActions({ type: 'PAY', status, author: 'a' }, both('b')).actions).toEqual([]);
+  });
+});
+
+describe('previousEffectiveDate', () => {
+  it('is the latest 1st or 16th on or before the day', () => {
+    expect(previousEffectiveDate('2026-12-21')).toBe('2026-12-16');
+    expect(previousEffectiveDate('2026-12-16')).toBe('2026-12-16');
+    expect(previousEffectiveDate('2026-12-15')).toBe('2026-12-01');
+    expect(previousEffectiveDate('2026-01-01')).toBe('2026-01-01');
   });
 });

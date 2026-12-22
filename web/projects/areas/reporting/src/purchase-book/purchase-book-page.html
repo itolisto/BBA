@@ -1,5 +1,6 @@
 <bba-report-header
   [title]="'reporting.purchaseBook.title' | translate"
+  [subtitle]="'reporting.purchaseBook.subtitle' | translate"
   [range]="periodText()"
   [csv]="book() ? csv() : null"
   [prepare]="prepare"
@@ -72,6 +73,7 @@
         </bba-empty-state>
       } @else {
         <bba-table
+          [stickyFirstColumn]="true"
           data-testid="purchase-book"
           [label]="('reporting.purchaseBook.title' | translate) + ', ' + periodText()"
           [paged]="!book.whole"
@@ -88,7 +90,10 @@
               <th scope="col">{{ 'reporting.purchaseBook.internal' | translate }}</th>
               <th scope="col">{{ 'reporting.purchaseBook.nit' | translate }}</th>
               <th scope="col" class="supplier">{{ 'reporting.purchaseBook.supplier' | translate }}</th>
-              <th scope="col" class="num">{{ 'reporting.purchaseBook.noCredit' | translate }}</th>
+              <th scope="col" class="num">
+                {{ 'reporting.purchaseBook.noCredit' | translate }}
+                <bba-info-tip text="reporting.purchaseBook.tips.noCredit" [topic]="'reporting.purchaseBook.noCredit' | translate" />
+              </th>
               <th scope="col" class="num">{{ 'reporting.purchaseBook.smallTaxpayer' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.purchaseBook.goods' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.purchaseBook.services' | translate }}</th>
@@ -124,7 +129,13 @@
                 <td class="mono cell-nowrap" data-testid="row-dte">{{ row.dteNumber }}</td>
                 <td class="mono cell-nowrap">
                   @if (canInvoices) {
-                    <a class="link" data-testid="invoice-link" [routerLink]="['/compras/facturas', row.invoiceId]">{{ row.number }}</a>
+                    <a
+                      class="link"
+                      data-testid="invoice-link"
+                      [state]="origin.from()"
+                      [routerLink]="['/compras/facturas', row.invoiceId]"
+                      >{{ row.number }}</a
+                    >
                   } @else {
                     {{ row.number }}
                   }

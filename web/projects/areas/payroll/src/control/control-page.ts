@@ -5,7 +5,7 @@ import type { LabourFileItem, PayrollPeriodResponse, PersonnelControlResponse } 
 import { AuthApi } from '@bba/api/auth';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -14,6 +14,7 @@ import {
   ErrorStateComponent,
   FiltersBarComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SelectComponent,
   type SelectOption,
   SpinnerComponent,
@@ -88,6 +89,7 @@ const MAX_FILE_PAGES = 25;
     ErrorStateComponent,
     FiltersBarComponent,
     PageHeaderComponent,
+    ReasonComponent,
     SelectComponent,
     SpinnerComponent,
     StatusTagComponent,
@@ -210,8 +212,10 @@ const MAX_FILE_PAGES = 25;
                       </td>
                       <td class="num" data-testid="control-count" [attr.data-count]="row.count">
                         <a
+                          class="link"
                           [routerLink]="['/nomina/personal', slug(row.kind)]"
                           [queryParams]="movementsQuery()"
+                          [state]="origin.from()"
                           [attr.aria-label]="'payroll.control.openKind' | translate: { kind: kindLabel(row.kind), n: row.count }"
                           >{{ row.count }}</a
                         >
@@ -243,6 +247,7 @@ const MAX_FILE_PAGES = 25;
                               [disabled]="busy() !== null || !declarable(row.kind)"
                               (clicked)="declare(row.kind)"
                             />
+                            <bba-reason [attr.data-testid]="'declare-reason-' + row.kind" [text]="declareReason(row.kind)" />
                           </div>
                         }
                       </td>
@@ -260,15 +265,19 @@ const MAX_FILE_PAGES = 25;
                   @for (row of rows(); track row.kind) {
                     @if (row.drafts > 0) {
                       <li data-testid="pending-draft" [attr.data-kind]="row.kind">
-                        <a [routerLink]="['/nomina/personal', slug(row.kind)]" [queryParams]="movementsQuery()">{{
-                          'payroll.control.draftsOf' | translate: { n: row.drafts, kind: kindLabel(row.kind) }
-                        }}</a>
+                        <a
+                          class="link"
+                          [routerLink]="['/nomina/personal', slug(row.kind)]"
+                          [queryParams]="movementsQuery()"
+                          [state]="origin.from()"
+                          >{{ 'payroll.control.draftsOf' | translate: { n: row.drafts, kind: kindLabel(row.kind) } }}</a
+                        >
                       </li>
                     }
                   }
                   @for (change of c.pendingChanges; track change.id) {
                     <li data-testid="pending-change" [attr.data-number]="change.number">
-                      <a routerLink="/nomina/cambios">{{
+                      <a class="link" routerLink="/nomina/cambios" [state]="origin.from()">{{
                         'payroll.control.pendingChange'
                           | translate: { number: change.number, code: change.employeeCode, scope: scopeLabel(change.scope) }
                       }}</a>
@@ -449,6 +458,7 @@ export class ControlPage {
   readonly frecuencia = input<string | undefined>();
 
   private readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(PrlApi);
   private readonly auth = inject(AuthApi);
   private readonly dim = inject(DimApi);
@@ -675,6 +685,12 @@ export class ControlPage {
   protected choose(kind: ControlKind, selected: readonly string[]): void {
     const choice: Choice = selected[0] === 'yes' || selected[0] === 'no' ? selected[0] : null;
     this.choices.update((choices) => ({ ...choices, [kind]: choice }));
+  }
+
+  /** Why "Declarar" is off: no Sí or No chosen yet, or the answer stands (UX-1, PAY-11). */
+  protected declareReason(kind: ControlKind): string | null {
+    if (this.busy() !== null || this.declarable(kind)) return null;
+    return this.choices()[kind] === null || this.choices()[kind] === undefined ? 'payroll.control.declareReason' : null;
   }
 
   protected declarable(kind: ControlKind): boolean {

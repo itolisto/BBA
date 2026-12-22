@@ -90,7 +90,10 @@ internal class SupplierRegularisationController(
         description = "`noteDate`, `number`, `amount`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<SupplierRegularisationResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<SupplierRegularisationResponse> {
         val list = listSpec.parse(request.parameterMap)
         val supplier = single(list, SUPPLIER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(SUPPLIER_ID) }
         val kind = single(list, KIND)?.let { value -> RegularisationKind.entries.firstOrNull { it.name == value } ?: throw invalid(KIND) }
@@ -114,7 +117,7 @@ internal class SupplierRegularisationController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return notes.list(list, RegularisationFilter(supplier, kind, statuses, from, to, offsettable, q))
+        return notes.list(list, RegularisationFilter(supplier, kind, statuses, from, to, offsettable, q), session)
     }
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_READ)
@@ -122,7 +125,8 @@ internal class SupplierRegularisationController(
     @Operation(operationId = "getSupplierRegularisation", summary = "UC-PAY-058: See a supplier's regularisation note with its entry")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<SupplierRegularisationResponse> = answer(notes.get(uuid(id)))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierRegularisationResponse> = answer(notes.get(uuid(id), session))
 
     @RequiresPermission(PayPermissions.SUPPLIER_REGULARISATION_REQUEST)
     @PostMapping(PATH)

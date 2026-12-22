@@ -249,7 +249,10 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals("PENDIENTE_PAGO", row["status"])
         assertEquals(discount.toString(), row["discount_date"].toString())
         assertEquals("Anticipo extraordinario de sueldo", row["purpose"])
-        assertTrue(row["number"].toString().matches(Regex("^ANT-${c.today().year}-\\d{6}$")))
+        // BR-NUM-004: a salary advance is an employee's, so it takes the series AEM.
+        assertTrue(row["number"].toString().matches(Regex("^AEM-${c.today().year}-\\d{6}$")))
+        assertEquals(1L, c.counter("AEM"))
+        assertNull(c.counter("ANT"))
         assertEquals(1, c.query("SELECT 1 FROM supplier_payment_line WHERE payment_id = ?::uuid", payment).size)
         // Both events in the one transaction, by the preparer.
         assertEquals(c.idOf(a.treasurer).toString(), a.audit(advance, "advance.create").single()["actor_id"].toString())
@@ -773,6 +776,26 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals(0, c.query("SELECT 1 FROM advance_refund").size)
         assertEquals("PAGADO", a.advanceRow(advance)["status"])
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    /** BR-APR-008: the list and the page of the payments to employees mark the payment the session prepared (UC-PAY-069). */
+    @Test
+    fun `TC-PAY-069-03 barred marks the payments the session prepared and still refuses them`() {
+        val a = Desk()
+        val employee = a.employee()
+        val both = a.d.person(PAY_READ, PAY_PREPARE, PAY_APPROVE, PAY_VOID, ADV_READ)
+        val payment = a.prepare(a.body(employee), by = both).andExpect(status().isCreated).read<String>("$.id")
+        val role = { by: TestClient ->
+            by.get(EMPLOYEE_PAYMENTS).read<List<String?>>("$.items[?(@.id == '$payment')].barred.role").singleOrNull()
+        }
+
+        assertEquals("SUBMITTER", role(both))
+        assertNull(role(a.approver), "another approver may decide it")
+        assertNull(role(a.treasurer), "no approving code: the permission's reason, not this field's")
+        assertEquals("SUBMITTER", both.get("$EMPLOYEE_PAYMENTS/$payment").read<String>("$.barred.role"))
+        a.approve(payment, by = both).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        a.approve(payment).andExpect(status().isOk)
+        assertNull(role(both), "an approved payment waits for nothing")
     }
 
     @Test

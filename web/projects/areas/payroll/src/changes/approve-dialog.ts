@@ -6,8 +6,9 @@ import type { PayChangeResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, MoneyInputComponent, formatDate, formatMoney } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { missingParameterParams } from '../payroll-rules';
 import { CHANGE_LIMITS, typedBackMatches } from './changes-rules';
 
 export interface ApproveDialogData {
@@ -86,6 +87,7 @@ export interface ApproveDialogData {
   `
 })
 export class ApproveDialog {
+  private readonly translate = inject(TranslateService);
   private readonly data = inject<ApproveDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<ApproveDialog, PayChangeResponse>>(MatDialogRef);
   private readonly api = inject(PrlApi);
@@ -147,7 +149,7 @@ export class ApproveDialog {
       } else if (failure.code === 'PRL_LEGAL_PARAMETER_MISSING') {
         this.failure.set({
           key: 'payroll.errors.missingParameter',
-          params: { key: failure.params['key'], date: formatDate(String(failure.params['date'] ?? '')) }
+          params: missingParameterParams(this.translate, failure.params)
         });
       } else if (failure.code === 'PRL_CHANGE_DATE_INVALID') {
         this.failure.set({ key: `payroll.changes.dateReason.${String(failure.params['reason'] ?? '')}`, params: {} });

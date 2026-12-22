@@ -45,7 +45,8 @@ test.describe("UC-SAL-025 See a customer's statement of account", () => {
       // "Estado de cuenta" on the customer's row of the aging opens the statement with the customer chosen.
       await treasury.goto('/ventas/cuentas-por-cobrar');
       const row = treasury.getByTestId('receivables').locator(`tbody tr[data-customer="${customer.code}"]`);
-      await row.getByTestId('statement-link').click();
+      await row.getByTestId('row-menu').click();
+      await treasury.getByTestId('statement-link').click();
       await expect(treasury).toHaveURL(new RegExp(`/ventas/estado-de-cuenta\\?cliente=${customer.id}`));
       await expect(treasury.getByRole('heading', { name: 'Estado de cuenta del cliente', level: 1 })).toBeVisible();
       await expect(treasury.getByTestId('statement-party')).toContainText(CREDIT_CUSTOMER);

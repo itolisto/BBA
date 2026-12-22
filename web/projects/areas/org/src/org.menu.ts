@@ -10,14 +10,16 @@ export const ORG_MENU: MenuGroup = {
       label: 'org.menu.dimensions',
       icon: 'account_tree',
       route: '/organizacion/dimensiones',
-      permission: 'dimension.read'
+      permission: 'dimension.read',
+      keywords: 'web.menu.keywords.dimensions'
     },
     {
       id: 'number-series',
       label: 'org.menu.series',
       icon: 'tag',
       route: '/organizacion/series',
-      permission: 'numbering.read'
+      permission: 'numbering.read',
+      keywords: 'web.menu.keywords.numberSeries'
     },
     {
       // UC-ORG-001..004: V231 has no slot for it, so it names its group.
@@ -26,7 +28,8 @@ export const ORG_MENU: MenuGroup = {
       icon: 'domain',
       route: '/organizacion/empresa',
       permission: 'company.update',
-      group: 'settings'
+      group: 'settings',
+      keywords: 'web.menu.keywords.company'
     },
     {
       // UC-ORG-005..007 (slice 23d): V231's "Configuración y respaldos", in place of its "Próximamente".
@@ -34,7 +37,8 @@ export const ORG_MENU: MenuGroup = {
       label: 'org.menu.backups',
       icon: 'folder',
       route: '/organizacion/respaldos',
-      permission: 'company.export'
+      permission: 'company.export',
+      keywords: 'web.menu.keywords.settingsBackups'
     }
   ]
 };

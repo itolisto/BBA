@@ -49,63 +49,68 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         'payroll.fileChange.openBanner' | translate: { count: open().length }
       }}</bba-banner>
     }
-    <bba-card [heading]="'payroll.fileChange.history' | translate">
-      @switch (load().state) {
-        @case ('loading') {
-          <bba-spinner [label]="'payroll.fileChange.loading' | translate" />
-        }
-        @case ('error') {
-          <bba-error-state [error]="$any(load()).error" (retry)="fetch()" />
-        }
-        @default {
-          @if (changes().length === 0) {
-            <p class="text-secondary" data-testid="file-changes-none">{{ 'payroll.fileChange.historyNone' | translate }}</p>
-          } @else {
-            <bba-table data-testid="file-changes" [label]="'payroll.fileChange.history' | translate">
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'payroll.fileChange.detail.number' | translate }}</th>
-                  <th scope="col">{{ 'payroll.fileChange.detail.scope' | translate }}</th>
-                  <th scope="col">{{ 'payroll.fileChange.detail.state' | translate }}</th>
-                  <th scope="col" class="hide-sm">{{ 'payroll.fileChange.detail.revision' | translate }}</th>
-                  <th scope="col" class="hide-sm">{{ 'payroll.fileChange.detail.note' | translate }}</th>
-                  <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (change of changes(); track change.id) {
-                  <tr data-testid="file-change-row" [attr.data-scope]="change.scope" [attr.data-status]="change.status">
-                    <td class="cell-nowrap">
-                      <bba-button
-                        variant="text"
-                        size="sm"
-                        data-testid="file-change-open-detail"
-                        [label]="change.number"
-                        (clicked)="detail(change)"
-                      />
-                    </td>
-                    <td>{{ 'payroll.fileChange.scope.' + change.scope | translate }}</td>
-                    <td class="cell-nowrap">
-                      <bba-status-tag [tone]="tone(change.status)" [label]="'payroll.decision.' + change.status | translate" />
-                    </td>
-                    <td class="hide-sm">{{ change.revision }}</td>
-                    <td class="hide-sm" data-testid="file-change-note">
-                      {{ change.decisionNote ?? change.support ?? '—' }}
-                      @if (change.decidedAt) {
-                        <span class="text-secondary"> · {{ instant(change.decidedAt) }}</span>
-                      }
-                    </td>
-                    <td>
-                      <bba-request-actions type="FILE" [status]="change.status" [author]="change.proposedBy" (act)="run(change, $event)" />
-                    </td>
+    @if (load().state !== 'ready' || changes().length > 0) {
+      <bba-card [heading]="'payroll.fileChange.history' | translate">
+        @switch (load().state) {
+          @case ('loading') {
+            <bba-spinner [label]="'payroll.fileChange.loading' | translate" />
+          }
+          @case ('error') {
+            <bba-error-state [error]="$any(load()).error" (retry)="fetch()" />
+          }
+          @default {
+            @if (changes().length > 0) {
+              <bba-table data-testid="file-changes" [label]="'payroll.fileChange.history' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'payroll.fileChange.detail.number' | translate }}</th>
+                    <th scope="col">{{ 'payroll.fileChange.detail.scope' | translate }}</th>
+                    <th scope="col">{{ 'payroll.fileChange.detail.state' | translate }}</th>
+                    <th scope="col" class="hide-sm">{{ 'payroll.fileChange.detail.revision' | translate }}</th>
+                    <th scope="col" class="hide-sm">{{ 'payroll.fileChange.detail.note' | translate }}</th>
+                    <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
                   </tr>
-                }
-              </tbody>
-            </bba-table>
+                </thead>
+                <tbody>
+                  @for (change of changes(); track change.id) {
+                    <tr data-testid="file-change-row" [attr.data-scope]="change.scope" [attr.data-status]="change.status">
+                      <td class="cell-nowrap">
+                        <bba-button
+                          variant="text"
+                          size="sm"
+                          data-testid="file-change-open-detail"
+                          [label]="change.number"
+                          (clicked)="detail(change)"
+                        />
+                      </td>
+                      <td>{{ 'payroll.fileChange.scope.' + change.scope | translate }}</td>
+                      <td class="cell-nowrap">
+                        <bba-status-tag [tone]="tone(change.status)" [label]="'payroll.decision.' + change.status | translate" />
+                      </td>
+                      <td class="hide-sm">{{ change.revision }}</td>
+                      <td class="hide-sm" data-testid="file-change-note">
+                        {{ change.decisionNote ?? change.support ?? '—' }}
+                        @if (change.decidedAt) {
+                          <span class="text-secondary"> · {{ instant(change.decidedAt) }}</span>
+                        }
+                      </td>
+                      <td>
+                        <bba-request-actions
+                          type="FILE"
+                          [status]="change.status"
+                          [author]="change.proposedBy"
+                          (act)="run(change, $event)"
+                        />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            }
           }
         }
-      }
-    </bba-card>
+      </bba-card>
+    }
   `,
   styles: `
     @use 'breakpoints' as bp;

@@ -164,16 +164,28 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
   test('UC-AUTH-004 the search lists its matches in the panel by group and says so when none does', async ({ page }) => {
     await signIn(page, USERS.admin);
     const search = page.getByTestId('menu-search');
-    // The accents do not matter: "comprobacion" finds "Balance de comprobación", listed under Finanzas and under Reportería.
+    // The accents do not matter: "comprobacion" finds "Balance de comprobación", under Reportería (UX-10: the statements left Finanzas).
     await search.fill('comprobacion');
     await expect(panel(page, 'search')).toBeVisible();
     await expect(panel(page, 'search').getByRole('heading', { name: 'Resultados de búsqueda' })).toBeVisible();
-    await expect(page.locator('[data-menu="trial-balance"]')).toHaveCount(2);
-    await expect(page.locator('[data-results-group="finance"] [data-menu="trial-balance"]')).toHaveCount(1);
+    await expect(page.locator('[data-menu="trial-balance"]')).toHaveCount(1);
     await expect(page.locator('[data-results-group="reports"] [data-menu="trial-balance"]')).toHaveCount(1);
     await expect(page.locator('[data-menu="chart-of-accounts"]')).toHaveCount(0);
     // No header is open while the results show.
     await expect(page.locator('[data-group-head][aria-expanded="true"]')).toHaveCount(0);
+
+    // Words that are no menu label find the entry by its keywords (UX-3): the page's own title, a synonym, an acronym.
+    for (const [text, id] of [
+      ['orden de compra', 'purchase-orders'],
+      ['balanza', 'trial-balance'],
+      ['punto de venta', 'counter'],
+      ['permisos', 'users'],
+      ['kardex', 'stock'],
+      ['planilla', 'payroll']
+    ]) {
+      await search.fill(text);
+      await expect(page.locator(`[data-results-group] [data-menu="${id}"]`).first()).toBeVisible();
+    }
 
     await search.fill('zzzz');
     await expect(panel(page, 'search').getByText('Ningún módulo o reporte coincide con la búsqueda.')).toBeVisible();
@@ -278,23 +290,42 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(head(page, 'receivables')).toContainText('Cuentas por cobrar');
     await head(page, 'receivables').click();
     const receivables = panel(page, 'receivables');
-    await expect(receivables.locator('[data-menu="customers"]')).toHaveText(/Maestro de clientes/);
-    await expect(receivables.locator('[data-menu="receivables"]')).toHaveText(/Saldos y vencimientos/);
+    await expect(receivables.locator('[data-menu="customers"]')).toHaveText(/Clientes/);
+    await expect(receivables.locator('[data-menu="receivables"]')).toHaveText(/Saldos por cobrar/);
     // V270's third slot, "Descuentos por planilla" (T-AR), is built since slice A1 (for who holds `store_credit.read`): no longer a "Próximamente".
     await expect(receivables.locator('[data-menu="payroll-deductions"]')).toHaveText(/Descuentos por planilla/);
     await expect(receivables.locator('[data-menu], [data-soon]').nth(2)).toHaveAttribute('data-menu', 'payroll-deductions');
-    await expect(receivables.locator('[data-menu="customer-approvals"]')).toHaveText(/Solicitudes y autorizaciones/);
-    // Built since T-PRICE stage 5: an entry of the inventory area (the user holds `product.read`), no longer a "Próximamente".
-    await expect(receivables.locator('[data-menu="segment-discounts"]')).toHaveText(/Descuentos por segmento/);
-    // Ours, with no V231 entry, close the group: the receipts, then since slice 15c "Notas de cargo y abono".
+    await expect(receivables.locator('[data-menu="customer-approvals"]')).toHaveText(/Aprobación de clientes/);
+    // UX-27: "Descuentos por segmento" moved to Fijación de precios.
+    await expect(receivables.locator('[data-menu="segment-discounts"]')).toHaveCount(0);
+    // Ours, with no V231 entry, close the group: the receipts, then since slice 15c "Notas de cargo y abono" and, beside it (UX-25),
+    // the fiscal "Notas de crédito y débito".
     await expect(receivables.locator('[data-menu="receipts"]')).toHaveText(/Cobros/);
-    await expect(receivables.locator('[data-menu], [data-soon]').last()).toHaveAttribute('data-menu', 'customer-notes');
+    const lastTwo = await receivables
+      .locator('[data-menu], [data-soon]')
+      .evaluateAll((items) => items.slice(-2).map((item) => item.getAttribute('data-menu') ?? item.getAttribute('data-soon')));
+    expect(lastTwo).toEqual(['customer-notes', 'credit-debit-notes']);
 
-    // Cuentas por pagar opens with "Maestro de proveedores"; the received DTEs are V231's "Base única SAT/FEL", first in Finanzas.
+    // Cuentas por pagar opens with "Proveedores"; the received DTEs (V231's "Base única SAT/FEL") moved to Integraciones (UX-27),
+    // the statements to Reportería (UX-10), and the pricing group takes "Descuentos por segmento" last.
     await head(page, 'payables').click();
     await expect(panel(page, 'payables').locator('[data-menu]').first()).toHaveAttribute('data-menu', 'suppliers');
+    await head(page, 'integrations').click();
+    await expect(panel(page, 'integrations').locator('[data-menu="received-dtes"]')).toHaveText(/DTE recibidos \(SAT\)/);
+    await expect(panel(page, 'integrations').locator('[data-menu="dte-item-map"]')).toBeVisible();
     await head(page, 'finance').click();
-    await expect(panel(page, 'finance').locator('[data-menu], [data-soon]').first()).toHaveText(/Base única SAT\/FEL/);
+    for (const id of ['balance-sheet', 'income-statement', 'trial-balance', 'equity-changes', 'received-dtes']) {
+      await expect(panel(page, 'finance').locator(`[data-menu="${id}"]`)).toHaveCount(0);
+    }
+    await head(page, 'reports').click();
+    for (const id of ['balance-sheet', 'income-statement', 'trial-balance', 'equity-changes', 'cash-flow-statement']) {
+      await expect(panel(page, 'reports').locator(`[data-menu="${id}"]`)).toBeVisible();
+    }
+    await head(page, 'pricing').click();
+    await expect(panel(page, 'pricing').locator('[data-menu]').last()).toHaveAttribute('data-menu', 'segment-discounts');
+    await head(page, 'settings').click();
+    for (const id of ['cash-terminals', 'system-accounts'])
+      await expect(panel(page, 'settings').locator(`[data-menu="${id}"]`)).toBeVisible();
     await openMenuEntry(page, 'customers');
     await expect(page).toHaveURL(/\/socios\/clientes/);
   });
@@ -346,8 +377,8 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     const buyer = await menuIds(page);
     expect(buyer).toContain('products');
     for (const id of PRICING) expect(buyer).not.toContain(id);
-    // Nor the group's "Próximamente": the group is not there at all.
-    await expect(head(page, 'pricing')).toHaveCount(0);
+    // Nor the group's "Próximamente"; since UX-27 the group holds "Descuentos por segmento" alone for a reader of products.
+    await expect(head(page, 'pricing')).toHaveAttribute('data-entries', 'segment-discounts');
     // LOG_GER holds both: the two entries; not "Rentabilidad ABC" (`price-margins`, which needs `report.read` too, T-PRICE),
     // nor "Modificar precios" (`price-batch`, `sale_price.update`).
     const manager = await (await browser.newContext()).newPage();
@@ -373,14 +404,14 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await signIn(page, USERS.admin);
     await head(page, 'payroll').click();
     const payroll = panel(page, 'payroll');
-    // V338's names (V338:Q6): the run is "Grabación de nóminas", inside the second panel; the batches are "Lotes de pago" here.
+    // V338's slots under the page's own titles (UX-3): the run is "Planillas", inside the second panel; the batches "Lotes de nómina" here too.
     await expect(payroll.locator('[data-menu="payroll"]')).toHaveCount(0);
     await payroll.locator('[data-submenu="payroll-process"]').click();
-    await expect(page.locator('[data-subpanel="payroll-process"] [data-menu="payroll"]')).toHaveText(/Grabación de nóminas/);
+    await expect(page.locator('[data-subpanel="payroll-process"] [data-menu="payroll"]')).toHaveText(/Planillas/);
     await page.keyboard.press('Escape');
-    await expect(payroll.locator('[data-menu="labour-files"]')).toHaveText(/Expedientes y sueldos/);
+    await expect(payroll.locator('[data-menu="labour-files"]')).toHaveText(/Expedientes$/);
     await expect(payroll.locator('[data-menu="payroll-approvals"]')).toHaveText(/Autorizaciones/);
-    await expect(payroll.locator('[data-menu="payroll-batches"]')).toHaveText(/Lotes de pago/);
+    await expect(payroll.locator('[data-menu="payroll-batches"]')).toHaveText(/Lotes de nómina/);
     // Tesorería keeps the area's own label for the same entry.
     await head(page, 'treasury').click();
     await expect(panel(page, 'treasury').locator('[data-menu="payroll-batches"]')).toHaveText(/Lotes de nómina/);
@@ -427,9 +458,9 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       'legal-rules'
     ]);
     const payroll = panel(page, 'payroll');
-    await expect(payroll.locator('[data-submenu="payroll-process"]')).toHaveText(/Proceso de grabación de nóminas/);
-    await expect(payroll.locator('[data-menu="payroll-reports"]')).toHaveText(/Reportes e impresión/);
-    await expect(payroll.locator('[data-menu="legal-rules"]')).toHaveText(/Rubros y tablas/);
+    await expect(payroll.locator('[data-submenu="payroll-process"]')).toHaveText(/Proceso de nómina/);
+    await expect(payroll.locator('[data-menu="payroll-reports"]')).toHaveText(/Reportes de nómina/);
+    await expect(payroll.locator('[data-menu="legal-rules"]')).toHaveText(/Parámetros de nómina/);
     // V338 HR-3: "Cambios de sueldo y prestaciones" is built, in place of its "Próximamente".
     await expect(payroll.locator('[data-menu="payroll-changes"]')).toHaveText(/Cambios de sueldo y prestaciones/);
     // V338 HR-5: "Liquidaciones y finiquitos" is built, in place of its "Próximamente".
@@ -455,7 +486,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     const second = page.locator('[data-subpanel="payroll-process"]');
     await expect(second).toBeVisible();
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('navigation', { name: 'Procesos de nómina' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Proceso de nómina' })).toBeVisible();
     // Beside the first panel, over the page: the first stays open, the page does not shift, and the focus is on the first openable entry.
     const [a, b] = [await first.boundingBox(), await second.boundingBox()];
     expect(Math.abs(b!.x - (a!.x + a!.width))).toBeLessThanOrEqual(1);
@@ -552,7 +583,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       await expect(treasurer.locator('[data-submenu]')).toHaveCount(0);
       await head(treasurer, 'payroll').click();
       await expect(treasurer.locator('[data-panel="payroll"] [data-submenu]')).toHaveCount(0);
-      await expect(treasurer.locator('[data-panel="payroll"] [data-menu="payroll-batches"]')).toHaveText(/Lotes de pago/);
+      await expect(treasurer.locator('[data-panel="payroll"] [data-menu="payroll-batches"]')).toHaveText(/Lotes de nómina/);
     } finally {
       await treasurer.context().close();
     }
@@ -563,7 +594,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await head(page, 'payroll').click();
     const payroll = panel(page, 'payroll');
     await expect(payroll.locator('[data-menu="salary-book"]')).toHaveText(/Libro de salarios/);
-    await expect(payroll.locator('[data-menu="payroll-entries"]')).toHaveText(/Partidas contables/);
+    await expect(payroll.locator('[data-menu="payroll-entries"]')).toHaveText(/Partidas de planilla/);
     await expect(payroll.locator('[data-soon="salary-book"]')).toHaveCount(0);
     await expect(payroll.locator('[data-soon="payroll-entries"]')).toHaveCount(0);
     await openMenuEntry(page, 'salary-book');

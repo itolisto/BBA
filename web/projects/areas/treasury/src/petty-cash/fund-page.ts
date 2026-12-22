@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { PettyCashFundResponse, PettyCashVoucherResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -12,9 +12,11 @@ import {
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   type KeyValueItem,
   KeyValueComponent,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
@@ -51,6 +53,8 @@ const RECENT = 15;
     CardComponent,
     KeyValueComponent,
     BannerComponent,
+    InfoTipComponent,
+    ReasonComponent,
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -65,21 +69,14 @@ const RECENT = 15;
         <bba-spinner [label]="'treasury.fundPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'treasury.funds.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'treasury.fundPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [title]="'treasury.funds.title' | translate" [back]="back" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (fund(); as f) {
-          <bba-page-header [title]="f.name" [subtitle]="f.branch.name + ' · ' + f.custodian.name">
+          <bba-page-header [title]="f.name" [subtitle]="f.branch.name + ' · ' + f.custodian.name" [back]="back">
             <div meta>
               <bba-status-tag data-testid="fund-status" [tone]="tone(f.status)" [label]="'treasury.fundStatus.' + f.status | translate" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'treasury.fundPage.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -97,6 +94,7 @@ const RECENT = 15;
                   variant="filled"
                   icon="add"
                   data-testid="new-voucher"
+                  [disabled]="recordBlock() !== null"
                   [label]="'treasury.fundPage.newVoucher' | translate"
                   (clicked)="newVoucher()"
                 />
@@ -140,8 +138,11 @@ const RECENT = 15;
                 />
               }
             </div>
+            @if (actions().record && recordBlock(); as why) {
+              <bba-reason data-testid="record-block" [text]="why" [params]="{ custodian: f.custodian.name }" />
+            }
             @if (actions().close && block(); as why) {
-              <p class="text-secondary" data-testid="close-block">{{ 'treasury.fundPage.closeBlock.' + why | translate }}</p>
+              <bba-reason data-testid="close-block" [text]="'treasury.fundPage.closeBlock.' + why" />
             }
           }
 
@@ -152,15 +153,24 @@ const RECENT = 15;
             <bba-card [heading]="'treasury.fundPage.position' | translate">
               <div class="position" data-testid="fund-position">
                 <div>
-                  <span class="text-caption text-secondary">{{ 'treasury.funds.balance' | translate }}</span>
+                  <span class="text-caption text-secondary"
+                    >{{ 'treasury.funds.balance' | translate }}
+                    <bba-info-tip text="treasury.fundPage.tip.balance" [topic]="'treasury.funds.balance' | translate"
+                  /></span>
                   <span class="amount" data-testid="fund-ledger-balance">{{ money(f.ledgerBalance) }}</span>
                 </div>
                 <div>
-                  <span class="text-caption text-secondary">{{ 'treasury.funds.openVouchers' | translate }}</span>
+                  <span class="text-caption text-secondary"
+                    >{{ 'treasury.funds.openVouchers' | translate }}
+                    <bba-info-tip text="treasury.fundPage.tip.open" [topic]="'treasury.funds.openVouchers' | translate"
+                  /></span>
                   <span class="amount" data-testid="fund-open-vouchers">{{ money(f.openVouchers) }}</span>
                 </div>
                 <div>
-                  <span class="text-caption text-secondary">{{ 'treasury.fundPage.lacks' | translate }}</span>
+                  <span class="text-caption text-secondary"
+                    >{{ 'treasury.fundPage.lacks' | translate }}
+                    <bba-info-tip text="treasury.fundPage.tip.lacks" [topic]="'treasury.fundPage.lacks' | translate"
+                  /></span>
                   <span class="amount" data-testid="fund-lacks">{{ money(lacks()) }}</span>
                 </div>
               </div>
@@ -191,7 +201,7 @@ const RECENT = 15;
                         <th scope="col">{{ 'treasury.fundPage.voucherDate' | translate }}</th>
                         <th scope="col">{{ 'treasury.fundPage.voucherRef' | translate }}</th>
                         <th scope="col" class="hide-sm">{{ 'treasury.fundPage.voucherDescription' | translate }}</th>
-                        <th scope="col" class="num">{{ 'treasury.funds.amount' | translate }}</th>
+                        <th scope="col" class="num">{{ 'treasury.fundPage.voucherAmount' | translate }}</th>
                         <th scope="col">{{ 'treasury.funds.statusColumn' | translate }}</th>
                       </tr>
                     </thead>
@@ -200,9 +210,13 @@ const RECENT = 15;
                         <tr [attr.data-id]="v.id">
                           <th scope="row">
                             @if (canVouchers) {
-                              <a class="link" data-testid="voucher-link" [routerLink]="['/compras/comprobantes-caja-chica', v.id]">{{
-                                v.voucherNo
-                              }}</a>
+                              <a
+                                class="link"
+                                data-testid="voucher-link"
+                                [routerLink]="['/compras/comprobantes-caja-chica', v.id]"
+                                [state]="origin.from()"
+                                >{{ v.voucherNo }}</a
+                              >
                             } @else {
                               {{ v.voucherNo }}
                             }
@@ -269,10 +283,6 @@ const RECENT = 15;
       font-weight: var(--font-weight-semibold);
       font-variant-numeric: tabular-nums;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
   `
 })
 export class PettyCashFundPage {
@@ -286,6 +296,12 @@ export class PettyCashFundPage {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  protected readonly origin = inject(OriginNav);
+  /** "Volver a <where the person came from>", the fund list on a direct link (UX-2). */
+  protected readonly back = this.origin.back({
+    url: '/tesoreria/cajas-chicas',
+    label: this.translate.instant('treasury.funds.title') as string
+  });
 
   protected readonly canVouchers = this.session.can('petty_cash.read');
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -302,6 +318,12 @@ export class PettyCashFundPage {
     return fund
       ? fundActionsOf(fund, (code) => this.session.can(code))
       : { edit: false, close: false, record: false, replenish: false, restore: false };
+  });
+  /** UX-24: "Nuevo comprobante" is the fund's custodian's alone (UC-PAY-065 E3); anyone else sees it disabled, with the reason. */
+  protected readonly recordBlock = computed<string | null>(() => {
+    const fund = this.fund();
+    if (!fund) return null;
+    return fund.custodian.id === this.session.me()?.user.id ? null : 'treasury.fundPage.notCustodian';
   });
   protected readonly block = computed(() => {
     const fund = this.fund();
@@ -346,24 +368,20 @@ export class PettyCashFundPage {
     return formatDate(iso);
   }
 
-  protected back(): void {
-    void this.router.navigate(['/tesoreria/cajas-chicas']);
-  }
-
   protected newVoucher(): void {
-    void this.router.navigate(['/compras/comprobantes-caja-chica/nuevo'], { queryParams: { fondo: this.id() } });
+    void this.router.navigate(['/compras/comprobantes-caja-chica/nuevo'], { queryParams: { fondo: this.id() }, state: this.origin.from() });
   }
 
   protected replenish(): void {
-    void this.router.navigate(['/compras/liquidaciones/caja-chica'], { queryParams: { fondo: this.id() } });
+    void this.router.navigate(['/compras/liquidaciones/caja-chica'], { queryParams: { fondo: this.id() }, state: this.origin.from() });
   }
 
   protected restore(): void {
-    void this.router.navigate(['/compras/pagos-empleados/restituir'], { queryParams: { fondo: this.id() } });
+    void this.router.navigate(['/compras/pagos-empleados/restituir'], { queryParams: { fondo: this.id() }, state: this.origin.from() });
   }
 
   protected allVouchers(): void {
-    void this.router.navigate(['/compras/comprobantes-caja-chica'], { queryParams: { fondo: this.id() } });
+    void this.router.navigate(['/compras/comprobantes-caja-chica'], { queryParams: { fondo: this.id() }, state: this.origin.from() });
   }
 
   /** UC-TRE-035: the dialog changes the name, the custodian or the amount with the version on screen. */

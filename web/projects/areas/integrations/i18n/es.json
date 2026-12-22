@@ -1,9 +1,9 @@
 {
   "integrations": {
     "menu": {
-      "receivedDtes": "Base única SAT/FEL",
+      "receivedDtes": "DTE recibidos (SAT)",
       "itemMap": "Equivalencias de proveedor",
-      "felQueue": "SAT / FEL / DTE"
+      "felQueue": "Cola FEL"
     },
     "centre": {
       "title": "Centro de integraciones",
@@ -25,7 +25,10 @@
         "cancellation": "Anulación pendiente",
         "rejected": "Rechazadas",
         "rejectedCaption": "Últimos {{days}} días",
-        "open": "Ver la cola FEL"
+        "open": "Ver la cola FEL",
+        "tip": {
+          "simulated": "Certificador de prueba: los DTE no se envían a la SAT y no tienen validez fiscal."
+        }
       },
       "dte": {
         "title": "DTE recibidos (SAT)",
@@ -78,6 +81,9 @@
         "TIMEOUT": "Tiempo de espera agotado",
         "CERTIFIER_ERROR": "Error del certificador",
         "RECORD_FAILED": "No se pudo registrar la respuesta"
+      },
+      "tip": {
+        "next": "Cuándo el sistema volverá a enviar la venta al certificador. Reintenta solo; no hace falta hacer nada."
       }
     },
     "common": {
@@ -96,9 +102,10 @@
       "to": "Importados hasta",
       "loading": "Cargando los archivos importados…",
       "emptyTitle": "Todavía no se ha importado ningún archivo",
-      "emptyBody": "Descargue de la SAT la consulta «DTE recibidos» como CSV e impórtela con «Importar archivo de SAT».",
+      "emptyBody": "Descargue de la SAT la consulta «DTE recibidos» como CSV o XLSX, o los XML, e impórtela con «Importar archivo de SAT».",
       "emptyBodyReader": "Cuando el contador importe un archivo de la SAT, aparecerá aquí.",
-      "count": "{{count}} archivos importados"
+      "count": "{{count}} archivos importados",
+      "countOne": "1 archivo importado"
     },
     "batch": {
       "importedAt": "Fecha de importación",
@@ -116,7 +123,10 @@
       "source": "Origen",
       "lines": "Líneas de detalle del XML",
       "attached": "DTE importados antes que recibieron su detalle",
-      "receiver": "Receptor {{nit}}"
+      "receiver": "Receptor {{nit}}",
+      "tip": {
+        "pending": "Filas del archivo que aún no se han registrado como factura ni descartado."
+      }
     },
     "source": {
       "CSV": "CSV",
@@ -126,7 +136,6 @@
     "import": {
       "title": "Importar archivo de SAT",
       "subtitle": "La consulta «DTE recibidos» del portal de la SAT, en CSV o XLSX, o los XML de los DTE",
-      "back": "Volver",
       "file": "Archivo",
       "fileLabel": "Archivo de DTE recibidos (CSV, XLSX o XML)",
       "fileHint": "Un CSV, TXT o XLSX de hasta 5 MB, o hasta 200 XML de 2 MB cada uno",
@@ -208,6 +217,9 @@
         "total": "Total",
         "vat": "IVA",
         "idp": "IDP"
+      },
+      "block": {
+        "noRows": "Elija un archivo con DTE para poder importar."
       }
     },
     "satStatus": {
@@ -240,11 +252,13 @@
       "dteDate": "Serie-número y fecha",
       "recordedBy": "Registrado por {{name}}, {{at}}",
       "lines": "Detalle",
-      "linesAria": "Ver el detalle del XML del DTE {{dte}}"
+      "linesAria": "Ver el detalle del XML del DTE {{dte}}",
+      "tip": {
+        "issues": "Lo que la revisión encontró en la fila: datos que no cuadran, un proveedor que no existe o una factura ya registrada. Se corrige antes de registrar."
+      }
     },
     "batchPage": {
       "title": "Lote de DTE recibidos",
-      "back": "Volver",
       "recordReady": "Registrar listas ({{count}})",
       "loading": "Analizando los DTE del lote…",
       "alert": "DTE con una factura vigente por revisar ({{count}}): anulados en SAT, o registrados con otro tipo de DTE o con un crédito fiscal que el DTE no da. Anule la factura.",
@@ -527,7 +541,9 @@
       "unavailable": "No disponible",
       "removeTitle": "Eliminar equivalencia",
       "removeMessage": "¿Eliminar esta equivalencia? Las facturas ya registradas no cambian.",
-      "removed": "Equivalencia eliminada."
+      "removed": "Equivalencia eliminada.",
+      "supplier": "Proveedor",
+      "supplierHint": "Filtra por el NIT del proveedor."
     }
   }
 }

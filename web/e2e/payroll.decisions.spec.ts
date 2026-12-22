@@ -162,12 +162,12 @@ test.describe("UC-PRL-124 Gerencia's board of staff requests", () => {
       const salary = rowOf(page, trio.pay.code);
       const file = rowOf(page, trio.file.code);
 
-      await choiceOf(salary, 'AUTORIZAR').click();
+      await choiceOf(salary, 'AUTORIZAR').locator('label').click();
       await expect(salary.getByTestId('board-salary')).toBeVisible();
       await expect(salary.getByTestId('board-note')).toBeVisible();
       await expect(salary.getByTestId('board-preview')).toHaveText('Al guardar, quedará autorizada.');
 
-      await choiceOf(file, 'DEVOLVER').click();
+      await choiceOf(file, 'DEVOLVER').locator('label').click();
       await expect(file.getByTestId('board-note')).toBeVisible();
       await expect(file.getByTestId('board-salary')).toHaveCount(0);
       await expect(page.getByTestId('board-save')).toContainText('Guardar decisiones (2)');
@@ -197,7 +197,7 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       const salary = rowOf(page, trio.pay.code);
       const file = rowOf(page, trio.file.code);
 
-      await choiceOf(file, 'CERRAR').click();
+      await choiceOf(file, 'CERRAR').locator('label').click();
       await file.getByTestId('board-note').locator('input').fill('no');
       await expect(saveOf(page)).toBeDisabled();
       await expect(file.getByTestId('board-problem')).toContainText('Escriba un comentario que explique su decisión.');
@@ -205,7 +205,7 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       await expect(file.getByTestId('board-problem')).toHaveCount(0);
       await expect(saveOf(page)).toBeEnabled();
 
-      await choiceOf(salary, 'AUTORIZAR').click();
+      await choiceOf(salary, 'AUTORIZAR').locator('label').click();
       await expect(saveOf(page)).toBeDisabled();
       await expect(salary.getByTestId('board-problem')).toContainText('Escriba el salario autorizado.');
       await salary.getByTestId('board-salary').locator('input').fill('4800.00');
@@ -213,8 +213,8 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       await expect(saveOf(page)).toBeEnabled();
 
       // "Pendiente" takes the choice back: nothing to save again.
-      await choiceOf(file, 'NONE').click();
-      await choiceOf(salary, 'NONE').click();
+      await choiceOf(file, 'NONE').locator('label').click();
+      await choiceOf(salary, 'NONE').locator('label').click();
       await expect(saveOf(page)).toBeDisabled();
       expect(errors.messages).toEqual([]);
     } finally {
@@ -238,11 +238,11 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       const salary = rowOf(page, trio.pay.code);
       const file = rowOf(page, trio.file.code);
       const document = rowOf(page, trio.doc.code);
-      await choiceOf(salary, 'AUTORIZAR').click();
+      await choiceOf(salary, 'AUTORIZAR').locator('label').click();
       await salary.getByTestId('board-salary').locator('input').fill('4800.00');
-      await choiceOf(file, 'DEVOLVER').click();
+      await choiceOf(file, 'DEVOLVER').locator('label').click();
       await file.getByTestId('board-note').locator('input').fill('Falta el documento que respalda el cambio');
-      await choiceOf(document, 'AUTORIZAR').click();
+      await choiceOf(document, 'AUTORIZAR').locator('label').click();
       await expect(page.getByTestId('board-save')).toContainText('Guardar decisiones (3)');
 
       // Another person decides the document after the board was read: its version moved.
@@ -261,9 +261,9 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       // The board reads again: the moved request is gone, the other two keep their choices and their notes.
       await expect(document).toHaveCount(0);
       await expect(salary).toHaveCount(1);
-      await expect(choiceOf(salary, 'AUTORIZAR')).toHaveAttribute('aria-pressed', 'true');
+      await expect(choiceOf(salary, 'AUTORIZAR')).toHaveClass(/mat-mdc-radio-checked/);
       await expect(salary.getByTestId('board-salary').locator('input')).toHaveValue(/4,?800/);
-      await expect(choiceOf(file, 'DEVOLVER')).toHaveAttribute('aria-pressed', 'true');
+      await expect(choiceOf(file, 'DEVOLVER')).toHaveClass(/mat-mdc-radio-checked/);
       await expect(file.getByTestId('board-note').locator('input')).toHaveValue('Falta el documento que respalda el cambio');
       await expect(page.getByTestId('board-save')).toContainText('Guardar decisiones (2)');
 
@@ -298,13 +298,13 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       const file = rowOf(page, trio.file.code);
       const document = rowOf(page, trio.doc.code);
 
-      await choiceOf(salary, 'AUTORIZAR').click();
+      await choiceOf(salary, 'AUTORIZAR').locator('label').click();
       await salary.getByTestId('board-salary').locator('input').fill('4800.00');
       await salary.getByTestId('board-note').locator('input').fill('Verificado contra la carta');
       // The file change is closed, not returned: a returned request stays open on its file and would stop the next control's confirmation.
-      await choiceOf(file, 'CERRAR').click();
+      await choiceOf(file, 'CERRAR').locator('label').click();
       await file.getByTestId('board-note').locator('input').fill('No hay respaldo del cambio de nombre');
-      await choiceOf(document, 'AUTORIZAR').click();
+      await choiceOf(document, 'AUTORIZAR').locator('label').click();
       await expect(page.getByTestId('board-save')).toContainText('Guardar decisiones (3)');
       await expect(saveOf(page)).toBeEnabled();
       await saveOf(page).click();

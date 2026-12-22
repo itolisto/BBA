@@ -12,7 +12,9 @@ import {
   type FilterRailItem,
   FilterRailComponent,
   formatCount,
+  formatDate,
   formatMoney,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   SpinnerComponent,
@@ -74,6 +76,7 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
     TreeTableComponent,
     TreeCellDirective,
     SearchComponent,
+    InfoTipComponent,
     ButtonComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -114,6 +117,8 @@ export class ChartPage implements OnInit {
   /** Debit less credit of every posting account with movement, by code; null without `report.read` or when it could not be read. */
   protected readonly net = signal<ReadonlyMap<string, number> | null>(null);
   protected readonly formatMoney = formatMoney;
+  /** The date the balances close at, as shown in the column heading (LED-09). */
+  protected readonly asOf = formatDate(monthEnd(this.balanceMonth));
   private generation = 0;
 
   protected readonly railItems = computed<FilterRailItem[]>(() => {

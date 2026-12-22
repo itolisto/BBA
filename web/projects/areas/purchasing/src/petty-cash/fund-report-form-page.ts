@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { PettyCashFundResponse, PettyCashVoucherResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -13,15 +13,17 @@ import {
   DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
+  formatDate,
+  formatMoney,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   TableComponent,
   ToastService,
-  formatDate,
-  formatMoney,
   todayInGuatemala
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { carryOrigin } from '../origin-carry';
 import { firstValueFrom } from 'rxjs';
 import { MAX_REPORT_VOUCHERS, balanceAfter, fundReportBody, pickedMinDate, pickedTotal } from './petty-cash-rules';
 
@@ -42,6 +44,7 @@ const today = todayInGuatemala();
 @Component({
   selector: 'bba-fund-report-form-page',
   imports: [
+    RouterLink,
     ReactiveFormsModule,
     PageHeaderComponent,
     ButtonComponent,
@@ -53,15 +56,16 @@ const today = todayInGuatemala();
     ErrorStateComponent,
     SpinnerComponent,
     TableComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.fundReportForm.title' | translate" [subtitle]="'purchasing.fundReportForm.subtitle' | translate">
-      <div actions>
-        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.fundReportForm.back' | translate" (clicked)="back()" />
-      </div>
-    </bba-page-header>
+    <bba-page-header
+      [back]="backLink()"
+      [title]="'purchasing.fundReportForm.title' | translate"
+      [subtitle]="'purchasing.fundReportForm.subtitle' | translate"
+    />
 
     @switch (load().state) {
       @case ('loading') {
@@ -72,7 +76,13 @@ const today = todayInGuatemala();
           icon="savings"
           [title]="'purchasing.fundReportForm.missingTitle' | translate"
           [body]="'purchasing.fundReportForm.missingBody' | translate"
-        />
+        >
+          @if (canFunds) {
+            <a class="link" data-testid="missing-link" [routerLink]="['/tesoreria/cajas-chicas']" [state]="origin.from()">{{
+              'purchasing.missing.toFunds' | translate
+            }}</a>
+          }
+        </bba-empty-state>
       }
       @case ('error') {
         <bba-error-state [error]="$any(load()).error" (retry)="start()" />
@@ -188,6 +198,7 @@ const today = todayInGuatemala();
               <bba-banner tone="danger" data-testid="fund-report-error">{{ failure.key | translate: failure.params }}</bba-banner>
             }
             <div class="row-actions">
+              <bba-reason data-testid="save-reason" [text]="blockReason()" />
               <bba-button
                 variant="text"
                 [label]="'purchasing.fundReportForm.cancel' | translate"
@@ -249,6 +260,21 @@ export class FundReportFormPage implements OnInit {
   private readonly treasury = inject(TreApi);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  protected readonly canFunds = inject(SessionStore).can('petty_cash.read');
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/liquidaciones',
+    label: this.translate.instant('purchasing.expenseReports.title') as string
+  });
+  /** The link back: where the form was opened from; on a direct link, the record it belongs to, else the list (UX-2). */
+  protected readonly backLink = computed<PageOrigin>(() => {
+    const id = this.fondo();
+    return this.backTo.fromOrigin || !id
+      ? this.backTo
+      : { url: '/tesoreria/cajas-chicas/' + id, label: this.translate.instant('purchasing.origin.fund') as string };
+  });
   private readonly key = new IdempotencyKey();
 
   protected readonly today = today;
@@ -272,6 +298,12 @@ export class FundReportFormPage implements OnInit {
     return load.state === 'ready' && load.truncated;
   });
   protected readonly total = computed(() => pickedTotal(this.vouchers(), this.picked()));
+  /** Why the report cannot be sent yet (the closed fund has its own banner). */
+  protected readonly blockReason = computed(() => {
+    if (this.fund()?.status !== 'ACTIVO') return null;
+    if (this.picked().size === 0) return 'purchasing.fundReportForm.blockedPick';
+    return this.after() < 0 ? 'purchasing.fundReportForm.blockedBelow' : null;
+  });
   protected readonly after = computed(() => balanceAfter(this.fund()?.ledgerBalance ?? 0, this.total()));
   protected readonly minDate = computed(() => pickedMinDate(this.vouchers(), this.picked()) ?? '2026-01-01');
   protected readonly allPicked = computed(() => this.vouchers().length > 0 && this.picked().size === this.vouchers().length);
@@ -323,9 +355,9 @@ export class FundReportFormPage implements OnInit {
     return formatDate(iso);
   }
 
+  /** Cancelar: back to where the form was opened from (UX-2), as the header's link does. */
   protected back(): void {
-    const id = this.fondo();
-    void this.router.navigate(id ? ['/tesoreria/cajas-chicas', id] : ['/compras/liquidaciones']);
+    void this.router.navigateByUrl(this.backLink().url);
   }
 
   protected async save(): Promise<void> {
@@ -343,7 +375,7 @@ export class FundReportFormPage implements OnInit {
         )
       );
       this.toast.success('purchasing.fundReportForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/liquidaciones', saved.id]);
+      void this.router.navigate(['/compras/liquidaciones', saved.id], carryOrigin(this.backLink()));
     } catch (error) {
       const failure = toApiError(error);
       if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();

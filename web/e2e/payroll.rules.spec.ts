@@ -12,7 +12,7 @@ test.describe('UC-PRL-001, UC-PRL-002, UC-PRL-041 Reglas Guatemala', () => {
   test('TC-PRL-002-04 The legal parameters on screen', async ({ page }) => {
     await signIn(page, USERS.hr);
     await openMenuEntry(page, 'legal-rules');
-    await expect(page.getByRole('heading', { name: 'Reglas Guatemala', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Parámetros de nómina', level: 1 })).toBeVisible();
     await page.getByLabel('Vigentes al').fill('30/11/2026');
     const table = page.getByTestId('legal-parameters');
     const igss = table.locator('tr[data-key="IGSS_LABORAL_BP"]');
@@ -23,7 +23,7 @@ test.describe('UC-PRL-001, UC-PRL-002, UC-PRL-041 Reglas Guatemala', () => {
 
     // 2027 has no minimum wage yet: the screen says which keys a run of that date would refuse.
     await page.getByLabel('Vigentes al').fill('15/01/2027');
-    await expect(page.getByTestId('missing')).toContainText('SALARIO_MINIMO_CE1_NO_AGRICOLA');
+    await expect(page.getByTestId('missing')).toContainText('Salario mínimo no agrícola de la circunscripción 1');
   });
 
   test('TC-PRL-041-05 The provision rates left the policy (T-PRL P2)', async ({ page }) => {

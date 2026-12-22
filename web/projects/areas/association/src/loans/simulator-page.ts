@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
@@ -19,6 +19,7 @@ import {
   KeyValueComponent,
   MoneyInputComponent,
   PrintHeaderComponent,
+  ReasonComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -87,6 +88,7 @@ const CONTROL_OF: Record<string, string> = { termMonths: 'term', freeRateBps: 'f
     KeyValueComponent,
     MoneyInputComponent,
     PrintHeaderComponent,
+    ReasonComponent,
     SelectComponent,
     SpinnerComponent,
     TableComponent,
@@ -95,8 +97,8 @@ const CONTROL_OF: Record<string, string> = { termMonths: 'term', freeRateBps: 'f
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-print-header
-      [title]="'association.simulator.title' | translate"
-      [subtitle]="'association.simulator.subtitle' | translate"
+      [title]="(isNew() ? 'association.simulator.titleNew' : 'association.simulator.title') | translate"
+      [subtitle]="(isNew() ? 'association.simulator.subtitleNew' : 'association.simulator.subtitle') | translate"
       [printTitle]="'association.simulator.printTitle' | translate"
       [label]="'association.simulator.print' | translate"
       [cut]="cut()"
@@ -112,6 +114,9 @@ const CONTROL_OF: Record<string, string> = { termMonths: 'term', freeRateBps: 'f
         [disabled]="!shown() || running()"
         (clicked)="download()"
       />
+      @if (session.can('association_loan.create')) {
+        <bba-reason actions data-testid="save-reason" [text]="shown() ? null : 'association.simulator.saveReason'" />
+      }
       @if (session.can('association_loan.create')) {
         <bba-button
           actions
@@ -269,7 +274,7 @@ const CONTROL_OF: Record<string, string> = { termMonths: 'term', freeRateBps: 'f
             @if (editable()) {
               <p class="text-secondary note">{{ 'association.simulator.plan.editNote' | translate }}</p>
             }
-            <bba-table data-testid="plan" [label]="'association.simulator.plan.label' | translate">
+            <bba-table data-testid="plan" [stickyFirstColumn]="true" [label]="'association.simulator.plan.label' | translate">
               <thead>
                 <tr>
                   <th scope="col" class="num">{{ 'association.simulator.plan.number' | translate }}</th>
@@ -462,6 +467,12 @@ const CONTROL_OF: Record<string, string> = { termMonths: 'term', freeRateBps: 'f
   `
 })
 export class SimulatorPage {
+  /** `?nueva=si`: opened from "Nueva solicitud" (the page then says its job is the request). */
+  readonly nueva = input<string | undefined>();
+  /** `?socio=<id>`: the member the new request is for. */
+  readonly socio = input<string | undefined>();
+  protected readonly isNew = computed(() => this.nueva() === 'si');
+
   private readonly api = inject(AsoApi);
   private readonly files = inject(FileDownload);
   private readonly translate = inject(TranslateService);
@@ -548,15 +559,13 @@ export class SimulatorPage {
   protected readonly productNote = computed(() => {
     const product = this.product();
     if (!product) return null;
-    if (isSinglePayment(product)) {
-      return this.translate.instant('association.simulator.productNote.SINGLE_PAYMENT', {
-        months: this.monthsText(seasonOf(product)),
-        maturity: dayMonthText(product.defaultMaturity),
-        bases: (product.dayBases ?? []).join(' / ')
-      }) as string;
-    }
-    const range = termRange(product);
-    return range ? (this.translate.instant('association.simulator.productNote.INSTALMENTS', range) as string) : null;
+    // The instalment products' term range is the hint under "Plazo" already: only the single-payment note adds something.
+    if (!isSinglePayment(product)) return null;
+    return this.translate.instant('association.simulator.productNote.SINGLE_PAYMENT', {
+      months: this.monthsText(seasonOf(product)),
+      maturity: dayMonthText(product.defaultMaturity),
+      bases: (product.dayBases ?? []).join(' / ')
+    }) as string;
   });
 
   /** The rate hint under the form (UC-ASO-030, step 4): the rate in force for the band and the date, none yet, or a free rate. */
@@ -775,7 +784,7 @@ export class SimulatorPage {
       this.dialog
         .open<QuoteDialog, QuoteDialogData, { id: string }>(QuoteDialog, {
           ...dialogSize('md'),
-          data: { request: current.request },
+          data: { request: current.request, memberId: this.socio() ?? null },
           // The member picker would open its list on focus and cover the actions.
           autoFocus: 'dialog'
         })

@@ -405,6 +405,53 @@ class PendingApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-REP-004-33 the total counts the work to decide and leaves the alert lines out`() {
+        val c = company()
+        val today = today()
+        val reviewer = c.client("supplier.read", "supplier.review", "stock.read", "purchase_order.create")
+        val submitter = UUID.randomUUID()
+        repeat(2) { c.openRound("SUPPLIER", submitter) }
+        // Two products low: the LOW_STOCK line says 2, an alert, not work to decide.
+        repeat(2) { c.opening(c.product(minimum = 5_000), 1_000, 1_000, today) }
+        val body = JsonPath.parse(reviewer.get(PATH).json())
+        assertEquals(2L, body.read<List<Number>>("$.lines[?(@.kind=='LOW_STOCK')].count").single().toLong())
+        assertEquals(2L, body.read<List<Number>>("$.lines[?(@.kind=='SUPPLIER_VALIDATION')].count").single().toLong())
+        assertEquals(2L, body.read<Number>("$.total").toLong(), "the two supplier rounds; the low-stock line is not work to decide")
+        // Whoever has nothing waiting: a total of 0, and the line present with its zero.
+        val idle = company().client("supplier.read", "supplier.review")
+        assertEquals(0L, JsonPath.read<Number>(idle.get(PATH).json(), "$.total").toLong())
+        assertEquals(0L, idle.count("SUPPLIER_VALIDATION").first)
+        // No line at all: still a total.
+        assertEquals(0L, JsonPath.read<Number>(c.client("journal.read").get(PATH).json(), "$.total").toLong())
+    }
+
+    @Test
+    fun `TC-REP-004-34 oldest is the date the oldest counted item has waited since`() {
+        val c = company()
+        val reviewer = c.client("supplier.read", "supplier.review", "supplier.approve", "stock.read", "purchase_order.create")
+        val starter = c.client("supplier.read", "supplier.review")
+        val other = c.client("supplier.read", "supplier.review")
+        // Two supplier rounds: the first opened late on the 14th in Guatemala (already the 15th in UTC) and submitted by the starter,
+        // the second on the 18th and submitted by someone else.
+        val first = c.openRound("SUPPLIER", c.userId(starter))
+        val second = c.openRound("SUPPLIER", UUID.randomUUID())
+        c.owner(
+            "ALTER TABLE approval_round DISABLE TRIGGER USER",
+            "UPDATE approval_round SET opened_at = '2026-12-15T04:00:00Z' WHERE id = '$first'",
+            "UPDATE approval_round SET opened_at = '2026-12-18T15:00:00Z' WHERE id = '$second'",
+            "ALTER TABLE approval_round ENABLE TRIGGER USER",
+        )
+        assertEquals("2026-12-14", reviewer.line("SUPPLIER_VALIDATION")["oldest"], "the company's date, not UTC's")
+        assertEquals("2026-12-14", other.line("SUPPLIER_VALIDATION")["oldest"])
+        // The starter is barred from the older round: only the newer one is counted, and it is the one they wait for.
+        assertEquals(1L to 2L, starter.count("SUPPLIER_VALIDATION"))
+        assertEquals("2026-12-18", starter.line("SUPPLIER_VALIDATION")["oldest"])
+        // A line with nothing counted, and one that is no wait, carry no date.
+        assertNull(reviewer.line("SUPPLIER_APPROVAL")["oldest"])
+        assertNull(reviewer.line("LOW_STOCK")["oldest"])
+    }
+
+    @Test
     fun `TC-REP-004-07 lines only for who can act on them`() {
         val c = company()
         val expected =

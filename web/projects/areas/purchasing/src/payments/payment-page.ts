@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { SupplierPaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -11,18 +11,19 @@ import {
   ConfirmDialogService,
   dialogSize,
   ErrorStateComponent,
-  type KeyValueItem,
+  formatDate,
+  formatInstant,
+  formatMoney,
   KeyValueComponent,
+  type KeyValueItem,
   PageHeaderComponent,
+  ReasonComponent,
   SpinnerComponent,
   StatusTagComponent,
   StepperComponent,
   type StepperStep,
   TableComponent,
-  ToastService,
-  formatDate,
-  formatInstant,
-  formatMoney
+  ToastService
 } from '@bba/ui';
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -70,7 +71,8 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
-    TranslatePipe
+    TranslatePipe,
+    ReasonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -79,24 +81,18 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
         <bba-spinner [label]="'purchasing.paymentPage.loading' | translate" />
       }
       @case ('error') {
-        <bba-page-header [title]="'purchasing.payments.title' | translate">
-          <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.paymentPage.back' | translate" (clicked)="back()" />
-          </div>
-        </bba-page-header>
+        <bba-page-header [back]="backTo" [title]="'purchasing.payments.title' | translate" />
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
         @if (payment(); as p) {
           <bba-page-header
+            [back]="backTo"
             [title]="p.number"
             [subtitle]="'purchasing.paymentPage.subtitle' | translate: { supplier: p.supplier.legalName, date: date(p.paymentDate) }"
           >
             <div meta>
               <bba-status-tag data-testid="payment-status" [tone]="tone()" [label]="statusLabel(p.status)" />
-            </div>
-            <div actions>
-              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.paymentPage.back' | translate" (clicked)="back()" />
             </div>
           </bba-page-header>
 
@@ -175,13 +171,24 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
               }
             </div>
             @if (barredNote(); as key) {
-              <p class="text-secondary barred" data-testid="barred">{{ key | translate }}</p>
+              <bba-reason data-testid="barred" [text]="key" />
             }
           }
 
           <div class="sections">
             <bba-card [heading]="'purchasing.paymentPage.data' | translate">
               <bba-key-value data-testid="payment-data" [items]="data()" />
+              @if (canSupplier) {
+                <p class="partner-link no-print">
+                  <a
+                    class="link"
+                    data-testid="supplier-page-link"
+                    [routerLink]="['/socios/proveedores', p.supplier.id]"
+                    [state]="origin.from()"
+                    >{{ 'purchasing.links.supplier' | translate }}</a
+                  >
+                </p>
+              }
             </bba-card>
             <div class="column">
               <bba-card [heading]="'purchasing.paymentPage.approval' | translate">
@@ -194,9 +201,13 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     <dd>
                       @if (p.entry; as entry) {
                         @if (canJournal) {
-                          <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
-                            entry.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="entry-link"
+                            [routerLink]="['/contabilidad/partidas', entry.id]"
+                            [state]="origin.from()"
+                            >{{ entry.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                         }
@@ -211,9 +222,13 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                       <dt class="text-caption">{{ 'purchasing.paymentPage.reversal' | translate }}</dt>
                       <dd>
                         @if (canJournal) {
-                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                            reversal.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="reversal-link"
+                            [routerLink]="['/contabilidad/partidas', reversal.id]"
+                            [state]="origin.from()"
+                            >{{ reversal.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
                         }
@@ -310,9 +325,13 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     @if (line.invoice; as invoice) {
                       <th scope="row" class="invoice">
                         @if (canInvoices) {
-                          <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
-                            invoice.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="invoice-link"
+                            [routerLink]="['/compras/facturas', invoice.id]"
+                            [state]="origin.from()"
+                            >{{ invoice.number }}</a
+                          >
                         } @else {
                           <span class="mono">{{ invoice.number }}</span>
                         }
@@ -329,9 +348,13 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                       <!-- Slice 14c-1: an ANTICIPO line pays an advance whole; it has no due date and no balance of its own here. -->
                       <th scope="row" class="invoice">
                         @if (canAdvances) {
-                          <a class="mono link" data-testid="advance-number" [routerLink]="['/compras/anticipos', advance.id]">{{
-                            'purchasing.paymentLine.advance' | translate: { number: advance.number }
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="advance-number"
+                            [routerLink]="['/compras/anticipos', advance.id]"
+                            [state]="origin.from()"
+                            >{{ 'purchasing.paymentLine.advance' | translate: { number: advance.number } }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="advance-number">{{
                             'purchasing.paymentLine.advance' | translate: { number: advance.number }
@@ -358,13 +381,21 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                       <!-- Slice 14d-2 (BR-PAY-051, BR-PAY-052): a REGULARIZACION line pays an ABONO note; a COMPENSACION line offsets a debit balance. -->
                       <th scope="row" class="invoice">
                         @if (note.type === 'REGULARISATION' && canInvoices) {
-                          <a class="mono link" data-testid="note-number" [routerLink]="['/compras/regularizaciones', note.id]">{{
-                            note.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="note-number"
+                            [routerLink]="['/compras/regularizaciones', note.id]"
+                            [state]="origin.from()"
+                            >{{ note.number }}</a
+                          >
                         } @else if (note.type === 'CREDIT_NOTE' && canInvoices) {
-                          <a class="mono link" data-testid="note-number" [routerLink]="['/compras/notas-de-credito', note.id]">{{
-                            note.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="note-number"
+                            [routerLink]="['/compras/notas-de-credito', note.id]"
+                            [state]="origin.from()"
+                            >{{ note.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="note-number">{{ note.number }}</span>
                         }
@@ -438,6 +469,9 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
   `,
   styles: `
     @use 'breakpoints' as bp;
+    .partner-link {
+      margin: var(--space-2) 0 0;
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -484,10 +518,6 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
     .payee bba-key-value {
       align-self: stretch;
     }
-    .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
-    }
     .invoice {
       font-weight: var(--font-weight-regular);
       white-space: nowrap;
@@ -527,8 +557,15 @@ export class PaymentPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  protected readonly origin = inject(OriginNav);
+  /** UX-2: back to the page this one was opened from, else the list (read once: the page may rewrite its own query). */
+  protected readonly backTo = this.origin.back({
+    url: '/compras/pagos',
+    label: this.translate.instant('purchasing.payments.title') as string
+  });
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  protected readonly canSupplier = this.session.can('supplier.read');
   private readonly dialog = inject(MatDialog);
 
   protected readonly canJournal = this.session.can('journal.read');
@@ -683,10 +720,6 @@ export class PaymentPage {
 
   protected money(cents: number): string {
     return formatMoney(cents);
-  }
-
-  protected back(): void {
-    void this.router.navigate(['/compras/pagos']);
   }
 
   protected async reload(): Promise<void> {
