@@ -29,6 +29,7 @@
         <bba-banner tone="info" data-testid="filtered">{{ 'reporting.dimensionFilter.filtered' | translate }}</bba-banner>
       }
       <bba-table
+        [stickyFirstColumn]="true"
         class="statement"
         [class.compared]="!!report.comparative"
         data-testid="income-statement"
@@ -71,31 +72,42 @@
                   <td class="num variation-percent">{{ variation(group.compare?.variationBp) }}</td>
                 }
               </tr>
+              <!-- REP-04: each named row is followed by its own accounts, one level in. -->
+              @for (row of rowsOfGroup(section, group.key); track row.code) {
+                <ng-container [ngTemplateOutlet]="detail" [ngTemplateOutletContext]="{ $implicit: row, comparative: report.comparative }" />
+              }
             }
-            @for (row of section.rows; track row.code) {
-              <tr class="detail" [attr.data-code]="row.code">
-                <th scope="row">
-                  <span class="mono code">{{ row.code }}</span
-                  >{{ row.name }}
-                  @if (row.accountStatus === 'INACTIVE') {
-                    <span class="text-caption" data-testid="inactive-account">({{ 'reporting.accountInactive' | translate }})</span>
-                  }
-                </th>
-                <td class="num current">{{ formatMoney(row.amount) }}</td>
-                @if (report.comparative) {
-                  <td class="num compared">{{ figure(row.compare?.amount) }}</td>
-                  <td class="num variation">{{ figure(row.compare?.variation) }}</td>
-                  <td class="num variation-percent">{{ variation(row.compare?.variationBp) }}</td>
-                }
-              </tr>
+            @for (row of looseRows(section); track row.code) {
+              <ng-container [ngTemplateOutlet]="detail" [ngTemplateOutletContext]="{ $implicit: row, comparative: report.comparative }" />
             }
           }
+          <ng-template #detail let-row let-comparative="comparative">
+            <tr class="detail" [attr.data-code]="row.code">
+              <th scope="row">
+                <span class="mono code">{{ row.code }}</span
+                >{{ row.name }}
+                @if (row.accountStatus === 'INACTIVE') {
+                  <span class="text-caption" data-testid="inactive-account">({{ 'reporting.accountInactive' | translate }})</span>
+                }
+              </th>
+              <td class="num current">{{ formatMoney(row.amount) }}</td>
+              @if (comparative) {
+                <td class="num compared">{{ figure(row.compare?.amount) }}</td>
+                <td class="num variation">{{ figure(row.compare?.variation) }}</td>
+                <td class="num variation-percent">{{ variation(row.compare?.variationBp) }}</td>
+              }
+            </tr>
+          </ng-template>
         </tbody>
       </bba-table>
       @if (report.operatingExpenseAccounts.length > 0) {
         <details class="operating" data-testid="operating-accounts">
           <summary>{{ 'reporting.incomeStatement.operatingAccounts.show' | translate }}</summary>
-          <bba-table data-testid="operating-accounts-table" [label]="'reporting.incomeStatement.operatingAccounts.title' | translate">
+          <bba-table
+            [stickyFirstColumn]="true"
+            data-testid="operating-accounts-table"
+            [label]="'reporting.incomeStatement.operatingAccounts.title' | translate"
+          >
             <thead>
               <tr>
                 <th scope="col">{{ 'reporting.incomeStatement.operatingAccounts.code' | translate }}</th>

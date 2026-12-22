@@ -130,7 +130,7 @@ test.describe('UC-REP-002 Result by dimension for a range of months', () => {
       // "Sin asignar" is the last row; the footer is the grand total, its share 100.0 % while there is income.
       await expect(table.locator('tbody tr').last()).toHaveAttribute('data-code', 'unassigned');
       const totals = page.getByTestId('totals');
-      await expect(totals).toContainText('GRAN TOTAL');
+      await expect(totals).toContainText('Total');
       await expect(totals.getByTestId('total-income')).toHaveText(money(regions.totals.income));
       await expect(totals.getByTestId('total-result')).toHaveText(money(regions.totals.result));
       await expect(totals.getByTestId('total-share')).toHaveText('100.0 %');
@@ -206,7 +206,7 @@ test.describe('UC-REP-002 Result by dimension for a range of months', () => {
       // One bar per row, "Sin asignar" included, the highest result first; each band named with its row and result.
       await expect(bands(chart)).toHaveCount(regions.rows.length);
       for (const [i, row] of order.entries()) {
-        await expect(bands(chart).nth(i)).toHaveAttribute('aria-label', `${name(row)}: Resultado ${amount(row.result)}`);
+        await expect(bands(chart).nth(i)).toHaveAttribute('aria-label', `${name(row)}: Resultado antes de ISR ${amount(row.result)}`);
       }
       // The profits to the right of the zero line in chart-positive, the loss to its left in chart-negative (a row at 0 has no bar).
       const sides = await barSides(chart);

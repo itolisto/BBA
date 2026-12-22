@@ -4,6 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { BusinessLineMatrixResponse, MatrixAccount, MatrixFigures } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
+import { OriginNav } from '@bba/core';
 import {
   BarChartComponent,
   type BarChartRow,
@@ -64,6 +65,11 @@ export class MatrixPage {
 
   private readonly api = inject(RepApi);
   private readonly translate = inject(TranslateService);
+  /** "Volver a <tablero>" after a drill-down from a board (REP-10); on a direct link, the board of the business lines. */
+  protected readonly backOrigin = inject(OriginNav).back({
+    url: '/tableros/junta-directiva',
+    label: this.translate.instant('reporting.menu.board') as string
+  });
   private readonly router = inject(Router);
   protected readonly today = todayInGuatemala();
 

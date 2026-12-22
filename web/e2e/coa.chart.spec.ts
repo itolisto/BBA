@@ -33,7 +33,7 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     // slice 14c-1: twenty-eight, ADVANCES on V41's 112040105 (provisional on a-52); slice 14e: twenty-nine, CASH_IN_TRANSIT;
     // slice 14f: CUSTOMER_ADVANCES and VAT_WITHHELD_RECEIVED (provisional on a-63 and a-39); slice 20d: the sixteen payroll roles
     // (provisional on a-71 a, a-72 a): forty-seven; slice 16c: forty-eight, DUCA_PAYABLE; slice 22: forty-nine, YEAR_RESULT on 311040101 (provisional on a-55); slice 14d-1: fifty, SUPPLIER_DEBIT_BALANCES on the provisional 112040112 (BR-PAY-049); T-PRL P2: fifty-one, PAYROLL_ADVANCES on the provisional 112040113 (D-1 b); T-PRL P3: fifty-four, PAYROLL_COMMISSIONS on V41's 612010102, EMPLOYEE_LOANS on 112040101 and ASSOCIATION_FEES_PAYABLE on 211020301; T-PRL-RUN RUN-4: fifty-five, JUDICIAL_WITHHOLDINGS_PAYABLE on the provisional 211020113.
-    await expect(table.locator('tbody tr')).toHaveCount(55);
+    await expect(table.locator('tr[data-role]')).toHaveCount(55);
     // T-PRL-RUN RUN-4: a court-ordered withholding on the provisional 211020113 (seed 070, BR-PRL-058).
     await expect(table.locator('tr[data-role="JUDICIAL_WITHHOLDINGS_PAYABLE"]').getByTestId('role-account')).toContainText('211020113');
     // Slice 14f: a customer's advance on the provisional 211020111, the IVA a customer withholds on V41's 112020106 (seed 070).

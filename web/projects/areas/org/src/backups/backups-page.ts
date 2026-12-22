@@ -8,6 +8,7 @@ import {
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
@@ -26,7 +27,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 const POLL_MS = 3000;
 
 /**
- * "Configuración y respaldos" (UC-ORG-005..007, `company.export`, BR-ORG-004, BR-ORG-005): the company's data as a ZIP of CSV files.
+ * "Exportar datos de la empresa" (UC-ORG-005..007, `company.export`, BR-ORG-004, BR-ORG-005): the company's data as a ZIP of CSV files.
  * "Exportar datos" starts the export (a background job, ADR-0026); the list follows it while one is being prepared, and "Descargar"
  * opens a link to the file of a ready one for seven days. Only one export is prepared at a time, so the button waits for it.
  */
@@ -41,6 +42,7 @@ const POLL_MS = 3000;
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    InfoTipComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,6 +60,7 @@ const POLL_MS = 3000;
           [disabled]="pending() || load().state === 'loading'"
           (clicked)="start()"
         />
+        <bba-info-tip text="org.backups.export.tip" [topic]="'org.backups.export.start' | translate" />
         @if (pending()) {
           <span class="text-secondary" data-testid="export-running">{{ 'org.backups.export.running' | translate }}</span>
         }

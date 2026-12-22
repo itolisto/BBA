@@ -1,20 +1,22 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { EntrySummaryResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { JrnApi } from '@bba/api/jrn';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  BannerComponent,
   ButtonComponent,
   type ComboOption,
   ComboboxComponent,
   DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   SearchComponent,
   type SelectOption,
@@ -52,7 +54,10 @@ const ACCOUNTS_PAGE = 200;
 @Component({
   selector: 'bba-register-page',
   imports: [
+    RouterLink,
     PageHeaderComponent,
+    BannerComponent,
+    InfoTipComponent,
     ButtonComponent,
     DateInputComponent,
     SearchComponent,
@@ -92,6 +97,7 @@ export class RegisterPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly from = new FormControl('', { nonNullable: true });
@@ -117,6 +123,8 @@ export class RegisterPage implements OnInit {
   protected readonly typeFilter = computed(() => ((TYPES as readonly string[]).includes(this.tipo() ?? '') ? this.tipo()! : null));
   protected readonly accountFilter = computed(() => (UUID.test(this.cuenta() ?? '') ? this.cuenta()! : null));
   protected readonly partnerFilter = computed(() => parsePartner(this.socio()));
+  /** The payroll's menu entry arrives with `?q=PL-`: a view of the entries the payroll generated, with a way out (LED-04). */
+  protected readonly payrollView = computed(() => (this.q() ?? '').trim().toUpperCase() === 'PL-');
   protected readonly filtered = computed(
     () =>
       !!(
@@ -225,8 +233,12 @@ export class RegisterPage implements OnInit {
     this.navigate({ desde: null, hasta: null, q: null, anuladas: null, tipo: null, cuenta: null, socio: null, pagina: null });
   }
 
-  protected open(id: string): void {
-    void this.router.navigate(['/contabilidad/partidas', id]);
+  /** The kind of entry a number's prefix says: "Diario" for DI-2026-000418; the prefix itself when the catalogue has no name for it. */
+  protected kindOf(number: string): string {
+    const prefix = number.split('-')[0];
+    const key = `ledger.entryType.${prefix}`;
+    const name = this.translate.instant(key) as string;
+    return name === key ? prefix : name;
   }
 
   protected newEntry(): void {

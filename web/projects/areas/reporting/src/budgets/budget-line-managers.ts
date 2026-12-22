@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { BudgetLineManagerResponse } from '@bba/api';
 import { AuthApi } from '@bba/api/auth';
@@ -31,11 +32,58 @@ const PAGE = 200;
  */
 @Component({
   selector: 'bba-budget-line-managers',
-  imports: [CardComponent, TableComponent, ButtonComponent, CheckboxComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
+  imports: [
+    NgTemplateOutlet,
+    CardComponent,
+    TableComponent,
+    ButtonComponent,
+    CheckboxComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-card [heading]="'reporting.managers.heading' | translate">
       <p class="text-secondary">{{ 'reporting.managers.meaning' | translate }}</p>
+      <ng-template #editor let-line>
+        <form class="edit no-print" data-testid="managers-form" (submit)="$event.preventDefault(); save()">
+          <h3 class="edit-title">
+            {{ 'reporting.managers.editing' | translate: { code: line.businessLine.code, name: line.businessLine.name } }}
+          </h3>
+          @if (people() === null) {
+            <bba-spinner [label]="'reporting.managers.loadingUsers' | translate" />
+          } @else if (people()!.length === 0) {
+            <p class="text-secondary" data-testid="no-users">{{ 'reporting.managers.noUsers' | translate }}</p>
+          } @else {
+            <div class="people" role="group" [attr.aria-label]="'reporting.managers.managers' | translate">
+              @for (person of people(); track person.id) {
+                <bba-checkbox
+                  data-testid="manager-option"
+                  [attr.data-user]="person.name"
+                  [label]="person.name"
+                  [checked]="picked().has(person.id)"
+                  (checkedChange)="toggle(person.id, $event)"
+                />
+              }
+            </div>
+          }
+          @if (failure(); as failed) {
+            <div class="form-error" role="alert" data-testid="form-error">{{ failed.key | translate: failed.params }}</div>
+          }
+          <div class="buttons">
+            <bba-button
+              type="submit"
+              variant="filled"
+              data-testid="save-managers"
+              [label]="'reporting.managers.save' | translate"
+              [loading]="saving()"
+              [disabled]="people() === null"
+            />
+            <bba-button variant="text" [label]="'reporting.managers.cancel' | translate" (clicked)="cancel()" />
+          </div>
+        </form>
+      </ng-template>
       @switch (load().state) {
         @case ('loading') {
           <bba-spinner [label]="'reporting.managers.loading' | translate" />
@@ -47,7 +95,7 @@ const PAGE = 200;
           @if (lines().length === 0) {
             <p class="text-secondary" data-testid="no-lines">{{ 'reporting.managers.noLines' | translate }}</p>
           } @else {
-            <bba-table data-testid="line-managers" [label]="'reporting.managers.heading' | translate">
+            <bba-table [stickyFirstColumn]="true" data-testid="line-managers" [label]="'reporting.managers.heading' | translate">
               <thead>
                 <tr>
                   <th scope="col">{{ 'reporting.budgetPage.businessLine' | translate }}</th>
@@ -81,48 +129,17 @@ const PAGE = 200;
                       </td>
                     }
                   </tr>
+                  @if (editing()?.businessLine?.id === line.businessLine.id) {
+                    <!-- GAP-LED-03: the editor opens under its own row, not below the whole table. -->
+                    <tr class="editor-row" data-testid="managers-editor">
+                      <td [attr.colspan]="canConfigure ? 3 : 2">
+                        <ng-container [ngTemplateOutlet]="editor" [ngTemplateOutletContext]="{ $implicit: line }" />
+                      </td>
+                    </tr>
+                  }
                 }
               </tbody>
             </bba-table>
-          }
-
-          @if (editing(); as line) {
-            <form class="edit no-print" data-testid="managers-form" (submit)="$event.preventDefault(); save()">
-              <h3 class="edit-title">
-                {{ 'reporting.managers.editing' | translate: { code: line.businessLine.code, name: line.businessLine.name } }}
-              </h3>
-              @if (people() === null) {
-                <bba-spinner [label]="'reporting.managers.loadingUsers' | translate" />
-              } @else if (people()!.length === 0) {
-                <p class="text-secondary" data-testid="no-users">{{ 'reporting.managers.noUsers' | translate }}</p>
-              } @else {
-                <div class="people" role="group" [attr.aria-label]="'reporting.managers.managers' | translate">
-                  @for (person of people(); track person.id) {
-                    <bba-checkbox
-                      data-testid="manager-option"
-                      [attr.data-user]="person.name"
-                      [label]="person.name"
-                      [checked]="picked().has(person.id)"
-                      (checkedChange)="toggle(person.id, $event)"
-                    />
-                  }
-                </div>
-              }
-              @if (failure(); as failed) {
-                <div class="form-error" role="alert" data-testid="form-error">{{ failed.key | translate: failed.params }}</div>
-              }
-              <div class="buttons">
-                <bba-button
-                  type="submit"
-                  variant="filled"
-                  data-testid="save-managers"
-                  [label]="'reporting.managers.save' | translate"
-                  [loading]="saving()"
-                  [disabled]="people() === null"
-                />
-                <bba-button variant="text" [label]="'reporting.managers.cancel' | translate" (clicked)="cancel()" />
-              </div>
-            </form>
           }
         }
       }

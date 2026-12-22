@@ -11,7 +11,7 @@
       "conflict": "Otra persona cambió esta cuenta mientras usted la editaba. La tarjeta muestra los valores actuales.",
       "controlHeading": "Presupuesto y control",
       "currency": "Moneda",
-      "dimensionsHeading": "Dimensiones obligatorias en partidas",
+      "dimensionsHeading": "Dimensiones y configuración de movimientos",
       "family": "Familia",
       "groupingHint": "Esta configuración solo aplica a cuentas de movimiento. Elija una cuenta de movimiento para cambiarla.",
       "inactive": "Inactiva",
@@ -25,6 +25,8 @@
       "saved": "Se guardaron los cambios de la cuenta.",
       "settings": {
         "budgetable": "Cuenta presupuestable",
+        "budgetableHint": "Si está activa, la cuenta puede llevar presupuesto y reservas.",
+        "partnerKindHint": "Las partidas en esta cuenta exigirán un cliente o proveedor de este tipo.",
         "requireBusinessLine": "Exigir línea de negocio",
         "requireCostCenter": "Exigir centro de costo",
         "requireProject": "Exigir proyecto",
@@ -63,7 +65,14 @@
       "inactiveTag": "Inactiva",
       "loading": "Cargando cuentas…",
       "search": "Buscar por código o nombre",
-      "subAccounts": "{{count}} sub.",
+      "subAccounts": "{{count}} subcuentas",
+      "subAccount": "1 subcuenta",
+      "balanceHeader": "Saldo al {{date}}, deudor o acreedor",
+      "balanceTopic": "Saldo",
+      "tips": {
+        "auto": "La usa una operación automática, o exige o propone una dimensión en sus partidas. Ver Cuentas del sistema.",
+        "balance": "Saldo del mes en curso hasta hoy. Las cuentas de activo, costo y gasto lo tienen deudor; las demás, acreedor."
+      },
       "subtitle": "Nomenclatura contable oficial V41",
       "title": "Plan de cuentas",
       "treeLabel": "Cuentas"
@@ -118,9 +127,9 @@
       "loadingAccounts": "Cargando cuentas…",
       "date": "Fecha",
       "concept": "Concepto",
-      "conceptHint": "Opcional. Si lo deja vacío se usa la primera descripción.",
+      "conceptHint": "Si lo deja vacío se usa la primera descripción.",
       "reference": "Referencia",
-      "referenceHint": "Opcional. El número del documento que respalda la partida (factura, recibo).",
+      "referenceHint": "El número del documento que respalda la partida (factura, recibo).",
       "lines": "Líneas de la partida",
       "account": "Cuenta",
       "description": "Descripción",
@@ -133,6 +142,17 @@
       "enterAmounts": "Escriba los importes del debe y del haber.",
       "balanced": "La partida cuadra.",
       "difference": "Diferencia de {{amount}} en el {{side}}.",
+      "blockedBy": "Para contabilizar falta: {{items}}.",
+      "missing": {
+        "date": "una fecha válida",
+        "lines": "al menos dos líneas con importe",
+        "account": "una cuenta en cada línea con importe",
+        "amount": "un importe en cada línea con cuenta",
+        "oneSide": "debe o haber, no ambos, en cada línea",
+        "dimension": "los centros de costo, líneas de negocio o proyectos que exige una cuenta",
+        "balance": "que el debe y el haber cuadren",
+        "partner": "el socio que exige una cuenta"
+      },
       "post": "Contabilizar",
       "posted": "Se contabilizó la partida {{number}}.",
       "postedBanner": "{{number}} contabilizada.",
@@ -153,7 +173,7 @@
       "class": "Clase",
       "classHint": "Diario, ajuste o apertura.",
       "partner": "Socio de la partida",
-      "partnerHint": "Opcional, salvo que una cuenta de la partida exija un socio. Se copia a cada línea.",
+      "partnerHint": "Solo es obligatorio si una cuenta de la partida exige un socio. Se copia a cada línea.",
       "partnerProblem": {
         "required": "Una cuenta de la partida exige un socio: elíjalo.",
         "kind": "Una cuenta de la partida exige un socio de otro tipo.",
@@ -175,6 +195,8 @@
       "CO": "Compras",
       "VE": "Ventas",
       "DEP": "Depreciación",
+      "CI": "Cierre del ejercicio",
+      "PL": "Planilla",
       "AP": "Apertura",
       "BAJ": "Baja de activo fijo",
       "RV": "Reversión"
@@ -215,6 +237,9 @@
       "loading": "Cargando el cierre…",
       "previewTitle": "Qué contabilizaría el cierre de {{year}}",
       "net": "Resultado del ejercicio",
+      "noResult": "Sin resultado",
+      "nothingTitle": "El ejercicio {{year}} no tiene resultado que cerrar",
+      "nothingBody": "Ninguna cuenta de resultados tiene saldo, así que no hay asiento de cierre que solicitar.",
       "profit": "Ganancia",
       "loss": "Pérdida",
       "lines": "Líneas del asiento",
@@ -226,7 +251,7 @@
       "cut": "Se muestran {{shown}} de {{total}} líneas.",
       "request": "Solicitar cierre",
       "requestTitle": "¿Solicitar el cierre del ejercicio {{year}}?",
-      "requestMessage": "Otra persona con permiso deberá aprobarlo antes de que se contabilice. Los libros del año no deben cambiar entre la solicitud y la aprobación.",
+      "requestMessage": "Se solicitará un asiento de cierre de {{lines}} líneas con un resultado de {{net}} ({{kind}}). Otra persona con permiso deberá aprobarlo antes de que se contabilice. Los libros del año no deben cambiar entre la solicitud y la aprobación.",
       "requested": "Se solicitó el cierre del ejercicio {{year}}.",
       "emptyTitle": "El ejercicio {{year}} no tiene cierre",
       "emptyBody": "No hay cuentas de resultados con saldo que cerrar, o el ejercicio todavía no existe.",
@@ -299,6 +324,10 @@
         "other": "{{count}} verificaciones pendientes"
       },
       "checksShort": "Verificaciones",
+      "closeBlocked": "{{checks}}: resuélvalas para poder cerrar el mes.",
+      "tips": {
+        "checks": "Una verificación pendiente impide cerrar el mes. Un aviso no lo impide: al cerrar, usted lo acepta. Verificaciones abre la lista de cada una."
+      },
       "approve": "Aprobar reapertura",
       "approveShort": "Aprobar",
       "approveTitle": "¿Aprobar la reapertura del período {{period}}?",
@@ -324,6 +353,8 @@
         "open": "Ver la lista",
         "done": "Listo",
         "blocking": "Mientras una verificación esté pendiente, el período no se puede cerrar.",
+        "blocksClose": "Impide el cierre",
+        "resolve": "Resuelva {{count}} verificaciones pendientes para cerrar.",
         "warnings": "Al cerrar, acepta los avisos de la lista.",
         "code": {
           "SAL_SALES_FEL_WAITING": "Ventas pendientes ante el certificador FEL",
@@ -339,7 +370,8 @@
           "PER_YEAR_CLOSE_MISSING": "Asiento de cierre del ejercicio pendiente",
           "ASO_MOVEMENTS_UNPOSTED": "Movimientos de la asociación sin contabilizar"
         },
-        "oldestDays": "El más antiguo lleva {{days}} día(s) en tránsito al cierre del mes."
+        "oldestDays": "El más antiguo lleva {{days}} días en tránsito al cierre del mes.",
+        "oldestDay": "El más antiguo lleva 1 día en tránsito al cierre del mes."
       }
     },
     "register": {
@@ -363,7 +395,14 @@
       "total": "Importe",
       "type": "Tipo",
       "partner": "Socio",
-      "allPartners": "Todos"
+      "allPartners": "Todos",
+      "kind": "Tipo",
+      "reversalOf": "Reversión de {{number}}",
+      "payrollOnly": "Se muestran solo las partidas que generó la planilla (números PL-).",
+      "clearPayroll": "Ver todas",
+      "tips": {
+        "prefix": "Las letras que abren el número dicen qué tipo de partida es: DI diario, AJ ajuste, AP apertura, RV reversión, IN ingresos, EG egresos, TB traslado bancario, CO compras, VE ventas, PL planilla. Series de numeración las lista todas."
+      }
     },
     "role": {
       "GROUP": "Cuenta de agrupación",
@@ -421,7 +460,25 @@
       "actions": "Acciones",
       "none": "Sin cuenta",
       "change": "Cambiar",
-      "dialogTitle": "Cuenta de {{role}}",
+      "dialogTitle": "Cambiar la cuenta de {{role}}",
+      "current": "Cuenta actual",
+      "consequence": "Las operaciones desde ahora se contabilizan en la nueva cuenta; las partidas ya registradas no cambian.",
+      "search": "Buscar un uso o una cuenta",
+      "toConfirm": "Por confirmar",
+      "tips": {
+        "toConfirm": "Esta cuenta viene de la carga inicial y nadie la ha guardado todavía. El contador debe confirmarla con Cambiar. Mientras tanto la operación sigue contabilizándose en ella."
+      },
+      "groups": {
+        "sales": "Ventas y cobros",
+        "cash": "Caja y bancos",
+        "purchasing": "Compras y pagos",
+        "inventory": "Inventario",
+        "assets": "Activos fijos",
+        "taxes": "Pagos a SAT",
+        "payroll": "Nómina",
+        "close": "Cierre del ejercicio",
+        "other": "Otros"
+      },
       "accountHint": "Una cuenta de movimiento activa. Déjelo vacío para no usar ninguna.",
       "cancel": "Cancelar",
       "save": "Guardar",
@@ -505,147 +562,147 @@
         },
         "FUEL_IDP": {
           "name": "IDP sobre combustibles",
-          "use": "Impuesto a la distribución de petróleo de una compra de combustible, fuera de la base del IVA (provisional)"
+          "use": "Impuesto a la distribución de petróleo de una compra de combustible, fuera de la base del IVA"
         },
         "CASH_SHORTAGE_RECEIVABLE": {
           "name": "Faltantes de caja por cobrar a cajeros",
-          "use": "Faltante de caja que el revisor carga al cajero, por cobrarle (provisional)"
+          "use": "Faltante de caja que el revisor carga al cajero, por cobrarle"
         },
         "CASH_OVERAGE": {
           "name": "Sobrantes de caja",
-          "use": "Sobrante del arqueo de caja (provisional)"
+          "use": "Sobrante del arqueo de caja"
         },
         "CASH_IN_TRANSIT": {
           "name": "Depósitos en tránsito",
-          "use": "Depósito de caja enviado al banco hasta que tesorería lo confirma con el estado de cuenta (provisional)"
+          "use": "Depósito de caja enviado al banco hasta que tesorería lo confirma con el estado de cuenta"
         },
         "DUCA_PAYABLE": {
           "name": "DUCA por pagar",
-          "use": "DAI e IVA de la DUCA de una importación hasta pagarlos a SAT (provisional)"
+          "use": "DAI e IVA de la DUCA de una importación hasta pagarlos a SAT"
         },
         "CUSTOMER_ADVANCES": {
           "name": "Anticipos de clientes",
-          "use": "Anticipo que el cliente paga con su factura de anticipo, hasta que una venta posterior lo aplica (provisional)"
+          "use": "Anticipo que el cliente paga con su factura de anticipo, hasta que una venta posterior lo aplica"
         },
         "VAT_WITHHELD_RECEIVED": {
           "name": "IVA retenido por clientes",
-          "use": "IVA que retiene un cliente agente de retención o el procesador de tarjetas, por acreditar (provisional)"
+          "use": "IVA que retiene un cliente agente de retención o el procesador de tarjetas, por acreditar"
         },
         "PAYROLL_SALARIES": {
           "name": "Sueldos y salarios",
-          "use": "Gasto de la planilla por sueldos, relevos y horas, menos ausencias (provisional)"
+          "use": "Gasto de la planilla por sueldos, relevos y horas, menos ausencias"
         },
         "PAYROLL_SEVERANCE": {
           "name": "Indemnización (gasto)",
-          "use": "Gasto de la provisión mensual de indemnización de la planilla (provisional)"
+          "use": "Gasto de la provisión mensual de indemnización de la planilla"
         },
         "PAYROLL_VACATION": {
           "name": "Vacaciones (gasto)",
-          "use": "Gasto de la provisión mensual de vacaciones de la planilla (provisional)"
+          "use": "Gasto de la provisión mensual de vacaciones de la planilla"
         },
         "PAYROLL_AGUINALDO": {
           "name": "Aguinaldo (gasto)",
-          "use": "Gasto de la provisión de aguinaldo y diferencia de su planilla (provisional)"
+          "use": "Gasto de la provisión de aguinaldo y diferencia de su planilla"
         },
         "PAYROLL_BONO14": {
           "name": "Bono 14 (gasto)",
-          "use": "Gasto de la provisión de Bono 14 y diferencia de su planilla (provisional)"
+          "use": "Gasto de la provisión de Bono 14 y diferencia de su planilla"
         },
         "PAYROLL_ADVANCES": {
           "name": "Anticipos de nómina",
-          "use": "Anticipo quincenal que el pago de la planilla de anticipo debita y la liquidación del mes acredita (provisional)"
+          "use": "Anticipo quincenal que el pago de la planilla de anticipo debita y la liquidación del mes acredita"
         },
         "PAYROLL_INCENTIVE_BONUS": {
           "name": "Bonificación incentivo",
-          "use": "Gasto de la bonificación incentivo del Decreto 37-2001 en la planilla (provisional)"
+          "use": "Gasto de la bonificación incentivo del Decreto 37-2001 en la planilla"
         },
         "PAYROLL_EMPLOYER_CONTRIBUTIONS": {
           "name": "Cuotas patronales",
-          "use": "Gasto de las cuotas patronales de IGSS, INTECAP e IRTRA de la planilla (provisional)"
+          "use": "Gasto de las cuotas patronales de IGSS, INTECAP e IRTRA de la planilla"
         },
         "SALARIES_PAYABLE": {
           "name": "Sueldos por pagar",
-          "use": "Líquido de la planilla por pagar hasta que tesorería la paga (provisional)"
+          "use": "Líquido de la planilla por pagar hasta que tesorería la paga"
         },
         "IGSS_EMPLOYEE_PAYABLE": {
           "name": "IGSS laboral por pagar",
-          "use": "Cuota laboral del IGSS retenida en la planilla (provisional)"
+          "use": "Cuota laboral del IGSS retenida en la planilla"
         },
         "IGSS_EMPLOYER_PAYABLE": {
           "name": "IGSS patronal por pagar",
-          "use": "Cuota patronal del IGSS y del INTECAP de la planilla (provisional)"
+          "use": "Cuota patronal del IGSS y del INTECAP de la planilla"
         },
         "IRTRA_PAYABLE": {
           "name": "Cuota IRTRA por pagar",
-          "use": "Cuota del IRTRA de la planilla, que se paga aparte del IGSS (provisional)"
+          "use": "Cuota del IRTRA de la planilla, que se paga aparte del IGSS"
         },
         "ISR_SALARIES_WITHHELD": {
           "name": "ISR de sueldos retenido",
-          "use": "ISR retenido en la planilla, por pagar a SAT (provisional)"
+          "use": "ISR retenido en la planilla, por pagar a SAT"
         },
         "PROVISION_AGUINALDO": {
           "name": "Provisión de aguinaldo",
-          "use": "Provisión mensual del aguinaldo que la planilla acredita (provisional)"
+          "use": "Provisión mensual del aguinaldo que la planilla acredita"
         },
         "PROVISION_BONO14": {
           "name": "Provisión de Bono 14",
-          "use": "Provisión mensual del Bono 14 que la planilla acredita (provisional)"
+          "use": "Provisión mensual del Bono 14 que la planilla acredita"
         },
         "PROVISION_SEVERANCE": {
           "name": "Provisión de indemnización",
-          "use": "Provisión mensual de la indemnización que la planilla acredita (provisional)"
+          "use": "Provisión mensual de la indemnización que la planilla acredita"
         },
         "PROVISION_VACATION": {
           "name": "Provisión de vacaciones",
-          "use": "Provisión mensual de vacaciones que la planilla acredita y las vacaciones gozadas debitan (provisional)"
+          "use": "Provisión mensual de vacaciones que la planilla acredita y las vacaciones gozadas debitan"
         },
         "YEAR_RESULT": {
           "name": "Ganancia del ejercicio",
-          "use": "Cuenta de patrimonio que recibe la ganancia o pérdida del año al cerrar el ejercicio (provisional)"
+          "use": "Cuenta de patrimonio que recibe la ganancia o pérdida del año al cerrar el ejercicio"
         },
         "ISR_PAYABLE": {
           "name": "ISR por pagar",
-          "use": "Pago a SAT del ISR por pagar (provisional)"
+          "use": "Pago a SAT del ISR por pagar"
         },
         "ISR_ANNUAL_PAYABLE": {
           "name": "ISR por pagar anual",
-          "use": "Pago a SAT del ISR anual (provisional)"
+          "use": "Pago a SAT del ISR anual"
         },
         "ISR_PREPAYMENT": {
           "name": "ISR pagos trimestrales",
-          "use": "Pago a SAT del ISR trimestral, un activo (provisional)"
+          "use": "Pago a SAT del ISR trimestral, un activo"
         },
         "ISO_PAYABLE": {
           "name": "ISO por pagar",
-          "use": "Pago a SAT del Impuesto de Solidaridad (provisional)"
+          "use": "Pago a SAT del Impuesto de Solidaridad"
         },
         "VAT_SPECIAL_WITHHELD": {
           "name": "IVA facturas especiales",
-          "use": "Pago a SAT del IVA retenido en facturas especiales (provisional)"
+          "use": "Pago a SAT del IVA retenido en facturas especiales"
         },
         "ADVANCES": {
           "name": "Anticipos",
-          "use": "Anticipos a proveedores, de importación y a empleados (provisional)"
+          "use": "Anticipos a proveedores, de importación y a empleados"
         },
         "SUPPLIER_DEBIT_BALANCES": {
           "name": "Saldos a favor con proveedores",
-          "use": "Parte de una nota de crédito de proveedor que no rebaja una factura: lo que el proveedor debe a la empresa (provisional)"
+          "use": "Parte de una nota de crédito de proveedor que no rebaja una factura: lo que el proveedor debe a la empresa"
         },
         "PAYROLL_COMMISSIONS": {
           "name": "Comisiones (gasto)",
-          "use": "Gasto de las comisiones fijas de los empleados en la planilla (provisional)"
+          "use": "Gasto de las comisiones fijas de los empleados en la planilla"
         },
         "EMPLOYEE_LOANS": {
           "name": "Préstamos a empleados",
-          "use": "Lo que los empleados deben por préstamos; la cuota de la planilla lo acredita (provisional)"
+          "use": "Lo que los empleados deben por préstamos; la cuota de la planilla lo acredita"
         },
         "ASSOCIATION_FEES_PAYABLE": {
           "name": "Cuotas de asociación por pagar",
-          "use": "Cuotas de la asociación solidarista que la planilla descuenta y entrega a la asociación (provisional)"
+          "use": "Cuotas de la asociación solidarista que la planilla descuenta y entrega a la asociación"
         },
         "JUDICIAL_WITHHOLDINGS_PAYABLE": {
           "name": "Retenciones judiciales por pagar",
-          "use": "Lo que un juzgado ordena retener del pago de un empleado; la planilla lo acredita y se entrega al juzgado (provisional)"
+          "use": "Lo que un juzgado ordena retener del pago de un empleado; la planilla lo acredita y se entrega al juzgado"
         }
       }
     },
@@ -693,8 +750,11 @@
     },
     "fx": {
       "title": "Tipo de cambio · Banguat",
-      "subtitle": "Quetzales por US$1 de cada fecha: la referencia de Banguat o una fuente documentada. Un tipo de cambio se registra una vez; se corrige anulándolo.",
-      "official": "Abrir fuente oficial (Banguat, pestaña nueva)",
+      "subtitle": "Quetzales por US$1 de cada fecha",
+      "tips": {
+        "void": "Un tipo de cambio se registra una vez y no se edita: para corregirlo, anúlelo y registre el correcto."
+      },
+      "official": "Abrir fuente oficial (Banguat)",
       "record": "Registrar tipo de cambio",
       "recorded": "Tipo de cambio registrado.",
       "loading": "Cargando tipos de cambio…",

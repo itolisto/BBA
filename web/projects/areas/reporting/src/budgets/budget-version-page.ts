@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
@@ -6,7 +7,7 @@ import type { BudgetDimensionRef, BudgetLineAmounts, BudgetVersionResponse } fro
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { RepApi } from '@bba/api/rep';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -24,6 +25,8 @@ import {
   StatusTagComponent,
   StepperComponent,
   type StepperStep,
+  SwitchComponent,
+  ReasonComponent,
   ToastService,
   formatInstant,
   formatMoney
@@ -110,6 +113,8 @@ const MONTH_NUMBERS = Array.from({ length: MONTHS }, (_, index) => index + 1);
 @Component({
   selector: 'bba-budget-version-page',
   imports: [
+    SwitchComponent,
+    ReasonComponent,
     ReportHeaderComponent,
     ButtonComponent,
     BannerComponent,
@@ -139,6 +144,12 @@ export class BudgetVersionPage {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly origin = inject(OriginNav);
+  /** "Volver a Presupuestos" (UX-2): the page the person came from, or the year's list on a direct link. */
+  protected readonly backOrigin = this.origin.back({
+    url: '/reportes/presupuestos',
+    label: this.translate.instant('reporting.budgets.title') as string
+  });
   protected readonly session = inject(SessionStore);
 
   protected readonly months = MONTH_NUMBERS;
@@ -167,6 +178,14 @@ export class BudgetVersionPage {
   protected readonly centerOptions = computed<SelectOption[]>(() => this.dimensions().centers.map((value) => dimensionOption(value)));
   protected readonly lineOptions = computed<SelectOption[]>(() => this.dimensions().lines.map((value) => dimensionOption(value)));
   private generation = 0;
+  /**
+   * The version this one was copied from, read once for the comparison (UX-11, UX-64: two reads, no endpoint change). Null while it
+   * loads, when the version is not a modification, or when it cannot be read.
+   */
+  protected readonly baseline = signal<{ number: number; lines: ReadonlyMap<string, BudgetLineAmounts> } | null>(null);
+  /** "Solo cambios": on by default for a version waiting for its approval, where the approver decides on what changed. */
+  protected readonly onlyChanges = new FormControl(true, { nonNullable: true });
+  protected readonly onlyChangesOn = toSignal(this.onlyChanges.valueChanges, { initialValue: true });
 
   protected readonly version = computed(() => {
     const load = this.load();
@@ -178,6 +197,8 @@ export class BudgetVersionPage {
     const v = this.version();
     return v !== null && v.status === 'BORRADOR' && this.canPrepare && v.createdBy.id === this.me();
   });
+  /** The comparison shows on a version nobody edits now (the author edits the grid itself) that has a version to compare with. */
+  protected readonly comparing = computed(() => !this.editable() && this.baseline() !== null);
   protected readonly modification = computed(() => !!this.version()?.basedOn);
   protected readonly locked = computed(() => {
     const v = this.version();
@@ -285,6 +306,61 @@ export class BudgetVersionPage {
     void this.router.navigate(['/reportes/presupuesto-estado-de-resultados'], { queryParams: { anio: v.year, version: v.id } });
   }
 
+  /** What a line held in the version it was copied from: null for a line that is new here. */
+  protected before(row: Row): BudgetLineAmounts | null {
+    return this.baseline()?.lines.get(row.key) ?? null;
+  }
+
+  /** Whether a line differs from the version it was copied from (a new line does). */
+  protected lineChanged(row: Row): boolean {
+    this.edits();
+    const before = this.before(row);
+    if (!before) return true;
+    return (row.annual.value ?? 0) !== before.annual || MONTH_NUMBERS.some((month) => this.monthChanged(row, month));
+  }
+
+  protected monthChanged(row: Row, month: number): boolean {
+    const before = this.before(row);
+    return !!before && (row.months[month - 1].value ?? 0) !== (before.months[month - 1] ?? 0);
+  }
+
+  protected monthBefore(row: Row, month: number): string {
+    return this.money(this.before(row)?.months[month - 1] ?? 0);
+  }
+
+  /** This line's annual amount less the compared version's; a new line is its whole amount. */
+  protected annualDifference(row: Row): string {
+    this.edits();
+    const before = this.before(row);
+    return this.money((row.annual.value ?? 0) - (before?.annual ?? 0));
+  }
+
+  /** The lines of [lines] to list: only the changed ones while "Solo cambios" is on and there is something to compare with. */
+  protected visible(lines: readonly Row[]): readonly Row[] {
+    return this.comparing() && this.onlyChangesOn() ? lines.filter((row) => this.lineChanged(row)) : lines;
+  }
+
+  /** Reads the version [version] was copied from, to compare with (UX-64). A refusal leaves the page without the comparison. */
+  private async loadBaseline(version: BudgetVersionResponse): Promise<void> {
+    this.baseline.set(null);
+    if (!version.basedOn) return;
+    const id = version.basedOn.id;
+    const number = version.basedOn.number;
+    const generation = this.generation;
+    try {
+      const base = await firstValueFrom(this.api.getBudgetVersion({ path: { id } }));
+      if (generation !== this.generation) return;
+      this.baseline.set({
+        number,
+        lines: new Map(
+          base.lines.map((line) => [cellKey(line.account.id, line.costCenter?.id ?? null, line.businessLine?.id ?? null), line] as const)
+        )
+      });
+    } catch {
+      // Without the comparison the page is the page it was.
+    }
+  }
+
   protected back(): void {
     const v = this.version();
     void this.router.navigate(['/reportes/presupuestos'], v ? { queryParams: { anio: v.year } } : {});
@@ -321,6 +397,8 @@ export class BudgetVersionPage {
       )
     );
     this.goalControl.setValue(version.goal ?? null, { emitEvent: false });
+    this.onlyChanges.setValue(version.status === 'EN_APROBACION', { emitEvent: true });
+    void this.loadBaseline(version);
     this.problems.set(new Map());
     this.dirty.set(false);
     this.edits.update((n) => n + 1);
@@ -569,6 +647,7 @@ export class BudgetVersionPage {
         message: 'reporting.budgetPage.confirm.reject.message',
         params: this.params(v),
         tone: 'warn',
+        warning: 'reporting.budgetPage.confirm.reject.hint',
         confirmLabel: 'reporting.budgetPage.confirm.reject.confirm',
         icon: 'cancel',
         reason: { label: 'reporting.budgetPage.confirm.reject.reason', maxLength: REJECT_REASON_LENGTH },

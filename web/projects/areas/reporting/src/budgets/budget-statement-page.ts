@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import type { BudgetIncomeStatementResponse, BudgetVersionListResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { RepApi } from '@bba/api/rep';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   CardComponent,
@@ -17,7 +17,8 @@ import {
   SpinnerComponent,
   formatAmount,
   formatMoney,
-  todayInGuatemala
+  todayInGuatemala,
+  StatusTagComponent
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -25,6 +26,9 @@ import { Lookups, loadLookups } from './budget-lookups';
 import { yearChoices } from './budget-rules';
 import { extraSalesOf, goalOutcome, marginText, rowClass, showsOriginal } from './budget-statement-rules';
 import { ReportHeaderComponent } from '../shared/report-header';
+
+/** The sections where more than the budget is against the company: discounts, costs and expenses (BR-FIN-004). */
+const COST_SECTIONS: ReadonlySet<string> = new Set(['SALES_DISCOUNTS', 'COST_OF_SALES', 'OPERATING_EXPENSES', 'FINANCIAL_EXPENSES']);
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; statement: BudgetIncomeStatementResponse };
 
@@ -38,7 +42,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 @Component({
   selector: 'bba-budget-statement-page',
   imports: [
-    RouterLink,
+    StatusTagComponent,
     ReportHeaderComponent,
     FiltersBarComponent,
     SelectComponent,
@@ -55,13 +59,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       [subtitle]="'reporting.budgetStatement.subtitle' | translate"
       [preliminary]="true"
       [withCsv]="false"
-    >
-      <div actions class="header-actions">
-        <a class="back" data-testid="back-to-plan" [routerLink]="['/reportes/presupuestos']" [queryParams]="{ anio: year() }">
-          {{ 'reporting.budgetStatement.back' | translate }}
-        </a>
-      </div>
-    </bba-report-header>
+      [back]="backOrigin"
+    />
 
     <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
       <bba-select
@@ -153,7 +152,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     }
                     @if (s.version) {
                       <td class="num amount" data-testid="section-budget">{{ figure(section.budget) }}</td>
-                      <td class="num amount" data-testid="section-variation">{{ figure(section.variation) }}</td>
+                      <td class="num amount" data-testid="section-variation">
+                        {{ figure(section.variation) }}
+                        @if (variance(section.key, section.variation); as result) {
+                          <bba-status-tag
+                            [tone]="result === 'FAVOURABLE' ? 'success' : 'danger'"
+                            [label]="'reporting.budgetStatement.' + result | translate"
+                          />
+                        }
+                      </td>
                     }
                   </tr>
                   @for (row of section.rows; track row.accountId) {
@@ -168,7 +175,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       }
                       @if (s.version) {
                         <td class="num amount">{{ figure(row.budget) }}</td>
-                        <td class="num amount">{{ figure(row.variation) }}</td>
+                        <td class="num amount">
+                          {{ figure(row.variation) }}
+                          @if (variance(section.key, row.variation); as result) {
+                            <bba-status-tag
+                              [tone]="result === 'FAVOURABLE' ? 'success' : 'danger'"
+                              [label]="'reporting.budgetStatement.' + result | translate"
+                            />
+                          }
+                        </td>
                       }
                     </tr>
                   }
@@ -242,9 +257,25 @@ export class BudgetStatementPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly translate = inject(TranslateService);
+  private readonly origin = inject(OriginNav);
+  /** "Volver a Presupuestos" (UX-2), or the plan's list on a direct link. */
+  protected readonly backOrigin = this.origin.back({
+    url: '/reportes/presupuestos',
+    label: this.translate.instant('reporting.budgets.title') as string
+  });
   protected readonly session = inject(SessionStore);
 
   private readonly today = todayInGuatemala();
+  /**
+   * Whether a variation (real less budget) is for or against the company: more income than budgeted is "A favor", more cost or
+   * expense than budgeted is "En contra" (REP-16). Costs are positive in the statement (BR-FIN-004). Null when there is none.
+   */
+  protected variance(section: string, variation: number | null | undefined): 'FAVOURABLE' | 'UNFAVOURABLE' | null {
+    if (!variation) return null;
+    const cost = COST_SECTIONS.has(section);
+    return variation > 0 !== cost ? 'FAVOURABLE' : 'UNFAVOURABLE';
+  }
+
   protected readonly years: SelectOption[] = yearChoices(this.today).map((year) => ({ value: String(year), label: String(year) }));
   protected readonly yearControl = new FormControl<string | null>(null);
   protected readonly versionControl = new FormControl<string | null>(null);

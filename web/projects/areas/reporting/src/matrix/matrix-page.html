@@ -3,6 +3,7 @@
   [range]="range()"
   [csv]="answer() ? csv() : null"
   [preliminary]="answer()?.preliminary ?? false"
+  [back]="backOrigin"
 />
 
 <div class="filters-row">
@@ -50,7 +51,7 @@
         <p class="note" data-testid="matrix-empty">{{ 'reporting.matrix.empty' | translate }}</p>
       }
 
-      <bba-table data-testid="matrix" [label]="'reporting.matrix.title' | translate">
+      <bba-table [stickyFirstColumn]="true" data-testid="matrix" [label]="'reporting.matrix.title' | translate">
         <thead>
           <tr>
             <th scope="col" class="concept">{{ 'reporting.common.concept' | translate }}</th>
@@ -85,7 +86,7 @@
           @if (accounts().length === 0) {
             <p class="note" data-testid="accounts-empty">{{ 'reporting.matrix.noMovements' | translate }}</p>
           } @else {
-            <bba-table data-testid="accounts" [label]="'reporting.matrix.accounts' | translate">
+            <bba-table [stickyFirstColumn]="true" data-testid="accounts" [label]="'reporting.matrix.accounts' | translate">
               <thead>
                 <tr>
                   <th scope="col" class="concept">{{ 'reporting.common.account' | translate }}</th>

@@ -65,7 +65,11 @@
         </bba-banner>
       }
       <div class="sides" [class.compared]="!!report.comparative">
-        <bba-table data-testid="assets" [label]="('reporting.balanceSheet.assets' | translate) + ', ' + rangeText()">
+        <bba-table
+          [stickyFirstColumn]="true"
+          data-testid="assets"
+          [label]="('reporting.balanceSheet.assets' | translate) + ', ' + rangeText()"
+        >
           <thead>
             <ng-container *ngTemplateOutlet="head; context: { title: 'reporting.balanceSheet.assets' | translate, report }" />
           </thead>
@@ -99,7 +103,11 @@
           </tfoot>
         </bba-table>
 
-        <bba-table data-testid="liabilities" [label]="('reporting.balanceSheet.liabilitiesAndEquity' | translate) + ', ' + rangeText()">
+        <bba-table
+          [stickyFirstColumn]="true"
+          data-testid="liabilities"
+          [label]="('reporting.balanceSheet.liabilitiesAndEquity' | translate) + ', ' + rangeText()"
+        >
           <thead>
             <ng-container *ngTemplateOutlet="head; context: { title: 'reporting.balanceSheet.liabilitiesAndEquity' | translate, report }" />
           </thead>

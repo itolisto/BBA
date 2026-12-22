@@ -9,7 +9,6 @@
         (clicked)="search()"
       />
     }
-    <bba-button variant="text" icon="list_alt" [label]="'ledger.entry.toRegister' | translate" (clicked)="list()" />
   </div>
 </bba-page-header>
 
@@ -149,7 +148,8 @@
                         @for (dim of lineDimensions; track dim.field) {
                           <bba-combobox
                             [attr.data-dimension]="dim.field"
-                            [label]="(dim.label | translate) + (required(row, dim.field) ? ' *' : '')"
+                            [label]="dim.label | translate"
+                            [required]="required(row, dim.field)"
                             [control]="row.controls[dim.field]"
                             [options]="dimensionOptions(dim.kind)"
                             [hint]="required(row, dim.field) ? ('ledger.entry.requiredByAccount' | translate) : null"
@@ -174,7 +174,17 @@
 
         <div class="below">
           <bba-button variant="text" icon="add" [label]="'ledger.entry.addLine' | translate" (clicked)="addRow()" />
-          <p class="difference" role="status" data-testid="difference" [class.balanced]="summary().difference === 0 && summary().debit > 0">
+          <p
+            class="difference"
+            role="status"
+            data-testid="difference"
+            [class.neutral]="summary().debit === 0 && summary().credit === 0"
+            [class.balanced]="summary().difference === 0 && summary().debit > 0"
+          >
+            <span class="figures">
+              {{ 'ledger.entry.debit' | translate }} {{ formatMoney(summary().debit) }} · {{ 'ledger.entry.credit' | translate }}
+              {{ formatMoney(summary().credit) }} ·
+            </span>
             @if (summary().debit === 0 && summary().credit === 0) {
               {{ 'ledger.entry.enterAmounts' | translate }}
             } @else if (summary().difference === 0) {
@@ -197,6 +207,7 @@
         }
 
         <div class="submit">
+          <bba-reason [text]="blocked() ? 'ledger.entry.blockedBy' : null" [params]="{ items: blocked() }" />
           <bba-button
             variant="filled"
             type="submit"

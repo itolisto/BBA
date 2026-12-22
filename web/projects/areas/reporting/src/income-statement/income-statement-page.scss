@@ -14,7 +14,8 @@
   display: block;
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-regular);
-  color: var(--text-secondary);
+  // On the navy header band the caption keeps the header's own text colour (REP-05: grey on navy was unreadable).
+  color: inherit;
 }
 
 .operating {

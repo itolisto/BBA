@@ -14,3 +14,10 @@
 .note .text-secondary {
   margin-left: var(--space-2);
 }
+// The row's actions wrap under each other instead of leaving the card at 768 px (LED-08).
+.actions-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}

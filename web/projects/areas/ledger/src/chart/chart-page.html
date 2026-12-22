@@ -40,9 +40,23 @@
   <section main [attr.aria-label]="'ledger.chart.treeLabel' | translate">
     <div class="toolbar">
       <bba-search class="search" [label]="'ledger.chart.search' | translate" [value]="search()" (valueChange)="search.set($event)" />
-      <bba-button variant="text" size="sm" icon="unfold_more" [label]="'ledger.chart.expandAll' | translate" (clicked)="expandAll()" />
-      <bba-button variant="text" size="sm" icon="unfold_less" [label]="'ledger.chart.collapseAll' | translate" (clicked)="collapseAll()" />
+      <span class="toggles">
+        <bba-button variant="text" size="sm" icon="unfold_more" [label]="'ledger.chart.expandAll' | translate" (clicked)="expandAll()" />
+        <bba-button
+          variant="text"
+          size="sm"
+          icon="unfold_less"
+          [label]="'ledger.chart.collapseAll' | translate"
+          (clicked)="collapseAll()"
+        />
+      </span>
     </div>
+    @if (accounts().state === 'ready' && !isEmpty() && net()) {
+      <p class="balance-header text-caption" data-testid="balance-header">
+        {{ 'ledger.chart.balanceHeader' | translate: { date: asOf } }}
+        <bba-info-tip text="ledger.chart.tips.balance" [topic]="'ledger.chart.balanceTopic' | translate" />
+      </p>
+    }
     @switch (accounts().state) {
       @case ('loading') {
         <bba-spinner [label]="'ledger.chart.loading' | translate" />
@@ -79,13 +93,16 @@
                   <bba-status-tag tone="accent" [label]="'ledger.chart.companyTag' | translate" />
                 }
                 @if (row.account.role === 'GROUP') {
-                  <span class="text-caption">{{ 'ledger.chart.subAccounts' | translate: { count: row.childCount } }}</span>
+                  <span class="text-caption">{{
+                    (row.childCount === 1 ? 'ledger.chart.subAccount' : 'ledger.chart.subAccounts') | translate: { count: row.childCount }
+                  }}</span>
                 }
                 @if (rowBalance(row.account); as balance) {
                   <span class="balance mono" data-testid="row-balance">{{ formatMoney(balance) }}</span>
                 }
                 @if (isAutomatic(row.account)) {
                   <bba-status-tag tone="info" [label]="'ledger.chart.autoTag' | translate" />
+                  <bba-info-tip text="ledger.chart.tips.auto" [topic]="'ledger.chart.autoTag' | translate" />
                 }
               </span>
             </ng-template>

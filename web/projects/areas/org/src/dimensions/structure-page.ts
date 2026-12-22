@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { DimensionValueResponse } from '@bba/api';
+import { RouterLink } from '@angular/router';
 import { DimApi } from '@bba/api/dim';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import { CardComponent, ErrorStateComponent, SpinnerComponent, StatusTagComponent, TableComponent, formatCount } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import type { DimensionKind } from './kinds';
 import { loadAll } from './value-actions';
 
@@ -29,7 +30,7 @@ const ORDER: readonly { kind: DimensionKind; key: string }[] = [
  */
 @Component({
   selector: 'bba-structure-page',
-  imports: [CardComponent, TableComponent, StatusTagComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
+  imports: [RouterLink, CardComponent, TableComponent, StatusTagComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @switch (load().state) {
@@ -40,12 +41,13 @@ const ORDER: readonly { kind: DimensionKind; key: string }[] = [
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
+        <p class="text-secondary note">{{ 'org.dim.structure.readOnly' | translate }}</p>
         <ul class="tiles" data-testid="structure-tiles">
           @for (count of overview()!.counts; track count.kind) {
             <li class="tile" [attr.data-kind]="count.kind">
               <span class="text-overline">{{ 'org.dim.kinds.' + count.key + '.plural' | translate }}</span>
               <span class="figure mono">{{ formatCount(count.active) }}</span>
-              <span class="text-caption">{{ 'org.dim.structure.ofTotal' | translate: { total: formatCount(count.total) } }}</span>
+              <span class="text-caption">{{ inactiveNote(count.total - count.active) }}</span>
             </li>
           }
           <li class="tile" data-kind="departments">
@@ -62,7 +64,19 @@ const ORDER: readonly { kind: DimensionKind; key: string }[] = [
                 [tone]="block.region.active ? 'success' : 'neutral'"
                 [label]="(block.region.active ? 'org.dim.active' : 'org.dim.inactive') | translate"
               />
-              <span class="text-secondary">{{ 'org.dim.structure.branchCount' | translate: { count: block.branches.length } }}</span>
+              <span class="text-secondary">{{
+                (block.branches.length === 1 ? 'org.dim.structure.oneBranch' : 'org.dim.structure.branchCount')
+                  | translate: { count: block.branches.length }
+              }}</span>
+              @if (session.can('dimension.update')) {
+                <a
+                  class="link"
+                  data-testid="edit-region"
+                  routerLink="/organizacion/dimensiones/sucursales"
+                  [queryParams]="{ region: block.region.id }"
+                  >{{ 'org.dim.edit' | translate }}</a
+                >
+              }
             </div>
             @if (block.branches.length === 0) {
               <p class="text-secondary">{{ 'org.dim.structure.noBranches' | translate }}</p>
@@ -72,8 +86,8 @@ const ORDER: readonly { kind: DimensionKind; key: string }[] = [
                   <tr>
                     <th scope="col" class="code">{{ 'org.dim.fields.code' | translate }}</th>
                     <th scope="col">{{ 'org.dim.fields.name' | translate }}</th>
-                    <th scope="col">{{ 'org.dim.fields.department' | translate }}</th>
-                    <th scope="col">{{ 'org.dim.fields.state' | translate }}</th>
+                    <th scope="col" class="department">{{ 'org.dim.fields.department' | translate }}</th>
+                    <th scope="col" class="state">{{ 'org.dim.fields.state' | translate }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -132,13 +146,25 @@ const ORDER: readonly { kind: DimensionKind; key: string }[] = [
       gap: var(--space-2);
       flex-wrap: wrap;
     }
+    .note {
+      margin: 0;
+    }
+    // The same widths in every region's table, so Departamento and Estado line up from card to card (ORG-03).
     .code {
       width: 6rem;
+    }
+    .department {
+      width: 12rem;
+    }
+    .state {
+      width: 8rem;
     }
   `
 })
 export class StructurePage {
   private readonly api = inject(DimApi);
+  private readonly translate = inject(TranslateService);
+  protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly overview = computed(() => {
@@ -146,6 +172,13 @@ export class StructurePage {
     return load.state === 'ready' ? load.overview : null;
   });
   protected readonly formatCount = formatCount;
+
+  /** What sits under a kind's active count: "todos activos", or how many the company has made inactive. */
+  protected inactiveNote(inactive: number): string {
+    const key =
+      inactive === 0 ? 'org.dim.structure.allActive' : inactive === 1 ? 'org.dim.structure.oneInactive' : 'org.dim.structure.manyInactive';
+    return this.translate.instant(key, { count: formatCount(inactive) }) as string;
+  }
 
   constructor() {
     void this.reload();

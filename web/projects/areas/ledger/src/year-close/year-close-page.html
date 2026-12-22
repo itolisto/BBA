@@ -21,57 +21,70 @@
   }
   @default {
     @if ($any(load()).preview; as preview) {
-      <section class="section" data-testid="preview">
-        <h2 class="section-title">{{ 'ledger.yearClose.previewTitle' | translate: { year: year() } }}</h2>
-        <div class="tiles">
-          <bba-kpi-tile
-            data-testid="preview-net"
-            [label]="'ledger.yearClose.net' | translate"
-            [value]="'Q ' + formatMoney(preview.net)"
-            [caption]="(preview.net >= 0 ? 'ledger.yearClose.profit' : 'ledger.yearClose.loss') | translate"
-          />
-          <bba-kpi-tile
-            data-testid="preview-lines"
-            [label]="'ledger.yearClose.lines' | translate"
-            [value]="formatCount(preview.lineCount)"
-            [caption]="'ledger.yearClose.parts' | translate: { parts: preview.parts }"
-          />
-        </div>
-        <bba-table data-testid="preview-table" [label]="'ledger.yearClose.previewTitle' | translate: { year: year() }">
-          <thead>
-            <tr>
-              <th scope="col">{{ 'ledger.yearClose.code' | translate }}</th>
-              <th scope="col">{{ 'ledger.yearClose.account' | translate }}</th>
-              <th scope="col" class="num">{{ 'ledger.yearClose.debit' | translate }}</th>
-              <th scope="col" class="num">{{ 'ledger.yearClose.credit' | translate }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (line of preview.lines; track $index) {
+      @if (preview.lineCount === 0) {
+        <!-- UX-12 (BR-PER-012): a year with no result account carrying a balance needs no closing entry, so no request is offered. -->
+        <bba-empty-state
+          icon="event"
+          data-testid="year-close-nothing"
+          [title]="'ledger.yearClose.nothingTitle' | translate: { year: year() }"
+          [body]="'ledger.yearClose.nothingBody' | translate"
+        />
+      } @else {
+        <section class="section" data-testid="preview">
+          <h2 class="section-title">{{ 'ledger.yearClose.previewTitle' | translate: { year: year() } }}</h2>
+          <div class="tiles">
+            <bba-kpi-tile
+              data-testid="preview-net"
+              [label]="'ledger.yearClose.net' | translate"
+              [value]="'Q ' + formatMoney(preview.net)"
+              [caption]="
+                (preview.net === 0 ? 'ledger.yearClose.noResult' : preview.net > 0 ? 'ledger.yearClose.profit' : 'ledger.yearClose.loss')
+                  | translate
+              "
+            />
+            <bba-kpi-tile
+              data-testid="preview-lines"
+              [label]="'ledger.yearClose.lines' | translate"
+              [value]="formatCount(preview.lineCount)"
+              [caption]="'ledger.yearClose.parts' | translate: { parts: preview.parts }"
+            />
+          </div>
+          <bba-table data-testid="preview-table" [label]="'ledger.yearClose.previewTitle' | translate: { year: year() }">
+            <thead>
               <tr>
-                <td class="mono cell-nowrap">{{ line.accountCode }}</td>
-                <th scope="row">{{ line.accountName }}</th>
-                <td class="num">{{ line.closingDebit ? formatMoney(line.closingDebit) : '' }}</td>
-                <td class="num">{{ line.closingCredit ? formatMoney(line.closingCredit) : '' }}</td>
+                <th scope="col">{{ 'ledger.yearClose.code' | translate }}</th>
+                <th scope="col">{{ 'ledger.yearClose.account' | translate }}</th>
+                <th scope="col" class="num">{{ 'ledger.yearClose.debit' | translate }}</th>
+                <th scope="col" class="num">{{ 'ledger.yearClose.credit' | translate }}</th>
               </tr>
-            }
-          </tbody>
-        </bba-table>
-        @if (preview.lineCount > preview.lines.length) {
-          <p class="text-caption" data-testid="preview-cut">
-            {{ 'ledger.yearClose.cut' | translate: { shown: preview.lines.length, total: preview.lineCount } }}
-          </p>
-        }
-        @if (canPost()) {
-          <bba-button
-            variant="filled"
-            icon="event"
-            data-testid="year-close-request"
-            [label]="'ledger.yearClose.request' | translate"
-            (clicked)="request()"
-          />
-        }
-      </section>
+            </thead>
+            <tbody>
+              @for (line of preview.lines; track $index) {
+                <tr>
+                  <td class="mono cell-nowrap">{{ line.accountCode }}</td>
+                  <th scope="row">{{ line.accountName }}</th>
+                  <td class="num">{{ line.closingDebit ? formatMoney(line.closingDebit) : '' }}</td>
+                  <td class="num">{{ line.closingCredit ? formatMoney(line.closingCredit) : '' }}</td>
+                </tr>
+              }
+            </tbody>
+          </bba-table>
+          @if (preview.lineCount > preview.lines.length) {
+            <p class="text-caption" data-testid="preview-cut">
+              {{ 'ledger.yearClose.cut' | translate: { shown: preview.lines.length, total: preview.lineCount } }}
+            </p>
+          }
+          @if (canPost()) {
+            <bba-button
+              variant="filled"
+              icon="event"
+              data-testid="year-close-request"
+              [label]="'ledger.yearClose.request' | translate"
+              (clicked)="request()"
+            />
+          }
+        </section>
+      }
     } @else if ($any(load()).items.length === 0) {
       <bba-empty-state
         icon="event"

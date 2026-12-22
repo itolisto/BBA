@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { BalanceCheckSection, ControlsResponse } from '@bba/api';
-import { SessionStore } from '@bba/core';
+import { SessionStore, OriginNav } from '@bba/core';
 import {
   BannerComponent,
   CardComponent,
@@ -66,12 +66,18 @@ interface WaitingRow {
   styleUrl: './controls-page.scss'
 })
 export class ControlsPage {
+  protected readonly origin = inject(OriginNav);
   private readonly api = inject(DashboardsApi);
   private readonly translate = inject(TranslateService);
   private readonly store = inject(SessionStore);
 
   protected readonly loader = new Loader<ControlsResponse>();
   protected readonly report = computed(() => this.loader.data);
+  /** The lead (REP-08): what the page is for, with the cut date; the printed heading keeps the date alone. */
+  protected readonly lead = computed(() => {
+    const report = this.report();
+    return report ? (this.translate.instant('reporting.controls.lead', { date: formatDate(report.today) }) as string) : null;
+  });
   protected readonly subtitle = computed(() => {
     const report = this.report();
     return report ? (this.translate.instant('reporting.controls.subtitle', { date: formatDate(report.today) }) as string) : null;

@@ -1,3 +1,4 @@
+import { OriginNav } from '@bba/core';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { PendingResponse } from '@bba/api';
@@ -37,9 +38,14 @@ import { Loader } from '../shared/loader';
                 @let target = link(line);
                 <li [attr.data-kind]="line.kind">
                   <div class="line">
-                    <a class="link" data-testid="pending-link" [routerLink]="target.route" [queryParams]="target.query">{{
-                      'reporting.pending.kind.' + line.kind | translate
-                    }}</a>
+                    <a
+                      class="link"
+                      data-testid="pending-link"
+                      [state]="origin.from()"
+                      [routerLink]="target.route"
+                      [queryParams]="target.query"
+                      >{{ 'reporting.pending.kind.' + line.kind | translate }}</a
+                    >
                     <span class="count mono" data-testid="pending-count">{{ count(line.count) }}</span>
                   </div>
                   @if (others(line); as others) {
@@ -55,6 +61,7 @@ import { Loader } from '../shared/loader';
                           <a
                             class="link minor"
                             data-testid="pending-batch"
+                            [state]="origin.from()"
                             [routerLink]="batchTarget.route"
                             [queryParams]="batchTarget.query"
                             >{{ 'reporting.pending.batch' | translate: { date: instant(batch.importedAt), count: count(batch.alerts) } }}</a
@@ -68,6 +75,7 @@ import { Loader } from '../shared/loader';
                     <a
                       class="link minor older"
                       data-testid="pending-older-batches"
+                      [state]="origin.from()"
                       [routerLink]="older.route"
                       [queryParams]="older.query"
                       >{{ 'reporting.pending.olderBatches' | translate: { date: date(line.since) } }}</a
@@ -106,8 +114,6 @@ import { Loader } from '../shared/loader';
       gap: var(--space-3);
     }
     .link {
-      color: var(--text-primary);
-      font-weight: var(--font-weight-semibold);
       overflow-wrap: anywhere;
     }
     .link.minor {
@@ -133,6 +139,7 @@ import { Loader } from '../shared/loader';
   `
 })
 export class PendingCardComponent {
+  protected readonly origin = inject(OriginNav);
   readonly showHeading = input(true);
   private readonly api = inject(DashboardsApi);
 

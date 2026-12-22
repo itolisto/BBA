@@ -60,7 +60,13 @@ const NAME_LENGTH = 80;
           <bba-field [label]="'org.dim.dialog.name' | translate" [control]="form.controls.name" [maxLength]="nameLength" name="name" />
           @switch (data.config.extra) {
             @case ('owner') {
-              <bba-field [label]="'org.dim.fields.owner' | translate" [control]="form.controls.extra" [maxLength]="80" name="owner" />
+              <bba-field
+                [label]="'org.dim.fields.owner' | translate"
+                [control]="form.controls.extra"
+                [maxLength]="80"
+                name="owner"
+                [hint]="'org.dim.dialog.ownerHint' | translate"
+              />
             }
             @case ('legacyCode') {
               <bba-field
@@ -68,6 +74,7 @@ const NAME_LENGTH = 80;
                 [control]="form.controls.extra"
                 [maxLength]="20"
                 name="legacyCode"
+                [hint]="'org.dim.tips.legacyCode' | translate"
               />
             }
             @case ('department') {

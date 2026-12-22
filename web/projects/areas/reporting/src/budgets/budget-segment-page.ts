@@ -508,6 +508,7 @@ export class BudgetSegmentPage {
         message: 'reporting.segments.confirm.reject.message',
         params: this.params(s),
         tone: 'warn',
+        warning: 'reporting.segments.confirm.reject.hint',
         confirmLabel: 'reporting.segments.confirm.reject.confirm',
         icon: 'cancel',
         reason: { label: 'reporting.segments.confirm.reject.reason', maxLength: SEGMENT_REJECT_LENGTH },
