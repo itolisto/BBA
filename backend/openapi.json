@@ -20956,14 +20956,17 @@
             "type" : "array"
           },
           "balanced" : {
-            "description" : "True when every difference is 0",
-            "type" : "boolean"
+            "description" : "True when every difference is 0 and nothing is excluded; false when one differs; null when nothing differs but stock is excluded (the comparison cannot say the book agrees)",
+            "type" : [ "boolean", "null" ]
+          },
+          "excluded" : {
+            "$ref" : "#/components/schemas/InventoryLedgerExcluded"
           },
           "total" : {
             "$ref" : "#/components/schemas/InventoryLedgerTotal"
           }
         },
-        "required" : [ "accounts", "balanced", "total" ],
+        "required" : [ "accounts", "excluded", "total" ],
         "type" : "object"
       },
       "InventoryLedgerAccount" : {
@@ -20989,6 +20992,23 @@
           }
         },
         "required" : [ "account", "bookValue", "difference", "ledgerBalance" ],
+        "type" : "object"
+      },
+      "InventoryLedgerExcluded" : {
+        "description" : "The stock the comparison leaves out: products with stock at the cut date and no fixed inventory account",
+        "properties" : {
+          "products" : {
+            "description" : "How many products",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "value" : {
+            "description" : "Cents: the book's value of their stock",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "products", "value" ],
         "type" : "object"
       },
       "InventoryLedgerTotal" : {

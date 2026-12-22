@@ -757,6 +757,102 @@ class TransferApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-INV-010-12 a transfer approved twice moves its stock once`() {
+        val co = Company()
+        val p1 = co.stocked(units = 30)
+        val p2 = co.stocked(units = 30)
+        val lines = listOf(p1 to 6000L, p2 to 2500L)
+
+        fun movements(id: String) =
+            TestTenants.query(co.tenant, "SELECT kind FROM stock_movement WHERE document_id = ?::uuid ORDER BY kind, product_id", id).size
+
+        // Repeated: the second approval finds it decided and writes nothing.
+        val repeated = co.requestLines(lines).andExpect(status().isCreated).read<String>("$.id")
+        val version = co.version(repeated)
+        co.manager.post("$path/$repeated/approve", null, ifMatch(version)).andExpect(status().isOk)
+        co.manager.post("$path/$repeated/approve", null, ifMatch(version)).expectError(412, "VERSION_CONFLICT")
+        co.approve(repeated).expectError(409, "INV_TRANSFER_STATUS_INVALID")
+        assertEquals(24000, co.quantityAt(p1, co.c.b1))
+        assertEquals(6000, co.quantityAt(p1, co.c.b2))
+        assertEquals(4, movements(repeated))
+
+        // At once: one of the two answers 200, the other is refused; the stock moves once.
+        repeat(3) {
+            val id = co.requestLines(listOf(p1 to 1000L, p2 to 1000L)).andExpect(status().isCreated).read<String>("$.id")
+            val current = co.version(id)
+            val start = CountDownLatch(1)
+            val pool = Executors.newFixedThreadPool(2)
+            val results =
+                (1..2).map {
+                    pool.submit<Int> {
+                        start.await()
+                        co.manager
+                            .post("$path/$id/approve", null, ifMatch(current))
+                            .andReturn()
+                            .response.status
+                    }
+                }
+            start.countDown()
+            val statuses = results.map { it.get(30, TimeUnit.SECONDS) }.sorted()
+            pool.shutdown()
+            assertEquals(200, statuses[0], "one approval wins: $statuses")
+            assertTrue(statuses[1] in listOf(409, 412), "the other is refused with a code, never a 500: $statuses")
+            assertEquals(4, movements(id))
+        }
+        assertEquals(21000, co.quantityAt(p1, co.c.b1))
+        assertEquals(9000, co.quantityAt(p1, co.c.b2))
+        assertEquals(24500, co.quantityAt(p2, co.c.b1))
+    }
+
+    @Test
+    fun `TC-INV-010-13 the database stops a second movement of one transfer line`() {
+        val co = Company()
+        val p = co.stocked(units = 30)
+        val id = co.pending(p, 6000)
+        co.approve(id).andExpect(status().isOk)
+        // `stock_movement_transfer_uq` (one movement per transfer, product and kind) holds even for the owner.
+        val duplicate =
+            runCatching {
+                TestTenants.asOwner(co.tenant) {
+                    it.createStatement().executeUpdate(
+                        "INSERT INTO stock_movement (tenant_id, product_id, branch_id, movement_date, kind, quantity_out, document_type, " +
+                            "document_id, document_number) SELECT tenant_id, product_id, branch_id, movement_date, kind, 1000, " +
+                            "document_type, document_id, document_number FROM stock_movement " +
+                            "WHERE document_id = '$id'::uuid AND kind = 'TRASPASO_SALIDA'",
+                    )
+                }
+            }.exceptionOrNull()
+        assertEquals("23505", (duplicate as SQLException?)?.sqlState, duplicate?.message)
+        assertTrue(duplicate!!.message!!.contains("stock_movement_transfer_uq"), duplicate.message)
+        assertEquals(24000, co.quantityAt(p, co.c.b1))
+    }
+
+    @Test
+    fun `TC-INV-009-11 a product twice in one request is refused with a code, never a 500`() {
+        val co = Company()
+        val p = co.stocked()
+        val twice = co.requestLines(listOf(p to 1000L, p to 2000L)).expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("lines[1].productId"), twice.fieldNames())
+        assertEquals(listOf("NOT_UNIQUE"), twice.fieldCodes())
+        // The refusal wrote nothing and took no number; the table's own unique key is the second line of defence.
+        assertEquals(0, TestTenants.query(co.tenant, "SELECT 1 FROM stock_transfer_line").size)
+        val q = co.stocked()
+        val id = co.requestLines(listOf(p to 1000L, q to 1000L)).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals("TRA-$year-000001", co.detail(id).andExpect(status().isOk).read<String>("$.number"))
+        val duplicate =
+            runCatching {
+                TestTenants.asOwner(co.tenant) {
+                    it.createStatement().executeUpdate(
+                        "INSERT INTO stock_transfer_line (tenant_id, transfer_id, line_no, product_id, quantity) " +
+                            "SELECT tenant_id, transfer_id, 2, product_id, 1000 FROM stock_transfer_line " +
+                            "WHERE transfer_id = '$id'::uuid AND line_no = 1",
+                    )
+                }
+            }.exceptionOrNull()
+        assertEquals("23505", (duplicate as SQLException?)?.sqlState, duplicate?.message)
+    }
+
+    @Test
     fun `TC-INV-010-11 opposite transfers with shared products`() {
         val co = Company()
         val p1 = co.stocked(units = 10, units2 = 10)

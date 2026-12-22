@@ -75,11 +75,24 @@ internal data class InventoryLedgerTotal(
     val difference: Long,
 )
 
+@Schema(description = "The stock the comparison leaves out: products with stock at the cut date and no fixed inventory account")
+internal data class InventoryLedgerExcluded(
+    @field:Schema(description = "How many products") val products: Int,
+    @field:Schema(description = "Cents: the book's value of their stock") val value: Long,
+)
+
 @Schema(description = "The book against the ledger, per inventory account (UC-INV-007 revision UX-30, BR-INV-042)")
 internal data class InventoryLedger(
     val accounts: List<InventoryLedgerAccount>,
     val total: InventoryLedgerTotal,
-    @field:Schema(description = "True when every difference is 0") val balanced: Boolean,
+    val excluded: InventoryLedgerExcluded,
+    @field:Schema(
+        description =
+            "True when every difference is 0 and nothing is excluded; false when one differs; null when nothing differs but " +
+                "stock is excluded (the comparison cannot say the book agrees)",
+        nullable = true,
+    )
+    val balanced: Boolean?,
 )
 
 @Schema(description = "UC-INV-007: the inventory book at a cut date")
@@ -217,6 +230,15 @@ internal class InventoryBookService(
                 .query { rs, _ -> rs.getObject("account_id", UUID::class.java) to rs.getLong("value") }
                 .list()
                 .toMap()
+        val excluded =
+            jdbc
+                .sql(
+                    "SELECT count(DISTINCT p.id)::int AS products, coalesce(sum(m.balance_value), 0)::bigint AS value " +
+                        "${bookFrom(listOf("b.tenant_id = :tenant", "p.inventory_account_id IS NULL"))}",
+                ).param("tenant", tenant)
+                .param("date", date)
+                .query { rs, _ -> InventoryLedgerExcluded(rs.getInt("products"), rs.getLong("value")) }
+                .single()
         // The ledger's balance of each account to the date, closing lines and voided entries included: the stored balances of the whole
         // months plus the cut month's lines (FinData.balancesAt, the read of the dashboards' key figures, UC-REP-003), never a sum of the
         // account's whole history. Measured in ReportPlanTest.
@@ -240,7 +262,19 @@ internal class InventoryBookService(
             }
         val total =
             InventoryLedgerTotal(rows.sumOf { it.bookValue }, rows.sumOf { it.ledgerBalance }, rows.sumOf { it.difference })
-        return InventoryLedger(rows, total, rows.all { it.difference == 0L })
+        val agrees = rows.all { it.difference == 0L }
+        return InventoryLedger(
+            rows,
+            total,
+            excluded,
+            if (!agrees) {
+                false
+            } else if (excluded.products > 0) {
+                null
+            } else {
+                true
+            },
+        )
     }
 
     internal companion object {
@@ -300,6 +334,17 @@ internal class InventoryBookExport(
             }
             csv.row(null, null, null, "Según contabilidad (total)", null, null, Csv.money(ledger.total.ledgerBalance))
             csv.row(null, null, null, "Diferencia (total)", null, null, Csv.money(ledger.total.difference))
+            if (ledger.excluded.products > 0) {
+                csv.row(
+                    null,
+                    null,
+                    null,
+                    "Fuera de la comparación: ${ledger.excluded.products} productos sin cuenta de inventario",
+                    null,
+                    null,
+                    Csv.money(ledger.excluded.value),
+                )
+            }
         }
         audit.write(
             AuditEvent(

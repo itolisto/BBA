@@ -8,8 +8,9 @@ import java.util.UUID
 
 /**
  * TC-INV-044-03: `V20261221200000__inv_transfer_lines` turns every transfer recorded before it into a transfer of one line (its
- * product, its quantity, its value when completed) in every company, drops the columns the lines replace, and leaves FORCE on both
- * tables. On a scratch database migrated to the version before, as db/CLAUDE.md asks of a backfill.
+ * product, its quantity, its value when completed) in every company, keeps the columns the lines replace NULLable and deprecated
+ * (their drop waits for the user, B-058), and leaves FORCE on both tables. On a scratch database migrated to the version before,
+ * as db/CLAUDE.md asks of a backfill.
  */
 class TransferLinesMigrationTest {
     @Test
@@ -56,12 +57,21 @@ class TransferLinesMigrationTest {
                 connection.strings("SELECT line_count::text FROM stock_transfer ORDER BY number"),
             )
             assertEquals(
-                emptyList<String>(),
+                listOf("product_id YES deprecated by UX-31", "quantity YES deprecated by UX-31"),
                 connection.strings(
-                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'stock_transfer' " +
-                        "AND column_name IN ('product_id', 'quantity')",
+                    "SELECT c.column_name || ' ' || c.is_nullable || ' ' || left(coalesce(col_description('stock_transfer'::regclass, " +
+                        "c.ordinal_position), ''), 19) FROM information_schema.columns c WHERE c.table_name = 'stock_transfer' " +
+                        "AND c.column_name IN ('product_id', 'quantity') ORDER BY c.column_name",
                 ),
-                "the columns the lines replace are gone",
+                "the columns the lines replace are kept, NULLable and deprecated",
+            )
+            assertEquals(
+                listOf("false", "false"),
+                connection.strings(
+                    "SELECT has_column_privilege('bba_app', 'stock_transfer', c, 'INSERT')::text " +
+                        "FROM unnest(ARRAY['product_id', 'quantity']) c",
+                ),
+                "the application role writes neither",
             )
             assertEquals(
                 listOf("stock_transfer", "stock_transfer_line"),

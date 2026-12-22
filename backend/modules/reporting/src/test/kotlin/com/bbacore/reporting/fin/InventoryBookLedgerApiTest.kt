@@ -32,7 +32,7 @@ class InventoryBookLedgerApiTest : ReportApiTest() {
         /** A product fixed on [account] (BR-INV-015), written as the owner. */
         fun product(
             code: String,
-            account: String,
+            account: String?,
             name: String = "Producto $code",
         ): UUID {
             val id = UUID.randomUUID()
@@ -45,7 +45,7 @@ class InventoryBookLedgerApiTest : ReportApiTest() {
                         it.setObject(2, tenant)
                         it.setString(3, code)
                         it.setString(4, name)
-                        it.setObject(5, world.id(account))
+                        it.setObject(5, account?.let { code -> world.id(code) })
                         it.executeUpdate()
                     }
                 connection
@@ -199,5 +199,51 @@ class InventoryBookLedgerApiTest : ReportApiTest() {
         assertTrue(lines[total + 2].contains("\"Diferencia\"") && lines[total + 2].endsWith("-100.00"), csv)
         assertTrue(lines[total + 3].contains("\"Según contabilidad (total)\""), csv)
         assertTrue(lines[total + 4].contains("\"Diferencia (total)\"") && lines[total + 4].endsWith("-100.00"), csv)
+    }
+
+    @Test
+    fun `TC-INV-007-12 stock of a product with no fixed inventory account is reported, and the book is not called balanced`() {
+        val c = Company()
+        val a = c.product("A", abarrotes)
+        val loose = c.product("L", null, "Sin cuenta")
+        c.stock(a, c.branch, 10, 100)
+        c.stock(loose, c.branch, 3, 200)
+        c.world.post("2026-01-02", abarrotes, till, 1_000)
+        val body =
+            c
+                .book("date" to today.toString())
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsString
+        // Every listed account agrees, yet Q6.00 of stock is outside the comparison: it says so and does not claim "Cuadra".
+        assertEquals(listOf(0), body.jp<List<Int>>("$.ledger.accounts[*].difference"))
+        assertEquals(1, body.jp<Int>("$.ledger.excluded.products"))
+        assertEquals(600, body.jp<Int>("$.ledger.excluded.value"))
+        assertNull(body.jp<Boolean?>("$.ledger.balanced"))
+        assertEquals(1_600, body.jp<Int>("$.totalValue"))
+        // A difference is still a difference, excluded or not.
+        c.world.post("2026-02-01", abarrotes, till, 500)
+        assertFalse(
+            c
+                .book("date" to today.toString())
+                .andReturn()
+                .response.contentAsString
+                .jp<Boolean>("$.ledger.balanced"),
+        )
+        // Before the product held stock nothing is excluded.
+        val early =
+            c
+                .book("date" to "2026-01-01")
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsString
+        assertEquals(0, early.jp<Int>("$.ledger.excluded.products"))
+        val csv =
+            c.world.client
+                .getWith(path, mapOf("Accept" to "text/csv"), "date" to today.toString())
+                .andReturn()
+                .response
+                .getContentAsString(Charsets.UTF_8)
+        assertTrue(csv.contains("Fuera de la comparación: 1 productos sin cuenta de inventario"), csv)
     }
 }

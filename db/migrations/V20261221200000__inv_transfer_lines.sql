@@ -9,9 +9,11 @@
 -- 2. The backfill: every transfer recorded before this one becomes a transfer of one line (line 1: its product, its quantity, its
 --    value when COMPLETADO). `stock_transfer` is under forced RLS and a migration binds no tenant (db/CLAUDE.md, "Tenancy"): FORCE is
 --    lifted on it for the one statement and restored below; the new table gets its triggers and its RLS after the rows are in.
--- 3. `stock_transfer` loses `product_id` and `quantity` (they live on the lines now; their foreign key, index and check go with them)
---    and gains `line_count` (1 to 100, the proof that the lines are complete: a deferred trigger finds exactly 1..line_count at the
---    insert's commit; a proof, not a counter, db/CLAUDE.md "Rules learned from the slices", 20d). Every existing row has one line.
+-- 3. `stock_transfer`'s `product_id` and `quantity` are kept but made NULLable, with a COMMENT, and written by nothing: the
+--    application role's INSERT on them is revoked and the guard freezes them (they live on the lines now). Dropping them is
+--    irreversible and waits for the user's approval (docs/backlog.md, B-058: with the columns go their foreign key and index).
+--    `stock_transfer` also gains `line_count` (1 to 100, the proof that the lines are complete: a deferred trigger finds exactly
+--    1..line_count at the insert's commit; a proof, not a counter, db/CLAUDE.md "Rules learned from the slices", 20d). Every existing row has one line.
 -- 4. `stock_transfer_guard` is restated whole from V20261121120100 (its latest text): COMPLETADO needs the round approved, every line
 --    valued, the transfer's value their sum, and for each line a TRASPASO_SALIDA at the origin and a TRASPASO_ENTRADA at the
 --    destination of that quantity and value, dated `completed_on`, carrying the number (and no other movement of the transfer);
@@ -53,8 +55,11 @@ SELECT t.tenant_id, t.id, 1, t.product_id, t.quantity, t.value FROM stock_transf
 ALTER TABLE stock_transfer ADD COLUMN line_count integer NOT NULL DEFAULT 1
   CONSTRAINT stock_transfer_line_count_ck CHECK (line_count BETWEEN 1 AND 100);
 ALTER TABLE stock_transfer ALTER COLUMN line_count DROP DEFAULT;
-ALTER TABLE stock_transfer DROP COLUMN product_id;
-ALTER TABLE stock_transfer DROP COLUMN quantity;
+ALTER TABLE stock_transfer ALTER COLUMN product_id DROP NOT NULL;
+ALTER TABLE stock_transfer ALTER COLUMN quantity DROP NOT NULL;
+COMMENT ON COLUMN stock_transfer.product_id IS 'deprecated by UX-31, kept until the user approves the drop; written by nothing (the lines hold it)';
+COMMENT ON COLUMN stock_transfer.quantity IS 'deprecated by UX-31, kept until the user approves the drop; written by nothing (the lines hold it)';
+REVOKE INSERT (product_id, quantity) ON stock_transfer FROM bba_app;
 
 ALTER TABLE stock_transfer FORCE ROW LEVEL SECURITY;
 
@@ -151,12 +156,12 @@ BEGIN
   END IF;
 
   IF TG_OP = 'INSERT' THEN
-    IF NEW.status <> 'PENDIENTE' OR r.status <> 'OPEN' OR r.number <> 1
+    IF NEW.status <> 'PENDIENTE' OR r.status <> 'OPEN' OR r.number <> 1 OR NEW.product_id IS NOT NULL OR NEW.quantity IS NOT NULL
        OR EXISTS (SELECT 1 FROM public.approval_step
                    WHERE tenant_id = NEW.tenant_id AND round_id = NEW.current_round_id AND kind <> 'SUBMIT')
        OR NOT EXISTS (SELECT 1 FROM public.approval_step
                        WHERE tenant_id = NEW.tenant_id AND round_id = NEW.current_round_id AND kind = 'SUBMIT') THEN
-      RAISE EXCEPTION 'stock_transfer %: a new transfer is PENDIENTE with its first round, just submitted', NEW.number
+      RAISE EXCEPTION 'stock_transfer %: a new transfer is PENDIENTE with its first round, just submitted, with no deprecated column', NEW.number
         USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
@@ -165,6 +170,7 @@ BEGIN
   IF NEW.id <> OLD.id OR NEW.tenant_id <> OLD.tenant_id OR NEW.number <> OLD.number OR NEW.requested_on <> OLD.requested_on
      OR NEW.origin_branch_id <> OLD.origin_branch_id OR NEW.destination_branch_id <> OLD.destination_branch_id
      OR NEW.line_count <> OLD.line_count OR NEW.current_round_id <> OLD.current_round_id
+     OR NEW.product_id IS DISTINCT FROM OLD.product_id OR NEW.quantity IS DISTINCT FROM OLD.quantity
      OR NEW.created_at <> OLD.created_at OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
     RAISE EXCEPTION 'stock_transfer %: only the status, the value and the completion change', OLD.number
       USING ERRCODE = 'check_violation';
