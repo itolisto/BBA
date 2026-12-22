@@ -258,7 +258,22 @@
       "emptyBody": "No hay inventario a la fecha y filtros seleccionados.",
       "count": "{{count}} filas",
       "countOne": "1 fila",
-      "totalValue": "Valor total"
+      "totalValue": "Valor total",
+      "ledger": {
+        "title": "Contra contabilidad",
+        "balanced": "Cuadra",
+        "differs": "No cuadra",
+        "unconfirmed": "No se puede confirmar",
+        "tip": "Compara el valor del libro con el saldo contable de cada cuenta de inventario a la fecha de corte. La diferencia es el libro menos la contabilidad; si no es cero, falta o sobra una partida: una compra registrada en un mes posterior al de su factura, una partida manual en la cuenta o un saldo inicial fuera de una carga de apertura. No bloquea nada.",
+        "excluded": "{{count}} productos con existencia no tienen cuenta de inventario y quedan fuera de la comparación, por {{value}}.",
+        "excludedOne": "1 producto con existencia no tiene cuenta de inventario y queda fuera de la comparación, por {{value}}.",
+        "account": "Cuenta de inventario",
+        "book": "Según el libro",
+        "ledger": "Según contabilidad",
+        "difference": "Diferencia",
+        "total": "Total",
+        "needsWhole": "La comparación con la contabilidad necesita el libro completo: quite el filtro de sucursal y la búsqueda."
+      }
     },
     "transfers": {
       "title": "Traslados entre sucursales",

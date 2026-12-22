@@ -6,14 +6,17 @@ import type { InventoryBookResponse } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
 import { type ApiError, errorKey, toApiError } from '@bba/core';
 import {
+  CardComponent,
   DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   SearchComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
+  StatusTagComponent,
   TableComponent,
   ToastService,
   formatCount,
@@ -46,6 +49,9 @@ const BOOK_PATH = '/api/v1/inventory-book';
   selector: 'bba-inventory-book-page',
   imports: [
     DocumentHeaderComponent,
+    CardComponent,
+    InfoTipComponent,
+    StatusTagComponent,
     FiltersBarComponent,
     DateInputComponent,
     SearchComponent,
@@ -154,6 +160,67 @@ const BOOK_PATH = '/api/v1/inventory-book';
               </tfoot>
             </bba-table>
           }
+          <!-- UC-INV-007 A3 (UX-30, BR-INV-042): the book against the ledger, shown and never blocking. -->
+          @if (data.book.ledger; as ledger) {
+            <bba-card [heading]="'inventory.book.ledger.title' | translate" data-testid="book-ledger">
+              <p class="verdict">
+                @switch (ledger.balanced) {
+                  @case (true) {
+                    <bba-status-tag data-testid="ledger-status" tone="success" [label]="'inventory.book.ledger.balanced' | translate" />
+                  }
+                  @case (false) {
+                    <bba-status-tag data-testid="ledger-status" tone="warning" [label]="'inventory.book.ledger.differs' | translate" />
+                  }
+                  @default {
+                    <bba-status-tag data-testid="ledger-status" tone="neutral" [label]="'inventory.book.ledger.unconfirmed' | translate" />
+                  }
+                }
+                <bba-info-tip text="inventory.book.ledger.tip" [topic]="'inventory.book.ledger.title' | translate" />
+              </p>
+              @if (ledger.excluded.products > 0) {
+                <p class="text-secondary" data-testid="ledger-excluded">
+                  {{
+                    (ledger.excluded.products === 1 ? 'inventory.book.ledger.excludedOne' : 'inventory.book.ledger.excluded')
+                      | translate: { count: formatCount(ledger.excluded.products), value: money(ledger.excluded.value) }
+                  }}
+                </p>
+              }
+              @if (ledger.accounts.length > 0) {
+                <bba-table data-testid="ledger-accounts" [label]="'inventory.book.ledger.title' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'inventory.book.ledger.account' | translate }}</th>
+                      <th scope="col" class="num">{{ 'inventory.book.ledger.book' | translate }}</th>
+                      <th scope="col" class="num">{{ 'inventory.book.ledger.ledger' | translate }}</th>
+                      <th scope="col" class="num">{{ 'inventory.book.ledger.difference' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of ledger.accounts; track row.account.id) {
+                      <tr data-testid="ledger-account" [attr.data-difference]="row.difference">
+                        <th scope="row">
+                          <span class="mono">{{ row.account.code }}</span> {{ row.account.name }}
+                        </th>
+                        <td class="num cell-nowrap">{{ money(row.bookValue) }}</td>
+                        <td class="num cell-nowrap">{{ money(row.ledgerBalance) }}</td>
+                        <td class="num cell-nowrap" [class.differs]="row.difference !== 0">{{ money(row.difference) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr class="footer" data-testid="ledger-total">
+                      <th scope="row">{{ 'inventory.book.ledger.total' | translate }}</th>
+                      <td class="num cell-nowrap">{{ money(ledger.total.bookValue) }}</td>
+                      <td class="num cell-nowrap">{{ money(ledger.total.ledgerBalance) }}</td>
+                      <td class="num cell-nowrap" [class.differs]="ledger.total.difference !== 0">{{ money(ledger.total.difference) }}</td>
+                    </tr>
+                  </tfoot>
+                </bba-table>
+              }
+            </bba-card>
+          } @else if (hasFilter()) {
+            <p class="text-secondary no-print" data-testid="ledger-needs-whole">{{ 'inventory.book.ledger.needsWhole' | translate }}</p>
+          }
         }
       }
     }
@@ -200,6 +267,16 @@ const BOOK_PATH = '/api/v1/inventory-book';
       font-weight: var(--font-weight-semibold);
       font-variant-numeric: tabular-nums;
     }
+    .verdict {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      margin: 0;
+    }
+    .differs {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
     .unit {
       color: var(--text-secondary);
       font-size: var(--font-size-caption);
@@ -245,6 +322,7 @@ export class InventoryBookPage implements OnInit {
   protected readonly date = computed(() => cutDate(this.fecha(), this.today));
   protected readonly page = computed(() => Math.max(1, Number(this.pagina()) || 1));
   private readonly branchFilter = computed(() => (/^[0-9a-f-]{36}$/i.test(this.sucursal() ?? '') ? this.sucursal()! : null));
+  protected readonly hasFilter = computed(() => !!(this.q() || this.branchFilter()));
   protected readonly filtered = computed(() => !!(this.q() || this.branchFilter() || this.date() !== this.today));
   private readonly query = computed(() => ({
     date: this.date(),
