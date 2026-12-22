@@ -14,6 +14,10 @@
 .accounts-toggle {
   align-self: center;
 }
+.matrix.single {
+  // One line's column: a single figure column does not span the page (REP-10).
+  max-width: 40rem;
+}
 .concept {
   min-width: 14rem;
 }

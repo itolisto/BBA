@@ -118,10 +118,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </p>
           </bba-card>
 
-          <p class="amount-line" data-testid="refund-amount">
-            {{ 'purchasing.refund.amount' | translate }}: <strong>Q {{ money(r.amount) }}</strong>
-          </p>
-
           <div class="signatures print-only">
             <span>{{ 'purchasing.refundPage.signRecorded' | translate }}</span>
             <span>{{ 'purchasing.refundPage.signReviewed' | translate }}</span>
@@ -150,12 +146,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       gap: var(--space-1);
     }
     .note,
-    .trail,
-    .amount-line {
+    .trail {
       margin: 0;
-    }
-    .amount-line {
-      font-variant-numeric: tabular-nums;
     }
     .links {
       display: flex;
@@ -212,6 +204,8 @@ export class RefundPage {
     const r = this.refund()!;
     const bank = r.bankAccount;
     return [
+      // The amount is the voucher's figure: the first line of its card, not a sentence under it (UX audit).
+      { label: this.t('refund.amount'), value: `Q ${this.money(r.amount)}`, mono: true },
       {
         label: this.t('refund.advance'),
         value: `${r.advance.number} · ${this.label(`advanceKind.${r.advance.kind}`, r.advance.kind)}`,

@@ -24,6 +24,16 @@
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
+.beside.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+// The top tiles keep their natural height: the budget card beside them is taller (REP-10).
+[data-testid='board-tiles'] {
+  align-items: start;
+}
+[data-testid='board-tiles'] bba-kpi-tile {
+  height: auto;
+}
 .tiles bba-card {
   height: 100%;
   box-sizing: border-box;

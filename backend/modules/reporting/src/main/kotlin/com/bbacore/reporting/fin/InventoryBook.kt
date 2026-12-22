@@ -52,6 +52,49 @@ internal data class InventoryBookRow(
     @field:Schema(description = "Cents") val value: Long,
 )
 
+@Schema(description = "An inventory account as the comparison names it")
+internal data class BookAccount(
+    val id: UUID,
+    val code: String,
+    val name: String,
+)
+
+@Schema(description = "One inventory account: the book's value of the products fixed on it against its ledger balance (BR-INV-042)")
+internal data class InventoryLedgerAccount(
+    val account: BookAccount,
+    @field:Schema(description = "Cents: the value of the book's rows of the products whose inventory account this is") val bookValue: Long,
+    @field:Schema(description = "Cents: the account's posted lines dated on or before the cut date, debits less credits")
+    val ledgerBalance: Long,
+    @field:Schema(description = "Cents: bookValue less ledgerBalance") val difference: Long,
+)
+
+@Schema(description = "The sums of the comparison, cents")
+internal data class InventoryLedgerTotal(
+    val bookValue: Long,
+    val ledgerBalance: Long,
+    val difference: Long,
+)
+
+@Schema(description = "The stock the comparison leaves out: products with stock at the cut date and no fixed inventory account")
+internal data class InventoryLedgerExcluded(
+    @field:Schema(description = "How many products") val products: Int,
+    @field:Schema(description = "Cents: the book's value of their stock") val value: Long,
+)
+
+@Schema(description = "The book against the ledger, per inventory account (UC-INV-007 revision UX-30, BR-INV-042)")
+internal data class InventoryLedger(
+    val accounts: List<InventoryLedgerAccount>,
+    val total: InventoryLedgerTotal,
+    val excluded: InventoryLedgerExcluded,
+    @field:Schema(
+        description =
+            "True when every difference is 0 and nothing is excluded; false when one differs; null when nothing differs but " +
+                "stock is excluded (the comparison cannot say the book agrees)",
+        nullable = true,
+    )
+    val balanced: Boolean?,
+)
+
 @Schema(description = "UC-INV-007: the inventory book at a cut date")
 internal data class InventoryBookResponse(
     val date: LocalDate,
@@ -60,6 +103,8 @@ internal data class InventoryBookResponse(
     val items: List<InventoryBookRow>,
     val page: PageInfo,
     @field:Schema(description = "Cents, every row of the filter") val totalValue: Long,
+    @field:Schema(description = "The comparison with the ledger; null under a branch or a text filter (BR-INV-042)")
+    val ledger: InventoryLedger?,
 )
 
 /**
@@ -70,6 +115,7 @@ internal data class InventoryBookResponse(
 @Service
 internal class InventoryBookService(
     private val jdbc: JdbcClient,
+    private val finData: FinData,
 ) {
     /**
      * The book's total value at [date] for every product and branch (no filter): the same rows and sum as [book]'s `totalValue`.
@@ -153,6 +199,81 @@ internal class InventoryBookService(
             items,
             PageInfo(size = size ?: items.size, hasNext = size != null && rows.size > size, total = count),
             total,
+            if (branchId == null && text == null) ledger(date) else null,
+        )
+    }
+
+    /**
+     * BR-INV-042, in the book's snapshot: every account some product has fixed as its inventory account (BR-INV-015; the index
+     * `product_inventory_account_idx`), the book's value of those products at [date] and the account's ledger balance at [date], from
+     * the lines (`journal_entry_line_account_book_idx`; a voided entry and its reversal net to nothing, as in the ledger's balances).
+     */
+    private fun ledger(date: LocalDate): InventoryLedger {
+        val tenant = TenantContext.require()
+        val accounts =
+            jdbc
+                .sql(
+                    "SELECT a.id, a.code, a.name FROM account a WHERE a.tenant_id = :tenant AND EXISTS " +
+                        "(SELECT 1 FROM product p WHERE p.tenant_id = a.tenant_id AND p.inventory_account_id = a.id) ORDER BY a.code, a.id",
+                ).param("tenant", tenant)
+                .query { rs, _ -> BookAccount(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getString("name")) }
+                .list()
+        val book =
+            jdbc
+                .sql(
+                    "SELECT p.inventory_account_id AS account_id, sum(m.balance_value)::bigint AS value " +
+                        "${bookFrom(
+                            listOf("b.tenant_id = :tenant", "p.inventory_account_id IS NOT NULL"),
+                        )} GROUP BY p.inventory_account_id",
+                ).param("tenant", tenant)
+                .param("date", date)
+                .query { rs, _ -> rs.getObject("account_id", UUID::class.java) to rs.getLong("value") }
+                .list()
+                .toMap()
+        val excluded =
+            jdbc
+                .sql(
+                    "SELECT count(DISTINCT p.id)::int AS products, coalesce(sum(m.balance_value), 0)::bigint AS value " +
+                        "${bookFrom(listOf("b.tenant_id = :tenant", "p.inventory_account_id IS NULL"))}",
+                ).param("tenant", tenant)
+                .param("date", date)
+                .query { rs, _ -> InventoryLedgerExcluded(rs.getInt("products"), rs.getLong("value")) }
+                .single()
+        // The ledger's balance of each account to the date, closing lines and voided entries included: the stored balances of the whole
+        // months plus the cut month's lines (FinData.balancesAt, the read of the dashboards' key figures, UC-REP-003), never a sum of the
+        // account's whole history. Measured in ReportPlanTest.
+        val inventory = accounts.map { it.id }.toSet()
+        val balances =
+            if (inventory.isEmpty()) {
+                emptyMap()
+            } else {
+                finData
+                    .balancesAt(date)
+                    .filter { it.account.id in inventory }
+                    .associate { balance ->
+                        balance.account.id to balance.withClosing().let { it.priorYears + it.yearBefore + it.range }.net
+                    }
+            }
+        val rows =
+            accounts.map {
+                val bookValue = book[it.id] ?: 0L
+                val ledgerBalance = balances[it.id] ?: 0L
+                InventoryLedgerAccount(it, bookValue, ledgerBalance, bookValue - ledgerBalance)
+            }
+        val total =
+            InventoryLedgerTotal(rows.sumOf { it.bookValue }, rows.sumOf { it.ledgerBalance }, rows.sumOf { it.difference })
+        val agrees = rows.all { it.difference == 0L }
+        return InventoryLedger(
+            rows,
+            total,
+            excluded,
+            if (!agrees) {
+                false
+            } else if (excluded.products > 0) {
+                null
+            } else {
+                true
+            },
         )
     }
 
@@ -206,6 +327,25 @@ internal class InventoryBookExport(
             )
         }
         csv.row(null, null, null, "Valor total", null, null, Csv.money(book.totalValue))
+        book.ledger?.let { ledger ->
+            ledger.accounts.forEach {
+                csv.row(it.account.code, it.account.name, null, "Según contabilidad", null, null, Csv.money(it.ledgerBalance))
+                csv.row(it.account.code, it.account.name, null, "Diferencia", null, null, Csv.money(it.difference))
+            }
+            csv.row(null, null, null, "Según contabilidad (total)", null, null, Csv.money(ledger.total.ledgerBalance))
+            csv.row(null, null, null, "Diferencia (total)", null, null, Csv.money(ledger.total.difference))
+            if (ledger.excluded.products > 0) {
+                csv.row(
+                    null,
+                    null,
+                    null,
+                    "Fuera de la comparación: ${ledger.excluded.products} productos sin cuenta de inventario",
+                    null,
+                    null,
+                    Csv.money(ledger.excluded.value),
+                )
+            }
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),

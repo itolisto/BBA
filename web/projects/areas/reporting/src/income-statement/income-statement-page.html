@@ -46,8 +46,10 @@
                 {{ (other.hasData ? 'reporting.compare.column' : 'reporting.compare.noData') | translate }}
                 <span class="period">{{ compareText() }}</span>
               </th>
-              <th scope="col" class="num">{{ 'reporting.compare.variation' | translate }}</th>
-              <th scope="col" class="num">{{ 'reporting.compare.variationPercent' | translate }}</th>
+              @if (other.hasData) {
+                <th scope="col" class="num">{{ 'reporting.compare.variation' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.compare.variationPercent' | translate }}</th>
+              }
             }
           </tr>
         </thead>
@@ -58,8 +60,10 @@
               <td class="num current">{{ formatMoney(section.amount) }}</td>
               @if (report.comparative) {
                 <td class="num compared">{{ figure(section.compare?.amount) }}</td>
-                <td class="num variation">{{ figure(section.compare?.variation) }}</td>
-                <td class="num variation-percent">{{ variation(section.compare?.variationBp) }}</td>
+                @if (report.comparative.hasData) {
+                  <td class="num variation">{{ figure(section.compare?.variation) }}</td>
+                  <td class="num variation-percent">{{ variation(section.compare?.variationBp) }}</td>
+                }
               }
             </tr>
             @for (group of section.groups ?? []; track group.key) {
@@ -68,8 +72,10 @@
                 <td class="num current">{{ formatMoney(group.amount) }}</td>
                 @if (report.comparative) {
                   <td class="num compared">{{ figure(group.compare?.amount) }}</td>
-                  <td class="num variation">{{ figure(group.compare?.variation) }}</td>
-                  <td class="num variation-percent">{{ variation(group.compare?.variationBp) }}</td>
+                  @if (report.comparative.hasData) {
+                    <td class="num variation">{{ figure(group.compare?.variation) }}</td>
+                    <td class="num variation-percent">{{ variation(group.compare?.variationBp) }}</td>
+                  }
                 }
               </tr>
               <!-- REP-04: each named row is followed by its own accounts, one level in. -->
@@ -93,8 +99,10 @@
               <td class="num current">{{ formatMoney(row.amount) }}</td>
               @if (comparative) {
                 <td class="num compared">{{ figure(row.compare?.amount) }}</td>
-                <td class="num variation">{{ figure(row.compare?.variation) }}</td>
-                <td class="num variation-percent">{{ variation(row.compare?.variationBp) }}</td>
+                @if (comparative.hasData) {
+                  <td class="num variation">{{ figure(row.compare?.variation) }}</td>
+                  <td class="num variation-percent">{{ variation(row.compare?.variationBp) }}</td>
+                }
               }
             </tr>
           </ng-template>

@@ -124,16 +124,21 @@ class InventoryBookApiTest : AbstractApiTest() {
                 )
                 run(
                     "INSERT INTO stock_transfer (id, tenant_id, number, requested_on, origin_branch_id, destination_branch_id, " +
-                        "product_id, quantity, current_round_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "line_count, current_round_id) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
                     transfer,
                     tenant,
                     number,
                     date,
                     from,
                     to,
+                    round,
+                )
+                run(
+                    "INSERT INTO stock_transfer_line (tenant_id, transfer_id, line_no, product_id, quantity) VALUES (?, ?, 1, ?, ?)",
+                    tenant,
+                    transfer,
                     product,
                     quantity,
-                    round,
                 )
                 run(
                     "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) VALUES (?, ?, 'APPROVE', ?, now())",
@@ -166,6 +171,11 @@ class InventoryBookApiTest : AbstractApiTest() {
                     value,
                     transfer,
                     number,
+                )
+                run(
+                    "UPDATE stock_transfer_line SET value = ? WHERE transfer_id = ? AND line_no = 1",
+                    value,
+                    transfer,
                 )
                 run(
                     "UPDATE stock_transfer SET status = 'COMPLETADO', value = ?, completed_on = ?, version = version + 1 WHERE id = ?",

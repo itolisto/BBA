@@ -74,7 +74,7 @@
         @if (report.years.length === 0) {
           <p class="note" data-testid="no-years">{{ 'reporting.board.noYears' | translate: { year: report.year } }}</p>
         } @else {
-          <div class="beside">
+          <div class="beside" [class.alone]="report.years.length < 2">
             <ul class="tiles">
               @for (year of report.years; track year.year) {
                 <li>
@@ -87,15 +87,18 @@
                 </li>
               }
             </ul>
-            <bba-card data-testid="years-chart" [heading]="'reporting.board.yearsChart' | translate">
-              <bba-column-chart
-                [categories]="yearsChart().categories"
-                [series]="yearsChart().series"
-                [accessibleName]="yearsChart().name"
-                [caption]="range()"
-                [tableHeadings]="yearsChart().headings"
-              />
-            </bba-card>
+            <!-- REP-10: a comparison needs two years; with one the chart would draw a single bar. -->
+            @if (report.years.length > 1) {
+              <bba-card data-testid="years-chart" [heading]="'reporting.board.yearsChart' | translate">
+                <bba-column-chart
+                  [categories]="yearsChart().categories"
+                  [series]="yearsChart().series"
+                  [accessibleName]="yearsChart().name"
+                  [caption]="range()"
+                  [tableHeadings]="yearsChart().headings"
+                />
+              </bba-card>
+            }
           </div>
         }
       </section>

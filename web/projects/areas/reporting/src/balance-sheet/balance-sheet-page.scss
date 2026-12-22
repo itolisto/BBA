@@ -25,3 +25,8 @@
   // On the navy header band the caption keeps the header's own text colour (REP-05: grey on navy was unreadable).
   color: inherit;
 }
+
+// The two tables of a compared balance sheet stack, so their amount columns share one width and the Actual column sits at the same x (REP-05).
+.sides.compared th.num {
+  width: 12rem;
+}

@@ -14,6 +14,8 @@ import { CataloguePage } from './catalogue/catalogue-page';
 import { ProductPage } from './products/product-page';
 import { ProductsPage } from './products/products-page';
 import { StockPage } from './stock/stock-page';
+import { TransferFormPage } from './transfers/transfer-form-page';
+import { TransferPage } from './transfers/transfer-page';
 import { TransfersPage } from './transfers/transfers-page';
 
 export const INVENTORY_ROUTES: Routes = [
@@ -29,6 +31,9 @@ export const INVENTORY_ROUTES: Routes = [
   { path: 'existencias', component: StockPage, canActivate: [requirePermission('stock.read')] },
   { path: 'libro', component: InventoryBookPage, canActivate: [requirePermission('report.read')] },
   { path: 'traslados', component: TransfersPage, canActivate: [requirePermission('stock_transfer.read')] },
+  // UC-INV-009 (the request's form, 1 to 100 lines) and UC-INV-044 (a transfer's page), BR-INV-043.
+  { path: 'traslados/nuevo', component: TransferFormPage, canActivate: [requirePermission('stock_transfer.create')] },
+  { path: 'traslados/:id', component: TransferPage, canActivate: [requirePermission('stock_transfer.read')] },
   // Slice 12f (UC-INV-019..022): the opening loads; the list and a load show values at cost, the new load posts its entry.
   { path: 'carga-inicial', component: OpeningsPage, canActivate: [requirePermission('stock_cost.read')] },
   { path: 'carga-inicial/nueva', component: OpeningFormPage, canActivate: [requirePermission('stock_opening.create')] },

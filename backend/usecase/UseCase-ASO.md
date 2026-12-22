@@ -363,25 +363,25 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-057 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-058 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-059 | Backend implemented (S4 stage 2); web pending (stage 4) |
-| UC-ASO-060 | Specified (S5 stage 1); backend pending |
-| UC-ASO-061 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
-| UC-ASO-062 | Specified (S5 stage 1); backend pending |
-| UC-ASO-063 | Specified (S5 stage 1); backend pending |
-| UC-ASO-064 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
-| UC-ASO-065 | Specified (S5 stage 1); backend pending |
-| UC-ASO-066 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
-| UC-ASO-067 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
-| UC-ASO-068 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
-| UC-ASO-069 | Specified (S5 stage 1); backend pending |
-| UC-ASO-070 | Specified (S5 stage 1); backend pending |
-| UC-ASO-071 | Specified (S5 stage 1); backend pending |
-| UC-ASO-072 | Specified (S5 stage 1); backend pending |
-| UC-ASO-073 | Specified (S5 stage 1); backend pending |
-| UC-ASO-074 | Specified (S5 stage 1); backend pending |
-| UC-ASO-075 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
-| UC-ASO-076 | Specified (S5 stage 1); backend pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
-| UC-ASO-077 | Specified (S5 stage 1); backend pending |
-| UC-ASO-078 | Specified (S5 stage 1); backend pending |
+| UC-ASO-060 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-061 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run. Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-062 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-063 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-064 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run. Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-065 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-066 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run. Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-067 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run. Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-068 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run. Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-069 | Backend built (S5 stage A, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-070 | Backend built (S5 stage A, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-071 | Backend built (S5 stage A, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-072 | Backend built (S5 stage A, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-073 | Backend built (S5 stage A, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-074 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-075 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run. Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-076 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run. Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-077 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
+| UC-ASO-078 | Backend built (S5 stage B, 2026-12-20); web built (T-ASOC S5, 2026-12-20), e2e cases written and not yet run |
 | UC-ASO-080 | Backend built (S6 stage 1, 2026-12-20); web pending |
 | UC-ASO-081 | Backend built (S6 stage 1, 2026-12-20); web pending |
 | UC-ASO-082 | Backend built (S6 stage 1, 2026-12-20); web pending |

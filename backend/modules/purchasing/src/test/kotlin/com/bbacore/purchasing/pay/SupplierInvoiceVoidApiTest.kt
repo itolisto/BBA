@@ -38,8 +38,11 @@ class SupplierInvoiceVoidApiTest : AbstractApiTest() {
         by: TestClient = requester(),
     ): String =
         by
-            .post(transfers, """{"originBranchId":"$b1","destinationBranchId":"$b2","productId":"$product","quantity":$quantity}""", key())
-            .andExpect(status().isCreated)
+            .post(
+                transfers,
+                """{"originBranchId":"$b1","destinationBranchId":"$b2","lines":[{"productId":"$product","quantity":$quantity}]}""",
+                key(),
+            ).andExpect(status().isCreated)
             .read("$.id")
 
     private fun approveTransfer(
