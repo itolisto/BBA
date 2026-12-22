@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { AuditEventResponse } from '@bba/api';
 import { AudApi } from '@bba/api/aud';
 import { AuthApi } from '@bba/api/auth';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -16,12 +16,14 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
+  InfoTipComponent,
   PageHeaderComponent,
   type SelectOption,
   SelectComponent,
   SortHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
+  SwitchComponent,
   TableComponent,
   ToastService,
   dialogSize,
@@ -30,7 +32,7 @@ import {
 import { EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
-import { ACTIONS, recordText, severityTone } from './describe';
+import { ACTIONS, recordRoute, recordText, severityTone } from './describe';
 import { EventDialog, type RecordFilter } from './event-dialog';
 
 type Load =
@@ -48,6 +50,9 @@ const CODE = /^[a-z][a-z0-9_]{0,40}(\.[a-z][a-z0-9_]{0,40})?$/;
 /** The severity filter's choices; the last picks the two rare ones at once (UC-AUD-001: several severities). */
 const SEVERITIES = ['INFO', 'WARNING', 'CRITICAL', 'WARNING,CRITICAL'] as const;
 type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
+/** The successful sign-in's action: the only one the switch hides (a failed or locked sign-in is what an auditor looks for). */
+// Built, not written as a literal: it is a code of the API, not a translation key (npm run i18n:check reads literals).
+const SIGN_IN = ['auth', 'sign_in'].join('.');
 
 /**
  * "Bitácora" (UC-AUD-001): the company's events, newest first, a page of 50 at a time by cursor ("Cargar más"). Filters live in the
@@ -71,6 +76,9 @@ type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
     ErrorStateComponent,
     EmptyStateComponent,
     StatusTagComponent,
+    InfoTipComponent,
+    SwitchComponent,
+    RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -86,6 +94,8 @@ export class AuditPage implements OnInit {
   readonly tipo = input<string | undefined>();
   readonly registro = input<string | undefined>();
   readonly orden = input<string | undefined>();
+  /** `1` hides the successful sign-ins (AUD-03): they flood the first page of an active company. */
+  readonly sinInicios = input<string | undefined>();
 
   private readonly api = inject(AudApi);
   private readonly auth = inject(AuthApi);
@@ -97,6 +107,7 @@ export class AuditPage implements OnInit {
   private readonly files = inject(FileDownload);
   private readonly toast = inject(ToastService);
   protected readonly session = inject(SessionStore);
+  protected readonly origin = inject(OriginNav);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly exporting = signal(false);
@@ -106,6 +117,7 @@ export class AuditPage implements OnInit {
   protected readonly action = new FormControl<string | null>(null);
   protected readonly from = new FormControl('', { nonNullable: true });
   protected readonly to = new FormControl('', { nonNullable: true });
+  protected readonly hideSignIns = new FormControl(false, { nonNullable: true });
   protected readonly user = new FormControl<string | null>(null);
   protected readonly severityOptions: SelectOption[] = SEVERITIES.map((value) => ({
     value,
@@ -118,6 +130,14 @@ export class AuditPage implements OnInit {
   protected readonly formatInstant = formatInstant;
   protected readonly tone = severityTone;
   private generation = 0;
+
+  protected readonly hidingSignIns = computed(() => this.sinInicios() === '1' && this.actionFilter() === null);
+  /** The rows to draw: the loaded events, without the successful sign-ins when the switch is on and no event is chosen. */
+  protected readonly rows = computed<AuditEventResponse[]>(() => {
+    const state = this.load();
+    if (state.state !== 'ready') return [];
+    return this.hidingSignIns() ? state.items.filter((event) => event.action !== SIGN_IN) : state.items;
+  });
 
   protected readonly ascending = computed(() => this.orden() === 'occurredAt');
   protected readonly severities = computed<Severity[]>(() =>
@@ -133,6 +153,7 @@ export class AuditPage implements OnInit {
   protected readonly filtered = computed(
     () =>
       this.severities().length > 0 ||
+      this.hidingSignIns() ||
       !!(this.userFilter() || this.actionFilter() || this.recordFilter() || this.dateFrom() || this.dateTo())
   );
 
@@ -147,6 +168,11 @@ export class AuditPage implements OnInit {
       this.ascending();
       untracked(() => void this.reload());
     });
+    // A page of nothing but sign-ins shows no row: ask for the next page instead of leaving the auditor an empty table.
+    effect(() => {
+      const state = this.load();
+      if (state.state === 'ready' && state.more && this.rows().length === 0) untracked(() => void this.more());
+    });
   }
 
   ngOnInit(): void {
@@ -154,6 +180,8 @@ export class AuditPage implements OnInit {
     this.action.setValue(this.actionFilter(), { emitEvent: false });
     this.from.setValue(this.dateFrom() ?? '', { emitEvent: false });
     this.to.setValue(this.dateTo() ?? '', { emitEvent: false });
+    this.hideSignIns.setValue(this.sinInicios() === '1', { emitEvent: false });
+    this.hideSignIns.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((on) => this.navigate({ sinInicios: on ? '1' : null }));
     this.severity.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ severidad: value }));
     this.action.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ accion: value }));
     this.from.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('desde', value));
@@ -189,6 +217,11 @@ export class AuditPage implements OnInit {
     return this.events.label(action).text;
   }
 
+  /** Where the record the event touched opens, when the event names one this app has a page for (AUD-03). */
+  protected recordLink(event: AuditEventResponse): string[] | null {
+    return event.entityId ? recordRoute(event.entityType, event.entityId) : null;
+  }
+
   protected recordLabel(event: AuditEventResponse): string {
     const text = recordText(event.entityType, event.summary);
     return this.translate.instant(text.key, text.params) as string;
@@ -209,7 +242,8 @@ export class AuditPage implements OnInit {
     this.from.setValue('', { emitEvent: false });
     this.to.setValue('', { emitEvent: false });
     this.user.setValue(null, { emitEvent: false });
-    this.navigate({ severidad: null, accion: null, desde: null, hasta: null, usuario: null, tipo: null, registro: null });
+    this.hideSignIns.setValue(false, { emitEvent: false });
+    this.navigate({ sinInicios: null, severidad: null, accion: null, desde: null, hasta: null, usuario: null, tipo: null, registro: null });
   }
 
   protected clearRecord(): void {

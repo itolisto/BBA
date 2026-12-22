@@ -14,13 +14,16 @@
 </bba-page-header>
 
 <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
-  <bba-select
-    class="severity"
-    [label]="'audit.filters.severity' | translate"
-    [control]="severity"
-    [options]="severityOptions"
-    [emptyLabel]="'audit.filters.allSeverities' | translate"
-  />
+  <div class="severity-field">
+    <bba-select
+      class="severity"
+      [label]="'audit.filters.severity' | translate"
+      [control]="severity"
+      [options]="severityOptions"
+      [emptyLabel]="'audit.filters.allSeverities' | translate"
+    />
+    <bba-info-tip text="audit.tips.severity" [topic]="'audit.filters.severity' | translate" />
+  </div>
   <bba-date-input class="date" [label]="'audit.filters.from' | translate" [control]="from" name="desde" />
   <bba-date-input class="date" [label]="'audit.filters.to' | translate" [control]="to" name="hasta" />
   @if (session.can('user.read')) {
@@ -34,6 +37,8 @@
     [emptyLabel]="'audit.filters.allActions' | translate"
   />
 </bba-filters-bar>
+
+<bba-switch class="hide-sign-ins" [label]="'audit.filters.hideSignIns' | translate" [control]="hideSignIns" />
 
 @if (recordFilter()) {
   <bba-banner tone="info" data-testid="record-filter">
@@ -56,7 +61,7 @@
     <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
   }
   @default {
-    @if ($any(load()).items.length === 0) {
+    @if (rows().length === 0 && !$any(load()).more) {
       @if (filtered()) {
         <bba-empty-state variant="filtered" (clearFilters)="clearFilters()" />
       } @else {
@@ -75,33 +80,47 @@
             <th scope="col">{{ 'audit.columns.user' | translate }}</th>
             <th scope="col">{{ 'audit.columns.event' | translate }}</th>
             <th scope="col" class="hide-xs">{{ 'audit.columns.description' | translate }}</th>
-            <th scope="col">{{ 'audit.columns.severity' | translate }}</th>
+            <th scope="col">
+              {{ 'audit.columns.severity' | translate }}
+              <bba-info-tip text="audit.tips.severity" [topic]="'audit.columns.severity' | translate" />
+            </th>
           </tr>
         </thead>
         <tbody>
-          @for (event of $any(load()).items; track event.id) {
-            <tr [attr.data-action]="event.action">
+          @for (event of rows(); track event.id) {
+            <tr class="clickable" [attr.data-action]="event.action" (click)="open(event)">
               <th scope="row" class="cell-nowrap">
-                <button type="button" class="row-link" data-testid="open-event" (click)="open(event)">
+                <button type="button" class="row-link" data-testid="open-event" (click)="open(event); $event.stopPropagation()">
                   {{ formatInstant(event.occurredAt, true) }}
                 </button>
               </th>
               <td>
                 @if (event.actor.id && event.actor.name) {
-                  <button
-                    type="button"
-                    class="user-link"
-                    [attr.aria-label]="'audit.filters.byUser' | translate: { name: event.actor.name }"
-                    (click)="byUser(event.actor.id)"
-                  >
+                  <span class="user-cell">
                     {{ event.actor.name }}
-                  </button>
+                    <bba-button
+                      variant="text"
+                      size="sm"
+                      icon="search"
+                      [ariaLabel]="'audit.filters.byUser' | translate: { name: event.actor.name }"
+                      (clicked)="byUser(event.actor.id)"
+                      (click)="$event.stopPropagation()"
+                    />
+                  </span>
                 } @else {
                   <span class="text-secondary">{{ 'audit.system' | translate }}</span>
                 }
               </td>
               <td>{{ actionLabel(event.action) }}</td>
-              <td class="hide-xs">{{ recordLabel(event) }}</td>
+              <td class="hide-xs">
+                @if (recordLink(event); as link) {
+                  <a class="link" [routerLink]="link" [state]="origin.from()" (click)="$event.stopPropagation()">{{
+                    recordLabel(event)
+                  }}</a>
+                } @else {
+                  {{ recordLabel(event) }}
+                }
+              </td>
               <td><bba-status-tag [tone]="tone(event.severity)" [label]="'audit.severity.' + event.severity | translate" /></td>
             </tr>
           }

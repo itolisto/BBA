@@ -24,6 +24,7 @@
       "clearRecord": "Quitar",
       "clearUser": "Quitar",
       "from": "Desde",
+      "hideSignIns": "Ocultar inicios de sesión",
       "recordOnly": "Se muestra el historial de un solo registro.",
       "severity": "Severidad",
       "to": "Hasta",
@@ -50,6 +51,9 @@
       "user": "Usuario"
     },
     "system": "Sistema",
+    "tips": {
+      "severity": "Información es un hecho de rutina. Alerta marca lo que conviene revisar: notas de crédito, solicitudes de anulación, traslados autorizados. Crítico marca lo que mueve dinero o cierra la contabilidad: cierres y reaperturas de período, anulaciones de venta y diferencias o depósitos no acreditados en caja."
+    },
     "entity": {
       "account": "Cuenta",
       "advance": "Anticipo",
@@ -286,11 +290,15 @@
       "changes": "Qué cambió",
       "close": "Cerrar",
       "field": "Campo",
+      "fullAgent": "Navegador (texto completo)",
+      "hideTechnical": "Ocultar detalle técnico",
       "history": "Ver historial del registro",
       "ip": "Dirección de red",
       "loading": "Cargando el evento…",
       "noChanges": "Este evento no registra campos cambiados.",
+      "openRecord": "Abrir el registro",
       "origin": "Origen",
+      "showTechnical": "Ver detalle técnico",
       "title": "Evento de la bitácora",
       "trace": "Traza",
       "userAgent": "Navegador"
