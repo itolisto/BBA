@@ -17,7 +17,7 @@ async function arriveFrom(page: Page, path: string, origin: { url: string; label
 
 test.describe('UX-2 The back link of a page other pages open', () => {
   for (const path of PAGES) {
-    test(`TC-UX-002-01 ${path} draws no back link from the menu and names its origin when it was sent there`, async ({ page }) => {
+    test(`${path} draws no back link from the menu and names its origin when it was sent there`, async ({ page }) => {
       await signIn(page, USERS.admin);
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
