@@ -17,11 +17,11 @@
 
 **Rules:** BR-PRL-077, BR-PRL-078, BR-AUD-005
 
-**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each step of a round gives `actor` `{ id, name }` instead of `actorId`; the proposal and the file-change writes that answer a request (UC-PRL-112 and the others of the family) carry the same shape.
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; backend built 2026-12-21, web adoption pending; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each step of a round gives `actor` `{ id, name }` instead of `actorId`; a file-change request (UC-PRL-112 and the others of the family that answer it) gives `proposer` and `decider` `{ id, name }` beside `proposedBy` and `decidedBy`, which stay as ids (as built: the web compares them).
 
 **Prototype:** V338's request history (ASTRA338 L38589).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web built 2026-12-19 (V338 HR-3 stage C)). `FileChangeController.get`, `FileChangeService.get`; `FileChangeApiTest` TC-PRL-116-01, -02. Web: `FileChangeDetail` (values, decision note, revisions).
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web built 2026-12-19 (V338 HR-3 stage C)). `FileChangeController.get`, `FileChangeService.get`; `FileChangeApiTest` TC-PRL-116-01, -02. Web: `FileChangeDetail` (values, decision note, revisions). UX-6 (BR-AUD-005, built 2026-12-21; web adoption pending): each step of a round gives `actor` `{ id, name }` in place of `actorId`, and a file change answers `proposer` and `decider` `{ id, name }` beside `proposedBy` and `decidedBy`, which stay as ids (the web compares them); the pay change and the staff document are not changed by this revision; tested in TC-PRL-116-01.
 
 #### Main Success Scenario (Basic Flow)
 

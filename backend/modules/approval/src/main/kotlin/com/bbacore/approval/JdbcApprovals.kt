@@ -76,7 +76,7 @@ internal class JdbcApprovals(
                 .single()
         check(steps in subject.type.stepCounts) { "a ${subject.type} round of $steps steps" }
         insertStep(id, StepKind.SUBMIT, actor, null)
-        return RoundSummary(id, number, RoundStatus.OPEN, steps, actor, null)
+        return RoundSummary(id, number, RoundStatus.OPEN, steps, actor, null, openedAt = now)
     }
 
     override fun recordEdit(
@@ -143,7 +143,7 @@ internal class JdbcApprovals(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT r.id, r.number, r.status, r.step_count, " +
+                "SELECT r.id, r.number, r.status, r.step_count, r.opened_at, " +
                     "(SELECT s.actor_id FROM approval_step s " +
                     "WHERE s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind = 'SUBMIT') AS submitted_by, " +
                     "(SELECT s.actor_id FROM approval_step s " +
@@ -165,6 +165,7 @@ internal class JdbcApprovals(
                     rs.getObject("closed_by", UUID::class.java),
                     rs.instantOrNull("closed_at"),
                     rs.getString("reason"),
+                    rs.instantOrNull("opened_at"),
                 )
             }.list()
             .associateBy { it.id }

@@ -15,13 +15,13 @@
 
 **Rules:** BR-ASO-024, BR-ASO-025, BR-ASO-026, BR-ASO-027, BR-AUD-005
 
-**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each `events[]` row and each step of the cancellation give `actor` `{ id, name }` instead of `actorId`; the lot's writes (UC-ASO-061, 064, 066, 067, 068, 076) answer the lot with the same shape.
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; backend built 2026-12-21, web adoption pending; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each `events[]` row and each step of the cancellation give `actor` `{ id, name }` instead of `actorId`; the lot's writes (UC-ASO-061, 064, 066, 067, 068, 076) answer the lot with the same shape.
 
 **Prototype:** V338's association layer (`ASOC338` L41620-41700, the month's lot and its file; the list `docs/decisions/lists/v338/T-ASOC.md`, "S5: Collections (HR lots, payments, exceptions)"): ported with the deliberate changes of the list's notes (the lot's rows are frozen, the file is the company's file store).
 
 **Counts:** none (one lot; its rows, returns and payments are read whole).
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-075-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-075-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate). UX-6 (BR-AUD-005, built 2026-12-21; web adoption pending): each `events[]` row and each cancellation step give `actor` `{ id, name }` in place of `actorId`, for UC-ASO-061, 064, 066, 067, 068 and 076 too, which answer the lot (`AssociationLotStore`); tested in TC-ASO-075-01 and TC-ASO-067-01.
 
 #### Main Success Scenario (Basic Flow)
 

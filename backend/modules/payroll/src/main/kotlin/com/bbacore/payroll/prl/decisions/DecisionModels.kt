@@ -1,5 +1,6 @@
 package com.bbacore.payroll.prl.decisions
 
+import com.bbacore.audit.api.NamedPerson
 import com.bbacore.payroll.prl.FileChangeResponse
 import com.bbacore.payroll.prl.PayChangeResponse
 import com.bbacore.payroll.prl.StaffDocumentResponse
@@ -27,8 +28,8 @@ internal data class DecisionBoardRow(
     val employeeCode: String,
     @field:Schema(description = "The pay change's kind, the file change's scope or the document's kind")
     val kind: String,
-    @field:Schema(description = "Who proposed the pay change or file change, or recorded the document")
-    val proposedBy: UUID,
+    @field:Schema(description = "Who proposed the pay change or file change, or recorded the document, named (BR-AUD-005)")
+    val proposedBy: NamedPerson,
     val proposedAt: Instant,
     @field:Schema(description = "True when the caller proposed or recorded the request")
     val own: Boolean,

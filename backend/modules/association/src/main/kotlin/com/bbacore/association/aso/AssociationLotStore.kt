@@ -3,6 +3,8 @@ package com.bbacore.association.aso
 import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.audit.api.namedPerson
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.persistence.instantOrNull
@@ -78,6 +80,7 @@ internal class AssociationLotStore(
     private val jdbc: JdbcClient,
     private val json: JsonMapper,
     private val approvals: Approvals,
+    private val actors: ActorDirectory,
 ) {
     /** The lot; with [lock] `FOR NO KEY UPDATE`, with [share] `FOR SHARE`. Another company's lot, or none, is a 404. */
     fun require(
@@ -267,13 +270,14 @@ internal class AssociationLotStore(
     private fun cancel(lot: LotRecord): AssociationLotCancelResponse? {
         val roundId = lot.cancelRoundId ?: return null
         val round = approvals.history(Subject(SubjectType.ASOC_LOT_CANCEL, lot.id)).firstOrNull { it.id == roundId } ?: return null
+        val names = actors.namesOf(round.steps.map { it.actorId }.toSet())
         return AssociationLotCancelResponse(
             roundId,
             checkNotNull(lot.cancelReason),
             checkNotNull(lot.cancelRequestedBy),
             checkNotNull(lot.cancelRequestedAt),
             round.status.name,
-            round.steps.map { AssociationLotCancelStepResponse(it.kind.name, it.actorId, it.occurredAt) },
+            round.steps.map { AssociationLotCancelStepResponse(it.kind.name, namedPerson(it.actorId, names), it.occurredAt) },
             lot.cancelledBy,
             lot.cancelledAt,
         )
@@ -301,22 +305,33 @@ internal class AssociationLotStore(
                 )
             }.list()
 
-    private fun history(lotId: UUID): List<AssociationLotEventResponse> =
-        jdbc
-            .sql(
-                "SELECT event, at, actor, flag, detail::text AS detail FROM association_log WHERE tenant_id = :tenant AND subject_type = " +
-                    "'ASSOCIATION_LOT' AND subject_id = :lot ORDER BY at DESC, id DESC",
-            ).param("tenant", TenantContext.require())
-            .param("lot", lotId)
-            .query { rs, _ ->
-                AssociationLotEventResponse(
-                    rs.getString("event"),
-                    checkNotNull(rs.instantOrNull("at")),
-                    rs.getObject("actor", UUID::class.java),
-                    rs.getBoolean("flag"),
-                    json.readValue(rs.getString("detail"), MAP),
-                )
-            }.list()
+    private fun history(lotId: UUID): List<AssociationLotEventResponse> {
+        class Event(
+            val action: String,
+            val at: Instant,
+            val actor: UUID,
+            val flagged: Boolean,
+            val detail: Map<String, Any?>,
+        )
+        val events =
+            jdbc
+                .sql(
+                    "SELECT event, at, actor, flag, detail::text AS detail FROM association_log WHERE tenant_id = :tenant AND " +
+                        "subject_type = 'ASSOCIATION_LOT' AND subject_id = :lot ORDER BY at DESC, id DESC",
+                ).param("tenant", TenantContext.require())
+                .param("lot", lotId)
+                .query { rs, _ ->
+                    Event(
+                        rs.getString("event"),
+                        checkNotNull(rs.instantOrNull("at")),
+                        rs.getObject("actor", UUID::class.java),
+                        rs.getBoolean("flag"),
+                        json.readValue(rs.getString("detail"), MAP),
+                    )
+                }.list()
+        val names = actors.namesOf(events.map { it.actor }.toSet())
+        return events.map { AssociationLotEventResponse(it.action, it.at, namedPerson(it.actor, names), it.flagged, it.detail) }
+    }
 
     /** A frozen row of the table's jsonb as the response. */
     fun row(node: JsonNode): AssociationLotRowResponse =

@@ -15,13 +15,13 @@
 
 **Rules:** BR-ASO-027, BR-APR-002, BR-APR-007, BR-AUD-005
 
-**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** the lot it answers gives its events' and its cancellation steps' people as `actor` `{ id, name }` (UC-ASO-075, revision UX-6).
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; backend built 2026-12-21, web adoption pending; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** the lot it answers gives its events' and its cancellation steps' people as `actor` `{ id, name }` (UC-ASO-075, revision UX-6).
 
 **Prototype:** V338's association layer (`ASOC338` L41937, the cancellation of a lot; the list `docs/decisions/lists/v338/T-ASOC.md`, "S5: Collections (HR lots, payments, exceptions)"): ported with a deliberate change: V338 lets one person cancel, here a second person approves (BR-ASO-027).
 
 **Counts:** none.
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-068-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The requester's bar is in the service and in the database. Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-068-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The requester's bar is in the service and in the database. Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate). UX-6 (BR-AUD-005, built 2026-12-21; web adoption pending): the lot it answers names its events' and its cancellation steps' people as UC-ASO-075.
 
 #### Main Success Scenario (Basic Flow)
 

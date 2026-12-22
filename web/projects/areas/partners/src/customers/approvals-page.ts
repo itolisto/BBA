@@ -112,6 +112,8 @@ const SIZE = 200;
                     {{ 'partners.tray.round' | translate
                     }}<bba-info-tip text="partners.tray.roundTip" [topic]="'partners.tray.round' | translate" />
                   </th>
+                  <th scope="col" class="secondary">{{ 'partners.tray.submittedBy' | translate }}</th>
+                  <th scope="col" class="secondary">{{ 'partners.tray.waitingSince' | translate }}</th>
                   <th scope="col" class="secondary">{{ 'partners.tray.updatedAt' | translate }}</th>
                 </tr>
               </thead>
@@ -130,6 +132,8 @@ const SIZE = 200;
                     </th>
                     <td class="mono">{{ customer.nit }}</td>
                     <td class="mono secondary">{{ customer.round?.number ?? '—' }}</td>
+                    <td class="secondary" data-testid="submitted-by">{{ customer.round?.submittedBy?.name ?? '—' }}</td>
+                    <td class="text-secondary secondary" data-testid="waiting-since">{{ waiting(customer) }}</td>
                     <td class="text-secondary secondary">{{ updated(customer) }}</td>
                   </tr>
                 }
@@ -177,6 +181,10 @@ export class CustomerApprovalsPage {
       this.stageValue();
       untracked(() => void this.reload());
     });
+  }
+
+  protected waiting(customer: CustomerResponse): string {
+    return customer.waitingSince ? formatInstant(customer.waitingSince) : '—';
   }
 
   protected updated(customer: CustomerResponse): string {

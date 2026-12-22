@@ -75,6 +75,8 @@ const SIZE = 200;
                     {{ 'partners.tray.round' | translate
                     }}<bba-info-tip text="partners.tray.roundTip" [topic]="'partners.tray.round' | translate" />
                   </th>
+                  <th scope="col" class="secondary">{{ 'partners.tray.submittedBy' | translate }}</th>
+                  <th scope="col" class="secondary">{{ 'partners.tray.waitingSince' | translate }}</th>
                   <th scope="col" class="secondary">{{ 'partners.tray.updatedAt' | translate }}</th>
                 </tr>
               </thead>
@@ -93,6 +95,8 @@ const SIZE = 200;
                     </th>
                     <td class="mono">{{ supplier.nit }}</td>
                     <td class="mono secondary">{{ supplier.round.number }}</td>
+                    <td class="secondary" data-testid="submitted-by">{{ supplier.round?.submittedBy?.name ?? '—' }}</td>
+                    <td class="text-secondary secondary" data-testid="waiting-since">{{ waiting(supplier) }}</td>
                     <td class="text-secondary secondary">{{ updated(supplier) }}</td>
                   </tr>
                 }
@@ -150,6 +154,10 @@ export class ApprovalsPage {
     const label = this.translate.instant(`partners.tray.${id}`) as string;
     const count = this.counts()[stage];
     return { id, label: count === undefined ? label : this.translate.instant('partners.tray.tabCount', { label, count }), route };
+  }
+
+  protected waiting(supplier: SupplierResponse): string {
+    return supplier.waitingSince ? formatInstant(supplier.waitingSince) : '—';
   }
 
   protected updated(supplier: SupplierResponse): string {

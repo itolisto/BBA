@@ -76,8 +76,10 @@
       "emptyTitle": "No hay solicitudes en esta etapa",
       "emptyBody": "Las solicitudes nuevas y los cambios sensibles de proveedores aparecen aquí.",
       "round": "Ronda",
+      "submittedBy": "Enviado por",
       "toList": "Proveedores",
       "updatedAt": "Última actualización",
+      "waitingSince": "Esperando desde",
       "roundTip": "Cada vez que una solicitud se rechaza y se vuelve a enviar, empieza una ronda nueva.",
       "tabCount": "{{label}} ({{count}})"
     },

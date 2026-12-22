@@ -277,7 +277,8 @@ class PeriodApiTest : LedgerApiTest() {
             .andExpect(status().isOk)
             .andExpect(header().string("ETag", "\"2\""))
             .andExpect(jsonPath("$.status").value("CLOSED"))
-            .andExpect(jsonPath("$.closedBy").value(caller))
+            .andExpect(jsonPath("$.closedBy.id").value(caller))
+            .andExpect(jsonPath("$.closedBy.name").isNotEmpty)
             .andExpect(jsonPath("$.closedAt").isNotEmpty)
 
         val events = auditEvents(tenant, "period.close")

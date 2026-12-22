@@ -1,5 +1,6 @@
 package com.bbacore.association.aso
 
+import com.bbacore.audit.api.NamedPerson
 import com.bbacore.platform.api.list.PageInfo
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -156,7 +157,8 @@ internal data class AssociationLotReturnResponse(
 
 internal data class AssociationLotCancelStepResponse(
     val kind: String,
-    val actorId: UUID,
+    @field:Schema(description = "Who took the step, named (BR-AUD-005)")
+    val actor: NamedPerson,
     val occurredAt: Instant,
 )
 
@@ -186,7 +188,8 @@ internal data class AssociationLotPaymentResponse(
 internal data class AssociationLotEventResponse(
     val action: String,
     val at: Instant,
-    val actorId: UUID,
+    @field:Schema(description = "Who did it, named (BR-AUD-005)")
+    val actor: NamedPerson,
     val flagged: Boolean,
     val detail: Map<String, Any?>,
 )

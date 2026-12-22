@@ -13,6 +13,7 @@ import com.bbacore.testsupport.TestDimensions
 import com.bbacore.testsupport.TestTenants
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -260,6 +261,36 @@ class SupplierApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-SUP-001-20 the round's people are named and the wait is dated (BR-AUD-005, UX-6)`() {
+        val c = Company()
+        val waiting = c.request()
+        val validated = c.request()
+        c.validate(validated).andExpect(status().isOk)
+        val decided = c.active()
+        val list = c.reviewer.get(path).andExpect(status().isOk)
+        val items = list.read<List<Map<String, Any?>>>("$.items").associateBy { it["id"] as String }
+        val assistant = c.idOf(c.assistant)
+
+        @Suppress("UNCHECKED_CAST")
+        fun round(id: String) = items.getValue(id)["round"] as Map<String, Any?>
+
+        @Suppress("UNCHECKED_CAST")
+        fun person(
+            id: String,
+            field: String,
+        ) = round(id)[field] as Map<String, Any?>?
+        assertEquals(assistant, person(waiting, "submittedBy")?.get("id"))
+        assertNotNull(person(waiting, "submittedBy")?.get("name"), "the name comes with the id")
+        assertNull(person(waiting, "validatedBy"), "nobody validated it yet")
+        assertEquals(c.idOf(c.reviewer), person(validated, "validatedBy")?.get("id"))
+        assertNotNull(person(validated, "validatedBy")?.get("name"))
+        assertNotNull(round(waiting)["submittedAt"])
+        assertNotNull(items.getValue(waiting)["waitingSince"], "an open round is waiting since its submission")
+        assertEquals(round(waiting)["submittedAt"], items.getValue(waiting)["waitingSince"])
+        assertNull(items.getValue(decided)["waitingSince"], "an approved supplier waits for nobody")
+    }
+
+    @Test
     fun `TC-SUP-001-12 the origin filter and a foreign tax id searched`() {
         val c = Company()
         val local = c.request()
@@ -329,7 +360,7 @@ class SupplierApiTest : AbstractApiTest() {
                 .andExpect(jsonPath("$.creditLimit").value(0))
                 .andExpect(jsonPath("$.round.number").value(1))
                 .andExpect(jsonPath("$.round.status").value("OPEN"))
-                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+                .andExpect(jsonPath("$.round.submittedBy.id").value(caller))
         val id = UUID.fromString(answer.read<String>("$.id"))
         val steps =
             TestTenants.query(
@@ -748,7 +779,7 @@ class SupplierApiTest : AbstractApiTest() {
                 .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
                 .andExpect(jsonPath("$.round.number").value(2))
                 .andExpect(jsonPath("$.round.status").value("OPEN"))
-                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+                .andExpect(jsonPath("$.round.submittedBy.id").value(caller))
             val rounds =
                 TestTenants.query(
                     c.tenant,
@@ -946,7 +977,7 @@ class SupplierApiTest : AbstractApiTest() {
                 .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
                 .andExpect(jsonPath("$.$mark").value(true))
                 .andExpect(jsonPath("$.round.number").value(2))
-                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+                .andExpect(jsonPath("$.round.submittedBy.id").value(caller))
             assertTrue(auditEvents(c.tenant, "supplier.update").last().after!!.contains("\"restartsApproval\": true"), mark)
         }
         // A mark switched on during a round opens a new round instead of recording an edit.
@@ -1076,7 +1107,7 @@ class SupplierApiTest : AbstractApiTest() {
             .validate(id)
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("PENDIENTE_APROBACION"))
-            .andExpect(jsonPath("$.round.validatedBy").value(reviewer))
+            .andExpect(jsonPath("$.round.validatedBy.id").value(reviewer))
             .andExpect(jsonPath("$.version").value(2))
         assertEquals(1, auditEvents(c.tenant, "supplier.validate").size)
         val active = c.active()
@@ -1465,7 +1496,7 @@ class SupplierApiTest : AbstractApiTest() {
             .post("$path/$blocked/reactivate", null, ifMatch(c.version(blocked)))
             .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
             .andExpect(jsonPath("$.round.number").value(2))
-            .andExpect(jsonPath("$.round.submittedBy").value(manager))
+            .andExpect(jsonPath("$.round.submittedBy.id").value(manager))
         val reviewingManager = c.admin
         c.validate(blocked, by = reviewingManager).andExpect(status().isOk)
         assertEquals(
