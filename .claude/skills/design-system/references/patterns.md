@@ -14,7 +14,7 @@ How components combine into screens. Components: `components.md`; values: `token
 
 - The shell's `<main>` carries the content padding (`layout.content-padding`, `space.4` at xs); a page adds no second gutter.
 - One `title` per page (the `h1`), in the white card `bba-page-header` draws (V136's `.cabecera`, ADR-0020; a flat navy band in the navy workspace, ADR-0024); the splash, the landing, has its own ("BBA CORE"), and no page uses the blue hero since ADR-0024. Sections inside the page use `bba-text variant="section"`.
-- Header actions: at most one `filled`, plus `outlined` secondaries; three or more go into a `more_vert` menu. On phones they stack full width.
+- Header actions: at most one `filled`, plus `outlined` secondaries; three or more go into a `more_vert` menu. 8 px (`space-2`) between them, whether they are direct children of `[actions]` or inside one `<div actions>` wrapper (UX-7; `_base.scss` sets the gap on both, so a page adds none). On phones they stack full width. An action the page already knows will be refused is disabled with a `bba-reason` line (`states.md`).
 
 ## Navigation
 
@@ -24,14 +24,17 @@ The side menu (ADR-0028) is the rail's group headers plus one panel beside the r
 
 - **Top-level pages** (a sidenav entry) have no breadcrumbs and no back arrow. **Nested pages** (a record, a sub-page of a record) have both.
 - The trail is the information hierarchy from the sidenav root, not click history; crossing into another section starts a new trail. The root crumb reads exactly like the menu entry; middle crumbs are links; the last crumb is the current page with `aria-current="page"`.
-- The back arrow goes to the parent crumb through the router, never `history.back()`. Entity names fall back to the page's title key while loading. Phones show only the parent crumb.
+- **Back is origin-aware (UX-2).** A link to a nested page carries where the person is: `<a routerLink="…" [state]="originState(router.url, label)">` (`@bba/ui/origin`, `label` already translated: "Libro de ventas · diciembre 2026"). The page asks `backTarget(router, { url: parentList, label: parentName })`, which answers that origin, or the page's parent list on a direct link, a reload or a bookmark, and hands it to `<bba-page-header [back]="…">`, which draws "← label" as a link row above the title (one component for every page; never in the action slot, never `history.back()`; a state that is not an in-app path is ignored). `?volver=` stays the sign-in's own return path. A page opened from a record of another area (a document from its partner, an entry from a book) uses the same state, so the back link names that record's screen.
+- Entity names fall back to the page's title key while loading. Phones show only the parent crumb.
 
 ## Forms and validation
 
-- Fields use `bba-field` with a label, never a placeholder as label. Required is the `required` validator, shown by the field.
+- Fields use `bba-field` with a label, never a placeholder as label. Required is the `required` validator, shown by the field as an asterisk after the label; `bba-field`, `bba-money-input`, `bba-date-input`, `bba-select` and `bba-combobox` all show it, and take `[required]="true"` when the rule is not a validator on the control (a date range, a field required only in one mode). A form marks the required fields, not the optional ones.
+- Help for one field is its `hint` (always visible, one short line) or, for more than a line or a term of art, `[infoTip]` (a `bba-info-tip` after the control, `components.md`, "Help"). Never a placeholder, never a tooltip.
 - Client validation shows a translated message by validator key. A request failure shows the API error `code` (and `fieldErrors[]` per field, each with its own code and `params`), translated from the catalogue. Unknown code: generic message plus the `traceId`, treated as a bug (`web/CLAUDE.md`).
 - Money and quantity fields hold integers (cents, thousandths) in the model; the user sees formatted es-GT text. Dates are ISO in the model, `DD/MM/YYYY` on screen.
-- `.form-stack` for a vertical form (gap `space.3`), `.form-row` for related short fields side by side (collapses at xs: it becomes a column, so a page that sizes its fields with a `flex` basis resets it there, `.form-row > * { @include bp.down(xs) { flex: 0 0 auto; } }`, or the basis becomes a height). Group long forms under `bba-text variant="section"`.
+- `.form-stack` for a vertical form (gap `space.3`), `.form-row` for related short fields side by side (it **wraps**: every field (`bba-field`, the money, date, select, combobox and search controls) has a minimum width of 11 rem, so a row of four fields drops its last ones to a second line instead of overflowing a narrow card or an `md` dialog; at xs it is a column, so a page that sizes its fields with a `flex` basis resets it there, `.form-row > * { @include bp.down(xs) { flex: 0 0 auto; } }`, or the basis becomes a height). Group long forms under `bba-text variant="section"`.
+- **A grid of fields** (the same columns on every row, a table of selects or comboboxes) is `.form-grid`: columns `repeat(var(--form-grid-columns), minmax(0, 1fr))` (`--form-grid-columns` is 2; a page sets another number on the element), one column at xs. The rule behind it: a grid track written `1fr` has a minimum of its content's width (a combobox's, a long option's), so the grid overflows its dialog; **a track that holds a control is always `minmax(0, 1fr)`**, in `.form-grid` and in any grid a page writes.
 - Save buttons show `[loading]` and disable while the request runs; the form is not cleared on error. Every submit handler starts with the in-flight guard (`dialogs.md`).
 - A value the user can never edit in this context is shown as text in a `bba-key-value`, not as a disabled input.
 
@@ -43,6 +46,18 @@ V136's capture screens (ADR-0020): on a routed page (`<main>`), every `.form-row
 
 A header band and a footer band on `bg-page`, hairlines between the parts, radius `dialog`, `shadow.dialog`; the confirm button is last (`_base.scss`, `.mat-mdc-dialog-container`).
 
+## Links
+
+One global style, `a.link` (`_base.scss`): `accent-text`, underlined (the underline is the cue that is not colour, WCAG 1.4.1), the same colour visited, the focus ring of every element, and a heavier underline on hover. Internal and external links use the same class; an external one (`target="_blank"`, always with `rel="noopener"`) shows the open-in-new mark after its text by itself. A page never defines its own link colour, underline or visited state; the ~98 page-local copies that exist are replaced by `.link` as their areas are touched (UX audit, theme 12). A link inside a navy header or a coloured card keeps `.link` and inherits that surface's `accent-text`. A link that looks like a button is a `bba-button` with a `routerLink`, not a link.
+
+## One look per module (UX-5)
+
+ADR-0024's navy workspace is a look of a **module**, not of a screen: every page and every dialog of a module (the module's menu group and the screens it opens) is navy or light, so the person never changes look or primary colour while moving inside it. The page's root takes `.navy-workspace`, its dialogs `dialogSize(size, { look: 'navy' })`, its confirmations take the look by themselves. The unit is the rail group. **Provisional list (to be confirmed by the user, register UX-5; ADR-0024 amendment 2026-12-21):** navy for the boards and Cuentas por cobrar, light for every other group (suppliers, stock adjustments, Cajas and the other V231-restyled screens go light); the orange main action follows the look. A new screen takes its module's look, never a third.
+
+## Landing (UX-4)
+
+After sign-in the person lands on "Por atender" when something waits for them, on the splash otherwise; the rail's "Por atender" entry carries a count badge with the total (ADR-0024 amendment 2026-12-21). The shell builds it (`web/projects/web/`); the design rule is that a count shown in a badge is a number in a `bba-status-tag`-sized pill with an accessible name ("12 pendientes"), never colour alone.
+
 ## List screens
 
 - Layout: `bba-page-header`, then `bba-filters-bar` (`bba-search` first, then `bba-select` filters, then Clear filters when any is active, then Export/Refresh on the right), then `bba-table` with its paginator inside the surface.
@@ -50,6 +65,7 @@ A header band and a footer band on `bg-page`, hairlines between the parts, radiu
 - Counts come from the stored counter or `hasNext` per the use case's `**Counts:**` line (`backend/CLAUDE.md`, "Counts"); never show a total the API does not return.
 - Any filter change resets the page; after a reload that lands past the end, step back to the last real page.
 - Row actions in a `bba-menu` (destructive last, after a divider); bulk actions appear when rows are selected and state the count.
+- A table wider than its card scrolls inside its wrapper and says so: `bba-table` draws a soft edge on the side that has more (UX audit, theme 8), and a table whose first column identifies the row (a document number, a name) sets `[stickyFirstColumn]` so the identity stays in view while the figures scroll. Columns that carry the row's actions or key money stay in the first screen of width: put them before the optional columns, or hide the optional ones with `.hide-xs`.
 - Amount columns right-aligned and tabular with `bba-amount`; totals in the `tfoot`; identifiers (account code, NIT, document number) in mono and `.cell-nowrap`; the first column is the primary cell that becomes the card title on phones.
 - Tabs (`bba-tabs`) instead of a select for two to four segments users switch between constantly (Pendientes / Mías / Todas).
 

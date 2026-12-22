@@ -1,6 +1,6 @@
 # SelectionControls
 
-Checkbox = pick several; switch = a yes/no setting with its state word beside it; radio = 2–5 visible exclusive options.
+Checkbox = pick several; switch = a yes/no setting with its state word (Sí / No) right after its label, the switch at the row's end; radio = 2–5 visible exclusive options.
 
 **Wraps:** `MatCheckbox`, `MatRadio`, `MatSlideToggle`
 

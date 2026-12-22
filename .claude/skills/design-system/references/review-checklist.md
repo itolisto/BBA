@@ -15,14 +15,15 @@ Run `bash .claude/skills/design-system/scripts/design-audit.sh -v <changed paths
 - [ ] Destructive: `ConfirmDialogService` `tone: warn`, question title with the object, same verb on the button, count for bulk, "Anular" never "Eliminar" for posted records (`destructive-actions.md`).
 - [ ] Forms: `bba-field` with a label, `required` validator, translated validation and API `fieldErrors[]` codes, in-flight guard on submit (`patterns.md`, `dialogs.md`).
 - [ ] Money and quantities through `bba-money-input`/`bba-quantity-input` and `bba-amount`/`formatMoney`; dates through `bba-date-input` (`components.md`).
-- [ ] Tooltips through `bba-tooltip`; toasts through `ToastService`; no `alert()`/`confirm()`/`prompt()`, no `title=`.
+- [ ] A disabled or blocked action has its `bba-reason` line; a field, figure or term that needs explaining has a `bba-info-tip`; toasts through `ToastService`; no `bba-tooltip`, `title=` or `matTooltip`, no `alert()`/`confirm()`/`prompt()` (`states.md`, `components.md`).
+- [ ] Required fields carry the asterisk; links are `.link`; histories go through the event formatter (`patterns.md`, `components.md`).
 - [ ] New icon names added to the subset in `web/projects/web/src/index.html` (then `npm run icons:fetch` in `web/`) (`foundations.md`).
 
 ## States
 - [ ] Loading (skeleton), reloading (progress bar), error (code + `traceId` + retry), empty (with the next action), filtered-empty and success are all present (`states.md`).
 - [ ] Header and filters stay visible during loading, error and empty.
 - [ ] Buttons show `[loading]`; conflicting actions are disabled; posting/approving/voiding is never optimistic (`states.md`).
-- [ ] Selected = `bg-selected` plus a non-colour cue; disabled = `text-muted` on `bg-sunken`, never opacity; the reason for a disabled action is explained (`states.md`).
+- [ ] Selected = `bg-selected` plus a non-colour cue; disabled = `text-muted` on `bg-sunken`, never opacity; the reason for a disabled action is a visible `bba-reason` line (`states.md`).
 
 ## Visual
 - [ ] Only tokens from the inventory in `foundations.md`; no hex, `rgb()`, named colours, `var(--x, fallback)`, `--mat-sys-*`, `!important` (`foundations.md`).
