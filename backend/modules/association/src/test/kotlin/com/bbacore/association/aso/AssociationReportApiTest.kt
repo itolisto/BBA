@@ -145,6 +145,7 @@ internal class AssociationReportApiTest : AssociationCollectionsApiBase() {
         assertEquals(listOf(org.s1.id, org.s2.id), signatures.map { it["signerId"] })
         assertNotNull(signatures[0]["signedAt"])
         assertEquals(live.member.name, byId.getValue(live.id)["memberName"])
+        assertEquals(live.member.id, byId.getValue(live.id)["memberId"], "the member's id, to open their file")
         assertEquals(emptyList<Any>(), byId.getValue(gerencia.id)["signatures"])
     }
 

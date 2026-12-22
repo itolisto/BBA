@@ -5755,7 +5755,7 @@
         "type" : "object"
       },
       "BlockingMonth" : {
-        "description" : "The latest month in which an asset of a run has a live depreciation after the run's own (UC-AST-009 E5)",
+        "description" : "The earliest month in which an asset of a run has a live depreciation after the run's own (UC-AST-009 E5)",
         "properties" : {
           "month" : {
             "format" : "int32",
@@ -5833,6 +5833,11 @@
             "description" : "`PR-YYYY-NNNNNN`, once the release is authorised",
             "type" : [ "string", "null" ]
           },
+          "memberId" : {
+            "description" : "The member the credit is for, to open their file",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "memberName" : {
             "type" : "string"
           },
@@ -5858,7 +5863,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "amount", "folio", "id", "memberName", "memberNumber", "product", "signatures", "status" ],
+        "required" : [ "amount", "folio", "id", "memberId", "memberName", "memberNumber", "product", "signatures", "status" ],
         "type" : "object"
       },
       "BoardPendingApprovals" : {
@@ -14555,6 +14560,10 @@
           "createdByName" : {
             "type" : [ "string", "null" ]
           },
+          "disposedAsset" : {
+            "description" : "Why `voidable` is false when an asset of the run is written off or sold (E8): the first such asset's code; else null",
+            "type" : [ "string", "null" ]
+          },
           "entry" : {
             "$ref" : "#/components/schemas/DepreciationEntryRef"
           },
@@ -14583,7 +14592,7 @@
             "type" : [ "string", "null" ]
           },
           "voidable" : {
-            "description" : "Whether a void would not be refused for a later month (UC-AST-009 E5): false for a voided run and while a later month blocks it; the author's bar (BR-APR-007) is the session's and is not folded in",
+            "description" : "Whether the session's void would not be refused (UC-AST-009): false for a voided run, for the session's own run (E4, BR-APR-007), while an asset of the run is written off or sold (E8) and while a later month blocks it (E5)",
             "type" : "boolean"
           },
           "voidedAt" : {
@@ -25438,6 +25447,11 @@
       },
       "LotPaymentResponse" : {
         "properties" : {
+          "entryId" : {
+            "description" : "The payment's entry, to open it (PAY-05)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "entryNumber" : {
             "type" : [ "string", "null" ]
           },
@@ -25448,6 +25462,11 @@
           "paymentDate" : {
             "format" : "date",
             "type" : "string"
+          },
+          "provisionEntryId" : {
+            "description" : "The lot's PROV entry, to open it; null when the lot has none (PAY-05)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "provisionEntryNumber" : {
             "description" : "The lot's PROV entry (the four provisions); null when the lot has none",
@@ -39418,6 +39437,11 @@
           },
           "invoice" : {
             "$ref" : "#/components/schemas/WithholdingInvoiceRef"
+          },
+          "paymentId" : {
+            "description" : "The supplier payment that withheld it, to open it; null for an invoice's (TREASURY-12, PAG link)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "paymentNumber" : {
             "description" : "The supplier payment that withheld it, `PAG-YYYY-NNNNNN`; null for an invoice's (BR-PAY-046, slice 14c-1)",
@@ -74124,6 +74148,13 @@
           "description" : "Only `true`: low at a branch",
           "in" : "query",
           "name" : "low",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Only `true`: the products holding stock, at the branch asked for or at any",
+          "in" : "query",
+          "name" : "withStock",
           "schema" : {
             "type" : "boolean"
           }

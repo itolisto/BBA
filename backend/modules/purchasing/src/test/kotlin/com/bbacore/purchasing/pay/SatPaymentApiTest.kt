@@ -280,6 +280,8 @@ class SatPaymentApiTest : AbstractApiTest() {
         assertEquals(1_000_000L, one.read<Any>("$.lines[0].withholding.base").long())
         assertEquals(supplier.toString(), one.read<String>("$.lines[0].withholding.supplier.id"))
         assertEquals(d.paymentRow(supplierPayment)["number"], one.read<String>("$.lines[0].withholding.paymentNumber"))
+        // The id of that payment, so the page links it (final pass, the PAG link).
+        assertEquals(supplierPayment.toString(), one.read<String>("$.lines[0].withholding.paymentId"))
         assertEquals("OPEN", one.read<String>("$.round.status"))
         assertEquals(1, one.read<Int>("$.round.stepCount"))
         assertNull(one.read<Any?>("$.entry"))

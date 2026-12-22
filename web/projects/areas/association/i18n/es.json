@@ -833,6 +833,7 @@
       "history": {
         "at": "Fecha",
         "event": "Evento",
+        "actor": "Persona",
         "detail": "Detalle",
         "flagged": "Con alerta"
       }
@@ -1177,6 +1178,7 @@
         "difference": "Diferencia con lo solicitado"
       },
       "detail": {
+        "unknownPerson": "Persona que ya no está en la empresa",
         "loading": "Cargando el lote",
         "subtitle": "Lote de descuentos de {{month}}",
         "download": "Descargar XLSX",

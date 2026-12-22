@@ -4,7 +4,7 @@ import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { BoardReportResponse, LogRowResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, OriginNav, toApiError } from '@bba/core';
+import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   EmptyStateComponent,
@@ -159,7 +159,18 @@ const SIZE = 50;
                             }
                           </th>
                           <td>
-                            {{ loan.memberName }} <span class="text-secondary mono">{{ loan.memberNumber }}</span>
+                            @if (canMembers) {
+                              <a
+                                class="link"
+                                data-testid="board-member-link"
+                                [routerLink]="['/asociacion/socios', loan.memberId]"
+                                [state]="origin.from()"
+                                >{{ loan.memberName }}</a
+                              >
+                            } @else {
+                              {{ loan.memberName }}
+                            }
+                            <span class="text-secondary mono">{{ loan.memberNumber }}</span>
                           </td>
                           <td class="hide-sm">{{ 'association.simulator.product.' + loan.product | translate }}</td>
                           <td class="num cell-nowrap">{{ money(loan.amount) }}</td>
@@ -331,6 +342,7 @@ export class BoardPage {
   private readonly api = inject(AsoApi);
   private readonly router = inject(Router);
   protected readonly origin = inject(OriginNav);
+  protected readonly canMembers = inject(SessionStore).can('association_member.read');
   /** How many of the log's latest rows the report shows; the rest is the Bitácora tab. */
   protected readonly LATEST = 20;
   private readonly translate = inject(TranslateService);

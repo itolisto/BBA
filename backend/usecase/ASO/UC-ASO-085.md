@@ -5,7 +5,7 @@
 **Description:** `GET /api/v1/association/board-report`. The permission is `association_report.read` (new: BR-ASO-031; held by `ASO_JUNTA`, `ASO_GERENCIA`, the three seat profiles, `CONTADOR`, `AUDITOR` and `ADMIN`, provisionally). **The server renders no PDF** (ADR-0024; the list's `format=pdf` is the browser's print): no parameter is accepted and any, `format` included, is refused. The report is the **association's own, for the whole company**, not `reporting`'s Board dashboard and not a per-user count. The answer is `{association, generatedOn, tiles, alerts, alertsTruncated, loans, log, logTruncated}`, **alerts before loans before the log**:
 - `tiles`: `requests` (loans `EN_APROBACION`, `APROBADO`, `EN_LIBERACION` and `AUTORIZADO`), `pendingApprovals` (`credits`: loans `EN_APROBACION`; `releases`: loans `EN_LIBERACION`; `exceptions`: `PENDIENTE`; `lotCancellations`: open lots with a cancellation waiting; `total` their sum), `outstandingCapital` (the sum of the balances of the `VIGENTE` loans, cents) and `alerts` (the count).
 - `alerts`: the log's **flagged rows of the last 30 days** (BR-ASO-032), newest first, at most 200 (`alertsTruncated`); each is a log row as UC-ASO-087 shows it. **An "alert" is the builder's reading** (the list defines none: reported); the tile counts them all.
-- `loans`: every requested loan (any status but `COTIZACION` and `DESCARTADO`), newest folio first then id: `id`, `folio`, `loanNumber`, `memberNumber`, `memberName`, `product`, `amount`, `status`, `route` (the stored `approval_route`, else the Gerencia's limit in force while the credit is `EN_APROBACION`, else null), `approvedAt` and `signatures` (`seat`, `signerId`, `signedAt`, in the order given).
+- `loans`: every requested loan (any status but `COTIZACION` and `DESCARTADO`), newest folio first then id: `id`, `folio`, `loanNumber`, `memberId` (the member's id, to open their file; final pass 2026-12-22), `memberNumber`, `memberName`, `product`, `amount`, `status`, `route` (the stored `approval_route`, else the Gerencia's limit in force while the credit is `EN_APROBACION`, else null), `approvedAt` and `signatures` (`seat`, `signerId`, `signedAt`, in the order given).
 - `log`: the newest 2 000 rows (`logTruncated`; UC-ASO-087 pages the whole).
 
 Nothing is written. Text is in codes; the web translates.
@@ -84,7 +84,7 @@ Nothing is written. Text is in codes; the web translates.
   "alerts": [ { "id": "0193d0a0-6d00-7a10-8c01-000000000901", "at": "2026-12-19T15:00:00Z", "actorId": "0193d0a0-6d00-7a10-8c01-000000000011", "seat": null,
                 "event": "association_loan.reject", "subjectType": "ASSOCIATION_LOAN", "subjectId": "0193d0a0-5a00-7a10-8c01-000000000502", "flagged": true, "detail": { "folio": "SC-2026-000002" } } ],
   "alertsTruncated": false,
-  "loans": [ { "id": "0193d0a0-5a00-7a10-8c01-000000000501", "folio": "SC-2026-000001", "loanNumber": "PR-2026-000001", "memberNumber": "ASO-2026-000001", "memberName": "Asociado demo 1",
+  "loans": [ { "id": "0193d0a0-5a00-7a10-8c01-000000000501", "folio": "SC-2026-000001", "loanNumber": "PR-2026-000001", "memberId": "0193d0a0-5a00-7a10-8c01-000000000301", "memberNumber": "ASO-2026-000001", "memberName": "Asociado demo 1",
                "product": "EXTRAFINANCIAMIENTO", "amount": 1200000, "status": "VIGENTE", "route": "GERENCIA", "approvedAt": "2026-11-01T15:00:00Z",
                "signatures": [ { "seat": "PRESIDENCIA", "signerId": "0193d0a0-5a00-7a10-8c01-000000000021", "signedAt": "2026-11-05T15:00:00Z" } ] } ],
   "log": [], "logTruncated": false }

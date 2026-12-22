@@ -123,7 +123,8 @@ export function movementFailure(code: string, params: Record<string, unknown> = 
           }
         : { key: errorKey(code), params };
     case 'PRL_MOVEMENT_PERIOD_CLOSED':
-      return { key: periodClosedKey(text(params['reason']) || 'NO_PERIOD', frequency), params };
+      // The server names the pay frequency whose periods it looked at (GAP-PAY-02); the form's own is the fallback.
+      return { key: periodClosedKey(text(params['reason']) || 'NO_PERIOD', text(params['frequency']) || frequency), params };
     case 'PRL_HIRE_IDENTITY_TAKEN': {
       const field = text(params['field']) === 'igssNumber' ? 'igssNumber' : 'cui';
       return { key: `payroll.movements.errors.identityTaken.${field}`, params, field };

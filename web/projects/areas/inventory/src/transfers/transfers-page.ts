@@ -16,6 +16,7 @@ import {
   SelectComponent,
   SortHeaderComponent,
   SpinnerComponent,
+  ReasonComponent,
   StatusTagComponent,
   TableComponent,
   formatCount,
@@ -26,7 +27,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { TRANSFER_STATUSES, TRANSFER_TONE, type TransferStatus, transferBarred } from '../inventory-rules';
+import { TRANSFER_STATUSES, TRANSFER_TONE, type TransferStatus } from '../inventory-rules';
 import { TransferDecisions } from './transfer-decisions';
 
 type Load =
@@ -57,6 +58,7 @@ const DEFAULT_SORT = '-number';
     TableComponent,
     SortHeaderComponent,
     StatusTagComponent,
+    ReasonComponent,
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
@@ -209,30 +211,31 @@ const DEFAULT_SORT = '-number';
                   @if (canDecide) {
                     <td class="actions">
                       @if (transfer.status === 'PENDIENTE') {
-                        <span class="row-actions">
-                          <bba-button
-                            variant="outlined"
-                            size="sm"
-                            icon="check"
-                            data-testid="approve"
-                            [label]="'inventory.transfers.approve' | translate"
-                            [disabled]="!!barred(transfer) || (decisions.acting() !== null && decisions.acting() !== transfer.id)"
-                            [loading]="decisions.acting() === transfer.id"
-                            (clicked)="approve(transfer)"
-                          />
-                          <bba-button
-                            variant="outlined"
-                            tone="warn"
-                            size="sm"
-                            icon="close"
-                            data-testid="reject"
-                            [label]="'inventory.transfers.reject' | translate"
-                            [disabled]="!!barred(transfer) || decisions.acting() !== null"
-                            (clicked)="reject(transfer)"
-                          />
-                        </span>
-                        @if (barred(transfer)) {
-                          <span class="barred text-secondary" data-testid="barred">{{ 'inventory.transfers.barred' | translate }}</span>
+                        @if (transfer.barred; as bar) {
+                          <bba-reason class="barred" data-testid="barred" [text]="'inventory.barred.' + bar.role" />
+                        } @else {
+                          <span class="row-actions">
+                            <bba-button
+                              variant="outlined"
+                              size="sm"
+                              icon="check"
+                              data-testid="approve"
+                              [label]="'inventory.transfers.approve' | translate"
+                              [disabled]="decisions.acting() !== null && decisions.acting() !== transfer.id"
+                              [loading]="decisions.acting() === transfer.id"
+                              (clicked)="approve(transfer)"
+                            />
+                            <bba-button
+                              variant="outlined"
+                              tone="warn"
+                              size="sm"
+                              icon="close"
+                              data-testid="reject"
+                              [label]="'inventory.transfers.reject' | translate"
+                              [disabled]="decisions.acting() !== null"
+                              (clicked)="reject(transfer)"
+                            />
+                          </span>
                         }
                       }
                     </td>
@@ -313,9 +316,6 @@ const DEFAULT_SORT = '-number';
       align-items: stretch;
       gap: var(--space-1);
     }
-    .barred {
-      margin-top: var(--space-1);
-    }
   `
 })
 export class TransfersPage implements OnInit {
@@ -340,7 +340,6 @@ export class TransfersPage implements OnInit {
     label: this.translate.instant(`inventory.transfers.statusFilter.${value}`) as string
   }));
   protected readonly formatCount = formatCount;
-  private readonly me = computed(() => this.session.me()?.user.id ?? null);
   private generation = 0;
 
   protected readonly sort = computed(() => ((SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : DEFAULT_SORT));
@@ -367,10 +366,6 @@ export class TransfersPage implements OnInit {
 
   protected tone(status: TransferStatus) {
     return TRANSFER_TONE[status] ?? 'neutral';
-  }
-
-  protected barred(transfer: TransferResponse): string | null {
-    return transferBarred(transfer, this.me());
   }
 
   protected quantity(thousandths: number): string {

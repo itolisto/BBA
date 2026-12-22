@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { ApprovalPlan } from '@bba/api';
@@ -13,6 +13,8 @@ import {
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
+  StatusTagComponent,
+  SwitchComponent,
   formatCount
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -36,7 +38,17 @@ interface ModuleGroup {
  */
 @Component({
   selector: 'bba-approval-plans-page',
-  imports: [BannerComponent, CardComponent, SpinnerComponent, ErrorStateComponent, InfoTipComponent, SelectComponent, TranslatePipe],
+  imports: [
+    BannerComponent,
+    CardComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    InfoTipComponent,
+    SelectComponent,
+    StatusTagComponent,
+    SwitchComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @switch (load().state) {
@@ -70,9 +82,17 @@ interface ModuleGroup {
             [emptyLabel]="'auth.plans.allModules' | translate"
           />
         </div>
-        <p class="text-secondary count" data-testid="plan-count">
-          {{ (moduleFilter() ? 'auth.plans.countFiltered' : 'auth.plans.count') | translate: { count: formatCount(shown()) } }}
-        </p>
+        <div class="counts">
+          <p class="text-secondary count" data-testid="plan-count">
+            {{ (moduleFilter() ? 'auth.plans.countFiltered' : 'auth.plans.count') | translate: { count: formatCount(shown()) } }}
+          </p>
+          @if (unused() > 0) {
+            <p class="text-secondary count" data-testid="hidden-plans">
+              {{ (showAll.value ? 'auth.plans.unusedShown' : 'auth.plans.unusedHidden') | translate: { count: formatCount(unused()) } }}
+            </p>
+            <bba-switch class="show-all" data-testid="show-all-plans" [label]="'auth.plans.showAll' | translate" [control]="showAll" />
+          }
+        </div>
         <div class="groups" [attr.data-testid]="view() === 'plans' ? 'approval-plans' : 'segregation'">
           @for (group of groups(); track group.module) {
             <section class="module-group" [attr.data-module]="group.module">
@@ -80,6 +100,9 @@ interface ModuleGroup {
               <div class="cards">
                 @for (plan of group.plans; track plan.subjectType) {
                   <bba-card [heading]="subject(plan.subjectType)" [attr.data-subject]="plan.subjectType">
+                    @if (!plan.inUse) {
+                      <bba-status-tag class="unused" data-testid="plan-unused" tone="neutral" [label]="'auth.plans.unused' | translate" />
+                    }
                     @if (note(plan.subjectType); as sentence) {
                       <p class="text-secondary note">{{ sentence }}</p>
                     }
@@ -145,6 +168,15 @@ interface ModuleGroup {
         flex: 1 1 100%;
       }
     }
+    .counts {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-4);
+    }
+    .unused {
+      margin-block-end: var(--space-2);
+    }
     .count,
     .note,
     .submit {
@@ -208,16 +240,27 @@ export class ApprovalPlansPage implements OnInit {
   private readonly destroy = inject(DestroyRef);
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly module = new FormControl<string | null>(null);
+  /** UX-29: the plans of modules the company does not use stay hidden until this is on. */
+  protected readonly showAll = new FormControl(false, { nonNullable: true });
+  private readonly showAllValue = toSignal(this.showAll.valueChanges, { initialValue: false });
   protected readonly barText = barText;
   protected readonly unnamed = unnamedStepText;
   protected readonly formatCount = formatCount;
   protected readonly moduleKey = moduleText;
 
-  /** Every module of the answer, in the answer's order (module, then subject type). */
-  private readonly modules = computed(() => {
+  /** The plans on screen: the ones the company uses, or every one while "Ver todos" is on (UC-APR-001, revision UX-29). */
+  private readonly visible = computed(() => {
     const load = this.load();
-    return load.state === 'ready' ? [...new Set(load.items.map((plan) => plan.module))] : [];
+    if (load.state !== 'ready') return [];
+    return this.showAllValue() ? load.items : load.items.filter((plan) => plan.inUse);
   });
+  /** How many plans of modules the company does not use the answer holds. */
+  protected readonly unused = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.items.filter((plan) => !plan.inUse).length : 0;
+  });
+  /** Every module of the answer, in the answer's order (module, then subject type). */
+  private readonly modules = computed(() => [...new Set(this.visible().map((plan) => plan.module))]);
   protected readonly moduleOptions = computed<SelectOption[]>(() =>
     this.modules().map((module) => ({ value: module, label: this.text(moduleText(module)) }))
   );
@@ -226,12 +269,10 @@ export class ApprovalPlansPage implements OnInit {
     return wanted && this.modules().includes(wanted) ? wanted : null;
   });
   protected readonly groups = computed<ModuleGroup[]>(() => {
-    const load = this.load();
-    if (load.state !== 'ready') return [];
     const only = this.moduleFilter();
     return this.modules()
       .filter((module) => !only || module === only)
-      .map((module) => ({ module, plans: load.items.filter((plan) => plan.module === module) }));
+      .map((module) => ({ module, plans: this.visible().filter((plan) => plan.module === module) }));
   });
   protected readonly shown = computed(() => this.groups().reduce((sum, group) => sum + group.plans.length, 0));
 

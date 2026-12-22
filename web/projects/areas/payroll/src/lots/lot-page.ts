@@ -70,6 +70,37 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-card [heading]="'payroll.lots.payment' | translate">
               @if (l.payment) {
                 <bba-key-value data-testid="lot-payment" [items]="payment()" />
+                <!-- PAY-05: each entry's number opens the entry (KeyValueItem has no link yet). -->
+                <dl class="entries">
+                  @if (l.payment.entryNumber && l.payment.entryId) {
+                    <div class="entry">
+                      <dt class="text-secondary">{{ 'payroll.lots.entryNom' | translate }}</dt>
+                      <dd>
+                        <a
+                          class="link mono"
+                          data-testid="lot-entry-link"
+                          [routerLink]="['/contabilidad/partidas', l.payment.entryId]"
+                          [state]="origin.from()"
+                          >{{ l.payment.entryNumber }}</a
+                        >
+                      </dd>
+                    </div>
+                  }
+                  @if (l.payment.provisionEntryNumber && l.payment.provisionEntryId) {
+                    <div class="entry">
+                      <dt class="text-secondary">{{ 'payroll.lots.entryProvision' | translate }}</dt>
+                      <dd>
+                        <a
+                          class="link mono"
+                          data-testid="lot-provision-link"
+                          [routerLink]="['/contabilidad/partidas', l.payment.provisionEntryId]"
+                          [state]="origin.from()"
+                          >{{ l.payment.provisionEntryNumber }}</a
+                        >
+                      </dd>
+                    </div>
+                  }
+                </dl>
               } @else {
                 <p class="text-secondary" data-testid="lot-unpaid">{{ 'payroll.lots.unpaid' | translate }}</p>
               }
@@ -124,6 +155,21 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
+    }
+    .entries {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      margin: var(--space-3) 0 0;
+    }
+    .entry {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-3);
+    }
+    .entry dt,
+    .entry dd {
+      margin: 0;
     }
     .sections {
       display: grid;
@@ -190,8 +236,11 @@ export class PayrollLotPage {
     return [
       { label: this.t('paymentDate'), value: formatDate(payment.paymentDate) },
       { label: this.t('reference'), value: payment.transferReference ?? '—', mono: true },
-      { label: this.t('entryNom'), value: payment.entryNumber ?? '—', mono: true },
-      { label: this.t('entryProvision'), value: payment.provisionEntryNumber ?? '—', mono: true }
+      // The entries' numbers are links, below (PAY-05); without an id (or a number) they read "—" here.
+      ...(payment.entryId && payment.entryNumber ? [] : [{ label: this.t('entryNom'), value: payment.entryNumber ?? '—', mono: true }]),
+      ...(payment.provisionEntryId && payment.provisionEntryNumber
+        ? []
+        : [{ label: this.t('entryProvision'), value: payment.provisionEntryNumber ?? '—', mono: true }])
     ];
   });
 

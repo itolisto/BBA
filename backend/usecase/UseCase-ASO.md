@@ -346,7 +346,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-040 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-041 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-042 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-043 | Backend implemented (S4 stages 1 and 2, the release's fields included); the disbursement joined the answer in S4 stage 3 (TC-ASO-043-08); web pending (stage 4) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-043 | Backend implemented (S4 stages 1 and 2, the release's fields included); the disbursement joined the answer in S4 stage 3 (TC-ASO-043-08); web pending (stage 4) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. Final pass 2026-12-22 (track `ux-final-adopt`): web: the history's person and the credit round's steps named. |
 | UC-ASO-044 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-045 | Backend implemented (S4 stage 1); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
 | UC-ASO-046 | Backend implemented (S4 stage 1); web pending (stage 4: built 2026-12-20, e2e specs written and not yet run) |
@@ -387,7 +387,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-082 | Backend built (S6 stage 1, 2026-12-20); web pending |
 | UC-ASO-083 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-33 (the term "asociado" in the association's texts, "Maestro de asociados"): designed 2026-12-21, not built. |
 | UC-ASO-084 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-33 (the term "asociado" in the association's texts, "Maestro de asociados"): designed 2026-12-21, not built. |
-| UC-ASO-085 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
+| UC-ASO-085 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. Final pass 2026-12-22 (track `ux-final-adopt`): `loans[].memberId` (backend and web: the member links to their file). |
 | UC-ASO-086 | Backend built (S6 stage 2, 2026-12-20); web pending |
 | UC-ASO-087 | Backend built (S6 stage 2, 2026-12-20); web pending Revision UX-6 (people named `{ id, name }`, BR-AUD-005): the UX-6 fields built 2026-12-21; web adoption pending. |
 

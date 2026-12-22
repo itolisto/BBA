@@ -1,5 +1,10 @@
 {
   "reporting": {
+    "barred": {
+      "SUBMITTER": "Usted lo registró: debe decidirlo otra persona",
+      "EDITOR": "Usted lo modificó: debe decidirlo otra persona",
+      "VALIDATOR": "Usted lo revisó: debe decidirlo otra persona"
+    },
     "accountInactive": "Inactiva",
     "menu": {
       "trialBalance": "Balanza de comprobación",
@@ -402,6 +407,11 @@
       "subtitle": "Lo que espera a que usted actúe, con el enlace a la lista donde se atiende.",
       "loading": "Cargando lo pendiente…",
       "nothing": "Nada por atender.",
+      "total": {
+        "one": "1 asunto por atender en total",
+        "other": "{{count}} asuntos por atender en total"
+      },
+      "oldest": "Más antiguo: {{date}}",
       "othersWaiting": {
         "one": "1 espera a otra persona",
         "other": "{{count}} esperan a otra persona"

@@ -79,6 +79,8 @@ internal data class BoardLoan(
     val folio: String,
     @field:Schema(description = "`PR-YYYY-NNNNNN`, once the release is authorised")
     val loanNumber: String?,
+    @field:Schema(description = "The member the credit is for, to open their file")
+    val memberId: UUID,
     val memberNumber: String,
     val memberName: String,
     val product: String,

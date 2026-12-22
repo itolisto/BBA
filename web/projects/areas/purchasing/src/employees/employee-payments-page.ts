@@ -6,6 +6,7 @@ import type { EmployeePaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
 import {
+  ReasonComponent,
   ButtonComponent,
   ButtonToggleGroupComponent,
   DateInputComponent,
@@ -49,6 +50,7 @@ const SIZE = 50;
 @Component({
   selector: 'bba-employee-payments-page',
   imports: [
+    ReasonComponent,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -170,6 +172,9 @@ const SIZE = 50;
                       [tone]="tone(payment.status)"
                       [label]="statusLabel(payment.status)"
                     />
+                    @if (payment.barred; as bar) {
+                      <bba-reason class="barred" data-testid="barred" [text]="'purchasing.barred.' + bar.role" />
+                    }
                   </td>
                 </tr>
               }

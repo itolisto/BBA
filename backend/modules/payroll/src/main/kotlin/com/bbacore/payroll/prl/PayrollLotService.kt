@@ -704,9 +704,11 @@ internal class PayrollLotService(
         val payment =
             jdbc
                 .sql(
-                    "SELECT y.id, y.payment_date, y.transfer_reference, e.number AS entry_number, " +
+                    "SELECT y.id, y.payment_date, y.transfer_reference, e.id AS entry_id, e.number AS entry_number, " +
                         "(SELECT pe.number FROM journal_entry pe WHERE pe.tenant_id = y.tenant_id AND pe.document_type = 'PAYROLL_LOT' " +
-                        "AND pe.document_id = y.lot_id AND pe.status = 'POSTED' ORDER BY pe.id LIMIT 1) AS provision_number " +
+                        "AND pe.document_id = y.lot_id AND pe.status = 'POSTED' ORDER BY pe.id LIMIT 1) AS provision_number, " +
+                        "(SELECT pe.id FROM journal_entry pe WHERE pe.tenant_id = y.tenant_id AND pe.document_type = 'PAYROLL_LOT' " +
+                        "AND pe.document_id = y.lot_id AND pe.status = 'POSTED' ORDER BY pe.id LIMIT 1) AS provision_id " +
                         "FROM payroll_payment y JOIN journal_entry e ON e.tenant_id = y.tenant_id AND e.id = y.entry_id " +
                         "WHERE y.tenant_id = :tenant AND y.lot_id = :lot AND y.status = 'PAGADO'",
                 ).param("tenant", TenantContext.require())
@@ -717,7 +719,9 @@ internal class PayrollLotService(
                         paymentDate = rs.getObject("payment_date", java.time.LocalDate::class.java),
                         transferReference = rs.getString("transfer_reference"),
                         entryNumber = rs.getString("entry_number"),
+                        entryId = rs.getObject("entry_id", UUID::class.java),
                         provisionEntryNumber = rs.getString("provision_number"),
+                        provisionEntryId = rs.getObject("provision_id", UUID::class.java),
                     )
                 }.optional()
                 .orElse(null)

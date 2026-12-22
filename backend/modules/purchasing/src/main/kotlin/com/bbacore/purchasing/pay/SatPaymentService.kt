@@ -1030,7 +1030,8 @@ internal class SatPaymentService(
                     "SELECT l.line_no, l.line_kind, l.amount, l.account_id AS line_account_id, l.duca_id, d.duca_number, d.duca_date, " +
                         "f.id AS duca_file_id, f.number AS duca_file_number, " +
                         "w.id, w.supplier_id, w.invoice_id, w.base, " +
-                        "w.withholding_date, w.certificate_number, p.number AS payment_number, i.number AS invoice_number, i.dte_series, " +
+                        "w.withholding_date, w.certificate_number, p.id AS payment_id, p.number AS payment_number, " +
+                        "i.number AS invoice_number, i.dte_series, " +
                         "i.dte_number FROM sat_payment_line l " +
                         "LEFT JOIN isr_withholding w ON w.tenant_id = l.tenant_id AND w.id = l.withholding_id " +
                         "LEFT JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.payment_id " +
@@ -1061,6 +1062,7 @@ internal class SatPaymentService(
                                     base = w.base,
                                     withholdingDate = w.withholdingDate,
                                     paymentNumber = w.paymentNumber,
+                                    paymentId = w.paymentId,
                                     certificateNumber = w.certificateNumber,
                                 )
                             },
@@ -1100,6 +1102,7 @@ internal class SatPaymentService(
         val base: Long = rs.getLong("base")
         val withholdingDate: LocalDate = rs.getObject("withholding_date", LocalDate::class.java)
         val certificateNumber: String? = rs.getString("certificate_number")
+        val paymentId: UUID? = rs.getObject("payment_id", UUID::class.java)
         val paymentNumber: String? = rs.getString("payment_number")
         val invoiceNumber: String = rs.getString("invoice_number")
         val dteSeries: String = rs.getString("dte_series")

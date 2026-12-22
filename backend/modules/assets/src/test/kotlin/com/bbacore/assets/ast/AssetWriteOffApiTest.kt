@@ -303,6 +303,12 @@ class AssetWriteOffApiTest : AbstractApiTest() {
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.code").value("AST_ASSET_DISPOSED"))
             .andExpect(jsonPath("$.params.code").value("AF-2026-000001"))
+        // The list says so before the click (UC-AST-008, final pass): not voidable, and the asset that blocks it.
+        signer
+            .get(runs)
+            .andExpect(jsonPath("$.items[0].voidable").value(false))
+            .andExpect(jsonPath("$.items[0].disposedAsset").value("AF-2026-000001"))
+            .andExpect(jsonPath("$.items[0].blockingMonth").doesNotExist())
         val voider = signedIn(w.tenant, ASSET_READ, ASSET_MOVE)
         w
             .void(movement, by = voider)

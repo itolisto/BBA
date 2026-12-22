@@ -285,7 +285,11 @@
       "createdBy": "Generada por",
       "reversal": "Revertida por {{number}}",
       "void": "Anular",
-      "voidBarred": "Usted la generó: debe anularla otra persona.",
+      "voidOff": {
+        "author": "Usted la generó: debe anularla otra persona.",
+        "disposed": "El activo {{code}} está dado de baja o vendido: anule primero la baja o la venta.",
+        "later": "Anule antes {{month}}: sus activos tienen depreciación posterior."
+      },
       "voidTitle": "¿Anular la depreciación de {{month}}?",
       "voidMessage": "Anular la depreciación de {{month}}. Se revierte su partida y el mes queda pendiente.",
       "reason": "Motivo",

@@ -50,6 +50,8 @@ internal class ProductFilter(
     val sellable: Boolean? = null,
     val consumable: Boolean? = null,
     val origins: Set<ProductOrigin> = emptySet(),
+    /** UC-INV-006: only the products holding stock (a quantity above 0) at the branch asked for, else at any branch. */
+    val withStock: Boolean = false,
 )
 
 /** The fields of a create (every one, defaults filled in) or of a change (only those sent). */
@@ -549,7 +551,8 @@ internal class ProductService(
     ): StockResponse {
         // The low list leaves out an inactive product, as the "Por atender" count does (BR-INV-004).
         val active = if (filter.low) true else null
-        val stockFilter = ProductFilter(filter.text, setOf(ProductKind.PRODUCTO), active, filter.low, filter.branchId)
+        val stockFilter =
+            ProductFilter(filter.text, setOf(ProductKind.PRODUCTO), active, filter.low, filter.branchId, withStock = filter.withStock)
         val (where, params) = where(stockFilter)
         val products =
             jdbc
@@ -1069,6 +1072,11 @@ internal class ProductService(
             conditions +=
                 "p.minimum > 0 AND EXISTS (SELECT 1 FROM stock_balance lb WHERE lb.tenant_id = p.tenant_id AND lb.product_id = p.id " +
                 "AND lb.quantity <= p.minimum" + (if (filter.branchId != null) " AND lb.branch_id = :branch" else "") + ")"
+        }
+        if (filter.withStock) {
+            conditions +=
+                "EXISTS (SELECT 1 FROM stock_balance sb WHERE sb.tenant_id = p.tenant_id AND sb.product_id = p.id AND sb.quantity > 0" +
+                (if (filter.branchId != null) " AND sb.branch_id = :branch" else "") + ")"
         }
         return conditions.joinToString(" AND ") to params
     }

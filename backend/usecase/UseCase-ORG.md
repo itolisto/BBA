@@ -86,8 +86,8 @@ The endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated request"
 
 | UC | Status |
 |---|---|
-| UC-ORG-001 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): backend built 2026-12-21 (`V20261221110000__org_company_regimes`, `CompanyApiTest` TC-ORG-001-06; web adoption pending). |
-| UC-ORG-002 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): backend built 2026-12-21 (`V20261221110000__org_company_regimes`, `CompanyApiTest` TC-ORG-001-06; web adoption pending). |
+| UC-ORG-001 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): backend built 2026-12-21 (`V20261221110000__org_company_regimes`, `CompanyApiTest` TC-ORG-001-06; web adoption pending). Final pass 2026-12-22 (track `ux-final-adopt`): web: the "Régimen fiscal" card. |
+| UC-ORG-002 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): backend built 2026-12-21 (`V20261221110000__org_company_regimes`, `CompanyApiTest` TC-ORG-001-06; web adoption pending). Final pass 2026-12-22 (track `ux-final-adopt`): web: the "Régimen fiscal" card saves through this endpoint. |
 | UC-ORG-003 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
 | UC-ORG-004 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
 | UC-ORG-005 | Implemented (backend 2026-12-11, slice 23d; the web the same day). Not measured: the export of a company at production volume (each table streams with a fetch size, so memory does not grow with the company; its time is unmeasured) |

@@ -29,7 +29,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { LIMITS, pageOf, runVoidState, yearMonthText } from '../asset-rules';
+import { LIMITS, type RunVoidState, pageOf, runVoidState, yearMonthText } from '../asset-rules';
 
 type Load =
   | { state: 'loading' }
@@ -234,6 +234,7 @@ const YEARS_BACK = 5;
                       @if (canVoid) {
                         <td class="cell-actions">
                           @switch (voidState(run)) {
+                            @case ('hidden') {}
                             @case ('allowed') {
                               <bba-button
                                 variant="outlined"
@@ -245,7 +246,7 @@ const YEARS_BACK = 5;
                                 (clicked)="voidRun(run)"
                               />
                             }
-                            @case ('author') {
+                            @default {
                               <bba-button
                                 variant="outlined"
                                 tone="warn"
@@ -255,7 +256,11 @@ const YEARS_BACK = 5;
                                 [label]="'assets.depreciation.void' | translate"
                                 [disabled]="true"
                               />
-                              <bba-reason data-testid="void-barred" text="assets.depreciation.voidBarred" />
+                              <bba-reason
+                                data-testid="void-barred"
+                                [text]="'assets.depreciation.voidOff.' + voidState(run)"
+                                [params]="voidParams(run)"
+                              />
                             }
                           }
                         </td>
@@ -403,8 +408,16 @@ export class DepreciationPage implements OnInit {
     return text === key ? status : text;
   }
 
-  protected voidState(run: DepreciationRunResponse): 'hidden' | 'author' | 'allowed' {
+  protected voidState(run: DepreciationRunResponse): RunVoidState {
     return runVoidState(run, this.canVoid, this.session.me()?.user.id ?? null);
+  }
+
+  /** The parameters of the reason beside a disabled "Anular": the month a later run blocks it from, the disposed asset's code. */
+  protected voidParams(run: DepreciationRunResponse): Record<string, unknown> {
+    return {
+      month: run.blockingMonth ? yearMonthText(run.blockingMonth.year, run.blockingMonth.month) : '',
+      code: run.disposedAsset ?? ''
+    };
   }
 
   protected toRegister(): void {

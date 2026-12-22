@@ -52,7 +52,8 @@ internal class ProductController(
         )
 
     // UC-INV-006: offset paging in code order, fixed (no `sort`).
-    private val stockSpec = ListSpec(sortable = setOf("code"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, BRANCH_ID, LOW))
+    private val stockSpec =
+        ListSpec(sortable = setOf("code"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, BRANCH_ID, LOW, WITH_STOCK))
 
     @RequiresPermission(InvPermissions.PRODUCT_READ)
     @GetMapping("/api/v1/products")
@@ -233,6 +234,12 @@ internal class ProductController(
         schema = Schema(type = "string", format = "uuid"),
     )
     @Parameter(name = LOW, `in` = ParameterIn.QUERY, description = "Only `true`: low at a branch", schema = Schema(type = "boolean"))
+    @Parameter(
+        name = WITH_STOCK,
+        `in` = ParameterIn.QUERY,
+        description = "Only `true`: the products holding stock, at the branch asked for or at any",
+        schema = Schema(type = "boolean"),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -247,7 +254,14 @@ internal class ProductController(
         val list = stockSpec.parse(request.parameterMap)
         val branch = list.filter(BRANCH_ID).let { if (it.size > 1) throw invalid(BRANCH_ID) else it.singleOrNull() }
         val branchId = branch?.let { JsonBody.parseUuid(it) ?: throw invalid(BRANCH_ID) }
-        return products.stock(list, ProductFilter(text(list.filter(Q)), low = low(list.filter(LOW)), branchId = branchId), session)
+        val filter =
+            ProductFilter(
+                text(list.filter(Q)),
+                low = low(list.filter(LOW)),
+                branchId = branchId,
+                withStock = flag(list.filter(WITH_STOCK), WITH_STOCK),
+            )
+        return products.stock(list, filter, session)
     }
 
     private fun answer(product: ProductResponse): ResponseEntity<ProductResponse> =
@@ -422,11 +436,17 @@ internal class ProductController(
         }
     }
 
-    private fun low(values: List<String>): Boolean =
+    private fun low(values: List<String>): Boolean = flag(values, LOW)
+
+    /** A filter that is only ever `true`: absent is off. */
+    private fun flag(
+        values: List<String>,
+        name: String,
+    ): Boolean =
         when {
             values.isEmpty() -> false
             values == listOf("true") -> true
-            else -> throw invalid(LOW)
+            else -> throw invalid(name)
         }
 
     /** The query string of an endpoint without ListSpec: only [accepted] names, each at most once. */
@@ -472,6 +492,7 @@ internal class ProductController(
         const val KIND = "kind"
         const val ACTIVE = "active"
         const val LOW = "low"
+        const val WITH_STOCK = "withStock"
         const val BRANCH_ID = "branchId"
         const val CURSOR = "cursor"
         const val SIZE = "size"
