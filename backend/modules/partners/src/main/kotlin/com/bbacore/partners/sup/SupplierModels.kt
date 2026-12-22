@@ -1,16 +1,15 @@
 package com.bbacore.partners.sup
 
 import com.bbacore.approval.api.Barred
+import com.bbacore.audit.api.NamedPerson
 import com.bbacore.org.api.BankInstitutions
 import com.bbacore.partners.api.SupplierAccount
-import com.bbacore.partners.common.RoundActor
 import com.bbacore.partners.common.RoundView
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
-import java.time.LocalDate
 import java.util.UUID
 
 /** BR-SUP-003. */
@@ -255,10 +254,12 @@ internal data class SupplierRound(
     val number: Int,
     @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"])
     val status: String,
-    val submittedBy: RoundActor?,
-    val validatedBy: RoundActor?,
-    @field:Schema(description = "The date the round was opened, in the company's zone (UX-6)")
-    val submittedAt: LocalDate?,
+    @field:Schema(description = "Who submitted the round (BR-AUD-005); null when no step recorded it")
+    val submittedBy: NamedPerson?,
+    @field:Schema(description = "Who validated the round; null while not validated (BR-AUD-005)")
+    val validatedBy: NamedPerson?,
+    @field:Schema(description = "When the round was opened, that is, submitted")
+    val submittedAt: Instant?,
 )
 
 /** UC-SUP-001..009: the supplier's shape. `rounds` only in UC-SUP-002. */
@@ -321,12 +322,14 @@ internal data class SupplierResponse(
     val stoppedAt: Instant?,
     val stoppedBy: UUID?,
     val round: SupplierRound,
-    @field:Schema(description = "The date the open round began, null when no round is open (UX-6: \"Esperando desde\")")
-    val waitingSince: LocalDate?,
     @field:Schema(
         description = "BR-APR-008: why segregation of duties keeps the session from deciding this supplier; null when it does not",
     )
     val barred: Barred?,
+    @field:Schema(
+        description = "When the open round was submitted: how long the supplier has waited for a decision; null when no round is open",
+    )
+    val waitingSince: Instant?,
     @field:Schema(
         description =
             "Cents: what the company owes the supplier today (C-004); null when the session may not read the supplier's invoices " +

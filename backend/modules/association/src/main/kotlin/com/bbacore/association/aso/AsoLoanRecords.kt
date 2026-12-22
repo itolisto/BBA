@@ -5,6 +5,10 @@ import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
 import com.bbacore.association.loan.LoanMethod
 import com.bbacore.association.loan.LoanProduct
+import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.audit.api.NamedPerson
+import com.bbacore.audit.api.namedPerson
+import com.bbacore.audit.api.namedPersonOrNull
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
@@ -67,7 +71,8 @@ internal data class LoanPlanResponse(
 internal data class LoanRoundStep(
     @field:Schema(allowableValues = ["SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT"])
     val kind: String,
-    val actorId: UUID,
+    @field:Schema(description = "Who took the step, named (BR-AUD-005)")
+    val actor: NamedPerson,
     val at: Instant,
 )
 
@@ -108,7 +113,8 @@ internal data class ReleaseSignatureResponse(
 internal data class LoanHistoryRow(
     val action: String,
     val at: Instant,
-    val actorId: UUID?,
+    @field:Schema(description = "Who did it, named (BR-AUD-005); null for a row no user made")
+    val actor: NamedPerson?,
     val flagged: Boolean,
     val detail: JsonNode,
 )
@@ -503,6 +509,7 @@ internal class LoanStore(
     private val computer: LoanPlanComputer,
     private val approvals: Approvals,
     private val files: FileStorage,
+    private val actors: ActorDirectory,
 ) {
     /** A loan of the company, or null. [lock] takes the loan `FOR NO KEY UPDATE` (the member's row is read, not locked). */
     fun find(
@@ -598,26 +605,35 @@ internal class LoanStore(
     ): LoanRoundResponse? {
         if (roundId == null) return null
         val round = approvals.history(Subject(type, loanId)).firstOrNull { it.id == roundId } ?: return null
-        return LoanRoundResponse(roundId, round.status.name, round.steps.map { LoanRoundStep(it.kind.name, it.actorId, it.occurredAt) })
+        val names = actors.namesOf(round.steps.map { it.actorId }.toSet())
+        return LoanRoundResponse(
+            roundId,
+            round.status.name,
+            round.steps.map { LoanRoundStep(it.kind.name, namedPerson(it.actorId, names), it.occurredAt) },
+        )
     }
 
     /** The loan's rows of the association's log, newest first. */
-    fun history(id: UUID): List<LoanHistoryRow> =
-        jdbc
-            .sql(
-                "SELECT event, at, actor, flag, detail::text AS detail FROM association_log " +
-                    "WHERE tenant_id = :tenant AND subject_type = 'ASSOCIATION_LOAN' AND subject_id = :id ORDER BY at DESC, id DESC",
-            ).param("tenant", TenantContext.require())
-            .param("id", id)
-            .query { rs, _ ->
-                LoanHistoryRow(
-                    rs.getString("event"),
-                    checkNotNull(rs.instantOrNull("at")),
-                    rs.getObject("actor", UUID::class.java),
-                    rs.getBoolean("flag"),
-                    json.readTree(rs.getString("detail")),
-                )
-            }.list()
+    fun history(id: UUID): List<LoanHistoryRow> {
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT event, at, actor, flag, detail::text AS detail FROM association_log " +
+                        "WHERE tenant_id = :tenant AND subject_type = 'ASSOCIATION_LOAN' AND subject_id = :id ORDER BY at DESC, id DESC",
+                ).param("tenant", TenantContext.require())
+                .param("id", id)
+                .query { rs, _ ->
+                    LoanHistoryRow(
+                        rs.getString("event"),
+                        checkNotNull(rs.instantOrNull("at")),
+                        rs.getObject("actor", UUID::class.java)?.let { NamedPerson(it, null) },
+                        rs.getBoolean("flag"),
+                        json.readTree(rs.getString("detail")),
+                    )
+                }.list()
+        val names = actors.namesOf(rows.mapNotNull { it.actor?.id }.toSet())
+        return rows.map { it.copy(actor = namedPersonOrNull(it.actor?.id, names)) }
+    }
 
     /** The loan's file as the API shows it (BR-ASO-019), with its presigned link when [link] (the caller holds `association_loan.read`). */
     fun signedPromissory(

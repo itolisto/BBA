@@ -306,6 +306,12 @@ class DecisionBoardApiTest : AbstractApiTest() {
         assertEquals("AUSENCIA_SIN_GOCE", rows["STAFF_DOCUMENT"]!!["kind"])
         assertEquals("DB-01", rows["PAY_CHANGE"]!!["employeeCode"])
         assertEquals(3, rows.values.count { it["proposedBy"] != null && it["proposedAt"] != null })
+        rows.values.forEach {
+            @Suppress("UNCHECKED_CAST")
+            val proposer = it["proposedBy"] as Map<String, Any?>
+            assertNotNull(proposer["id"], "UX-6: the proposer is a person")
+            assertNotNull(proposer["name"], "UX-6: the proposer is named")
+        }
     }
 
     @Test

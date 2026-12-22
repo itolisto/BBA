@@ -652,6 +652,11 @@ internal class AssociationLotApiTest : AssociationLotApiBase() {
                 answer.read("$.history[*].event")
             },
         )
+        assertEquals(
+            listOf(true),
+            answer.read<List<String?>>("$.history[*].actor.name").map { it != null },
+            "UX-6: events name their actor",
+        )
         answer.andExpect(header().string("ETag", "\"${answer.read<Int>("$.version")}\""))
         val row = answer.read<List<Map<String, Any>>>("$.rows").first()
         assertEquals(

@@ -15,13 +15,13 @@
 
 **Rules:** BR-ASO-032, BR-AUD-005
 
-**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each `LogRow` gives `actor` `{ id, name }` instead of `actorId` and `subjectNumber` beside `subjectId` (null when the subject has none); the filter by subject keeps taking the id.
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; backend built 2026-12-21, web adoption pending; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each `LogRow` gives `actor` `{ id, name }` beside `actorId` (which stays, as built: the web compares it with the session's user) and `subjectNumber` beside `subjectId` (null when the subject has none); the filter by subject keeps taking the id.
 
 **Prototype:** V338's "bitácora" (`ASOC338` L41159-41161 `logtable()` and L41168 "Bitácora completa", checked 2026-12-20). **Deliberate:** a paged API instead of V338's whole array, flagged rows marked, no free-text search.
 
 **Counts:** none (hasNext): the log has no counter and a total would scan the tenant's range on every page.
 
-**Implementation Status:** Backend built (T-ASOC S6 stage 2, 2026-12-20): controller, service, api tests `TC-ASO-087-*`; the owner-role append-only test is `TC-ASO-049-11` (`AssociationReleaseDatabaseTest`). Web pending. S6 also sets the flag on the Board rate agreement's row (`association_rate.create`), which BR-ASO-032 lists and S1's service did not.
+**Implementation Status:** Backend built (T-ASOC S6 stage 2, 2026-12-20): controller, service, api tests `TC-ASO-087-*`; the owner-role append-only test is `TC-ASO-049-11` (`AssociationReleaseDatabaseTest`). Web pending. S6 also sets the flag on the Board rate agreement's row (`association_rate.create`), which BR-ASO-032 lists and S1's service did not. UX-6 (BR-AUD-005, built 2026-12-21; web adoption pending): each log row gives `actor` `{ id, name }` and `subjectNumber` (the loan's folio, the member's, the lot's, the payment's or the saving's number; null for another kind of subject); `actorId` stays beside `actor` until the log's page adopts the name (the web compares it with the session's user); TC-ASO-087-07.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -90,6 +90,8 @@
 | TC-ASO-087-04 | Invalid values | None | `?sort=event`; `?flagged=maybe`; `?subjectId=x`; `?subjectType=loan`; `?foo=1`; `?size=201` | `400` | `SORT_FIELD_INVALID` with `params.field`; `QUERY_PARAM_INVALID` with `params.param`; `PAGE_SIZE_INVALID` | api |
 | TC-ASO-087-05 | Permission, gate and tenant | A user with `association_lot.read` only; a company without settings; two companies | `GET` as each | `403`; `409`; each sees its own | `AUTH_FORBIDDEN` with `params.permission` `association_report.read`; `ASO_NOT_ENABLED`; no row of the other company | api |
 | TC-ASO-087-06 | Every association write adds one row | One write of each kind the services make (member, saving, loan, payment, rate, limit) | `GET` | `200` | Each write left its one row with its event code | api |
+| TC-ASO-087-07 | Each row names its actor and numbers its subject (UX-6, BR-AUD-005) | A payment recorded on a loan and a savings movement | `GET` | `200`; `actor` `{ id, name }` whenever `actorId` is set, `null` otherwise; a loan row's `subjectNumber` starts `SC-`, a saving's `AH-` | A subject of another kind has `subjectNumber` `null` | api |
+| TC-ASO-087-08 | An actor of another company is never named (BR-AUD-005) | A row whose `actor` is a user of another company | `GET` | `200`; `actor.id` is the id, `actor.name` is `null` | Nothing of the other company shows | api |
 | TC-ASO-087-10 | Append-only for every role | A row in the log | `UPDATE`, `DELETE` and `TRUNCATE` as the owner and as the application role | Refused | `TC-ASO-049-11` (owner: "never changed or removed"; application: no privilege) | db |
 | TC-ASO-087-20 | The log on screen | Flagged rows | Open the log tab, filter by subject and flagged | Screen | The rows with flagged ones marked (`aso.board.spec.ts`; web pending) | e2e |
 

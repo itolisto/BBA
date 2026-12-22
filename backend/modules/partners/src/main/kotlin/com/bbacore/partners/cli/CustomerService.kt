@@ -6,12 +6,12 @@ import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
 import com.bbacore.approval.api.barredFor
-import com.bbacore.approval.api.openedOn
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.audit.api.namedPersonOrNull
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.Accounts
 import com.bbacore.numbering.api.NumberSequences
@@ -23,7 +23,6 @@ import com.bbacore.partners.common.PartnerText.folded
 import com.bbacore.partners.common.PartnerText.like
 import com.bbacore.partners.common.PartnerText.normaliseNit
 import com.bbacore.partners.common.RoleSiblingAccounts
-import com.bbacore.partners.common.RoundActor
 import com.bbacore.partners.common.roundViews
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
@@ -997,11 +996,11 @@ internal class CustomerService(
                     row.roundId?.let { roundId ->
                         checkNotNull(rounds[roundId]).let {
                             CustomerRound(
-                                number = it.number,
-                                status = it.status.name,
-                                submittedBy = it.submittedBy?.let { id -> RoundActor(id, people[id]) },
-                                validatedBy = it.validatedBy?.let { id -> RoundActor(id, people[id]) },
-                                submittedAt = it.openedAt?.let(::openedOn),
+                                it.number,
+                                it.status.name,
+                                namedPersonOrNull(it.submittedBy, people),
+                                namedPersonOrNull(it.validatedBy, people),
+                                it.openedAt,
                             )
                         }
                     },
@@ -1009,8 +1008,7 @@ internal class CustomerService(
                     row.roundId
                         ?.let { rounds[it] }
                         ?.takeIf { it.status == RoundStatus.OPEN }
-                        ?.openedAt
-                        ?.let(::openedOn),
+                        ?.openedAt,
                 barred =
                     open.barredFor(row.roundId) { step ->
                         when (step) {

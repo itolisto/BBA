@@ -1,8 +1,8 @@
 package com.bbacore.partners.cli
 
 import com.bbacore.approval.api.Barred
+import com.bbacore.audit.api.NamedPerson
 import com.bbacore.org.api.DimensionKind
-import com.bbacore.partners.common.RoundActor
 import com.bbacore.partners.common.RoundView
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.ArraySchema
@@ -158,10 +158,12 @@ internal data class CustomerRound(
     val number: Int,
     @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"])
     val status: String,
-    val submittedBy: RoundActor?,
-    val validatedBy: RoundActor?,
-    @field:Schema(description = "The date the round was opened, in the company's zone (UX-6)")
-    val submittedAt: LocalDate?,
+    @field:Schema(description = "Who submitted the round (BR-AUD-005); null when no step recorded it")
+    val submittedBy: NamedPerson?,
+    @field:Schema(description = "Who validated the round; null while not validated (BR-AUD-005)")
+    val validatedBy: NamedPerson?,
+    @field:Schema(description = "When the round was opened, that is, submitted")
+    val submittedAt: Instant?,
 )
 
 /** UC-CLI-001..009: the customer's shape. `rounds` only in UC-CLI-002. */
@@ -219,8 +221,10 @@ internal data class CustomerResponse(
     val stoppedBy: UUID?,
     @field:Schema(description = "Null for the consumer final, which has no round")
     val round: CustomerRound?,
-    @field:Schema(description = "The date the open round began, null when no round is open (UX-6: \"Esperando desde\")")
-    val waitingSince: LocalDate?,
+    @field:Schema(
+        description = "When the open round was submitted: how long the customer has waited for a decision; null when no round is open",
+    )
+    val waitingSince: Instant?,
     @field:Schema(
         description = "BR-APR-008: why segregation of duties keeps the session from deciding this customer; null when it does not",
     )

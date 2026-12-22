@@ -21,13 +21,13 @@ Nothing is written. Text is in codes; the web translates.
 
 **Rules:** BR-ASO-031, BR-ASO-032, BR-AUD-005
 
-**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each log row of the report gives `actor` `{ id, name }` instead of `actorId` and, beside `subjectId`, the `subjectNumber` of the loan, member or lot it names (null when it has none); the Board report's page shows both and no id.
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; backend built 2026-12-21, web adoption pending; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each log row of the report gives `actor` `{ id, name }` beside `actorId` (which stays, as built: the web compares it with the session's user) and, beside `subjectId`, the `subjectNumber` of the loan, member or lot it names (null when it has none); the Board report's page shows both and no id.
 
 **Prototype:** V338's Board report (`ASOC338` L41162-41168 checked 2026-12-20: `board()` only). **Deliberate:** data for the browser's print; "alert" is defined from the log's flag; the log is capped in the report.
 
 **Counts:** the tiles are `COUNT`/`SUM` (justified: one grouped read of `association_loan` by its tenant and status, and one count each of pending exceptions, open lots and flagged rows of 30 days, on tenant-first tables of a few thousand rows at most; no counter is kept). The lists have no total.
 
-**Implementation Status:** Backend built (T-ASOC S6 stage 2, 2026-12-20): controller, service, api tests `TC-ASO-085-*`. Web pending.
+**Implementation Status:** Backend built (T-ASOC S6 stage 2, 2026-12-20): controller, service, api tests `TC-ASO-085-*`. Web pending. UX-6 (BR-AUD-005, built 2026-12-21; web adoption pending): each log row gives `actor` `{ id, name }` and `subjectNumber` (the loan's folio, the member's, the lot's, the payment's or the saving's number; null for another kind of subject), shared with UC-ASO-087 through `AsoLogReader`. `actorId` stays beside `actor` until the Board's page adopts the name: the web compares it.
 
 #### Main Success Scenario (Basic Flow)
 

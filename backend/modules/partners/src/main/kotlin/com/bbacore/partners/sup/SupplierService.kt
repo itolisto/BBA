@@ -7,12 +7,12 @@ import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
 import com.bbacore.approval.api.barredFor
-import com.bbacore.approval.api.openedOn
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.audit.api.namedPersonOrNull
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.Accounts
 import com.bbacore.numbering.api.NumberSequences
@@ -24,7 +24,6 @@ import com.bbacore.partners.common.PartnerText.fold
 import com.bbacore.partners.common.PartnerText.folded
 import com.bbacore.partners.common.PartnerText.like
 import com.bbacore.partners.common.PartnerText.normaliseNit
-import com.bbacore.partners.common.RoundActor
 import com.bbacore.partners.common.roundViews
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
@@ -755,13 +754,13 @@ internal class SupplierService(
                 stoppedBy = row.stoppedBy,
                 round =
                     SupplierRound(
-                        number = round.number,
-                        status = round.status.name,
-                        submittedBy = round.submittedBy?.let { RoundActor(it, people[it]) },
-                        validatedBy = round.validatedBy?.let { RoundActor(it, people[it]) },
-                        submittedAt = round.openedAt?.let(::openedOn),
+                        round.number,
+                        round.status.name,
+                        namedPersonOrNull(round.submittedBy, people),
+                        namedPersonOrNull(round.validatedBy, people),
+                        round.openedAt,
                     ),
-                waitingSince = round.openedAt?.takeIf { round.status == RoundStatus.OPEN }?.let(::openedOn),
+                waitingSince = round.openedAt.takeIf { round.status == RoundStatus.OPEN },
                 barred =
                     open.barredFor(row.roundId) { step ->
                         when (step) {

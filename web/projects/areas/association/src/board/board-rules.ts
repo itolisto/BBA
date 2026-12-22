@@ -39,6 +39,9 @@ export function subjectRoute(subjectType: string, subjectId: string | null | und
 }
 
 /** A log row's detail as short text for a cell: the formatter's rows as `Campo: valor`, in the order the server gave them, cut at [limit]. */
+/** The first eight characters of an id, the fallback when a record has no number or a person no name (another company's user). */
+export const shortId = (id: string | null | undefined): string => (id ? id.slice(0, 8) : '');
+
 export function detailText(rows: readonly { readonly label: string; readonly value: string }[], limit = 160): string {
   const text = rows.map((row) => `${row.label}: ${row.value}`).join(' · ');
   return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;

@@ -26,7 +26,7 @@ function row(type: DecisionBoardRow['type'], id: string, extra: Partial<Decision
     employeeId: 'e1',
     employeeCode: 'EM-D01',
     kind: type === 'PAY_CHANGE' ? 'COMISION' : 'IDENTIDAD',
-    proposedBy: 'u1',
+    proposedBy: { id: 'u1', name: 'Ana' },
     proposedAt: '2026-12-15T14:00:00Z',
     own: false,
     decidable: true,

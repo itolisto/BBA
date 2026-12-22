@@ -5,7 +5,7 @@ import { OriginNav, SessionStore } from '@bba/core';
 import { InfoTipComponent, StatusTagComponent, TableComponent, formatInstant } from '@bba/ui';
 import { EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { detailText, subjectRoute } from './board-rules';
+import { detailText, shortId, subjectRoute } from './board-rules';
 
 /**
  * The rows of the association's log (UC-ASO-087, BR-ASO-032) as a table: when, what, about which record, who and the detail, a
@@ -44,12 +44,17 @@ import { detailText, subjectRoute } from './board-rules';
               } @else {
                 {{ subjectText(row.subjectType) }}
               }
+              @if (row.subjectId) {
+                <span class="text-secondary mono">{{ row.subjectNumber ?? short(row.subjectId) }}</span>
+              }
             </td>
             <td class="hide-sm">
               @if (row.seat) {
                 {{ 'association.requests.seat.' + row.seat | translate }}
               } @else if (row.actorId) {
-                {{ (me() === row.actorId ? 'association.board.log.you' : 'association.board.log.someone') | translate }}
+                <span [class.mono]="!row.actor?.name">{{
+                  me() === row.actorId ? ('association.board.log.you' | translate) : (row.actor?.name ?? short(row.actorId))
+                }}</span>
               } @else {
                 <span class="text-secondary">{{ 'association.board.log.system' | translate }}</span>
               }
@@ -98,6 +103,9 @@ export class LogTable {
 
   protected instant(iso: string): string {
     return formatInstant(iso);
+  }
+  protected short(id: string): string {
+    return shortId(id);
   }
   protected detail(row: LogRowResponse): string {
     return detailText(this.events.describe({ action: row.event, payload: row.detail }).rows);

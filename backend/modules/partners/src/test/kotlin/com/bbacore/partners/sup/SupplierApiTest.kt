@@ -13,6 +13,7 @@ import com.bbacore.testsupport.TestDimensions
 import com.bbacore.testsupport.TestTenants
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -257,6 +258,36 @@ class SupplierApiTest : AbstractApiTest() {
         b.assistant.get("$path/$ofA").expectError(404, "RESOURCE_NOT_FOUND")
         b.assistant.get("$path/${UUID.randomUUID()}").expectError(404, "RESOURCE_NOT_FOUND")
         b.assistant.get("$path/abc").expectError(404, "RESOURCE_NOT_FOUND")
+    }
+
+    @Test
+    fun `TC-SUP-001-20 the round's people are named and the wait is dated (BR-AUD-005, UX-6)`() {
+        val c = Company()
+        val waiting = c.request()
+        val validated = c.request()
+        c.validate(validated).andExpect(status().isOk)
+        val decided = c.active()
+        val list = c.reviewer.get(path).andExpect(status().isOk)
+        val items = list.read<List<Map<String, Any?>>>("$.items").associateBy { it["id"] as String }
+        val assistant = c.idOf(c.assistant)
+
+        @Suppress("UNCHECKED_CAST")
+        fun round(id: String) = items.getValue(id)["round"] as Map<String, Any?>
+
+        @Suppress("UNCHECKED_CAST")
+        fun person(
+            id: String,
+            field: String,
+        ) = round(id)[field] as Map<String, Any?>?
+        assertEquals(assistant, person(waiting, "submittedBy")?.get("id"))
+        assertNotNull(person(waiting, "submittedBy")?.get("name"), "the name comes with the id")
+        assertNull(person(waiting, "validatedBy"), "nobody validated it yet")
+        assertEquals(c.idOf(c.reviewer), person(validated, "validatedBy")?.get("id"))
+        assertNotNull(person(validated, "validatedBy")?.get("name"))
+        assertNotNull(round(waiting)["submittedAt"])
+        assertNotNull(items.getValue(waiting)["waitingSince"], "an open round is waiting since its submission")
+        assertEquals(round(waiting)["submittedAt"], items.getValue(waiting)["waitingSince"])
+        assertNull(items.getValue(decided)["waitingSince"], "an approved supplier waits for nobody")
     }
 
     @Test

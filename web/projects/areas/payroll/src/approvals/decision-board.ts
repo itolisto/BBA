@@ -240,8 +240,8 @@ interface ReceiptLine {
                         >{{ row.employeeCode }}</a
                       >
                     </td>
-                    <td class="hide-sm" data-testid="board-proposed" [attr.data-proposer]="row.proposedBy">
-                      <span>{{ proposer(row) | translate }}</span>
+                    <td class="hide-sm" data-testid="board-proposed" [attr.data-proposer]="row.proposedBy.id">
+                      <span>{{ row.own ? (proposer(row) | translate) : (row.proposedBy.name ?? (proposer(row) | translate)) }}</span>
                       <span class="text-caption">{{ instant(row.proposedAt) }}</span>
                     </td>
                     <td class="review-cell">

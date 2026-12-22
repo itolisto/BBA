@@ -355,6 +355,67 @@ internal class AssociationReportApiTest : AssociationCollectionsApiBase() {
     }
 
     @Test
+    fun `TC-ASO-087-07 each row names its actor and numbers its subject (BR-AUD-005)`() {
+        val org = Org()
+        val member = org.member()
+        val loan = org.live(daysAgo = 75, member = member)
+        org.record(loan, org.operator, loan.plan[0].payment, paidOn = today.minusDays(5))
+        org
+            .person(AsoPermissions.SAVING_CREATE)
+            .client
+            .post(
+                "$base/members/${member.id}/savings/movements",
+                """{"kind":"DEPOSITO","channel":"CAJA","date":"${today.minusDays(
+                    5,
+                )}","reference":"Mov","ordinary":1000,"extraordinary":0}""",
+                mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+            ).created()
+        val items = org.log(query = "?size=200").ok().read<List<Map<String, Any?>>>("$.items")
+        assertTrue(items.isNotEmpty())
+        for (item in items) {
+            @Suppress("UNCHECKED_CAST")
+            val actor = item["actor"] as Map<String, Any?>?
+            if (item["actorId"] == null) {
+                assertNull(actor, "a row no user made has no actor")
+            } else {
+                assertEquals(item["actorId"], actor?.get("id"))
+                assertNotNull(actor?.get("name"), "the name comes with the id")
+            }
+        }
+        val loans = items.filter { it["subjectType"] == "ASSOCIATION_LOAN" }
+        assertTrue(loans.isNotEmpty(), "the payment's row names its loan")
+        loans.forEach { assertTrue((it["subjectNumber"] as String).startsWith("SC-"), "a loan row carries the loan's folio") }
+        val savings = items.filter { it["subjectType"] == "ASSOCIATION_SAVING" }
+        assertTrue(savings.isNotEmpty(), "the saving's row names its movement")
+        savings.forEach { assertTrue((it["subjectNumber"] as String).startsWith("AH-"), "a saving row carries the movement's number") }
+        items
+            .filter { it["subjectType"] !in setOf("ASSOCIATION_LOAN", "ASSOCIATION_SAVING", "ASSOCIATION_MEMBER", "ASSOCIATION_LOT") }
+            .forEach { assertNull(it["subjectNumber"], "a subject with no number has none") }
+    }
+
+    @Test
+    fun `TC-ASO-087-08 an actor of another company is never named (BR-AUD-005, tenant isolation)`() {
+        val org = Org()
+        val other = Org()
+        val stranger: String = other.operator.id
+        org.exec(
+            "INSERT INTO association_log (tenant_id, at, actor, event, subject_type, subject_id, detail, flag) VALUES ('${org.tenant}', " +
+                "now(), '$stranger', 'association_loan.update', 'ASSOCIATION_LOAN', NULL, '{}'::jsonb, false)",
+        )
+        val item =
+            org
+                .log(query = "?size=10")
+                .ok()
+                .read<List<Map<String, Any?>>>("$.items")
+                .single()
+
+        @Suppress("UNCHECKED_CAST")
+        val actor = item["actor"] as Map<String, Any?>
+        assertEquals(stranger, actor["id"])
+        assertNull(actor["name"], "another company's user has no name here")
+    }
+
+    @Test
     fun `TC-ASO-087-06 every write adds one row`() {
         val org = Org()
         val member = org.member()

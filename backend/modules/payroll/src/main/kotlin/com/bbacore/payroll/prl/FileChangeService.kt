@@ -3,9 +3,12 @@ package com.bbacore.payroll.prl
 import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.audit.api.namedPerson
+import com.bbacore.audit.api.namedPersonOrNull
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.numbering.api.NumberSequences
@@ -52,6 +55,7 @@ internal class FileChangeService(
     private val numbers: NumberSequences,
     private val mapper: JsonMapper,
     private val clock: Clock,
+    private val actors: ActorDirectory,
 ) {
     private class Change(
         val id: UUID,
@@ -366,8 +370,10 @@ internal class FileChangeService(
                 .params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> changeOf(rs) }
                 .list()
+        val page = rows.take(request.size)
+        val names = actors.namesOf(page.flatMap { listOfNotNull(it.proposedBy, it.decidedBy) }.toSet())
         return FileChangeListResponse(
-            rows.take(request.size).map { responseOf(it, session, emptyList(), emptyList()) },
+            page.map { responseOf(it, session, emptyList(), emptyList(), names) },
             PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
         )
     }
@@ -655,18 +661,23 @@ internal class FileChangeService(
                         recordedAt = rs.instant("recorded_at"),
                     )
                 }.list()
+        val history = approvals.history(Subject(SubjectType.PAYROLL_FILE_CHANGE, id))
+        val names =
+            actors.namesOf(
+                (history.flatMap { round -> round.steps.map { it.actorId } } + listOfNotNull(change.proposedBy, change.decidedBy)).toSet(),
+            )
         val rounds =
-            approvals.history(Subject(SubjectType.PAYROLL_FILE_CHANGE, id)).map { round ->
+            history.map { round ->
                 FileChangeRound(
                     id = round.id,
                     number = round.number,
                     status = round.status.name,
                     openedAt = round.openedAt,
                     closedAt = round.closedAt,
-                    steps = round.steps.map { FileChangeStep(it.kind.name, it.actorId, it.occurredAt, it.reason) },
+                    steps = round.steps.map { FileChangeStep(it.kind.name, namedPerson(it.actorId, names), it.occurredAt, it.reason) },
                 )
             }
-        return responseOf(change, session, revisions, rounds)
+        return responseOf(change, session, revisions, rounds, names)
     }
 
     private fun responseOf(
@@ -674,6 +685,7 @@ internal class FileChangeService(
         session: CurrentSession,
         revisions: List<FileChangeRevision>,
         rounds: List<FileChangeRound>,
+        names: Map<UUID, String>,
     ): FileChangeResponse {
         val see = canSeeBank(session)
         // The approver of a PENDIENTE request sees the new number he authorises (and verifies); never the values in force, and never
@@ -694,8 +706,10 @@ internal class FileChangeService(
             revision = change.revision,
             decisionNote = change.decisionNote,
             proposedBy = change.proposedBy,
+            proposer = namedPerson(change.proposedBy, names),
             proposedAt = change.createdAt,
             decidedBy = change.decidedBy,
+            decider = namedPersonOrNull(change.decidedBy, names),
             decidedAt = change.decidedAt,
             bankVerified = if (bankWritten) employees.find(change.partnerId)?.bankVerified else null,
             revisions = revisions,

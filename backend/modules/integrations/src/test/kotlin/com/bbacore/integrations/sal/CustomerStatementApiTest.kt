@@ -82,7 +82,8 @@ class CustomerStatementApiTest : SaleTestBase() {
      */
     private fun history(c: SalesCompany): Map<String, Any> {
         val today = c.today()
-        val d0 = today.minusDays(20)
+        // s3 is sold on D0-5 and voided on D0-1: both must fall in one month, the DTE's cancellation window (BR-SAL-001), whatever today is.
+        val d0 = today.minusDays(20).let { if (it.minusDays(5).month != it.minusDays(1).month) it.minusDays(5) else it }
         at(d0.minusDays(10))
         val s1 = sold(c, 100_000)
         at(d0.minusDays(5))

@@ -102,6 +102,8 @@ class PeriodReopenApiTest : LedgerApiTest() {
             .andExpect(jsonPath("$.items[2].pendingReopen.id").value(id))
             .andExpect(jsonPath("$.items[2].pendingReopen.reason").value("Ajuste de octubre"))
             .andExpect(jsonPath("$.items[2].pendingReopen.version").value(1))
+            .andExpect(jsonPath("$.items[2].pendingReopen.requester.id").value(w.requesterId))
+            .andExpect(jsonPath("$.items[2].pendingReopen.requester.name").isNotEmpty)
         assertEquals(listOf("OPEN 1"), w.rounds().map { "${it["status"]} ${it["step_count"]}" })
         val event = auditEvents(w.tenant, "period.reopen_request").single()
         assertEquals(UUID.fromString(w.requesterId), event.actorId)

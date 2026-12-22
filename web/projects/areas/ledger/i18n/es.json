@@ -289,6 +289,7 @@
       "closeTitle": "¿Cerrar el período {{period}}?",
       "closed": "Se cerró el período {{period}}.",
       "closedAt": "Cerrado el",
+      "closedBy": "Cerrado por {{name}}",
       "emptyBody": "Mientras no se abra, no se pueden contabilizar partidas con fecha de ese año.",
       "emptyTitle": "El ejercicio {{year}} no está abierto",
       "entries": "Partidas",
@@ -319,6 +320,7 @@
       "forced": "Cerrado por el sistema",
       "withPending": "Con pendientes",
       "reopenPending": "Reapertura solicitada",
+      "reopenRequestedBy": "Solicitada por {{name}}",
       "checksFailing": {
         "one": "1 verificación pendiente",
         "other": "{{count}} verificaciones pendientes"

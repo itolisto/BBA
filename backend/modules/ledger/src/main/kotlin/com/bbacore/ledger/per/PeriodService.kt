@@ -1,9 +1,13 @@
 package com.bbacore.ledger.per
 
+import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.audit.api.NamedPerson
+import com.bbacore.audit.api.namedPerson
+import com.bbacore.audit.api.namedPersonOrNull
 import com.bbacore.ledger.api.CheckSeverity
 import com.bbacore.ledger.api.CloseCheck
 import com.bbacore.ledger.api.PeriodCloseChecks
@@ -35,6 +39,8 @@ internal data class PendingReopen(
     val id: UUID,
     val reason: String,
     val requestedBy: UUID,
+    @field:Schema(description = "Who asked for the reopening, named (BR-AUD-005); `requestedBy` is the same user's id")
+    val requester: NamedPerson,
     val requestedAt: Instant,
     @field:Schema(description = "The request's version, the If-Match of its approval or rejection (UC-PER-005, UC-PER-009)")
     val version: Long,
@@ -58,8 +64,8 @@ internal data class PeriodResponse(
     @field:Schema(description = "The entries whose period this is, posted or voided, reversals included")
     val entryCount: Long,
     val closedAt: Instant?,
-    @field:Schema(description = "Null for the system's forced close (`forced`)")
-    val closedBy: UUID?,
+    @field:Schema(description = "Who closed it, named (BR-AUD-005); null for the system's forced close (`forced`)")
+    val closedBy: NamedPerson?,
     @field:Schema(description = "Closed by the system with blocking checks failing (slice 13b's forced close)")
     val closedWithPending: Boolean,
     @field:Schema(description = "Closed by the system (slice 13b)")
@@ -127,6 +133,7 @@ internal class PeriodService(
     private val audit: AuditWriter,
     private val clock: Clock,
     private val checks: PeriodChecks,
+    private val actors: ActorDirectory,
 ) {
     /**
      * UC-PER-001: the periods of [year] by month; a year not opened is an empty list. Each open month carries the summary of its
@@ -287,15 +294,30 @@ internal class PeriodService(
     /** `FOR NO KEY UPDATE` conflicts with the posting's `FOR SHARE`, so it waits for a posting in flight and then runs. */
     private fun lock(id: UUID): Locked = lockPeriod(jdbc, id)
 
-    private fun find(id: UUID): PeriodResponse = findPeriod(jdbc, id)
+    private fun find(id: UUID): PeriodResponse = named(listOf(findPeriod(jdbc, id))).single()
 
     private fun ofYear(year: Int): List<PeriodResponse> =
-        jdbc
-            .sql("$PERIOD_SELECT WHERE p.tenant_id = :tenant AND p.year = :year ORDER BY p.month, p.id")
-            .param("tenant", TenantContext.require())
-            .param("year", year)
-            .query { row, _ -> row.toPeriod() }
-            .list()
+        named(
+            jdbc
+                .sql("$PERIOD_SELECT WHERE p.tenant_id = :tenant AND p.year = :year ORDER BY p.month, p.id")
+                .param("tenant", TenantContext.require())
+                .param("year", year)
+                .query { row, _ -> row.toPeriod() }
+                .list(),
+        )
+
+    /** The periods with the names of who closed them and who asked to reopen them, from the company's user directory (BR-AUD-005). */
+    private fun named(periods: List<PeriodResponse>): List<PeriodResponse> {
+        val ids = periods.flatMap { listOfNotNull(it.closedBy?.id, it.pendingReopen?.requester?.id) }.toSet()
+        if (ids.isEmpty()) return periods
+        val names = actors.namesOf(ids)
+        return periods.map { period ->
+            period.copy(
+                closedBy = namedPersonOrNull(period.closedBy?.id, names),
+                pendingReopen = period.pendingReopen?.let { it.copy(requester = namedPerson(it.requester.id, names)) },
+            )
+        }
+    }
 
     internal companion object {
         const val FUTURE = "FUTURE"
@@ -354,7 +376,7 @@ private fun ResultSet.toPeriod() =
         status = getString("status"),
         entryCount = getLong("entry_count"),
         closedAt = instantOrNull("closed_at"),
-        closedBy = getObject("closed_by", UUID::class.java),
+        closedBy = getObject("closed_by", UUID::class.java)?.let { NamedPerson(it, null) },
         closedWithPending = getBoolean("closed_with_pending"),
         forced = getBoolean("forced"),
         reopenUntil = instantOrNull("reopen_until"),
@@ -364,6 +386,7 @@ private fun ResultSet.toPeriod() =
                     id = it,
                     reason = getString("request_reason"),
                     requestedBy = getObject("requested_by", UUID::class.java),
+                    requester = NamedPerson(getObject("requested_by", UUID::class.java), null),
                     requestedAt = instant("requested_at"),
                     version = getLong("request_version"),
                 )
