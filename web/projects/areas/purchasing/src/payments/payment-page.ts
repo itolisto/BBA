@@ -380,7 +380,7 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
                     @if (p.isrTotal > 0) {
                       <td class="num cell-nowrap" data-testid="line-isr-suggested">{{ money(line.isrSuggested) }}</td>
-                      <td class="num" data-testid="line-isr">
+                      <td class="num isr-cell" data-testid="line-isr">
                         <span class="cell-nowrap">{{ money(line.isrAmount) }}</span>
                         @if (line.isrAdjusted) {
                           <bba-status-tag
@@ -490,6 +490,17 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
     }
     .invoice {
       font-weight: var(--font-weight-regular);
+      white-space: nowrap;
+    }
+    /* The reason of an adjusted ISR wraps in a narrow column of its own, so it never pushes the withheld amount off the card. */
+    .isr-cell {
+      min-width: 9rem;
+    }
+    .isr-cell .caption {
+      max-width: 14rem;
+      margin-inline-start: auto;
+      white-space: normal;
+      text-align: end;
     }
     .invoice bba-status-tag {
       margin-top: var(--space-1);
@@ -693,7 +704,7 @@ export class PaymentPage {
     return this.run(
       {
         title: 'purchasing.paymentPage.confirm.approve.title',
-        message: payee ? 'purchasing.paymentPage.confirm.approve.messagePayee' : 'purchasing.paymentPage.confirm.approve.message',
+        message: this.approveMessage(payee),
         warning: 'purchasing.paymentPage.confirm.approve.warning',
         params: {
           ...this.params(p),
@@ -707,6 +718,15 @@ export class PaymentPage {
       },
       (saved) => ({ key: 'purchasing.paymentPage.done.approved', params: { number: saved.number, entry: saved.entry?.number ?? '' } })
     );
+  }
+
+  /** The confirmation's text: the payee's bank and account only when the payment has them (a cheque has neither). */
+  private approveMessage(payee: SupplierPaymentResponse['payee']): string {
+    const base = 'purchasing.paymentPage.confirm.approve.';
+    if (!payee) return `${base}message`;
+    if (payee.bankName && payee.bankAccountNumber) return `${base}messagePayee`;
+    if (payee.bankAccountNumber) return `${base}messagePayeeAccount`;
+    return payee.bankName ? `${base}messagePayeeBank` : `${base}messagePayeeNoBank`;
   }
 
   /** UC-PAY-011: a required reason; what the payment held is free again. */

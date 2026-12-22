@@ -15,7 +15,9 @@
 
 **Implementation Status:** The live reads (`standing`, `payments`, `exceptions`, `openLot`, `planSource`) built (S5 stage B, 2026-12-20): api tests TC-ASO-043-12 and 043-13 in `AssociationLiveLoanApiTest`; web pending (S5 web built, 2026-12-20; its e2e case is written and not yet run). Numbering since 2026-12-21 (V338:Q17): `TIPO-YYYY-NNNNNN` from `NumberSequences` (migration `V20261219062400__aso_numbering`).
 
-**Rules:** BR-ASO-013, BR-ASO-015, BR-ASO-018, BR-ASO-019, BR-ASO-020, BR-ASO-021, BR-ASO-022, BR-ASO-023, BR-ASO-026, BR-ASO-028
+**Rules:** BR-ASO-013, BR-ASO-015, BR-ASO-018, BR-ASO-019, BR-ASO-020, BR-ASO-021, BR-ASO-022, BR-ASO-023, BR-ASO-026, BR-ASO-028, BR-AUD-005
+
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** the credit round's `steps[]` and the loan's `history[]` give the person as `actor` `{ id, name }` instead of `actorId`; every write that answers the loan as this use case does carries the same. The page shows names, never ids.
 
 **Prototype:** V338's association layer (`ASOC338` L42359-42410, the loan's stages and its header; the list `docs/decisions/lists/v338/T-ASOC.md`, "S4: The credit workflow and the disbursement"): ported with the deliberate changes of the list's notes.
 

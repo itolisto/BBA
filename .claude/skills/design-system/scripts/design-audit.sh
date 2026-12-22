@@ -87,10 +87,10 @@ check "raw dialog width (use dialogSize())" \
 check "alert()/confirm()/prompt() (use ToastService, ConfirmDialogService, a dialog)" \
   '(^|[^a-zA-Z_.])(window\.)?(alert|confirm|prompt)\(' \
   ':[0-9]+:[[:space:]]+(async )?((protected|private|public) )?(alert|confirm|prompt)\(.*\)(: .*)? \{$'
-check "native title= tooltip (use bba-tooltip)" \
+check "native title= tooltip (use bba-info-tip or a bba-reason line)" \
   '[[:space:]]title="' \
   "$SHARED"
-check "matTooltip (use bba-tooltip)" \
+check "matTooltip (use bba-info-tip or a bba-reason line)" \
   '\[?matTooltip\]?='
 check "raw <h1> (use bba-page-header / bba-text variant=title)" \
   '<h1[[:space:]>]' \

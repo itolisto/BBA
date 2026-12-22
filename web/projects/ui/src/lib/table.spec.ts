@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
-import { TableComponent } from './table';
+import { TableComponent, scrollEdges } from './table';
 
 describe('bba-table (server-side sort and paging)', () => {
   const create = (sort: string | null) => {
@@ -35,5 +35,36 @@ describe('bba-table (server-side sort and paging)', () => {
     fixture.componentRef.setInput('paged', true);
     fixture.detectChanges();
     expect(host.querySelector('nav')).not.toBeNull();
+  });
+});
+
+describe('the table edge cue (scrollEdges)', () => {
+  it('shows nothing when the table fits', () => {
+    expect(scrollEdges(0, 600, 600)).toEqual({ start: false, end: false });
+    expect(scrollEdges(0, 600, 600.5)).toEqual({ start: false, end: false });
+  });
+
+  it('shows the end edge at the start of a wide table', () => {
+    expect(scrollEdges(0, 600, 1200)).toEqual({ start: false, end: true });
+  });
+
+  it('shows both edges in the middle and only the start at the end', () => {
+    expect(scrollEdges(300, 600, 1200)).toEqual({ start: true, end: true });
+    expect(scrollEdges(600, 600, 1200)).toEqual({ start: true, end: false });
+  });
+});
+
+describe('bba-table frame', () => {
+  it('marks the wrapper for a sticky first column only when asked', () => {
+    TestBed.configureTestingModule({ providers: [provideTranslateService()] });
+    const fixture = TestBed.createComponent(TableComponent);
+    fixture.componentRef.setInput('label', 'Partidas');
+    fixture.detectChanges();
+    const wrap = (fixture.nativeElement as HTMLElement).querySelector('.table-wrap')!;
+    expect(wrap.classList.contains('sticky-first')).toBe(false);
+    fixture.componentRef.setInput('stickyFirstColumn', true);
+    fixture.detectChanges();
+    expect(wrap.classList.contains('sticky-first')).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.table-frame')).not.toBeNull();
   });
 });

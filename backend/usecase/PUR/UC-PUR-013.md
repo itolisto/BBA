@@ -26,7 +26,7 @@
 | 3 | System | Locks the revision; checks the version, the status and the step, and `purchase_order.approve_unlimited` at level 3; locks the order; checks each changed line against what posted invoices bill (E6) |
 | 4 | System | In one transaction: approves the round (`Approvals.approve`); sets the revision `APROBADA`; updates the order's header (revision number, total, line count, quote reference, status) and then its lines; inserts the `audit_event`. The database checks at commit that the order is the revision's content and its status agrees with its posted invoices |
 | 5 | System | Answers `200` with the order and its new `ETag` |
-| 6 | Web | Shows "Se autorizó la revisión {n}; la orden quedó corregida." |
+| 6 | Web | Shows "Se autorizó la modificación {n}; la orden quedó corregida." |
 
 #### Error Flows
 

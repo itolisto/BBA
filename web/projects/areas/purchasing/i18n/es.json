@@ -690,6 +690,9 @@
           "title": "¿Aprobar el pago {{number}}?",
           "message": "{{supplier}}: Q {{total}} desde {{bank}}, por {{method}} {{reference}}, con fecha {{date}}.",
           "messagePayee": "{{supplier}}: Q {{total}} desde {{bank}}, por {{method}} {{reference}}, con fecha {{date}}. Beneficiario: {{beneficiary}}, {{payeeBank}} cuenta {{payeeAccount}}.",
+          "messagePayeeAccount": "{{supplier}}: Q {{total}} desde {{bank}}, por {{method}} {{reference}}, con fecha {{date}}. Beneficiario: {{beneficiary}}, cuenta {{payeeAccount}}.",
+          "messagePayeeBank": "{{supplier}}: Q {{total}} desde {{bank}}, por {{method}} {{reference}}, con fecha {{date}}. Beneficiario: {{beneficiary}}, {{payeeBank}}.",
+          "messagePayeeNoBank": "{{supplier}}: Q {{total}} desde {{bank}}, por {{method}} {{reference}}, con fecha {{date}}. Beneficiario: {{beneficiary}}.",
           "warning": "Al aprobarlo, el pago se contabiliza ahora y baja el saldo de sus facturas.",
           "confirm": "Aprobar"
         },

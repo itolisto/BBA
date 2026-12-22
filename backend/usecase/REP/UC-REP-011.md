@@ -15,6 +15,8 @@
 
 **Rules:** BR-REP-014, BR-REP-017, BR-REP-018, BR-APR-002, BR-APR-005
 
+**Revision UX-11 (designed 2026-12-21; the user's decision UX-11, "the version page shows the changes against the previous version"; web only, no endpoint or rule change; provisional, Claude's recommendation, user pre-authorised 2026-12-21):** a version's page also shows what changed against the version it was copied from. The web reads this version and the one `basedOn` names (UC-REP-012) with two calls of this endpoint and compares the lines by account and dimensions (a line's id differs between versions): a card "Cambios respecto a la versión N" lists the lines added, removed and changed with each month's difference. The first version of a year has nothing to compare and shows no card.
+
 **Prototype:** none (V231 has no version; parity table "Presupuestos (slice 18c)").
 
 #### Main Success Scenario (Basic Flow)

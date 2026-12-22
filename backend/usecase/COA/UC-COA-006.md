@@ -15,6 +15,8 @@
 
 **Rules:** BR-COA-007, BR-APR-005
 
+**Revision UX-16 (designed 2026-12-21; the user's decision UX-16, "warn only"; web only, no endpoint, rule or error changes; provisional on the definition of "provisional", Claude's recommendation, user pre-authorised 2026-12-21):** a role whose mapping is still a suggestion shows a chip "Por confirmar" with an ⓘ ("La contadora confirma esta cuenta; mientras tanto la contabilización funciona") instead of the suffix "(provisional)" in its name. A role is **por confirmar** while its mapping has never been saved by a person (`updatedBy` is `null`, as the seeds write it); saving it through UC-COA-007 confirms it. Nothing blocks a posting. The screen also gets its own menu entry under Configuración (a menu decision of UX-16).
+
 **Prototype:** `MAP41` L11377, applied at L11452; no screen shows it. Deliberate differences: rows of "Prototype parity".
 
 #### Main Success Scenario (Basic Flow)

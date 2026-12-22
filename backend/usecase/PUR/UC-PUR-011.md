@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Primary Actor | Purchasing assistant (any holder of `purchase_order.create`, decision 3 of the 12c list) |
-| Trigger | "Proponer revisión" on the order's page, from the invoice whose difference was rejected |
+| Trigger | "Proponer modificación" on the order's page, from the invoice whose difference was rejected |
 
 **Preconditions:** Permission `purchase_order.create`; the order `APROBADA`, `FACTURADA_PARCIAL` or `FACTURADA` with no pending revision; an invoice of the order `DIFERENCIA_RECHAZADA`.
 
@@ -19,17 +19,19 @@
 
 **Prototype:** none: V136 refuses a different invoice instead ("revise y autorice la orden antes de facturar", L13572) and has no revision; c-62 b.
 
+**Revision UX-18 (designed 2026-12-21; the user's decision UX-18, `docs/decisions/register.md`; not built):** the Spanish name of a proposed change to an approved order is "Modificación", no longer "Revisión", which stays the name of the approval step only (`glossary.md`, "Modificación de la orden"). The texts that change are the button "Proponer modificación", the section "Modificaciones" of the order's page, the notices "Se propuso la modificación {n}." and "Se autorizó la modificación {n}; la orden quedó corregida.", and the trays "Modificaciones por aprobar" (UC-PUR-001, UC-REP-004). Identifiers, statuses, endpoints and error codes keep `revision`; no flow changes.
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | On the order's page, "Proponer revisión": the lines with their quantity and price, editable, and "Agregar línea"; the invoice whose difference was rejected; "Motivo"; "Referencia de cotización"; confirms |
+| 1 | User | On the order's page, "Proponer modificación": the lines with their quantity and price, editable, and "Agregar línea"; the invoice whose difference was rejected; "Motivo"; "Referencia de cotización"; confirms |
 | 2 | Web | Sends `POST /api/v1/purchase-orders/{id}/revisions` with the body and `If-Match` (the order's version) |
 | 3 | System | Validates the body; locks the order (`FOR NO KEY UPDATE`); checks the version, the status, that no revision is pending, and that the invoice is the order's and `DIFERENCIA_RECHAZADA` (read unlocked: an invoice's own writers lock it, then the order, so they wait for this transaction) |
 | 4 | System | Builds the lines: the order's lines with the body's changes (their presentation and factor kept), then the new lines numbered after them, their products read shared and checked active, `PRODUCTO` and for purchase; checks each line's base quantity and amount, and each changed quantity against what posted invoices bill on the line (BR-PUR-004's posted quantity, under the order's lock); the total; the quote reference above Q5,000.00 |
 | 5 | System | In one transaction: inserts the revision (number = the order's last + 1) and its lines; opens its round (`Approvals.submit`; purchasing's trigger sets the step count from the revision's level and refuses a revision not pending or already with a round); names the round on the revision; inserts the `audit_event` |
 | 6 | System | Answers `201` with the order (its `revisions`, the new one first, and `pendingRevision`), `Location` `/api/v1/purchase-orders/{id}/revisions/{number}` and the order's `ETag` |
-| 7 | Web | Shows "Se propuso la revisión {n}; espera su aprobación." |
+| 7 | Web | Shows "Se propuso la modificación {n}; espera su aprobación." |
 
 #### Error Flows
 
@@ -121,7 +123,7 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PUR-011-01 | Propose on screen | An approved order, an invoice of it whose difference the spec rejects | "Proponer revisión", a new price, a reason, confirm | The notice; "Revisiones" shows revision 1 "Pendiente de revisión" | The order's lines unchanged | e2e |
+| TC-PUR-011-01 | Propose on screen | An approved order, an invoice of it whose difference the spec rejects | "Proponer modificación", a new price, a reason, confirm | The notice; "Modificaciones" shows revision 1 "Pendiente de revisión" | The order's lines unchanged | e2e |
 | TC-PUR-011-02 | Proposed | An approved level-1 order, an invoice of it rejected | A changes line 1's price and adds a GASTO line | `201`, `Location`; the revision `PENDIENTE_REVISION`, one step | Its lines: line 1 changed with its before-values, line 2 new with none; the order's `version` and lines unchanged; the round's `SUBMIT` by A; one `audit_event` | api |
 | TC-PUR-011-03 | Level by the revised total | The same, the revised total above Q25,000.00 with a quote reference | propose | The round has two steps; `approvalLevel` 3 | — | api |
 | TC-PUR-011-04 | Refusals | An order with no rejected invoice; a draft; an order with a pending revision | propose with an invoice of another order; on the draft; a second revision | `422 PUR_REVISION_NOT_ALLOWED`; `409 PUR_ORDER_STATUS_INVALID`; `409 PUR_REVISION_PENDING` with `params.revision` | Nothing written | api |
@@ -130,5 +132,5 @@
 | TC-PUR-011-07 | Version, tenant, permission | — | stale `If-Match`; none; another company's order; a reader | `412`, `428`, `404`, `403` | — | api |
 | TC-PUR-011-08 | The database's guards | As the owner role | a revision on a draft order; a second pending one; a revision dropping a line; a revision line changing a line's item; a round opened twice; a pending revision with no round at commit; a `WITHDRAW` step by another user than the proposer; a `WITHDRAW` on a purchase order's round; the revision's round approved with the revision left pending; the revision `RETIRADA` with its round open; the kind of a product only a pending revision's new line names | Each refused by its guard or check | — | api |
 | TC-PUR-011-09 | A line the revision adds names its account; the kept lines keep theirs (B3; E10, E11) | An approved order with an `INVENTARIO` and a `GASTO` line, an invoice with a rejected difference | Add a `GASTO` line without account; an `INVENTARIO` line with one; an `ACTIVO_FIJO` line on an expense account; a `GASTO` line on a group account; an existing line with an `accountId`; then a valid line, approved | `422` `PUR_LINE_ACCOUNT_REQUIRED` with `lineNo` 3; `422` `PUR_LINE_ACCOUNT_NOT_ALLOWED` with `NOT_FOR_INVENTORY`, `ASSET_ACCOUNT`, `EXPENSE_ACCOUNT`; `400` `NOT_ALLOWED_VALUE` on `lines[1].accountId`; the order's lines carry the accounts, the database agrees | The revision's lines answer `account` and `cell`; no revision was written by a refusal | api |
-| TC-PUR-011-10 | The hint on a revision's line on screen (B3; A2) | An approved order with a `GASTO` line of 1 500.00 on a budgeted cell; the proposer holds `budget_availability.read` | In "Proponer revisión", raise that line's price past what the cell has left | The line shows "Disponible" and the overdraw warning; the stock line shows none; closing the dialog saves nothing | `data-warning` | e2e |
+| TC-PUR-011-10 | The hint on a revision's line on screen (B3; A2) | An approved order with a `GASTO` line of 1 500.00 on a budgeted cell; the proposer holds `budget_availability.read` | In "Proponer modificación", raise that line's price past what the cell has left | The line shows "Disponible" and the overdraw warning; the stock line shows none; closing the dialog saves nothing | `data-warning` | e2e |
 | TC-PUR-011-11 | An approved order from before B3, its GASTO line without an account, is revised and applied (B3; E10 only for added lines) | An approved order whose GASTO line has no account, as the owner; a rejected invoice | Propose a price revision of line 1; review it | `201`; `200`, the order keeps the line without an account | | api |

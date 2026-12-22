@@ -24,6 +24,7 @@ import {
   formatInstant,
   formatMoney
 } from '@bba/ui';
+import { EventFormatter } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { LoanCollections } from '../collections/loan-collections';
@@ -36,7 +37,6 @@ import { TermsDialog, type TermsDialogData } from './terms-dialog';
 import {
   type DocumentKind,
   type LoanAction,
-  detailText,
   documentSlug,
   freeSeats,
   loanActions,
@@ -439,6 +439,7 @@ export class RequestPage {
   private readonly decisions = inject(LoanDecisions);
   private readonly files = inject(FileDownload);
   private readonly translate = inject(TranslateService);
+  private readonly events = inject(EventFormatter);
   private readonly router = inject(Router);
   protected readonly session = inject(SessionStore);
 
@@ -531,15 +532,18 @@ export class RequestPage {
     return formatInstant(iso);
   }
 
+  /** A history row's detail in words: each field's Spanish name and formatted value, never a key, an id or cents (UX-6). */
   protected detail(detail: unknown): string {
-    return detailText(detail);
+    const payload = detail && typeof detail === 'object' ? (detail as Record<string, unknown>) : null;
+    return this.events
+      .describe({ action: '', payload }, { context: 'loan' })
+      .rows.map((row) => `${row.label}: ${row.value}`)
+      .join(' · ');
   }
 
-  /** The history's event as words; one the catalogue lacks shows its raw code. */
+  /** The history's event as words (the event catalogue, the loan's wording); one it lacks shows its stored code. */
   protected eventLabel(action: string): string {
-    const key = `association.requests.event.${action}`;
-    const text = this.translate.instant(key) as string;
-    return text === key ? action : text;
+    return this.events.label(action, 'loan').text;
   }
 
   private t(key: string): string {

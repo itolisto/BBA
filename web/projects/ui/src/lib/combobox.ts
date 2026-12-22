@@ -20,7 +20,7 @@ import { ErrorStateMatcher } from '@angular/material/core';
 import { MatInput } from '@angular/material/input';
 import { TranslatePipe } from '@ngx-translate/core';
 import { startWith, switchMap } from 'rxjs';
-import type { FieldErrorText } from './field';
+import { type FieldErrorText, hasRequiredValidator } from './field';
 
 let nextId = 0;
 
@@ -81,7 +81,12 @@ export function enterChoiceOf(options: readonly ComboOption[], typed: string): E
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>{{ label() }}</mat-label>
+      <mat-label
+        >{{ label() }}
+        @if (marked()) {
+          <span class="required-mark" aria-hidden="true">*</span>
+        }
+      </mat-label>
       <input
         matInput
         [id]="inputId"
@@ -89,6 +94,7 @@ export function enterChoiceOf(options: readonly ComboOption[], typed: string): E
         role="combobox"
         autocomplete="off"
         [attr.name]="name()"
+        [attr.aria-required]="marked() || null"
         [formControl]="text"
         [errorStateMatcher]="matcher"
         [matAutocomplete]="panel"
@@ -131,6 +137,9 @@ export function enterChoiceOf(options: readonly ComboOption[], typed: string): E
 })
 export class ComboboxComponent implements DoCheck {
   readonly label = input.required<string>();
+  /** Marks the field required (the asterisk); a control with the `required` validator is marked without it. */
+  readonly required = input(false);
+  protected readonly marked = computed(() => this.required() || hasRequiredValidator(this.control()));
   /** The id of the chosen option, or null. */
   readonly control = input.required<FormControl<string | null>>();
   readonly options = input<readonly ComboOption[]>([]);

@@ -26,6 +26,7 @@ import {
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
+  dialogSize,
   formatDate,
   formatMoney
 } from '@bba/ui';
@@ -232,19 +233,19 @@ export class ProjectionPage {
   }
 
   protected async moveDate(item: ProjectionItem): Promise<void> {
-    const ref = this.dialog.open(MoveDateDialog, { data: { item }, autoFocus: 'first-tabbable' });
+    const ref = this.dialog.open(MoveDateDialog, { ...dialogSize('sm'), data: { item }, autoFocus: 'first-tabbable' });
     if (await firstValueFrom(ref.afterClosed())) await this.refresh();
   }
 
   protected async editReserve(): Promise<void> {
-    const ref = this.dialog.open(ReserveDialog, { autoFocus: 'first-tabbable' });
+    const ref = this.dialog.open(ReserveDialog, { ...dialogSize('sm'), autoFocus: 'first-tabbable' });
     if (await firstValueFrom(ref.afterClosed())) await this.refresh();
   }
 
   protected async editCommitment(commitment: CashFlowCommitmentResponse | null): Promise<void> {
     if (this.rubros.length === 0) await this.loadRubros();
     const data: CommitmentDialogData = { commitment, rubros: this.rubros.filter((r) => r.active || r.id === commitment?.rubro.id) };
-    const ref = this.dialog.open(CommitmentDialog, { data, autoFocus: 'first-tabbable' });
+    const ref = this.dialog.open(CommitmentDialog, { ...dialogSize('md'), data, autoFocus: 'first-tabbable' });
     await firstValueFrom(ref.afterClosed());
     await this.refresh();
   }
@@ -267,7 +268,11 @@ export class ProjectionPage {
         items = [];
       }
     }
-    const ref = this.dialog.open(CloseCommitmentDialog, { data: { commitment, status, items }, autoFocus: 'first-tabbable' });
+    const ref = this.dialog.open(CloseCommitmentDialog, {
+      ...dialogSize('sm'),
+      data: { commitment, status, items },
+      autoFocus: 'first-tabbable'
+    });
     if (await firstValueFrom(ref.afterClosed())) await this.refresh();
   }
 

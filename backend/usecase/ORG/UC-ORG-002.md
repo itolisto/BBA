@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** The profile holds the values, `version` one higher (1 after the first save); an `audit_event` `company.update` (entity type `company_profile`) holds the changed fields before and after.
 
-**Rules:** BR-ORG-002, BR-APR-005
+**Rules:** BR-ORG-002, BR-ORG-006, BR-APR-005
+
+**Revision UX-28 (designed 2026-12-21; the user's decision UX-28; BR-ORG-006; not built; provisional, Claude's recommendation, user pre-authorised 2026-12-21):** the merge patch also takes `vatRegime` (`GENERAL_12`, `PEQUENO`, `EXENTO`) and `isrRegime` (`UTILIDADES`, `OPCIONAL_SIMPLIFICADO`, `EXENTO`). Neither is required on the first save (both stay `null`); once a regime is set it can change to another value of its list but not be cleared. The values are checked at step 3, every change is in the audit event's before and after (the fields `vatRegime` and `isrRegime` join `nit` and the rest), and nothing else in the system reads them yet. The web's "Régimen fiscal" card has its own "Guardar" through this same endpoint.
 
 **Prototype:** V136 `VISTAS.fel` L3110 ("NIT emisor", "Correo para DTE"), `VISTAS.configEnt` L3773 ("Nombre de empresa"). Differences: a permission, an audit event, a stale save refused.
 
@@ -69,6 +71,12 @@
 |---|---|---|
 | 1 | System | Missing: `428`. Not a quoted number: `400` with `INVALID_FORMAT` on `If-Match` |
 
+**E7: A regime outside its list, or cleared** (at Step 3) [api] `VALIDATION_FAILED` (BR-ORG-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A value outside the list: `NOT_ALLOWED_VALUE` on `vatRegime` or `isrRegime` with `allowed`; `null` on a regime that is already set: `NOT_ALLOWED_VALUE` too. Every error in one answer; nothing is written |
+
 #### Alternative Flows
 
 **A1: Nothing changes** (at Step 5) [api]
@@ -106,3 +114,6 @@
 | TC-ORG-002-09 | No permission | A user with no permission | `PATCH` | `403 AUTH_FORBIDDEN` | `params.permission` is `company.update` | api |
 | TC-ORG-002-10 | Tenant isolation | Profiles in A and B | Save B's | `200` | A's row unchanged | api |
 | TC-ORG-002-11 | The database keeps the row | A saved profile | As the owner role: a second row for the tenant; a NIT with a leading zero; the tenant changed | Each refused | BR-ORG-002 holds without the application | api |
+| TC-ORG-002-12 | Set and change the regimes (revision UX-28) | A saved profile with no regime | `PATCH` `GENERAL_12` and `UTILIDADES`; then `OPCIONAL_SIMPLIFICADO`; then `"vatRegime": "NO_APLICA"`; then `"isrRegime": null` | `200`, `200`, `400`, `400` | The audit events hold the regimes before and after; `NOT_ALLOWED_VALUE` with `allowed` on the last two; the stored values stay | api (designed UX-28, not built) |
+| TC-ORG-002-13 | Regimes are not required (revision UX-28) | A new company | The first save with the three required fields only | `200` | `vatRegime` and `isrRegime` stay `null` | api (designed UX-28, not built) |
+| TC-ORG-002-14 | "Régimen fiscal" on screen (revision UX-28) | The administrator | Choose a regime on "Empresa", "Guardar" | The notice; the value after a reload | | e2e (designed UX-28, not built) |

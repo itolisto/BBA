@@ -1,6 +1,6 @@
 # Popover
 
-Non-modal anchored panel.
+Non-modal anchored panel; not built on its own: `bba-info-tip` is its only use.
 
 **Wraps:** CDK Overlay
 

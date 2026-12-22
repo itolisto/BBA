@@ -8,7 +8,7 @@ import { startWith, switchMap } from 'rxjs';
 let nextId = 0;
 
 /**
- * A yes/no setting (components.md, "Form controls"): the switch with its state word beside it, so the state is never colour only.
+ * A yes/no setting (components.md, "Form controls"): the switch with its state word right after its label, so the state is never colour only.
  * Disabled through its control; `hint` explains why when it is not obvious.
  */
 @Component({
@@ -32,16 +32,16 @@ let nextId = 0;
       flex-direction: column;
       gap: var(--space-1);
     }
+    // The state word follows the label right away (UX audit, theme 11: it sat at the far end of a wide row, away from what it names).
     .row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: var(--space-3);
+      justify-content: flex-start;
+      gap: var(--space-2);
       min-height: var(--control-height);
     }
     .state {
-      min-width: var(--space-8);
-      text-align: end;
+      min-width: var(--space-6);
     }
   `
 })

@@ -15,3 +15,8 @@ export * from './lib/purchasing/purchase-choices';
 export * from './lib/purchasing/budget-hint';
 export * from './lib/purchasing/budget-hint-rules';
 export * from './lib/purchasing/line-accounts';
+// The one formatter of audit and history events: a Spanish label and formatted values for an action code and its payload (UX-6).
+export * from './lib/events/event-fields';
+export * from './lib/events/event-format';
+export * from './lib/events/event-formatter';
+export * from './lib/events/event-actions';

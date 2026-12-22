@@ -5,7 +5,7 @@ description: BBA CORE design system rules for any Angular UI work (page, dialog,
 
 # BBA CORE design system
 
-**Version 0.3.0** (V270's menu, ADR-0028), published to the Design System artifact `https://claude.ai/artifact/1MN71kvvswYemNbDDnFNfa` (artifact version 17, 2026-12-19, under review, not yet approved). The repository is the source of truth: `references/tokens.json` and the files in `references/` are the system written down; the artifact is generated from them (`scripts/export-design-system.py`) and is where the user reviews, comments and decides ("Polishing in Claude Design", below). Since 2026-11-14 the components the first slice needs are built in `web/projects/ui/` (the list is in `references/components.md`, "Built"); the rest of the catalogue is not. A component, variant or script named here that does not exist yet is the contract its first implementation must meet.
+**Version 0.4.0** (the UX audit's rules, 2026-12-21; 0.3.0 was V270's menu, ADR-0028), published to the Design System artifact `https://claude.ai/artifact/1MN71kvvswYemNbDDnFNfa` (artifact version 17, 2026-12-19, under review, not yet approved). The repository is the source of truth: `references/tokens.json` and the files in `references/` are the system written down; the artifact is generated from them (`scripts/export-design-system.py`) and is where the user reviews, comments and decides ("Polishing in Claude Design", below). Since 2026-11-14 the components the first slice needs are built in `web/projects/ui/` (the list is in `references/components.md`, "Built"); the rest of the catalogue is not. A component, variant or script named here that does not exist yet is the contract its first implementation must meet.
 
 Direction (ADR-0008, amended by ADR-0020 and ADR-0024): the look of the prototype's shell as V231 has it (navy rail, pale-blue page, blue action, rounded cards), Arial 15 px; Angular Material + CDK with a custom Material 3 theme; `bba-` wrapper components; light and dark from day one. One visual language for one audience: accountants, buyers, treasurers and approvers of a Guatemalan company, dense by default, on desktops first. The chrome is tenant-neutral (ASTRA is the launch tenant, not the brand).
 
@@ -32,7 +32,12 @@ Direction (ADR-0008, amended by ADR-0020 and ADR-0024): the look of the prototyp
 - [ ] Lists: `bba-filters-bar` above `bba-table`, server-side sort on whitelisted columns with the API's default order, counts only as the use case defines them (`backend/CLAUDE.md`), sort and filters in the URL.
 - [ ] Fields use `bba-field` with a label (never a placeholder as label), the `required` validator, translated validation and API `fieldErrors[]` codes. Every submit handler starts with the in-flight guard.
 - [ ] No user-facing string from the backend: the API sends codes, the web translates (`backend/CLAUDE.md`, "Errors are codes, not text"). Every string is a translation key, Spanish first.
-- [ ] Tooltips use `bba-tooltip`, never `title=` or `matTooltip`; nothing essential lives only in a tooltip. Success feedback is `ToastService.success()`.
+- [ ] Help is visible or one click away, never hover (UX-1): a disabled or blocked action says why in a `bba-reason` line; a field, figure or term to explain gets a `bba-info-tip` (ⓘ popover). No `bba-tooltip`, `title=` or `matTooltip` (the charts' value tooltips are the one exception). Success feedback is `ToastService.success()`.
+- [ ] 8 px (`space-2`) between action buttons, in dialogs and `bba-page-header` `[actions]`, set globally (UX-7); a page adds no margin of its own.
+- [ ] One look per module (UX-5, ADR-0024 amendment): every page and dialog of a module navy or light; provisionally navy is the boards and Cuentas por cobrar (register UX-5).
+- [ ] Links are `<a class="link">`, never a page-local style (`patterns.md`, "Links").
+- [ ] Required fields carry the asterisk (the `required` validator, or `[required]`); optional ones are not marked.
+- [ ] Histories show Spanish labels and formatted values through the event formatter of `@bba/widgets`, never a raw code, id, cents or payload dump (UX-6; `components.md`, "Events").
 - [ ] Text colours are `text-primary` / `text-secondary`; action-blue text is `accent-text`, never `accent`; `text-muted` only for icons, placeholders and disabled. Control boundaries use `border-control`.
 - [ ] Only the CSS variables in the token inventory of `references/foundations.md` exist; no `var(--x, #fallback)`, no `--mat-sys-*`, no `!important`, no `::ng-deep`.
 - [ ] Media queries use the `bp.*` mixins and CDK `BreakpointObserver`, never literal widths.
@@ -67,8 +72,10 @@ Where things live in the Angular project: components in `web/projects/ui/src/lib
 - **Show an amount** → `bba-amount` (`debit`/`credit` only in accounting views); a total is `text-primary`.
 - **Show a status** → `bba-status-tag` with its row in the tone table; words on a coloured card.
 - **Mark something as current or chosen** → the active nav item's gradient and dot; a selected row or node is `bg-selected` plus a non-colour cue. Never a left colour edge.
-- **A yes/no setting** → `bba-switch` with its state word; **pick several** → checkbox; **2–5 exclusive visible options** → radio group.
+- **A yes/no setting** → `bba-switch` with its state word beside its label; **pick several** → checkbox; **2–5 exclusive visible options** → radio group.
 - **Something needs a size** → a token; if none fits, the design is wrong, not the token list.
+- **Why is this button disabled / blocked?** → a `bba-reason` line beside it (`states.md`, "Disabled with a reason"); **what does this field, figure or term mean?** → a `bba-info-tip` beside it (`components.md`, "Help").
+- **A history of events** → the event formatter of `@bba/widgets`, never a hand-kept label map per page.
 - **Something failed** → load: `bba-error-state` with retry; in a form: `.form-error` inline; elsewhere: `ToastService.error`. A `412 VERSION_CONFLICT` reloads and asks (`dialogs.md`).
 - **Something worked** → `ToastService.success(key)`, past tense, one sentence.
 - **A book or statement to print** → `patterns.md` "Print": same data, print layout, light theme, never a pop-up.

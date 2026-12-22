@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-INV-008, BR-INV-009, BR-APR-005
+**Rules:** BR-INV-008, BR-INV-009, BR-INV-042, BR-APR-005
+
+**Revision UX-30 (designed 2026-12-21; the user's decision UX-30, "yes: Cuadra or the difference"; BR-INV-042; not built; provisional on the grouping, the omission under a filter and the non-blocking, Claude's recommendation, user pre-authorised 2026-12-21):** the book also answers `ledger`, the comparison of its value with the ledger's accounts, as the asset book does (UC-AST-010). A product's inventory account is its own, fixed at its first movement (BR-INV-015), so there is no single account: the comparison is per account, over every account that some product has fixed as its inventory account (including one whose products now hold no stock, so a ledger balance with no stock shows). For each: `account` (`{ id, code, name }`), `bookValue` (the value of the book's rows of the products on it, cents), `ledgerBalance` (the account's posted entries dated on or before the cut date, debits less credits, cents) and `difference` (`bookValue` minus `ledgerBalance`); `ledger.total` holds the three sums and `ledger.balanced` is true when every difference is 0. The web shows a card "Contra contabilidad" under the table: a tag "Cuadra" when balanced, else each account with its difference in a warning tone and an ⓘ naming the usual causes (a purchase recorded in a later month than its invoice, BR-INV-011; a manual entry on the account; an opening balance outside an opening load). Never blocking. With `branchId` or `q` the answer has `ledger` `null` and the card says the comparison needs the whole book. The CSV adds, after the products and the total row, one row per account ("Según contabilidad" and "Diferencia") and a total (A3). The permission is the book's own, `report.read`, so there is no variant without the ledger side.
 
 **Prototype:** `ledgerInventoryBook` L2897, `ledgerRenderInventoryBook` L2898. Deliberate differences: rows of "Prototype parity".
 
@@ -59,6 +61,13 @@
 | 1 | Web | Sends the same request with `Accept: text/csv` |
 | 2 | System | Answers every matching row as a file `libro-de-inventarios-<date>.csv`, as the CSV of `UseCase-FIN.md`, "Common to every report" (UTF-8 with a byte order mark, amounts as decimal text with two decimals, quantities with three, ISO dates, apostrophe before a formula start), headers in Spanish, a final row with the total value; writes the `audit_event` `report.export` with the report's name and its parameters. The rows are at most the products times the branches, so there is no row cap and no new error code |
 
+**A3: The comparison with the ledger** (at Step 4; revision UX-30) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | In the same snapshot as the book, when neither `branchId` nor `q` is given, reads each distinct fixed inventory account of the products and its posted ledger balance at the cut date, and answers `ledger` as above; with a filter answers `ledger` `null` |
+| 2 | Web | Shows "Cuadra" or each account's difference; with `ledger` `null` shows the note |
+
 #### API Endpoint
 
 `GET /api/v1/inventory-book`: synchronous. **Offset pagination** (`page`, `size` up to 200; ignored by the CSV). Parameters: `date` (required), `branchId`, `q` (at most 50 characters). Sort: product `code`, then branch `code`, fixed (no `sort` parameter). The last movement per product and branch at the cut is one backward probe per stock record of `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)`; the count and the total are one aggregate. Measured (db-reviewer, 2026-11-21, 17 928 pairs and 982 204 movements, warm): the first page 0.43 ms, a deep page 26 ms, the count and total 41 to 88 ms, over the 60 ms budget at that size: accepted for a report that is read a few times a month, recorded here. The endpoint is served by the `reporting` module with the other books (it reads the inventory's tables as they read the ledger's); the use case stays INV.
@@ -71,8 +80,13 @@ The answer also carries `branches` `[{ id, code, name, active }]`: every branch 
 { "items": [ { "productId": "…", "productCode": "AB-001", "productName": "Agua pura 600 ml", "unit": "unidad",
                "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro", "active": true },
                "quantity": 60000, "averageCost": 210, "value": 12600 } ],
-  "totalValue": 12600, "page": { "size": 50, "hasNext": false, "total": 1 } }
+  "totalValue": 12600, "page": { "size": 50, "hasNext": false, "total": 1 },
+  "ledger": { "accounts": [ { "account": { "id": "…", "code": "113010101", "name": "Inventario de mercadería" },
+                              "bookValue": 12600, "ledgerBalance": 12600, "difference": 0 } ],
+              "total": { "bookValue": 12600, "ledgerBalance": 12600, "difference": 0 }, "balanced": true } }
 ```
+
+**Query for the comparison:** the distinct `inventory_account_id` of the products (`product (tenant_id, inventory_account_id)` serves it; to be indexed with the build if the measure shows a scan) and one aggregate of the posted lines of those accounts up to the cut date through the ledger's account-and-date index, as UC-AST-010 reads its two accounts.
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `PAGE_SIZE_INVALID` (400).
 
@@ -86,3 +100,8 @@ The answer also carries `branches` `[{ id, code, name, active }]`: every branch 
 | TC-INV-007-04 | CSV | A product whose name starts with `=` | `Accept: text/csv` | A file `libro-de-inventarios-<date>.csv` | Byte order mark; header row in Spanish; quantities and amounts as decimal text; the name prefixed with an apostrophe; a total row; one `report.export` audit event with the parameters | api |
 | TC-INV-007-05 | Date required and not in the future | none | No `date`; `date=2999-01-01`; `date=21/11/2026`; `branchId=abc`; `size=201` | `400 QUERY_PARAM_INVALID` three times and for `branchId`; `400 PAGE_SIZE_INVALID` | `params.param` names the parameter | api |
 | TC-INV-007-06 | No permission | A user without `report.read` | `GET /inventory-book?date=…` | `403 AUTH_FORBIDDEN` | `params.permission` is `report.read` | api |
+| TC-INV-007-07 | The comparison with the ledger (revision UX-30) | Stock bought and sold through the documents (their entries post to the products' accounts); a manual entry of Q100.00 debiting one inventory account | `GET ?date=` today, no filter | `200` with `ledger` | Per account `bookValue`, `ledgerBalance` and `difference`; the account with the manual entry differs by Q100.00 and `balanced` is false; the others 0; `total` is the sums; an account whose products have no stock but a balance is listed | api (designed UX-30, not built) |
+| TC-INV-007-08 | A filter drops the comparison (revision UX-30) | The same | `?branchId=…`; `?q=agua` | `200` | `ledger` `null` in both; `items` and `totalValue` as before | api (designed UX-30, not built) |
+| TC-INV-007-09 | A purchase recorded a month late (revision UX-30, BR-INV-011) | An invoice dated in May and recorded in June | The book and the ledger at 31 May | `ledger.accounts` | The stock is not in May's book (its stock date is June) and its entry is in May's ledger: `difference` is minus the invoice's value | api (designed UX-30, not built) |
+| TC-INV-007-10 | CSV carries the comparison (revision UX-30) | TC-INV-007-07's company | `Accept: text/csv` | The file | After the total row, one "Según contabilidad" and one "Diferencia" row per account and a total | api (designed UX-30, not built) |
+| TC-INV-007-11 | "Cuadra" on screen (revision UX-30) | The accountant; stock whose entries all came from documents | Open "Libro de Inventarios" | The card "Contra contabilidad" with "Cuadra"; with the manual entry, the account's difference | A branch filter replaces the card with the note | e2e (designed UX-30, not built) |

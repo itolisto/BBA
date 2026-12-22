@@ -49,3 +49,7 @@ infra/**/*.tfstate.*
 infra/**/*.tfvars
 infra/**/*.tfplan
 infra/aws-demo/build/
+
+# UX capture (scripts/ux-capture): screenshots show the client item master (on disk only) and a run's output
+scripts/ux-capture/shots/
+scripts/ux-capture/out/

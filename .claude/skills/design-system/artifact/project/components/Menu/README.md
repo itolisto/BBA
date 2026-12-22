@@ -1,6 +1,6 @@
 # Menu
 
-Trigger is a native `<button mat-icon-button [matMenuTriggerFor]>` with a translated `aria-label`; destructive items last after a divider in `danger`; items hidden without permission, disabled with a tooltip when the state blocks them.
+Trigger is a native `<button mat-icon-button [matMenuTriggerFor]>` with a translated `aria-label`; destructive items last after a divider in `danger`; items hidden without permission; a blocked action is disabled with its `bba-reason` line on the page, never a tooltip.
 
 **Variants:** action menu, split by dividers
 

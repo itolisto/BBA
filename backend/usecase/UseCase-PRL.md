@@ -615,7 +615,7 @@ The operator's check before the submission and Gerencia's payment control (V338:
 |---|---|
 | UC-PRL-001 | Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the rates leave); as built before it: built (backend and web, slice 20a, 2026-12-11); revised by T-PRL P4 (built 2026-12-15, backend and web): the employer's IGSS number |
 | UC-PRL-002 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-003 | Revised, backend built 2026-12-19 (V338 PRL-0: the contract permissions, ISR method, names and licence status; BR-PRL-070; web pending); as built before it: revised, built 2026-12-15 (T-PRL P3: a note, the first salary only; no code beyond the retirement of UC-PRL-007); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); as built before it: built 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11; revised by T-PRL P4 (built 2026-12-15, backend and web): the extra fields; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
+| UC-PRL-003 | Revised, backend built 2026-12-19 (V338 PRL-0: the contract permissions, ISR method, names and licence status; BR-PRL-070; web pending); as built before it: revised, built 2026-12-15 (T-PRL P3: a note, the first salary only; no code beyond the retirement of UC-PRL-007); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); as built before it: built 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11; revised by T-PRL P4 (built 2026-12-15, backend and web): the extra fields; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case Revision UX-37 (web: the action reads "Cargar expediente existente", a new hire goes through Altas): designed 2026-12-21, not built. |
 | UC-PRL-004 | Revised, backend built 2026-12-19 (V338 PRL-0: the list carries the names; web pending); as built before it: implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-005 | Revised, backend built 2026-12-19 (V338 PRL-0: the contract permissions, ISR method, names and licence status; BR-PRL-070; web pending); as built before it: revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage); as built before it: built (backend and web, slice 20a, 2026-12-11); revised by T-PRL P4 (built 2026-12-15, backend and web): the extra fields, the benefits link and the vacation block; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
 | UC-PRL-006 | Retired 2026-12-19 (V338 HR-3): the endpoint `PATCH /api/v1/payroll/employees/{id}`, its schema `LabourFilePatch` and its test cases TC-PRL-006-01..09 are removed (they moved to TC-PRL-112-12..14 and TC-PRL-117-10 and the existing 112 and 117 cases; the use case file lists where); the use case file keeps the id. Built until then in slice 20a (2026-12-11) |
@@ -701,7 +701,7 @@ The operator's check before the submission and Gerencia's payment control (V338:
 | UC-PRL-113 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-114 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-115 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
-| UC-PRL-116 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
+| UC-PRL-116 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
 | UC-PRL-117 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-118 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-119 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
@@ -724,7 +724,7 @@ The operator's check before the submission and Gerencia's payment control (V338:
 | UC-PRL-109 | Backend implemented 2026-12-20 (V338 HR-2 stage 1; the run's use in stage 2; web in stage 3) |
 | UC-PRL-110 | Backend implemented 2026-12-20 (V338 HR-2 stage 1; web in stage 3) |
 | UC-PRL-111 | Backend implemented 2026-12-20 (V338 HR-2 stage 1; the gate in the run's steps in stage 2; web in stage 3) |
-| UC-PRL-124 | Designed 2026-12-20 (V338 HR-4 docs) |
+| UC-PRL-124 | Designed 2026-12-20 (V338 HR-4 docs) Revision UX-6 (people named `{ id, name }`, BR-AUD-005): designed 2026-12-21, not built. |
 | UC-PRL-125 | Designed 2026-12-20 (V338 HR-4 docs) |
 | UC-PRL-126 | Designed 2026-12-20 (V338 HR-4 docs) |
 | UC-PRL-127 | Implemented (backend and web, T-PRL-RUN RUN-4, 2026-12-21) |

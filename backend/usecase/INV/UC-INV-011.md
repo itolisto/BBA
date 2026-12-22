@@ -11,9 +11,9 @@
 
 **Preconditions:** Permissions `stock_transfer.read` and `stock_transfer.approve`; the transfer is `PENDIENTE`.
 
-**Postconditions (Success):** Transfer `RECHAZADO`; the round `REJECTED` with the `REJECT` step and its reason; `version` one higher; an `audit_event` `stock_transfer.reject` (WARNING) with the number and the reason. The stock is unchanged.
+**Postconditions (Success):** Transfer `RECHAZADO`; the round `REJECTED` with the `REJECT` step and its reason; `version` one higher; an `audit_event` `stock_transfer.reject` (WARNING) with the number and the reason. The stock is unchanged. Since revision UX-31 (designed 2026-12-21, BR-INV-043) the audit event also lists the lines; the rejection decides the whole transfer.
 
-**Rules:** BR-INV-005, BR-APR-002, BR-APR-005
+**Rules:** BR-INV-005, BR-INV-043, BR-APR-002, BR-APR-005
 
 **Prototype:** none: the prototype has no way to reject a transfer. Deliberate differences: rows of "Prototype parity".
 

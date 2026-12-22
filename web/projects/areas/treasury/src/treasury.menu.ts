@@ -69,10 +69,10 @@ export const TREASURY_MENU: MenuGroup = {
       label: 'treasury.menu.tray',
       icon: 'inbox',
       route: '/tesoreria/bandeja',
-      // UX-22 (provisional): offered to the treasury and accounting profiles only (`payment.read`: TESORERIA, CONTADOR, FIN_GER,
-      // AUDITOR, ADMIN), no longer to whoever reads one kind of document (a cashier's `receipt.read`, a buyer's `advance.read`). The
-      // route has the same gate; the endpoint keeps its wider one (UC-REP-025, BR-TRE-025).
+      // UX-22: opens for `payment.read` or `bank.read` (UC-REP-025), no longer for whoever reads one kind of document (a cashier's
+      // `receipt.read`, a buyer's `advance.read`). The route has the same gate.
       permission: 'payment.read',
+      anyOf: ['bank.read'],
       group: 'treasury',
       keywords: 'web.menu.keywords.treasuryTray'
     },

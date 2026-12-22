@@ -13,13 +13,13 @@ Not written yet, with where each belongs:
 - The certifier's use of an establishment (a DTE carries its branch's establishment, a sale from a branch with none refused): the INFILE connector, slice 23e. Until then the certifier stays simulated (c-57 a) and no establishment reaches it.
 - `org.api` read of the profile or the establishments: with its first caller, the connector (23e).
 - Creating a company: the onboarding plan (c-58 b), which fills this profile. The demo companies, the Asociación Solidarista included, are seeds (`db/seeds/README.md`, "The Asociación Solidarista": a demo seed, not a company-creation feature; its members' savings and loans are not designed).
-- "IVA %", the ISR regime, the rates and the threshold of V136's "Configuración y respaldos": legal parameters (ADR-0012, `tax`). "Margen objetivo Junta %": slice 18 (T6). The server export of the company's data: slice 23d, UC-ORG-005..007; V231's browser-side "Exportar respaldo" is replaced by it.
+- "IVA %", the rates and the threshold of V136's "Configuración y respaldos": legal parameters (ADR-0012, `tax`). The company's own IVA affiliation and ISR regime (V136's "régimen"): the profile's two fields since the UX audit, UX-28 (BR-ORG-006, UC-ORG-001 and UC-ORG-002 revised, designed 2026-12-21, not built). "Margen objetivo Junta %": slice 18 (T6). The server export of the company's data: slice 23d, UC-ORG-005..007; V231's browser-side "Exportar respaldo" is replaced by it.
 
 ## Entities
 
 | Table | Scope | Holds |
 |---|---|---|
-| `company_profile` | tenant, RLS (owner `org`) | One row per company, unique `tenant_id`: `legal_name` (1 to 200), `trade_name` (optional, 1 to 200), `nit` (digits and an optional final `K`, no leading zero, BR-SUP-007's form), `fiscal_address` (1 to 300), `dte_email` (optional, at most 254), standard columns. No row until the first save (UC-ORG-002) |
+| `company_profile` | tenant, RLS (owner `org`) | One row per company, unique `tenant_id`: `legal_name` (1 to 200), `trade_name` (optional, 1 to 200), `nit` (digits and an optional final `K`, no leading zero, BR-SUP-007's form), `fiscal_address` (1 to 300), `dte_email` (optional, at most 254), and, designed with UX-28 (not built), `vat_regime` (`GENERAL_12`, `PEQUENO`, `EXENTO`, null) and `isr_regime` (`UTILIDADES`, `OPCIONAL_SIMPLIFICADO`, `EXENTO`, null) with check constraints, standard columns. No row until the first save (UC-ORG-002) |
 | `fel_establishment` | tenant, RLS (owner `org`) | `code` (integer 1 to 999, unique in the company, never changed), `name` (1 to 120), `address` (1 to 300), `department` (optional, one of `branch.department`'s 22 codes, `UseCase-DIM.md`, "Entities"), `active`, standard columns. Never deleted |
 | `company_export` | tenant, RLS (owner `org`) | One row per export asked for (slice 23d, UC-ORG-005): `job_id` (the `job` of `platform`), `requested_by`, `status` (`PENDING`, `READY`, `FAILED`, `EXPIRED`), and once `READY` the `file_id` on the file store, `sha256`, `size_bytes`, `table_count`, `row_count`, `expires_at` (seven days), `downloaded_count`, standard columns. One `PENDING` per company (a partial unique index). Never deleted; no company data inside. `company_export_guard` keeps the states forward, an expired row without its file and a ready row's file and counts |
 | `job` | tenant, RLS (owner `platform`, ADR-0026) | Read by UC-ORG-008: `type`, `status` (`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`), progress, result, error code and params, the lease. Written by the worker only |
@@ -46,14 +46,14 @@ Not written yet, with where each belongs:
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-ORG-001 | Get the company profile and its establishments | `GET /api/v1/company` | any session | BR-ORG-002, BR-ORG-003 |
+| UC-ORG-001 | Get the company profile and its establishments | `GET /api/v1/company` | any session | BR-ORG-002, BR-ORG-003, BR-ORG-006 |
 | UC-ORG-008 | Follow a background job | `GET /api/v1/jobs/{id}` | any session (the job's creator) | BR-ORG-004 |
 
 ### Administrator Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-ORG-002 | Change the company profile | `PATCH /api/v1/company` | `company.update` | BR-ORG-002, BR-APR-005 |
+| UC-ORG-002 | Change the company profile | `PATCH /api/v1/company` | `company.update` | BR-ORG-002, BR-ORG-006, BR-APR-005 |
 | UC-ORG-003 | Add an FEL establishment | `POST /api/v1/company/establishments` | `company.update` | BR-ORG-003, BR-APR-005 |
 | UC-ORG-004 | Change an establishment | `PATCH /api/v1/company/establishments/{id}` | `company.update` | BR-ORG-003, BR-APR-005 |
 | UC-ORG-005 | Ask for the company's data | `POST /api/v1/company/exports` | `company.export` | BR-ORG-004, BR-ORG-005, BR-APR-005 |
@@ -86,8 +86,8 @@ The endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated request"
 
 | UC | Status |
 |---|---|
-| UC-ORG-001 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
-| UC-ORG-002 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
+| UC-ORG-001 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): designed 2026-12-21, not built. |
+| UC-ORG-002 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) Revision UX-28 (the IVA affiliation and ISR regime on the profile, BR-ORG-006): designed 2026-12-21, not built. |
 | UC-ORG-003 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
 | UC-ORG-004 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
 | UC-ORG-005 | Implemented (backend 2026-12-11, slice 23d; the web the same day). Not measured: the export of a company at production volume (each table streams with a fetch size, so memory does not grow with the company; its time is unmeasured) |

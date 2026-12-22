@@ -132,6 +132,10 @@
       "secure": "Acceso seguro",
       "signature": "Blue Business",
       "version": "Versión {{version}}"
+    },
+    "infoTip": {
+      "label": "Más información",
+      "labelFor": "Más información: {{topic}}"
     }
   }
 }

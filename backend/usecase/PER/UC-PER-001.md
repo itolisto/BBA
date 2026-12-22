@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-PER-001, BR-APR-005
+**Rules:** BR-PER-001, BR-APR-005, BR-AUD-005
+
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** a period's `closedBy` (and the reopening's person, where the period answers one) is `{ id, name }` instead of the bare id, in this list and in the answers of UC-PER-003 and UC-PER-004, which answer the period as this does; the page shows "cerrado por <name>".
 
 **Prototype:** `ledgerPeriods` L2913-2919 (grouped by year, columns Período, Desde, Hasta, Partidas, Estado), view `VISTAS.periodos` L2927. Deliberate differences: one year at a time; the screen needs a permission (the prototype checks `ver`, and `cerrar` for the buttons).
 

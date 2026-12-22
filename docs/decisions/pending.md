@@ -6,12 +6,12 @@ Last reviewed 2026-12-21 (the V338 wave end: the labour reviewer's and the assoc
 
 | Decider | Items |
 |---|---|
-| The user | 16 |
+| The user | 17 |
 | The accountant | 49 (30 headed items and 19 rows of the card table) |
 | The labour reviewer | 14 |
 | The client | 8 |
 
-Total 87. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 88. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -126,6 +126,13 @@ Total 87. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** (2) a new use case for each cancel.
 - **Links.** BR-PRL-048, BR-PRL-049, BR-PRL-050; conflict #40; register row "T-PRL P4 merge" (2026-12-18).
 - **Also provisional (2026-12-18).** The vacation accrual of a cycle with an approved opening counts from the day the opening was recorded (`created_at`; the table has no as-of date): a balance entered some days after its as-of date may lose a month's 1.25 days. An as-of date column would settle it.
+
+### UX audit (2026-12-21)
+- **Question.** The UX audit's build leaves four calls for the user, the first for the accountant to answer through the user. (1) Which IVA and ISR regimes do ASTRA and the Asociación hold (UX-28, UX-52)? The accountant confirms the values the launch tenants carry in "Empresa". (2) When onboarding brings a per-company module setting, should it replace the profile-based "in use" rule that hides unused approval plans (UX-29, UX-51)? (3) UX-21 against UX-43: the user answered "Tesorería only" for "Lotes de nómina" believing it was only there; it is in both groups today and was left so. Remove the Nóminas slot? (4) The provisional rules and drafts written for UX-49..UX-65 (BR-AUD-005, BR-APR-008, BR-INV-042, BR-INV-043, BR-ORG-006, BR-TRE-025 as revised, BR-AST-011) await confirmation.
+- **Options.** (1) confirm the values per tenant or correct them. (2) keep the profile rule until a setting exists (recommended) or move to the setting then. (3) keep it in both groups (as built) or remove the Nóminas slot. (4) confirm all, or reopen the ones named.
+- **Provisional, as built.** (1) The lists of UX-52, empty until set; nothing reads them. (2) An active profile of the company grants one of the plan's submit permissions. (3) Both groups. (4) Each rule Draft, its Source line says what is provisional.
+- **Blocks / if answered otherwise.** Nothing is blocked. (3) a menu change; (4) a reopened rule needs a revision and the code that follows.
+- **Links.** `docs/reviews/2026-12-21-ux-audit.md`; register rows UX-21, UX-28, UX-29, UX-43, UX-49..UX-65.
 
 ## The accountant
 

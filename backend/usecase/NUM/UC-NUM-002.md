@@ -1,0 +1,3 @@
+### UC-NUM-002: Retired: Set the prefix and the start number of a series
+
+**Status: Retired** (2026-12-21, UX audit). The id is never reused. This use case (`PUT /api/v1/number-series/{type}/{year}`, an administrator setting a prefix and a start number per type and year, BR-NUM-003) was designed for the user's decision UX-15 and withdrawn the same day: the user decided conflict #64 in favour of the rule (BR-NUM-001 and BR-NUM-002 stay as they are: every series restarts at 1 each year and the type's code is its prefix). BR-NUM-003 is Retired. Nothing was built. The series page stays read-only (UC-NUM-001).

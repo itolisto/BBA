@@ -104,9 +104,12 @@ const PAGE_SIZE = 50;
                 @for (row of balanceItems(); track row.cashier.id) {
                   <tr [attr.data-cashier]="row.cashier.id">
                     <th scope="row">
-                      <a class="link" [routerLink]="['/ventas/caja/sesiones']" [queryParams]="{ cargo: 'CASHIER' }">{{
-                        row.cashier.name ?? '—'
-                      }}</a>
+                      <a
+                        class="link"
+                        [routerLink]="['/ventas/caja/sesiones']"
+                        [queryParams]="{ cargo: 'CASHIER', cajero: row.cashier.id }"
+                        >{{ row.cashier.name ?? '—' }}</a
+                      >
                     </th>
                     <td class="num hide-sm">{{ row.shortageCount }}</td>
                     <td class="num">Q {{ money(row.shortages) }}</td>

@@ -37,7 +37,8 @@ describe('readOrigin', () => {
     { [ORIGIN_STATE_KEY]: { url: '/\\evil', label: 'x' } },
     { [ORIGIN_STATE_KEY]: { url: '/ingresar', label: 'x' } },
     { [ORIGIN_STATE_KEY]: { url: '/ventas', label: '  ' } },
-    { [ORIGIN_STATE_KEY]: { url: '/ventas' } }
+    { [ORIGIN_STATE_KEY]: { url: '/ventas' } },
+    { [ORIGIN_STATE_KEY]: { url: 7, label: 'x' } }
   ])('refuses %j', (state) => {
     expect(readOrigin(state)).toBeNull();
   });

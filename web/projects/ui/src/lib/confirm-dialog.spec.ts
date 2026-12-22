@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DEFAULT_OPTIONS, MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
-import { ConfirmDialogService, type ConfirmOptions } from './confirm-dialog';
+import { ConfirmDialogService, LONG_CONFIRM_TITLE, type ConfirmOptions } from './confirm-dialog';
 
 const options: ConfirmOptions = { title: 'x.title', message: 'x.message', confirmLabel: 'x.confirm', tone: 'warn' };
 
@@ -165,5 +165,20 @@ describe('ConfirmDialogService (destructive-actions.md)', () => {
     button('x.confirm').click();
     await settle();
     expect(document.querySelector('mat-dialog-content mat-error')?.textContent).toContain('Formato');
+  });
+
+  it('opens a short title at 440 px and a long one at 640 px (UX-7)', async () => {
+    const width = () => document.querySelector<HTMLElement>('.cdk-overlay-pane')?.style.width;
+    open();
+    await settle();
+    expect(width()).toBe('440px');
+    TestBed.inject(MatDialog).closeAll();
+    await settle();
+
+    TestBed.inject(TranslateService).setTranslation('es', { x: { long: 'a'.repeat(LONG_CONFIRM_TITLE + 1) } });
+    TestBed.inject(TranslateService).use('es');
+    open({ ...options, title: 'x.long' });
+    await settle();
+    expect(width()).toBe('640px');
   });
 });

@@ -19,7 +19,7 @@ import { MatInput } from '@angular/material/input';
 import { TranslatePipe } from '@ngx-translate/core';
 import { debounceTime, distinctUntilChanged } from 'rxjs';
 
-/** Search box (components.md): debounced 300 ms, clearable, inside `role="search"`. */
+/** Search box (components.md): debounced 300 ms, clearable, inside `role="search"`; the height of a select. */
 @Component({
   selector: 'bba-search',
   imports: [ReactiveFormsModule, MatFormField, MatLabel, MatInput, MatIcon, MatPrefix, MatSuffix, MatIconButton, TranslatePipe],
@@ -38,10 +38,10 @@ import { debounceTime, distinctUntilChanged } from 'rxjs';
     </mat-form-field>
   `,
   styles: `
+    // The box is as high as the selects beside it (the theme's control height): a compact override made it 8 px shorter in a filters
+    // bar (UX audit, theme 11).
     :host {
       display: block;
-      --mat-form-field-container-height: var(--control-height-compact);
-      --mat-form-field-container-vertical-padding: var(--space-1);
     }
     mat-form-field {
       width: 100%;

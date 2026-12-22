@@ -6,7 +6,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { type ApiError, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, firstValueFrom, from, isObservable, map } from 'rxjs';
 import { ButtonComponent } from './button';
 import { DateInputComponent } from './date-input';
@@ -107,6 +107,7 @@ export interface ConfirmErrorLink {
           [control]="reasonControl"
           [multiline]="!reason.singleLine"
           [maxLength]="reason.maxLength"
+          [required]="true"
           [autofocus]="true"
         />
       }
@@ -116,6 +117,7 @@ export interface ConfirmErrorLink {
           data-testid="confirm-date"
           [label]="date.label | translate"
           [control]="dateControl"
+          [required]="true"
           [min]="date.min ?? null"
           [hint]="date.hint ? (date.hint | translate) : null"
         />
@@ -236,19 +238,32 @@ export class ConfirmDialogComponent {
   }
 }
 
+/** A title longer than this (translated, with its params) opens the confirmation at `md`, so it does not wrap over three lines at 440 px. */
+export const LONG_CONFIRM_TITLE = 46;
+
 /** Asks before something destructive (destructive-actions.md). The answer is `true` only when the user confirmed. */
 @Injectable({ providedIn: 'root' })
 export class ConfirmDialogService {
   private readonly dialog = inject(MatDialog);
   private readonly document = inject(DOCUMENT);
+  private readonly translate = inject(TranslateService);
 
   confirm(options: ConfirmOptions): Observable<boolean> {
     // A confirmation asked on a navy-workspace screen, or from its dialog, wears the navy look (ADR-0024, stage 5b; dialogs.md).
     const look = this.document.querySelector('.navy-workspace, .navy-dialog') ? 'navy' : 'default';
     // design-audit-ignore: the documented method name (destructive-actions.md), not window.confirm
     return this.dialog
-      .open<ConfirmDialogComponent, ConfirmOptions, boolean>(ConfirmDialogComponent, { ...dialogSize('sm', { look }), data: options })
+      .open<ConfirmDialogComponent, ConfirmOptions, boolean>(ConfirmDialogComponent, {
+        ...dialogSize(this.sizeOf(options), { look }),
+        data: options
+      })
       .afterClosed()
       .pipe(map((answer) => answer === true));
+  }
+
+  /** `sm` (440 px) for a short title, `md` (640 px) for a long one: the record's number in a title is never cut or wrapped to a corner. */
+  private sizeOf(options: ConfirmOptions): 'sm' | 'md' {
+    const title = this.translate.instant(options.title, options.params) as string;
+    return title.length > LONG_CONFIRM_TITLE ? 'md' : 'sm';
   }
 }

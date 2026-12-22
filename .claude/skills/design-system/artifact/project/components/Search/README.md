@@ -1,6 +1,6 @@
 # Search
 
-Debounced (300 ms), clearable, `role="search"`.
+Debounced (300 ms), clearable, `role="search"`; the same height as the selects beside it (`--control-height`, UX audit theme 11).
 
 **Wraps:** `MatInput`
 

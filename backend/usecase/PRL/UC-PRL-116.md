@@ -15,7 +15,9 @@
 
 **Entities:** `payroll_file_change`, `payroll_request_revision`, the engine's rounds.
 
-**Rules:** BR-PRL-077, BR-PRL-078
+**Rules:** BR-PRL-077, BR-PRL-078, BR-AUD-005
+
+**Revision UX-6 (designed 2026-12-21; the user's decision UX-6; BR-AUD-005; not built; provisional on the shape, Claude's recommendation, user pre-authorised 2026-12-21):** each step of a round gives `actor` `{ id, name }` instead of `actorId`; the proposal and the file-change writes that answer a request (UC-PRL-112 and the others of the family) carry the same shape.
 
 **Prototype:** V338's request history (ASTRA338 L38589).
 

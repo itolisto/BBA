@@ -141,7 +141,7 @@ const DTE_SIZE = 100;
           }
         } @else {
           <bba-card [heading]="'purchasing.invoiceAndPay.payment' | translate">
-            <div class="form-row">
+            <div class="form-row pay-row">
               <bba-combobox
                 class="supplier"
                 data-testid="pay-supplier"
@@ -293,6 +293,15 @@ const DTE_SIZE = 100;
       align-items: center;
       gap: var(--space-3);
       margin-top: var(--space-3);
+    }
+    /* The supplier takes a row of its own; bank, method, reference and date wrap beneath it instead of running off the card. */
+    .pay-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+      align-items: start;
+    }
+    .pay-row .supplier {
+      grid-column: 1 / -1;
     }
   `
 })

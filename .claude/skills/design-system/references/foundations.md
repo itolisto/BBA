@@ -36,7 +36,7 @@ Status: since ADR-0020 (2026-12-07) the light values are measured on the rendere
 | `hero-start`, `hero-mid`, `hero-end`, `on-hero` | The home page's hero gradient (the three stops) and the text on it; the only hero |
 | `tooltip-bg`, `tooltip-text` | Inverted tooltip |
 | `nav-footer-bg`, `nav-footer-text`, `nav-footer-border`, `nav-footer-control`, `nav-footer-hover` | The rail's navy footer (ADR-0024): its background, the name, profile and button label, the hairline above it, the outlined button's boundary, the button's hover |
-| `ws-header-bg`, `on-ws-header`, `ws-header-control` | **Navy workspace** (ADR-0024, "Navy workspace" below): the flat page header, the title bands of cards and dialogs, their text, and an outlined button's boundary on them |
+| `ws-header-bg`, `on-ws-header`, `ws-header-control`, `ws-danger` | **Navy workspace** (ADR-0024, "Navy workspace" below): the flat page header, the title bands of cards and dialogs, their text, an outlined button's boundary on them, and a warn button's label and outline on the header (`ws-danger`) |
 | `ws-action`, `on-ws-action` | The navy workspace's main action (orange, always with the dark `on-ws-action` text; white on it fails) and the 3 px rule under a board's header. Never a status, never a chart colour, never outside the navy workspace |
 | `ws-accent`, `on-ws-accent`, `ws-selected-bg` | The navy workspace's accent (re-mapped there onto `accent`, `on-accent`, `accent-text`; navy in light, a light blue in dark): the active tab, the chosen marks, links and text buttons, a dialog's confirm; and a chosen row (re-mapped onto `bg-selected`) |
 | `ws-page-bg`, `ws-border`, `ws-table-head-bg` | The navy workspace's page, its decorative hairlines, its table head (sentence case) |
@@ -92,7 +92,7 @@ Their distance from the colours that keep another meaning (normal-vision ΔE, th
 - Use the `bba-text` component (`variant`) or the matching class; features never set font sizes or families.
 - Overline (field group labels, table group headers): caption size, 600, uppercase, `letter-spacing.overline`.
 - **Amounts:** `font-variant-numeric: tabular-nums`, right-aligned, never wrapped. One `formatMoney`/`formatQuantity` utility (es-GT, from integer cents and thousandths, ADR-0005) replaces the prototype's ~20 formatters. The sign is shown as text (a minus), never by colour alone.
-- Truncate single-line values with ellipsis and a `bba-tooltip` carrying the full value. Long free values (an email, a description) wrap with `overflow-wrap: anywhere` instead.
+- Truncate single-line values with ellipsis only where the whole value is shown elsewhere on the page (a detail, a dialog); the full value is never only in a tooltip (UX-1). Long free values (an email, a description) wrap with `overflow-wrap: anywhere` instead.
 - *Open question:* the scale is in `px`; whether to move to `rem` with a user text-size setting is decided on the artifact.
 
 ## Spacing, shape, elevation
@@ -317,6 +317,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --ws-action
 --ws-border
 --ws-control-height
+--ws-danger
 --ws-header-bg
 --ws-header-control
 --ws-page-bg
