@@ -2,16 +2,16 @@
 
 Every decision still waiting for an answer, one item per decision, grouped by who decides: the user, the accountant, the labour reviewer, the client. This file lists; it decides nothing, and every "as built" line below is a provisional choice, not an answer.
 Nothing here is decided until its decider answers. The answer then goes to `docs/decisions/register.md` (and, where it applies, into the rule, ADR or use case it changes) and the item leaves this file.
-Last reviewed 2026-12-22 (the UX build: the item "UX audit" lists six calls; before it, the V338 wave end: the labour reviewer's and the association's items added, the counts recounted).
+Last reviewed 2026-12-23 (the item "ADR-0022 amendment 1" added; 2026-12-22: the UX build: the item "UX audit" lists six calls; before it, the V338 wave end: the labour reviewer's and the association's items added, the counts recounted).
 
 | Decider | Items |
 |---|---|
-| The user | 18 |
+| The user | 19 |
 | The accountant | 49 (30 headed items and 19 rows of the card table) |
 | The labour reviewer | 14 |
 | The client | 8 |
 
-Total 89. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 90. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -42,6 +42,13 @@ Total 89. The accountant's minor cards, each with its option already built, are 
 - **Provisional, as built.** `infra/aws-demo/` runs as the ADR describes.
 - **Blocks / if answered otherwise.** Nothing blocked.
 - **Links.** ADR-0022, B-024.
+
+### ADR-0022 amendment 1: does the account's Free plan allow a CloudFront distribution?
+- **Question.** HTTPS for the AWS demo goes through a CloudFront distribution (ADR-0022 amendment 1, cost expected US$0 inside the always-free allowance). Whether this account's AWS Free plan lets it create one is not known; the plan restricts some services. Only the first additive apply of `infra/aws-demo/cloudfront.tf` (trial phase, nothing cut over) shows it. If refused: upgrade the account's plan (billing then applies to everything, not only CloudFront), or keep the demo on plain HTTP.
+- **Options.** (a) run the additive apply and see (recommended); (b) upgrade the plan first; (c) stay on plain HTTP.
+- **Provisional, as built.** Code and docs only (stage 1, 2026-12-23); no AWS call made.
+- **Blocks / if answered otherwise.** The cutover and B-074. Nothing in the application.
+- **Links.** ADR-0022 amendment 1, B-074, `infra/aws-demo/README.md` "Stage 2 checklist".
 
 ### ADR-0018 amendment 3: the real certifier switch
 - **Question.** Amendment 3 (slice 23e: the issuer and establishment on the DTE, the local refusal `SAL_FEL_ISSUER_INCOMPLETE`, and the switch `bba.fel.certifier=infile` that fails closed) was taken under the standing decision "to confirm". Confirm it.

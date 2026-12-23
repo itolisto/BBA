@@ -9,7 +9,10 @@
 #
 # A web-only bundle (the file release-kind says "web-only"; deploy.sh decides it, see its header) carries no jar and no db/: this
 # script copies the live release's app.jar forward, runs only the nginx step, switches the release and does NOT restart the API.
-# The bootstrap, migrate, seeds and configuration steps (1 to 4) are skipped: nothing they read has changed.
+# The bootstrap, migrate, seeds and configuration steps (1 to 4) are skipped: nothing they read has changed. One thing they read can
+# change without a file changing: the web mode in SSM (config/web_origin, config/cloudfront_cutover, set by Terraform, see
+# cloudfront.tf). The full release records the mode it configured the API with (/etc/bba/web-mode); a web-only release whose SSM mode
+# differs stops and asks for --full.
 set -euo pipefail
 
 RELEASE="${1:?usage: box-install.sh <release> [--seed]}"
@@ -21,8 +24,23 @@ exec > >(tee -a "$LOG") 2>&1
 TOKEN="$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')"
 REGION="$(curl -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/region)"
 export AWS_DEFAULT_REGION="$REGION"
+# Read now, while the 60-second token is valid: the end of a full release comes minutes later (the web mode's self-check uses it).
+PRIVATE_IP="$(curl -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4)"
 
 param() { aws ssm get-parameter --name "/bba-demo/$1" --with-decryption --query Parameter.Value --output text; }
+# A parameter an older Terraform apply did not create is the empty string; any other failure stops the deploy.
+opt_param() {
+  local out err
+  if out="$(aws ssm get-parameter --name "/bba-demo/$1" --with-decryption --query Parameter.Value --output text 2>/dev/null)"; then
+    printf '%s' "$out"
+  else
+    err="$(aws ssm get-parameter --name "/bba-demo/$1" --with-decryption --query Parameter.Value --output text 2>&1 >/dev/null || true)"
+    case "$err" in
+      *ParameterNotFound*) printf '' ;;
+      *) echo "STOP: cannot read /bba-demo/$1: $err" >&2; exit 1 ;;
+    esac
+  fi
+}
 
 ARTIFACTS="$(param config/artifacts_bucket)"
 upload_log() { aws s3 cp "$LOG" "s3://$ARTIFACTS/logs/deploy-$RELEASE.log" --only-show-errors || true; }
@@ -59,6 +77,36 @@ if [ "$WEB_ONLY" = 1 ]; then
   cp -p "$LIVE_DIR/app.jar" "$REL/app.jar"
   cmp -s "$LIVE_DIR/app.jar" "$REL/app.jar" || { echo "STOP: the copy of $LIVE_DIR/app.jar differs from it"; exit 1; }
   echo "app.jar copied from $LIVE_RELEASE"
+fi
+
+# The web mode (cloudfront.tf): the HTTPS origin in front of the box and whether the box serves only through it (the cutover).
+# Read before anything is changed. Parameters an apply of an older Terraform did not create read as empty: the plain-HTTP mode
+# this demo had, with no secret and nothing enforced, so a deploy made before the first apply of cloudfront.tf still works.
+WEB_ORIGIN="$(opt_param config/web_origin)"
+CUTOVER="$(opt_param config/cloudfront_cutover)"
+[ -n "$CUTOVER" ] || CUTOVER=false
+ORIGIN_SECRET="$(opt_param cloudfront/origin_secret)"
+case "$CUTOVER" in true|false) ;; *) echo "STOP: config/cloudfront_cutover is '$CUTOVER', not true or false"; exit 1 ;; esac
+[[ -z "$WEB_ORIGIN" || "$WEB_ORIGIN" =~ ^https://[a-z0-9]+\.cloudfront\.net$ ]] || { echo "STOP: config/web_origin '$WEB_ORIGIN' is not https://<id>.cloudfront.net"; exit 1; }
+[[ -z "$ORIGIN_SECRET" || "$ORIGIN_SECRET" =~ ^[A-Za-z0-9]{32,}$ ]] || { echo "STOP: cloudfront/origin_secret is not 32 or more letters and digits"; exit 1; }
+if [ -n "$WEB_ORIGIN" ] && [ -z "$ORIGIN_SECRET" ]; then
+  # Without the secret nginx could not tell CloudFront from anyone else: every viewer would count as CloudFront's address.
+  echo "STOP: config/web_origin is set but cloudfront/origin_secret is empty"
+  exit 1
+fi
+if [ "$CUTOVER" = true ] && { [ -z "$WEB_ORIGIN" ] || [ -z "$ORIGIN_SECRET" ]; }; then
+  echo "STOP: the cutover is on but the CloudFront origin or its secret is missing in SSM: nginx would refuse everyone"
+  exit 1
+fi
+WEB_MODE="cutover=$CUTOVER origin=${WEB_ORIGIN:-none}"
+echo "== web mode: $WEB_MODE (secret: $([ -n "$ORIGIN_SECRET" ] && echo present || echo absent))"
+if [ "$WEB_ONLY" = 1 ]; then
+  # The API's cookies, origins and links were written by a full release for one mode; a web-only release writes none of that.
+  RECORDED_MODE="$(cat /etc/bba/web-mode 2>/dev/null || echo none)"
+  if [ "$RECORDED_MODE" != "$WEB_MODE" ]; then
+    echo "STOP: the API was configured for '$RECORDED_MODE' and SSM now says '$WEB_MODE': deploy with --full."
+    exit 1
+  fi
 fi
 
 # Steps 1 to 4 (database and configuration) belong to a full release. The block is not indented, so that the heredocs in step 4
@@ -152,8 +200,20 @@ BBA_DB_USER=bba_app
 BBA_DB_PASSWORD=$APP_PW
 ENV
 
+# What the API trusts for the web (ADR-0006): the trial phase serves the IP and CloudFront both, the cutover only CloudFront, with Secure cookies.
+if [ "$CUTOVER" = true ]; then
+  ALLOWED_ORIGINS="$WEB_ORIGIN"
+  SECURE_COOKIES=true
+  WEB_BASE_URL="$WEB_ORIGIN"
+else
+  ALLOWED_ORIGINS="http://$PUBLIC_IP"
+  [ -z "$WEB_ORIGIN" ] || ALLOWED_ORIGINS="$ALLOWED_ORIGINS,$WEB_ORIGIN"
+  SECURE_COOKIES=false
+  WEB_BASE_URL="http://$PUBLIC_IP"
+fi
+
 # The "dev" profile keeps the simulated FEL certifier legal (BR-INT-006); this file overrides every local-only value of
-# application-dev.yml (Mailpit's port, the MinIO stand-in, the open OpenAPI path, the ephemeral key, plain-HTTP cookies).
+# application-dev.yml (Mailpit's port, the MinIO stand-in, the open OpenAPI path, the ephemeral key, plain-HTTP cookies until the cutover).
 {
   cat <<YAML
 spring:
@@ -165,13 +225,13 @@ springdoc:
     enabled: false
 bba:
   http:
-    allowed-origins: http://$PUBLIC_IP
-    secure-cookies: false
+    allowed-origins: $ALLOWED_ORIGINS
+    secure-cookies: $SECURE_COOKIES
     trusted-proxies: 127.0.0.1,::1
     open-paths: []
   mail:
     from: "BBA CORE <no-reply@bba.demo>"
-    web-base-url: http://$PUBLIC_IP
+    web-base-url: $WEB_BASE_URL
   periods:
     jobs:
       enabled: $PERIOD_JOBS
@@ -199,14 +259,44 @@ else
   echo "== 1-4. bootstrap, migrate, seeds, configuration: skipped (web-only release)"
 fi
 
-echo "== 5. nginx configuration (infra/aws-demo/nginx.conf)"
-# Checked before it replaces the running one, so a bad file stops the deploy with the previous release still served.
+echo "== 5. nginx configuration (infra/aws-demo/nginx.conf and the CloudFront secret)"
+# The file nginx.conf reads for the secret and for the cutover: data only, root-only, never logged. An unchanged nginx.conf with a
+# changed secret or mode must still be tested and reloaded, so the three are compared together. Checked before anything replaces the
+# running configuration, so a bad file stops the deploy with the previous release still served.
+ORIGIN_DIR=/etc/nginx/bba-origin
+install -d -m 700 "$ORIGIN_DIR"
+NGINX_CHANGED=0
+CHANGED_MAPS=""
+WANT_SECRET=""
+[ -z "$ORIGIN_SECRET" ] || WANT_SECRET="\"$ORIGIN_SECRET\" 1;"
+WANT_ENFORCE=""
+[ "$CUTOVER" != true ] || WANT_ENFORCE='"_" 1;'
+# put_map <name> <content>: replaces $ORIGIN_DIR/<name>.map when its content differs, keeping the old one as <name>.map.old
+# (an empty file when there was none) and noting the name in CHANGED_MAPS.
+put_map() {
+  local f="$ORIGIN_DIR/$1.map"
+  if [ "$(cat "$f" 2>/dev/null || true)" != "$2" ]; then
+    if [ -f "$f" ]; then cp -p "$f" "$f.old"; else : > "$f.old"; fi
+    (umask 077; printf '%s\n' "$2" > "$f")
+    CHANGED_MAPS="$CHANGED_MAPS $1"
+    NGINX_CHANGED=1
+  fi
+}
+put_map secret "$WANT_SECRET"
+put_map enforce "$WANT_ENFORCE"
 install -m 644 "$REL/nginx.conf" /etc/nginx/nginx.conf.next
-if cmp -s /etc/nginx/nginx.conf.next /etc/nginx/nginx.conf; then
+cmp -s /etc/nginx/nginx.conf.next /etc/nginx/nginx.conf || NGINX_CHANGED=1
+if [ "$NGINX_CHANGED" = 0 ]; then
   rm /etc/nginx/nginx.conf.next
   echo "unchanged"
 else
-  nginx -t -c /etc/nginx/nginx.conf.next
+  if ! nginx -t -c /etc/nginx/nginx.conf.next; then
+    # The data files this run changed go back to what they were; the running nginx keeps its own configuration.
+    for n in $CHANGED_MAPS; do cp -p "$ORIGIN_DIR/$n.map.old" "$ORIGIN_DIR/$n.map"; done
+    rm /etc/nginx/nginx.conf.next
+    echo "STOP: nginx refused the new configuration"
+    exit 1
+  fi
   mv /etc/nginx/nginx.conf.next /etc/nginx/nginx.conf
   systemctl reload nginx
   echo "updated and reloaded"
@@ -218,6 +308,8 @@ if [ "$WEB_ONLY" = 1 ]; then
   echo "web-only: jar kept, no restart"
 else
   systemctl restart bba-api
+  # Only now is the API running with the configuration of step 4: the web-only release's comparison reads this.
+  printf '%s\n' "$WEB_MODE" > /etc/bba/web-mode
 fi
 
 for i in $(seq 1 60); do
@@ -228,4 +320,17 @@ done
 echo "API answered HTTP $CODE (any answer means it is up)"
 [ "$CODE" != "000" ] || { journalctl -u bba-api --no-pager -n 60; echo "STOP: the API did not start"; exit 1; }
 echo "web through nginx: HTTP $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/)"
+if [ -n "$ORIGIN_SECRET" ]; then
+  # Through the box's own address (not 127.0.0.1, which needs no secret): without the secret it is refused after the cutover,
+  # with it it is always served. The secret goes in on stdin, never on a command line.
+  WITHOUT="$(curl -s -o /dev/null -w '%{http_code}' "http://$PRIVATE_IP/" || true)"
+  WITH="$(printf 'header = "X-Origin-Verify: %s"\n' "$ORIGIN_SECRET" | curl -s -o /dev/null -w '%{http_code}' -K - "http://$PRIVATE_IP/" || true)"
+  echo "web through nginx, from the box's own address: without the secret HTTP $WITHOUT, with it HTTP $WITH"
+  [ "$WITH" = 200 ] || { echo "STOP: nginx does not serve a request that carries the secret"; exit 1; }
+  if [ "$CUTOVER" = true ]; then
+    [ "$WITHOUT" = 403 ] || { echo "STOP: the cutover is on and nginx did not refuse a request without the secret"; exit 1; }
+  else
+    [ "$WITHOUT" = 200 ] || { echo "STOP: nginx refused a request without the secret before the cutover"; exit 1; }
+  fi
+fi
 echo "== done $RELEASE"

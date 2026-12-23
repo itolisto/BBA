@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.48 · **Fecha:** 22 de diciembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.49 · **Fecha:** 23 de diciembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -292,7 +292,7 @@ El control de acceso por origen se aplica en capas sucesivas:
 - Ejecución sobre **Auto Scaling Group** (EC2) o **ECS Fargate**, con distribución obligatoria entre AZs.
 - Toda la infraestructura definida como código (**Terraform**), revisada por *pull request* y aplicada por canalización automatizada. No existe modificación manual en producción.
 - Entornos separados y con cuentas AWS independientes: **desarrollo → pruebas → preproducción → producción**.
-- **Entorno de demostración en AWS (ADR-0022, propuesta):** una cuenta AWS propia, una instancia EC2 que aloja la API y la web, RDS para la base de datos y HTTP simple sobre la dirección de la instancia, definidos con Terraform en `infra/aws-demo`. Es un entorno de demostración, no la topología de producción de esta sección.
+- **Entorno de demostración en AWS (ADR-0022, propuesta):** una cuenta AWS propia, una instancia EC2 que aloja la API y la web (nginx), RDS para la base de datos y **HTTPS mediante una distribución de CloudFront** con su certificado `*.cloudfront.net` (sin dominio propio), definidos con Terraform en `infra/aws-demo`. El tramo entre CloudFront y la instancia es HTTP simple por internet: la instancia solo acepta las direcciones de origen de CloudFront (lista de prefijos administrada por AWS) y solo las solicitudes que traen un encabezado secreto que nginx verifica; el sitio de CloudFront no guarda en caché la API ni las páginas, solo los archivos JS y CSS con huella. Mientras dura la prueba la instancia sigue respondiendo también por su dirección IP (HTTP), hasta el corte definido por una variable de Terraform. Es un entorno de demostración, no la topología de producción de esta sección.
 
 ---
 

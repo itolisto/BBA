@@ -27,6 +27,9 @@
 # it, skips the database and configuration steps and does not restart the API. Any doubt (no local record, a commit that is not an
 # ancestor of HEAD, --seed, --hold-jobs, a live release that held the periods' jobs or was built from a dirty tree) makes it a
 # full release. The decision is printed first: `deploy: web-only release (...)` or `deploy: full release (reason)`.
+# One input of the API's configuration is not in git: the web mode (the CloudFront origin and cloudfront_cutover, which Terraform
+# writes to SSM; see infra/aws-demo/cloudfront.tf). A web-only release cannot see a change of it, so box-install.sh records the
+# mode a full release configured the API with and stops a web-only release, asking for --full, when SSM says another.
 #
 # Timing: each step prints one greppable line `deploy-time: <step> <seconds> s` (whole seconds, that step's own duration):
 # preflight, build-api, build-web, bundle, upload, ssm-wait, deploy, log; then `deploy-time: total`. A failed run prints the
@@ -194,7 +197,7 @@ if [ "$DRY_RUN" = 0 ]; then
   REGION="$(out region)"
   INSTANCE="$(out instance_id)"
   ARTIFACTS="$(out artifacts_bucket)"
-  URL="$(out public_url)"
+  URL="$(out public_url)"   # printed at the end only; the install's own health check runs on the box
   export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
 
   CALLER="$(aws sts get-caller-identity --query Account --output text)"

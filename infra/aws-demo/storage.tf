@@ -44,11 +44,12 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
   }
 }
 
-# The browser uploads and downloads with presigned links straight to S3, so the bucket allows PUT/GET from the web origin.
+# The browser uploads and downloads with presigned links straight to S3, so the bucket allows PUT/GET from the web origin:
+# the IP's (trial phase, and the rollback) and CloudFront's.
 resource "aws_s3_bucket_cors_configuration" "files" {
   bucket = aws_s3_bucket.files.id
   cors_rule {
-    allowed_origins = ["http://${aws_eip.main.public_ip}"]
+    allowed_origins = ["http://${aws_eip.main.public_ip}", "https://${aws_cloudfront_distribution.web.domain_name}"]
     allowed_methods = ["PUT", "GET", "HEAD"]
     allowed_headers = ["content-type"]
     expose_headers  = ["ETag"]

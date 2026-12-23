@@ -6,8 +6,21 @@ output "region" {
   value = var.region
 }
 
+# The address people use. scripts/deploy.sh only prints it at the end; its own health check runs on the box, over 127.0.0.1.
 output "public_url" {
-  value = "http://${aws_eip.main.public_ip}"
+  value = var.cloudfront_cutover ? "https://${aws_cloudfront_distribution.web.domain_name}" : "http://${aws_eip.main.public_ip}"
+}
+
+output "cloudfront_url" {
+  value = "https://${aws_cloudfront_distribution.web.domain_name}"
+}
+
+output "cloudfront_domain" {
+  value = aws_cloudfront_distribution.web.domain_name
+}
+
+output "cloudfront_distribution_id" {
+  value = aws_cloudfront_distribution.web.id
 }
 
 output "public_ip" {

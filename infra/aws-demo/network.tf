@@ -16,20 +16,37 @@ data "aws_subnets" "default" {
   }
 }
 
+# CloudFront's addresses that fetch from an origin (ADR-0022, amendment 1). The list counts as its maximum number of entries
+# against the security group's rule quota, so check the quota before the cutover (README, "Stage 2 checklist").
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
+
 resource "aws_security_group" "web" {
   name        = "bba-demo-web"
   description = "BBA demo: HTTP in, everything out"
   vpc_id      = data.aws_vpc.default.id
 }
 
+# Trial phase: the IP is open to allowed_cidrs. After the cutover these rules are gone and only CloudFront reaches port 80.
 resource "aws_vpc_security_group_ingress_rule" "web_http" {
-  for_each          = toset(var.allowed_cidrs)
+  for_each          = var.cloudfront_cutover ? toset([]) : toset(var.allowed_cidrs)
   security_group_id = aws_security_group.web.id
   cidr_ipv4         = each.value
   from_port         = 80
   to_port           = 80
   ip_protocol       = "tcp"
   description       = "HTTP"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "web_http_cloudfront" {
+  count             = var.cloudfront_cutover ? 1 : 0
+  security_group_id = aws_security_group.web.id
+  prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront.id
+  from_port         = 80
+  to_port           = 80
+  ip_protocol       = "tcp"
+  description       = "HTTP from CloudFront only"
 }
 
 resource "aws_vpc_security_group_egress_rule" "web_all" {

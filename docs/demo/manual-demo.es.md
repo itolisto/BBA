@@ -18,7 +18,7 @@ El entorno está levantado en esta máquina: PostgreSQL, Redis, Mailpit y el alm
 
 Abra **http://localhost:4200**. Los correos de los flujos de invitación y de contraseña llegan a Mailpit, **http://localhost:18025** (nada sale de la máquina).
 
-**Si la demostración corre en AWS** (`infra/aws-demo/README.md`): abra `http://<IP elástica>` (la IP sale de `terraform output`) en lugar de `http://localhost:4200`. Los usuarios y la contraseña son los mismos del §1.2. Los datos son los del §1.3 si `scripts/demo-data.py` se ejecutó contra ese entorno. Mailpit no queda abierto al público: se llega a él por SSM, como indica ese README. La conexión es HTTP simple, así que no escriba en ella contraseñas que usted use en otro lugar.
+**Si la demostración corre en AWS** (`infra/aws-demo/README.md`): abra la dirección que da `terraform output public_url` (`https://<id>.cloudfront.net` tras el corte a HTTPS; antes del corte, `http://<IP elástica>`) en lugar de `http://localhost:4200`. Los usuarios y la contraseña son los mismos del §1.2. Los datos son los del §1.3 si `scripts/demo-data.py` se ejecutó contra ese entorno. Mailpit no queda abierto al público: se llega a él por SSM, como indica ese README. Mientras la dirección sea `http://<IP elástica>` la conexión es HTTP simple, así que no escriba en ella contraseñas que usted use en otro lugar; por HTTPS el último tramo (de CloudFront a la instancia) sigue siendo HTTP, así que el consejo vale igual para una demostración.
 
 ### 1.2 Cuentas
 

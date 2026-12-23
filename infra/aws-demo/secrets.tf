@@ -6,6 +6,8 @@ locals {
     "db/master_password" = random_password.master.result
     "db/owner_password"  = random_password.owner.result
     "db/app_password"    = random_password.app.result
+    # The value CloudFront sends in X-Origin-Verify; nginx on the box reads it to tell CloudFront's requests from anyone else's.
+    "cloudfront/origin_secret" = random_password.origin_verify.result
   }
   config_parameters = {
     "config/region"           = var.region
@@ -13,6 +15,9 @@ locals {
     "config/files_bucket"     = aws_s3_bucket.files.bucket
     "config/artifacts_bucket" = aws_s3_bucket.artifacts.bucket
     "config/public_ip"        = aws_eip.main.public_ip
+    # The HTTPS origin of the web and whether the box serves only through it (variables.tf, cloudfront_cutover).
+    "config/web_origin"         = "https://${aws_cloudfront_distribution.web.domain_name}"
+    "config/cloudfront_cutover" = tostring(var.cloudfront_cutover)
   }
 }
 

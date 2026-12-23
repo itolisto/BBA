@@ -16,7 +16,19 @@ variable "region" {
 variable "allowed_cidrs" {
   type        = list(string)
   default     = ["0.0.0.0/0"]
-  description = "Who may reach the web on port 80. The demo runs on plain HTTP: narrow this to the audience's addresses when you can."
+  description = "Who may reach the box on port 80 while cloudfront_cutover is false (the trial phase: the IP and CloudFront both serve the app). Ignored after the cutover, when only CloudFront's origin-facing addresses may."
+}
+
+variable "cloudfront_cutover" {
+  type        = bool
+  default     = false
+  description = <<-EOT
+    false (the trial phase): the box still answers on its IP (allowed_cidrs), and the API trusts both origins, http://<ip> and the CloudFront URL.
+    true (the cutover): port 80 of the box opens only to CloudFront's origin-facing prefix list, nginx refuses (403) any request without the
+    X-Origin-Verify secret, the API's cookies become Secure and the API trusts only the CloudFront URL. Changing it needs a full release
+    (scripts/deploy.sh --full); a web-only release stops when this value differs from what the API was configured with.
+    Pass it on every apply (the file terraform.auto.tfvars is git-ignored and does the job): an apply without it goes back to false.
+  EOT
 }
 
 variable "instance_type" {
