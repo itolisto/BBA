@@ -6,6 +6,10 @@
 # Order: database first (bootstrap once, migrate, seed once), then the release is switched and the API restarted, so a
 # failed migration leaves the previous release running. Every secret comes from SSM Parameter Store into the environment
 # of this script and is passed to containers by name (-e NAME), never as a command-line value.
+#
+# A web-only bundle (the file release-kind says "web-only"; deploy.sh decides it, see its header) carries no jar and no db/: this
+# script copies the live release's app.jar forward, runs only the nginx step, switches the release and does NOT restart the API.
+# The bootstrap, migrate, seeds and configuration steps (1 to 4) are skipped: nothing they read has changed.
 set -euo pipefail
 
 RELEASE="${1:?usage: box-install.sh <release> [--seed]}"
@@ -28,6 +32,29 @@ echo "== deploy $RELEASE ($(date -u +%FT%TZ))"
 cloud-init status --wait >/dev/null 2>&1 || true
 [ -f /var/lib/bba/first-boot-done ] || { echo "the first boot did not finish: see /var/log/bba-user-data.log"; exit 1; }
 
+WEB_ONLY=0
+[ "$(cat "$REL/release-kind" 2>/dev/null || echo full)" != "web-only" ] || WEB_ONLY=1
+
+if [ "$WEB_ONLY" = 1 ]; then
+  echo "== web-only release: the live release's jar is kept"
+  [ -z "$SEED" ] || { echo "STOP: a web-only release takes no $SEED (deploy.sh makes those releases full)"; exit 1; }
+  LIVE_RELEASE="$(cat "$REL/live-release")"
+  LIVE_DIR="$(readlink -f /opt/bba/current || true)"
+  # The release the laptop saw in live.json must still be the one served: after a deploy that failed half-way, or one made by
+  # hand, the jar here may not be the one the web release was decided against. Nothing is changed before this check.
+  if [ "$LIVE_DIR" != "/opt/bba/releases/$LIVE_RELEASE" ] || [ ! -f "$LIVE_DIR/app.jar" ]; then
+    echo "STOP: the release served is '$LIVE_DIR', not /opt/bba/releases/$LIVE_RELEASE (or it has no app.jar): deploy with --full."
+    exit 1
+  fi
+  # A copy, not a link: the running API keeps its own file open, and the next restart finds this release complete.
+  cp -p "$LIVE_DIR/app.jar" "$REL/app.jar"
+  cmp -s "$LIVE_DIR/app.jar" "$REL/app.jar" || { echo "STOP: the copy of $LIVE_DIR/app.jar differs from it"; exit 1; }
+  echo "app.jar copied from $LIVE_RELEASE"
+fi
+
+# Steps 1 to 4 (database and configuration) belong to a full release. The block is not indented, so that the heredocs in step 4
+# keep their terminators in the first column.
+if [ "$WEB_ONLY" = 0 ]; then
 RDS_HOST="$(param config/rds_host)"
 FILES_BUCKET="$(param config/files_bucket)"
 PUBLIC_IP="$(param config/public_ip)"
@@ -159,6 +186,10 @@ YAML
 chown root:bba /etc/bba/api.env /etc/bba/application-awsdemo.yml
 chmod 640 /etc/bba/api.env /etc/bba/application-awsdemo.yml
 
+else
+  echo "== 1-4. bootstrap, migrate, seeds, configuration: skipped (web-only release)"
+fi
+
 echo "== 5. nginx configuration (infra/aws-demo/nginx.conf)"
 # Checked before it replaces the running one, so a bad file stops the deploy with the previous release still served.
 install -m 644 "$REL/nginx.conf" /etc/nginx/nginx.conf.next
@@ -174,7 +205,11 @@ fi
 
 echo "== 6. switch the release and restart the API"
 ln -sfn "$REL" /opt/bba/current
-systemctl restart bba-api
+if [ "$WEB_ONLY" = 1 ]; then
+  echo "web-only: jar kept, no restart"
+else
+  systemctl restart bba-api
+fi
 
 for i in $(seq 1 60); do
   CODE="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/ || true)"

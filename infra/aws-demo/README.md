@@ -40,6 +40,7 @@ To narrow who may reach the web: `-var 'allowed_cidrs=["203.0.113.0/24"]'`.
 infra/aws-demo/scripts/deploy.sh --seed        # first time: build, bootstrap the database, migrate, seed, start (periods' jobs held)
 infra/aws-demo/scripts/deploy.sh               # later: a new build, migrations only, restart (periods' jobs on)
 infra/aws-demo/scripts/deploy.sh --hold-jobs    # a corrected release before the story is loaded: jobs held as with --seed, no seeds
+infra/aws-demo/scripts/deploy.sh --full         # always build the jar and run the database steps, even if only the web changed
 infra/aws-demo/scripts/deploy.sh --dry-run      # builds and bundles only, prints `deploy-time:` lines per step, no AWS call, no upload
 ```
 
@@ -48,6 +49,14 @@ The deploy builds the jar and the web on your machine, uploads a bundle to the a
 in `s3://<artifacts bucket>/logs/` (do not rely on the script's exit code through a pipe: read the log). The database steps use
 the repository's own files: `db/bootstrap/010-roles.sh` (once, as the RDS master user), Flyway as `bba_owner`, then
 `db/seeds/*.sql` (once, on an empty database).
+
+**Web-only release.** After each successful install `deploy.sh` writes `s3://<artifacts bucket>/releases/live.json` (the commit,
+the release, the time). The next run compares `backend/` and `db/` with that commit (the version lines `scripts/version.py`
+writes do not count) and, when they are unchanged, skips the jar: the bundle carries only the web, and `box-install.sh` keeps
+the live `app.jar`, skips the database and configuration steps and does not restart the API (`deploy: web-only release (...)`
+is printed first; `--full`, `--seed` and `--hold-jobs` force a full release, and so does any doubt). Caveat: after a web-only
+release the API keeps reporting the previous version (its jar is unchanged) until the next full release; the web shows its
+own. The first deploy after this was added is full (no `live.json` yet).
 
 Two things differ from the local stack, both recorded in ADR-0022: RDS lets no one store the `bba.allow_seeds` setting the
 repository's seed guard reads, so the bundle carries `seeds/000_guard.sql` of this directory **in place of**
