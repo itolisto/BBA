@@ -40,6 +40,7 @@ To narrow who may reach the web: `-var 'allowed_cidrs=["203.0.113.0/24"]'`.
 infra/aws-demo/scripts/deploy.sh --seed        # first time: build, bootstrap the database, migrate, seed, start (periods' jobs held)
 infra/aws-demo/scripts/deploy.sh               # later: a new build, migrations only, restart (periods' jobs on)
 infra/aws-demo/scripts/deploy.sh --hold-jobs    # a corrected release before the story is loaded: jobs held as with --seed, no seeds
+infra/aws-demo/scripts/deploy.sh --dry-run      # builds and bundles only, prints `deploy-time:` lines per step, no AWS call, no upload
 ```
 
 The deploy builds the jar and the web on your machine, uploads a bundle to the artifacts bucket and runs
