@@ -6,6 +6,10 @@
 #
 #   BBA_DEMO_PASSWORD=<db/seeds/README.md> scripts/e2e.sh                       every spec, then remove the stack
 #   BBA_DEMO_PASSWORD=... scripts/e2e.sh -- e2e/journal.spec.ts                  arguments after -- go to Playwright
+#   scripts/e2e.sh --affected              only the spec files a change can affect (scripts/e2e-affected.mjs, web/README.md): those
+#                                          whose inputs changed since they last passed. With none, it says so, writes the ready file
+#                                          and exits 0 without starting the stack. Arguments after -- are refused with it.
+#   scripts/e2e.sh --all                   every spec, and fills the ledger and the footprints (the same as no flag, but refuses -- arguments)
 #   scripts/e2e.sh --keep                  leave the stack up afterwards (to look at a failure); the next run needs --replace
 #   scripts/e2e.sh --replace               first remove a bba-e2e stack left by an earlier run (its data is deleted)
 #   scripts/e2e.sh --lane 3                run on lane 3: project bba-e2e-3, every port moved up by 3
@@ -26,6 +30,13 @@
 # number into that file once the API answers, i.e. when its Gradle build is over and its ports are bound; verify.sh waits for it),
 # BBA_E2E_DIST=1 (the specs run on the production build, web/dist/web/browser, served by web/e2e/support/serve-dist.mjs instead
 # of `ng serve`; the script refuses a build older than the web sources. scripts/verify.sh --e2e sets it after its own build).
+#
+# The ledger (web/.state/e2e-ledger.json, gitignored): with --affected, with --all and with no flag and no arguments for Playwright, the
+# script sets BBA_E2E_JSON_REPORT and BBA_E2E_API_LOG (files in its work directory; the log of /api requests is written by
+# serve-dist.mjs, so only on the production build, BBA_E2E_DIST=1) and, after Playwright, runs `scripts/e2e-affected.mjs record` with
+# Playwright's exit code: it records the spec files whose every test passed (and what backend modules each called) and nothing when
+# the run was interrupted (TERM or INT never reach it) or crashed. A run with arguments for Playwright (a filter) records nothing.
+# BBA_E2E_SUMMARY_FILE, when set, receives the selector's summary lines (scripts/verify.sh prints them).
 #
 # Timing: each phase prints one greppable line `e2e-time: <phase> <seconds> s` (whole seconds, the phase's own duration, not a running
 # total): compose-up, migrate, seed, api-build (the `bootJar` Gradle build), api-ready (from the java start to the CSRF probe), specs (the whole Playwright run,
@@ -52,17 +63,53 @@ cd "$ROOT"
 
 readonly COMPOSE_FILE="$ROOT/docker-compose.yml"
 
-keep=0 replace=0 playwright_args=() lane="${BBA_E2E_LANE:-0}"
+keep=0 replace=0 playwright_args=() lane="${BBA_E2E_LANE:-0}" mode=default
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --keep) keep=1 ;;
     --replace) replace=1 ;;
+    --affected) mode=affected ;;
+    --all) mode=all ;;
     --lane) shift; lane="${1:-}" ;;
     --) shift; playwright_args=("$@"); break ;;
     *) echo "e2e: unknown option $1 (arguments for Playwright go after --)" >&2; exit 2 ;;
   esac
   shift
 done
+
+[[ $mode == default || ${#playwright_args[@]} -eq 0 ]] || { echo "e2e: arguments after -- cannot go with --$mode (the selector picks the specs)" >&2; exit 2; }
+
+# --- which specs: scripts/e2e-affected.mjs (before any lane, Docker or build: with nothing to run the stack never starts) -------------
+node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
+[[ $node_major -ge 26 ]] || { echo "e2e: Node 26 or later is required (web/.nvmrc), found $(node --version 2>/dev/null || echo none)" >&2; exit 2; }
+pending="" record_run=0
+if [[ $mode != default || ${#playwright_args[@]} -eq 0 ]]; then
+  pending="$(mktemp "${TMPDIR:-/tmp}/bba-e2e-pending.XXXXXX")"
+  trap 'rm -f "$pending"' EXIT
+  select_args=(select --pending "$pending")
+  [[ $mode == affected ]] || select_args+=(--all)
+  selector_err="$(mktemp "${TMPDIR:-/tmp}/bba-e2e-selector.XXXXXX")"
+  selected="" select_status=0
+  selected="$(node scripts/e2e-affected.mjs "${select_args[@]}" 2>"$selector_err")" || select_status=$?
+  cat "$selector_err" >&2
+  [[ -z "${BBA_E2E_SUMMARY_FILE:-}" ]] || cp "$selector_err" "$BBA_E2E_SUMMARY_FILE"
+  rm -f "$selector_err"
+  if [[ $select_status -ne 0 ]]; then
+    if [[ $mode == affected ]]; then echo "e2e: the spec selector failed" >&2; rm -f "$pending"; exit 1; fi
+    echo "e2e: the spec selector failed; this run records nothing" >&2
+  else
+    record_run=1
+    if [[ $mode == affected ]]; then
+      if [[ -z "$selected" ]]; then
+        echo "e2e: no spec file is affected (each one is unchanged since it last passed); nothing to run, no stack started"
+        [[ -z "${BBA_E2E_READY_FILE:-}" ]] || echo "none" >"$BBA_E2E_READY_FILE"
+        rm -f "$pending"
+        exit 0
+      fi
+      while IFS= read -r spec; do playwright_args+=("$spec"); done <<<"$selected"
+    fi
+  fi
+fi
 
 listening() { lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null || true; }
 lock_root="${TMPDIR:-/tmp}"
@@ -104,7 +151,10 @@ PROJECT="$(lane_project "$LANE")"
 readonly PROJECT
 readonly PG_PORT=$((54330 + LANE)) SMTP_PORT=$((10260 + LANE)) MAIL_UI_PORT=$((18035 + LANE)) S3_PORT=$((19010 + LANE))
 readonly API_PORT=$((18080 + LANE)) WEB_PORT=$((14200 + LANE))
-release_lane() { [[ -z "$lane_lock" ]] || { rm -f "$lane_lock/pid"; rmdir "$lane_lock" 2>/dev/null || true; }; }
+release_lane() {
+  [[ -z "$pending" ]] || rm -f "$pending"
+  [[ -z "$lane_lock" ]] || { rm -f "$lane_lock/pid"; rmdir "$lane_lock" 2>/dev/null || true; }
+}
 trap release_lane EXIT
 echo "e2e: lane $LANE (project $PROJECT; web :$WEB_PORT, API :$API_PORT, database :$PG_PORT)"
 
@@ -115,8 +165,6 @@ compose() { docker compose -p "$PROJECT" -f "$COMPOSE_FILE" "$@"; }
 # --- preflight: fail before anything starts -------------------------------------------------------------------------
 [[ -n "${BBA_DEMO_PASSWORD:-}" ]] || { echo 'e2e: set BBA_DEMO_PASSWORD (the demo password of db/seeds/README.md, "Demo users")' >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "e2e: Docker is not running" >&2; exit 2; }
-node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
-[[ $node_major -ge 26 ]] || { echo "e2e: Node 26 or later is required (web/.nvmrc), found $(node --version 2>/dev/null || echo none)" >&2; exit 2; }
 [[ -d web/node_modules ]] || { echo "e2e: run npm ci in web/ first" >&2; exit 2; }
 java_bin="${BBA_JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}/bin/java"
 [[ -x "$java_bin" ]] || { echo "e2e: no JDK 21 at $java_bin; set BBA_JAVA_HOME to a JDK 21 home" >&2; exit 2; }
@@ -255,5 +303,17 @@ echo "==> e2e specs"
 export BBA_E2E_SPECS_START_MS="$(python3 -c 'import time; print(int(time.time()*1000))')"
 export BBA_E2E_WEB_URL="http://localhost:$WEB_PORT" BBA_E2E_API_URL="http://localhost:$API_PORT" BBA_MAILPIT_URL="http://127.0.0.1:$MAIL_UI_PORT"
 run_playwright() { (cd web && npm run -s e2e -- ${playwright_args[@]+"${playwright_args[@]}"}); }
-track run_playwright
+if [[ $record_run -eq 1 ]]; then
+  # Playwright's JSON report and serve-dist's log of /api requests (BBA_E2E_DIST=1 only), for `record` below.
+  export BBA_E2E_JSON_REPORT="$work/report.json" BBA_E2E_API_LOG="$work/api-requests.log"
+fi
+pw_status=0
+track run_playwright || pw_status=$?
 phase_done specs
+# Only here, in the normal path: a TERM or INT during Playwright ran the trap (exit 143 / 130) and never gets this far.
+if [[ $record_run -eq 1 && -f "${BBA_E2E_JSON_REPORT:-}" ]]; then
+  node scripts/e2e-affected.mjs record --pending "$pending" --report "$BBA_E2E_JSON_REPORT" --log "$BBA_E2E_API_LOG" --exit-code "$pw_status" \
+    || echo "e2e: recording the ledger failed (the run's result stands)" >&2
+fi
+[[ -z "$pending" ]] || rm -f "$pending"
+exit $pw_status

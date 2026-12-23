@@ -44,6 +44,10 @@ Option 2.
 **Amended 2026-12-04** (slice 12a-3, ADR-0019).
 - The S3 stand-in is MinIO through the community build `pgsty/silo:RELEASE.2026-09-16T00-00-00Z` (MinIO's own images are gone from Docker Hub; ResidentialView runs the same build): the `storage` service of the compose file, in the e2e project on a moved port, and a Testcontainers instance shared by the `api` tests. Versity S3 Gateway and RustFS passed the same checks and are the fallbacks (ADR-0019, "Context").
 
+**Amended 2026-12-23** (the gate's speed, user 2026-12-22; measures: `docs/reviews/2026-12-23-gate-benchmark.md`).
+- `scripts/verify.sh --e2e` runs the backend check beside the e2e specs (the e2e API runs from its boot jar, so no second Gradle build is open), and the specs on the production build it has just made, served by `web/e2e/support/serve-dist.mjs` instead of `ng serve`.
+- `--e2e` runs only the spec files a change can affect (`scripts/e2e-affected.mjs`: content-hash keys per spec over its inputs, a ledger of the keys each last passed with, the backend modules taken from the API calls each spec made); `--e2e-all` runs every spec, at the end of each wave and before each parity release. The selector lives in the root `scripts/`, the repository's tooling, because it reads `web/`, `backend/` and `db/` together; nothing inside the three directories reads another.
+
 ## Consequences
 - One line of each rule goes into `backend/CLAUDE.md`, `web/CLAUDE.md` and `db/CLAUDE.md`, linking here; `docs/harness.md` "Foundation" lists the CI checks.
 - Accepting this unblocks scaffolding together with ADR-0007 and ADR-0009.

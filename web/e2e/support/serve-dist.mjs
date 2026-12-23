@@ -4,7 +4,10 @@
 //   node e2e/support/serve-dist.mjs --port 14200        BBA_E2E_API_URL=http://localhost:18080 (required, no default)
 // /api is forwarded as the dev proxy (proxy.e2e.conf.mjs) does it: same method, path, query and headers (Host, Origin, Cookie,
 // X-XSRF-TOKEN and the X-Forwarded-For a spec sends included), nothing added; status and headers come back as they are.
-import { createReadStream } from 'node:fs';
+// With BBA_E2E_API_LOG=<file> it appends one line per /api request, `<epoch ms> <METHOD> <path without query>`, and nothing else (no
+// header, body or query string, which can hold the demo password, tokens and personal data): scripts/e2e-affected.mjs joins the
+// lines to the tests of Playwright's JSON report to learn which backend modules each spec calls.
+import { createReadStream, createWriteStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -45,8 +48,12 @@ const text = (res, status, body) => {
   res.end(body);
 };
 
+const apiLog = process.env['BBA_E2E_API_LOG'] ? createWriteStream(process.env['BBA_E2E_API_LOG'], { flags: 'a' }) : null;
+apiLog?.on('error', () => {});
+
 /** /api and /api/...: streamed both ways, the dev proxy's behaviour. */
 const forward = (req, res) => {
+  apiLog?.write(`${Date.now()} ${req.method} ${(req.url ?? '').split('?')[0]}\n`);
   const out = http.request(
     {
       protocol: upstream.protocol,

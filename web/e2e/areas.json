@@ -1,0 +1,21 @@
+{
+  "upward": "seeds",
+  "smoke": ["auth.sign-in", "menu.rail", "shell.my-account", "ux.origin-back", "reporting.home"],
+  "migrationPrefixesForAll": ["platform", "reg"],
+  "migrationPrefixModules": {
+    "int": ["ledger"]
+  },
+  "specs": {
+    "auth.invitation": {
+      "areas": ["auth"],
+      "note": "the emailed link opens a shell page (/invitacion); the people are made on the users screen"
+    },
+    "auth.password": {
+      "areas": ["auth"],
+      "note": "the emailed link opens shell pages (/recuperar, /restablecer)"
+    },
+    "auth.switch": {
+      "note": "signs in and switches company in the shell; opens no area page"
+    }
+  }
+}

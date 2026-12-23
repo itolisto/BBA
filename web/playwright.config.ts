@@ -15,7 +15,8 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env['CI'],
   retries: 0,
-  reporter: [['list']],
+  // BBA_E2E_JSON_REPORT=<file> adds Playwright's JSON report, which scripts/e2e-affected.mjs reads to record the specs that passed.
+  reporter: process.env['BBA_E2E_JSON_REPORT'] ? [['list'], ['json', { outputFile: process.env['BBA_E2E_JSON_REPORT'] }]] : [['list']],
   globalSetup: './e2e/support/global-setup.ts',
   use: {
     baseURL: WEB_URL,

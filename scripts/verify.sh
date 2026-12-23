@@ -7,7 +7,13 @@
 #   scripts/verify.sh --no-web      skip the web checks
 #   scripts/verify.sh --full        web: every unit test (npm test) instead of the affected ones; backend: also the volume
 #                                   tests (query plans at three years of data, about a million rows)
-#   scripts/verify.sh --e2e         also the web e2e specs, on a stack of their own that scripts/e2e.sh starts
+#   scripts/verify.sh --e2e         also the web e2e specs THAT THE CHANGE CAN AFFECT (scripts/e2e.sh --affected: the spec files whose
+#                                   inputs changed since they last passed, scripts/e2e-affected.mjs), not the whole suite; the
+#                                   summary says so and prints the selector's line (`N of 140 spec files selected ...`). With none
+#                                   selected the stack is not started and the step passes.
+#   scripts/verify.sh --e2e-all     also every e2e spec (scripts/e2e.sh --all), which also fills the ledger and the footprints; the
+#                                   run before a push of a wave's end and before a parity release.
+#                                   Both run the specs on a stack of their own that scripts/e2e.sh starts
 #                                   and removes (needs Docker and BBA_DEMO_PASSWORD; web/README.md). When the backend check
 #                                   runs too, it runs beside the e2e specs: e2e.sh starts in the background, verify waits until
 #                                   its API is up (its Gradle build over, its ports bound), runs ./gradlew check, then waits for
@@ -21,6 +27,9 @@
 #                                   The specs run on the production build this script has just made (BBA_E2E_DIST=1:
 #                                   web/e2e/support/serve-dist.mjs serves it, not `ng serve`).
 #
+# Whenever the web checks run, so does `e2e selection (map check, self-test)`: `node scripts/e2e-affected.mjs check` (every spec is
+# mapped) and `node --test scripts/e2e-affected.test.mjs`.
+#
 # Every step runs even after a failure, so one run lists every problem; the exit code is 1 if any step failed.
 # Environment passed through: GRADLE_USER_HOME, and BBA_GRADLE_ARGS for extra Gradle arguments (for example the
 # -Dorg.gradle.java.installations.paths=... a machine needs to find JDK 21).
@@ -30,13 +39,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 [[ -f CLAUDE.md && -d backend && -d web && -d db ]] || { echo "verify: run from the BBA repository" >&2; exit 2; }
 
-backend=1 web=1 full=0 e2e=0
+backend=1 web=1 full=0 e2e=0 e2e_flag=
 for arg in "$@"; do
   case "$arg" in
     --no-backend) backend=0 ;;
     --no-web) web=0 ;;
     --full) full=1 ;;
-    --e2e) e2e=1 ;;
+    --e2e) e2e=1; [[ $e2e_flag == --all ]] || e2e_flag=--affected ;;
+    --e2e-all) e2e=1; e2e_flag=--all ;;
     *) echo "verify: unknown option $arg" >&2; exit 2 ;;
   esac
 done
@@ -46,6 +56,9 @@ passed=()
 
 # The e2e run started beside the backend check (--e2e with web and backend): its pid, log, ready file and start second.
 e2e_pid="" e2e_log="" e2e_ready="" e2e_start=0
+e2e_summary="" e2e_label="web: e2e (own stack)"
+if [[ $e2e_flag == --affected ]]; then e2e_label="web: e2e (own stack), AFFECTED specs only (--e2e); --e2e-all runs the whole suite"; fi
+if [[ $e2e_flag == --all ]]; then e2e_label="web: e2e (own stack), ALL specs (--e2e-all)"; fi
 step_pid=""   # the step running now (see `step`)
 tree_pids() { local c; echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null || true); do tree_pids "$c"; done; }   # pid and descendants, parents first
 stop_step() { # idempotent: TERM the running step and everything under it (a step may be a function in a subshell), KILL what stays
@@ -110,6 +123,7 @@ if [[ $web -eq 1 ]]; then
     step "web: import boundaries" in_web bash scripts/check-boundaries.sh
     step "web: write locks" in_web node scripts/write-lock-check.mjs   # GEN-10: no write button pressed twice
     step "web: translations" in_web node scripts/i18n-check.mjs
+    step "e2e selection (map check, self-test)" bash -c 'node scripts/e2e-affected.mjs check && node --test --test-reporter=dot scripts/e2e-affected.test.mjs'
     if [[ $full -eq 1 ]]; then
       step "web: unit tests (all)" in_web npx ng test --no-watch
     else
@@ -123,10 +137,11 @@ if [[ $web -eq 1 ]]; then
         # API is up (the ready file); the lane's ports are bound by then, which keeps Testcontainers off lane 0's 54330.
         e2e_log="$(mktemp "${TMPDIR:-/tmp}/bba-verify-e2e-log.XXXXXX")"
         e2e_ready="$(mktemp "${TMPDIR:-/tmp}/bba-verify-e2e-ready.XXXXXX")"
+        e2e_summary="$(mktemp "${TMPDIR:-/tmp}/bba-verify-e2e-summary.XXXXXX")"
         rm -f "$e2e_ready"   # only the fresh path is wanted: e2e.sh creates the file when its API is up
-        printf '\n==> web: e2e (own stack) started in the background; log %s\n' "$e2e_log"
+        printf '\n==> %s started in the background; log %s\n' "$e2e_label" "$e2e_log"
         e2e_start=$SECONDS
-        BBA_E2E_DIST=1 BBA_E2E_READY_FILE="$e2e_ready" bash scripts/e2e.sh >"$e2e_log" 2>&1 &
+        BBA_E2E_DIST=1 BBA_E2E_READY_FILE="$e2e_ready" BBA_E2E_SUMMARY_FILE="$e2e_summary" bash scripts/e2e.sh "$e2e_flag" >"$e2e_log" 2>&1 &
         e2e_pid=$!
         while [[ ! -e "$e2e_ready" ]] && kill -0 "$e2e_pid" 2>/dev/null; do sleep 2; done
         if [[ -e "$e2e_ready" ]]; then
@@ -135,7 +150,8 @@ if [[ $web -eq 1 ]]; then
           echo "verify: the e2e run ended before its API was up; the backend check runs now" >&2
         fi
       else
-        step "web: e2e (own stack)" env BBA_E2E_DIST=1 bash scripts/e2e.sh
+        e2e_summary="$(mktemp "${TMPDIR:-/tmp}/bba-verify-e2e-summary.XXXXXX")"
+        step "$e2e_label" env BBA_E2E_DIST=1 BBA_E2E_SUMMARY_FILE="$e2e_summary" bash scripts/e2e.sh "$e2e_flag"
       fi
     fi
   fi
@@ -158,20 +174,34 @@ if [[ -n "$e2e_pid" ]]; then
   e2e_status=0
   wait "$e2e_pid" || e2e_status=$?
   e2e_pid=""
-  printf '\n==> web: e2e (own stack)\n'
+  printf '\n==> %s\n' "$e2e_label"
   cat "$e2e_log"
   [[ -z "$e2e_ready" ]] || rm -f "$e2e_ready"
   if [[ $e2e_status -eq 0 ]]; then
-    passed+=("web: e2e (own stack) ($((SECONDS - e2e_start)) s)")
+    passed+=("$e2e_label ($((SECONDS - e2e_start)) s)")
   else
-    failed+=("web: e2e (own stack)")
-    printf '!!! web: e2e (own stack) failed (exit %s); its log: %s\n' "$e2e_status" "$e2e_log" >&2
+    failed+=("$e2e_label")
+    printf '!!! %s failed (exit %s); its log: %s\n' "$e2e_label" "$e2e_status" "$e2e_log" >&2
   fi
   printf 'verify: e2e log kept at %s\n' "$e2e_log"
+fi
+if [[ -n "$e2e_summary" ]]; then
+  # The selector's own lines (`N of 140 spec files selected ...`), printed loudly because --e2e is no longer the whole suite.
+  e2e_selector="$(cat "$e2e_summary" 2>/dev/null || true)"
+  rm -f "$e2e_summary"
 fi
 
 printf '\n==> summary\n'
 for item in "${passed[@]}"; do printf '  ok      %s\n' "$item"; done
+if [[ $e2e -eq 1 ]]; then
+  if [[ $e2e_flag == --affected ]]; then
+    printf '\n  !!! e2e: ONLY THE AFFECTED SPEC FILES ran (--e2e), not the whole suite; verify.sh --e2e-all runs every spec.\n'
+  else
+    printf '\n  e2e: the WHOLE suite ran (--e2e-all).\n'
+  fi
+  [[ -z "${e2e_selector:-}" ]] || printf '  %s\n' "${e2e_selector//$'\n'/$'\n  '}"
+  printf '\n'
+fi
 if [[ ${#failed[@]} -gt 0 ]]; then
   for item in "${failed[@]}"; do printf '  FAILED  %s\n' "$item"; done
   exit 1
