@@ -3,9 +3,16 @@ package com.bbacore.testsupport
 import org.flywaydb.core.Flyway
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.MountableFile
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
 import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
+import java.sql.SQLException
+import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The one PostgreSQL container every `api` test of every module shares (ADR-0011).
@@ -32,11 +39,20 @@ object PostgresTestContainer {
 
     val jdbcUrl: String get() = container.jdbcUrl
 
-    /** A connection as the schema owner, for fixtures that the application role is not allowed to write. */
-    fun ownerConnection(): Connection = DriverManager.getConnection(jdbcUrl, OWNER_USER, OWNER_PASSWORD)
+    private val ownerPool = ConnectionPool(OWNER_USER, OWNER_PASSWORD)
+    private val appPool = ConnectionPool(APP_USER, APP_PASSWORD)
 
-    /** A plain connection as the application role, outside Spring, for checks of what the role may call. */
-    fun appConnection(): Connection = DriverManager.getConnection(jdbcUrl, APP_USER, APP_PASSWORD)
+    /**
+     * A connection as the schema owner, for fixtures that the application role is not allowed to write. Close it with `.use {}`
+     * as any connection: the close resets the session and keeps the physical connection for the next caller ([ConnectionPool]).
+     */
+    fun ownerConnection(): Connection = ownerPool.borrow()
+
+    /**
+     * A plain connection as the application role, outside Spring, for checks of what the role may call. Closed and reused as
+     * [ownerConnection].
+     */
+    fun appConnection(): Connection = appPool.borrow()
 
     /**
      * A new, empty database [name] in the shared container, prepared as `../db/bootstrap/010-roles.sh` prepares `bba` (owned by
@@ -110,5 +126,109 @@ object PostgresTestContainer {
             .migrate()
 
         return postgres
+    }
+
+    /**
+     * A small per-JVM pool of physical connections to the shared container, one per role, behind [ownerConnection] and
+     * [appConnection].
+     *
+     * Why: fixture helpers (`TestTenants`, `LedgerSeed`, ...) open a connection per call and close it with `.use {}`. Every closed
+     * TCP connection sits in TIME_WAIT for 30 s on macOS (`net.inet.tcp.msl` 15000), and the machine has only 16,384 ephemeral
+     * ports (49152-65535). Normal runs rerun a few modules and never notice, but `./gradlew check --rerun-tasks` runs every
+     * module at once and failed 488 tests with `BindException: Can't assign requested address` (2026-12-23).
+     *
+     * A handle is a [Proxy] over the physical connection. Its `close()` resets the session so the next caller sees a fresh one
+     * (rollback, autocommit, read-only, isolation, then `DISCARD ALL`: temp tables, session advisory locks, GUCs, role and prepared
+     * statements) and keeps the connection idle, at most [MAX_IDLE]; a connection that fails the reset or is no longer valid is
+     * really closed and never pooled. After `close()` the handle throws on every method except `isClosed()`.
+     */
+    private class ConnectionPool(
+        private val user: String,
+        private val password: String,
+    ) {
+        private val idle = ConcurrentLinkedDeque<Connection>()
+
+        fun borrow(): Connection {
+            val physical = takeIdle() ?: DriverManager.getConnection(jdbcUrl, user, password)
+            return Proxy.newProxyInstance(
+                Connection::class.java.classLoader,
+                arrayOf(Connection::class.java),
+                Handle(physical, this),
+            ) as Connection
+        }
+
+        private fun takeIdle(): Connection? {
+            while (true) {
+                val candidate = idle.pollFirst() ?: return null
+                if (runCatching { !candidate.isClosed && candidate.isValid(VALID_TIMEOUT_SECONDS) }.getOrDefault(false)) return candidate
+                discard(candidate)
+            }
+        }
+
+        fun giveBack(physical: Connection) {
+            if (!reset(physical) || idle.size >= MAX_IDLE) {
+                discard(physical)
+                return
+            }
+            idle.offerFirst(physical)
+        }
+
+        private fun reset(physical: Connection): Boolean =
+            try {
+                if (physical.isClosed) {
+                    false
+                } else {
+                    if (!physical.autoCommit) {
+                        physical.rollback()
+                        physical.autoCommit = true
+                    }
+                    if (physical.isReadOnly) physical.isReadOnly = false
+                    if (physical.transactionIsolation != Connection.TRANSACTION_READ_COMMITTED) {
+                        physical.transactionIsolation = Connection.TRANSACTION_READ_COMMITTED
+                    }
+                    physical.createStatement().use { it.execute("DISCARD ALL") }
+                    physical.clearWarnings()
+                    true
+                }
+            } catch (_: SQLException) {
+                false
+            }
+
+        private fun discard(physical: Connection) {
+            runCatching { physical.close() }
+        }
+
+        private companion object {
+            const val MAX_IDLE = 8
+            const val VALID_TIMEOUT_SECONDS = 1
+        }
+    }
+
+    private class Handle(
+        private val physical: Connection,
+        private val pool: ConnectionPool,
+    ) : InvocationHandler {
+        private val closed = AtomicBoolean(false)
+
+        override fun invoke(
+            proxy: Any,
+            method: Method,
+            args: Array<out Any?>?,
+        ): Any? {
+            val plain = method.parameterCount == 0
+            if (plain && method.name == "isClosed") return closed.get()
+            if (plain && method.name == "close") {
+                if (closed.compareAndSet(false, true)) pool.giveBack(physical)
+                return null
+            }
+            if (plain && method.name == "hashCode") return System.identityHashCode(proxy)
+            if (method.name == "equals" && method.parameterCount == 1) return proxy === args?.get(0)
+            if (closed.get()) throw SQLException("connection closed")
+            return try {
+                method.invoke(physical, *(args ?: emptyArray()))
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
+            }
+        }
     }
 }
