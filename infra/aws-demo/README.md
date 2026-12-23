@@ -45,7 +45,8 @@ infra/aws-demo/scripts/deploy.sh --dry-run      # builds and bundles only, print
 ```
 
 The deploy builds the jar and the web on your machine, uploads a bundle to the artifacts bucket and runs
-`scripts/box-install.sh` on the instance through SSM (no SSH port). The full log of each run is printed at the end and kept
+`scripts/box-install.sh` on the instance through SSM (no SSH port). The instance role can write that bucket, so the box
+checks the bundle against the SHA-256 the SSM command carries before extracting it. The full log of each run is printed at the end and kept
 in `s3://<artifacts bucket>/logs/` (do not rely on the script's exit code through a pipe: read the log). The database steps use
 the repository's own files: `db/bootstrap/010-roles.sh` (once, as the RDS master user), Flyway as `bba_owner`, then
 `db/seeds/*.sql` (once, on an empty database).

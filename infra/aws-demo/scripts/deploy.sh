@@ -312,10 +312,13 @@ cp infra/aws-demo/scripts/box-install.sh "$STAGE/box-install.sh"
 cp infra/aws-demo/nginx.conf "$STAGE/nginx.conf"
 # COPYFILE_DISABLE: macOS tar would add a "._name" metadata file beside every file, and Flyway rejects "._V...sql".
 COPYFILE_DISABLE=1 tar --exclude='._*' -czf "infra/aws-demo/build/$RELEASE.tgz" -C "$STAGE" .
+# The bundle travels through a bucket the instance role can write, so the box checks it against this hash, which reaches it
+# inside the SSM command (never through S3), before extracting anything.
+BUNDLE_SHA256="$(shasum -a 256 "infra/aws-demo/build/$RELEASE.tgz" | cut -d' ' -f1)"
 
 if [ "$DRY_RUN" = 1 ]; then
   end_step
-  echo "dry run: bundle infra/aws-demo/build/$RELEASE.tgz ($(du -h "infra/aws-demo/build/$RELEASE.tgz" | cut -f1)); stopping before the upload"
+  echo "dry run: bundle infra/aws-demo/build/$RELEASE.tgz ($(du -h "infra/aws-demo/build/$RELEASE.tgz" | cut -f1), SHA-256 $BUNDLE_SHA256); stopping before the upload"
   exit 0
 fi
 
@@ -331,7 +334,7 @@ done
 [ "$PING" = "Online" ] || { echo "the instance is not online in SSM yet; try again in a few minutes" >&2; exit 1; }
 
 step deploy "deploy $RELEASE"
-CMD="set -euo pipefail; mkdir -p /opt/bba/releases/$RELEASE; aws s3 cp s3://$ARTIFACTS/releases/$RELEASE.tgz /opt/bba/releases/$RELEASE.tgz --region $REGION --only-show-errors; tar -xzf /opt/bba/releases/$RELEASE.tgz -C /opt/bba/releases/$RELEASE; bash /opt/bba/releases/$RELEASE/box-install.sh $RELEASE $SEED"
+CMD="set -euo pipefail; mkdir -p /opt/bba/releases/$RELEASE; aws s3 cp s3://$ARTIFACTS/releases/$RELEASE.tgz /opt/bba/releases/$RELEASE.tgz --region $REGION --only-show-errors; echo '$BUNDLE_SHA256  /opt/bba/releases/$RELEASE.tgz' | sha256sum -c --quiet -; tar -xzf /opt/bba/releases/$RELEASE.tgz -C /opt/bba/releases/$RELEASE; bash /opt/bba/releases/$RELEASE/box-install.sh $RELEASE $SEED"
 PARAMS="infra/aws-demo/build/$RELEASE.params.json"
 python3 -I -c 'import json,sys; print(json.dumps({"commands":[sys.argv[1]],"executionTimeout":["3000"]}))' "$CMD" > "$PARAMS"
 CMD_ID="$(aws ssm send-command --instance-ids "$INSTANCE" --document-name AWS-RunShellScript \
