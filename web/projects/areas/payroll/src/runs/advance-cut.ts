@@ -249,6 +249,7 @@ const invalid = (key: string): ValidationErrors => ({ server: { key, params: {} 
                 icon="check"
                 data-testid="cut-save"
                 [loading]="saving()"
+                [disabled]="sealing()"
                 [label]="'payroll.runs.cut.save' | translate"
                 (clicked)="save()"
               />
@@ -257,7 +258,7 @@ const invalid = (key: string): ValidationErrors => ({ server: { key, params: {} 
                 icon="verified"
                 data-testid="cut-confirm-load"
                 [loading]="sealing()"
-                [disabled]="dirty()"
+                [disabled]="dirty() || saving()"
                 [label]="'payroll.runs.cut.confirmLoad' | translate"
                 (clicked)="confirmLoad()"
               />
@@ -313,8 +314,8 @@ const invalid = (key: string): ValidationErrors => ({ server: { key, params: {} 
 })
 export class AdvanceCutPanel {
   readonly run = input.required<PayrollRunResponse>();
-  /** The run changed on the server (a save, a seal): the page reads it again. */
-  readonly changed = output<void>();
+  /** The page's read of the run, after a save or a seal, and when it moved under the preparer: the buttons wait for it. */
+  readonly reloadRun = input.required<() => Promise<unknown>>();
   /** The form differs from what the server holds: the page keeps "Enviar" shut until it is saved. */
   readonly dirtyChange = output<boolean>();
 
@@ -615,11 +616,11 @@ export class AdvanceCutPanel {
     try {
       await firstValueFrom(this.api.setPayrollAdvanceRules({ path: { id: this.run().id }, header: this.headers() }, this.body()));
       this.toast.success(this.translate.instant('payroll.runs.cut.saved'));
-      this.changed.emit();
+      await this.reloadRun()();
     } catch (error) {
       const failure = toApiError(error);
       this.fail(failure);
-      if (failure.status === 412) this.changed.emit();
+      if (failure.status === 412) await this.reloadRun()();
     } finally {
       this.saving.set(false);
     }
@@ -633,11 +634,11 @@ export class AdvanceCutPanel {
     try {
       await firstValueFrom(this.api.confirmPayrollAdvanceLoad({ path: { id: this.run().id }, header: this.headers() }));
       this.toast.success(this.translate.instant('payroll.runs.cut.sealed'));
-      this.changed.emit();
+      await this.reloadRun()();
     } catch (error) {
       const failure = toApiError(error);
       this.fail(failure);
-      if (failure.status === 412) this.changed.emit();
+      if (failure.status === 412) await this.reloadRun()();
     } finally {
       this.sealing.set(false);
     }

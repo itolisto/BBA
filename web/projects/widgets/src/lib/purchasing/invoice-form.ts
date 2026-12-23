@@ -9,7 +9,7 @@ import {
   type ValidationErrors,
   Validators
 } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { NavigationCancel, NavigationEnd, NavigationError, NavigationSkipped, Router, RouterLink } from '@angular/router';
 import type { AccountResponse, AdvanceResponse, OpenOrderView, SupplierInvoiceRequest, SupplierResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
@@ -48,7 +48,7 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom, startWith } from 'rxjs';
+import { filter, firstValueFrom, startWith } from 'rxjs';
 import { loadDimensionOptions } from '../dimension-options';
 import {
   DTE_LENGTH,
@@ -318,6 +318,7 @@ export class InvoiceFormComponent implements OnInit {
   private readonly payments = inject(PayApi);
   protected readonly session = inject(SessionStore);
   private readonly confirm = inject(ConfirmDialogService);
+  private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
 
@@ -802,6 +803,7 @@ export class InvoiceFormComponent implements OnInit {
 
   /** UC-PAY-035, UC-PAY-036: the picked support asked for, sent to the store and confirmed for the supplier. */
   protected async supportChosen(file: File): Promise<void> {
+    if (this.supportBusy()) return;
     this.supportFailure.set(null);
     const supplier = this.supplierId.value;
     if (!supplier) {
@@ -1162,11 +1164,29 @@ export class InvoiceFormComponent implements OnInit {
     try {
       await this.submit()(body, this.key.current());
       this.key.renew();
+      await this.navigated();
     } catch (error) {
       await this.refused(toApiError(error));
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** Waits for a navigation the host started without awaiting it: the button stays locked until the next screen shows. */
+  private async navigated(): Promise<void> {
+    if (!this.router.currentNavigation()) return;
+    await firstValueFrom(
+      this.router.events.pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd ||
+            event instanceof NavigationCancel ||
+            event instanceof NavigationError ||
+            event instanceof NavigationSkipped
+        )
+      ),
+      { defaultValue: undefined }
+    );
   }
 
   /** A refused record: the host's reading first; then field errors under their fields and lines, the refusals with their figures. */

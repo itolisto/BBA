@@ -129,7 +129,8 @@ export class YearClosePage implements OnInit {
         confirmLabel: 'ledger.yearClose.request',
         icon: 'event',
         action: () =>
-          firstValueFrom(this.api.requestYearClose({ header: { 'Idempotency-Key': this.requestKey.current() } }, { year: this.year() }))
+          firstValueFrom(this.api.requestYearClose({ header: { 'Idempotency-Key': this.requestKey.current() } }, { year: this.year() })),
+        refresh: () => this.reload()
       })
       .subscribe((done) => this.afterChange(done, 'ledger.yearClose.requested'));
   }
@@ -144,7 +145,8 @@ export class YearClosePage implements OnInit {
         tone: 'warn',
         confirmLabel: 'ledger.yearClose.approve',
         icon: 'task_alt',
-        action: () => firstValueFrom(this.api.approveYearClose({ path: { id: close.id }, header: { 'If-Match': `"${close.version}"` } }))
+        action: () => firstValueFrom(this.api.approveYearClose({ path: { id: close.id }, header: { 'If-Match': `"${close.version}"` } })),
+        refresh: () => this.reload()
       })
       .subscribe((done) => this.afterChange(done, 'ledger.yearClose.approved'));
   }
@@ -160,7 +162,8 @@ export class YearClosePage implements OnInit {
         icon: 'block',
         reason: { label: 'ledger.yearClose.motive', maxLength: MOTIVE_LENGTH },
         action: (reason) =>
-          firstValueFrom(this.api.rejectYearClose({ path: { id: close.id }, header: { 'If-Match': `"${close.version}"` } }, { reason }))
+          firstValueFrom(this.api.rejectYearClose({ path: { id: close.id }, header: { 'If-Match': `"${close.version}"` } }, { reason })),
+        refresh: () => this.reload()
       })
       .subscribe((done) => this.afterChange(done, 'ledger.yearClose.rejected'));
   }
@@ -176,13 +179,15 @@ export class YearClosePage implements OnInit {
         icon: 'undo',
         reason: { label: 'ledger.yearClose.motive', maxLength: MOTIVE_LENGTH },
         action: (reason) =>
-          firstValueFrom(this.api.voidYearClose({ path: { id: close.id }, header: { 'If-Match': `"${close.version}"` } }, { reason }))
+          firstValueFrom(this.api.voidYearClose({ path: { id: close.id }, header: { 'If-Match': `"${close.version}"` } }, { reason })),
+        refresh: () => this.reload()
       })
       .subscribe((done) => this.afterChange(done, 'ledger.yearClose.voided'));
   }
 
   private afterChange(done: boolean, notice: string): void {
+    // A confirmed action has already read the year again; a refusal or a cancel reads it here.
     if (done) this.toast.success(notice, { year: this.year() });
-    void this.reload();
+    else void this.reload();
   }
 }

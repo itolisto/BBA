@@ -11,7 +11,7 @@ import type {
   SuggestionResponse
 } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, OriginNav, type PageOrigin, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, type PageOrigin, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -53,6 +53,7 @@ import {
   lineDateWindow,
   suggestionReason,
   matchGroups,
+  matchPairing,
   reconciliationError,
   reconciliationParams,
   oneChain,
@@ -67,6 +68,7 @@ import { LineCorrectionDialog, type LineCorrectionDialogData, type LineCorrectio
 import { LineRefundDialog, type LineRefundDialogData, type LineRefundResult } from './line-refund-dialog';
 import { LineReturnDialog, type LineReturnDialogData, type LineReturnResult } from './line-return-dialog';
 import { areaLabel, periodShort, periodText } from './shared';
+import { RecordKeys } from '../record-keys';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; statement: BankStatementResponse };
 type Page<T> =
@@ -168,7 +170,9 @@ export class StatementPage {
   protected readonly matching = signal(false);
   protected readonly confirming = signal<string | null>(null);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+  protected readonly acting = new ActionLock();
   private generation = 0;
+  private readonly matchKeys = new RecordKeys();
 
   protected readonly view = computed<StatementView>(() => viewOf(this.vista()));
   protected readonly query = computed(() => (this.q() ?? '').trim().slice(0, 50));
@@ -475,7 +479,7 @@ export class StatementPage {
 
   // --- writes ----------------------------------------------------------------------------------------------------------------
 
-  /** UC-TRE-011: the lines and items picked, one key per request (the server's refusal stores nothing). */
+  /** UC-TRE-011: the lines and items picked. */
   protected async match(): Promise<void> {
     if (this.matching() || this.selection().problem !== null) return;
     this.matching.set(true);
@@ -493,16 +497,20 @@ export class StatementPage {
     } catch (error) {
       this.failure.set(reconciliationError(toApiError(error)));
     } finally {
-      this.matching.set(false);
       await this.reload();
+      this.matching.set(false);
     }
   }
 
-  private createMatch(lineIds: string[], items: { entryId: string; lineNo: number }[]): Promise<BankMatchResponse> {
-    const key = new IdempotencyKey();
-    return firstValueFrom(
-      this.api.createBankMatch({ path: { id: this.id() }, header: { 'Idempotency-Key': key.current() } }, { lineIds, items })
+  /** One key per pairing of lines and items: a retry of the same pairing sends it again, whatever failed (GEN-10). */
+  private async createMatch(lineIds: string[], items: { entryId: string; lineNo: number }[]): Promise<BankMatchResponse> {
+    const pairing = matchPairing(lineIds, items);
+    const match = await firstValueFrom(
+      // write-lock-ignore: called only by match, confirmSuggestion and confirmAll, each locked until the page has read again
+      this.api.createBankMatch({ path: { id: this.id() }, header: { 'Idempotency-Key': this.matchKeys.of(pairing) } }, { lineIds, items })
     );
+    this.matchKeys.forget(pairing);
+    return match;
   }
 
   /** UC-TRE-022 step 5: one pair confirmed through UC-TRE-011. */
@@ -517,8 +525,8 @@ export class StatementPage {
     } catch (error) {
       this.failure.set(reconciliationError(toApiError(error)));
     } finally {
-      this.confirming.set(null);
       await this.reload();
+      this.confirming.set(null);
     }
   }
 
@@ -539,8 +547,8 @@ export class StatementPage {
       }
     }
     if (done > 0) this.toast.success('treasury.statementPage.suggestionsConfirmed', { count: done });
-    this.confirming.set(null);
     await this.reload();
+    this.confirming.set(null);
   }
 
   private removeSuggestion(suggestion: SuggestionResponse): void {
@@ -551,61 +559,65 @@ export class StatementPage {
   }
 
   /** UC-TRE-012: the movement dialog with the line's account, amount and reference fixed; matched in the same request. */
-  protected async recordMovement(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<MovementDialog, MovementDialogData, BankMovementResponse>(MovementDialog, {
-          ...dialogSize('md'),
-          data: {
-            bankAccountId: s.bankAccount.id,
-            line: {
-              statementId: s.id,
-              lineId: line.id,
-              amount: line.amount,
-              lineDate: line.date,
-              reference: line.reference ?? '',
-              description: line.description ?? '',
-              bankAccountName: `${s.bankAccount.name} · ${s.bankAccount.bankName}`,
-              ...lineDateWindow(line, s, todayInGuatemala())
-            }
-          },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) {
-      this.toast.success('treasury.statementPage.movementRecorded', { number: saved.entry.number });
-      this.toggleLine(line, false);
-    }
-    await this.reload();
+  protected recordMovement(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<MovementDialog, MovementDialogData, BankMovementResponse>(MovementDialog, {
+            ...dialogSize('md'),
+            data: {
+              bankAccountId: s.bankAccount.id,
+              line: {
+                statementId: s.id,
+                lineId: line.id,
+                amount: line.amount,
+                lineDate: line.date,
+                reference: line.reference ?? '',
+                description: line.description ?? '',
+                bankAccountName: `${s.bankAccount.name} · ${s.bankAccount.bankName}`,
+                ...lineDateWindow(line, s, todayInGuatemala())
+              }
+            },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) {
+        this.toast.success('treasury.statementPage.movementRecorded', { number: saved.entry.number });
+        this.toggleLine(line, false);
+      }
+      await this.reload();
+    });
   }
 
   /** UC-TRE-015: a card processor's payout from its pending line above zero; its page opens once recorded. */
-  protected async recordSettlement(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<SettlementDialog, SettlementDialogData, CardSettlementResponse>(SettlementDialog, {
-          ...dialogSize('md'),
-          data: {
-            bankAccountId: s.bankAccount.id,
-            bankAccountName: `${s.bankAccount.name} · ${s.bankAccount.bankName}`,
-            lineId: line.id,
-            lineDate: line.date,
-            net: line.amount,
-            reference: line.reference ?? '',
-            description: line.description ?? '',
-            ...lineDateWindow(line, s, todayInGuatemala())
-          },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) {
-      this.toast.success('treasury.settlementDialog.recorded', { number: saved.entry.number });
-      void this.router.navigate(['/tesoreria/liquidaciones', saved.id]);
-      return;
-    }
-    await this.reload();
+  protected recordSettlement(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<SettlementDialog, SettlementDialogData, CardSettlementResponse>(SettlementDialog, {
+            ...dialogSize('md'),
+            data: {
+              bankAccountId: s.bankAccount.id,
+              bankAccountName: `${s.bankAccount.name} · ${s.bankAccount.bankName}`,
+              lineId: line.id,
+              lineDate: line.date,
+              net: line.amount,
+              reference: line.reference ?? '',
+              description: line.description ?? '',
+              ...lineDateWindow(line, s, todayInGuatemala())
+            },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) {
+        this.toast.success('treasury.settlementDialog.recorded', { number: saved.entry.number });
+        await this.router.navigate(['/tesoreria/liquidaciones', saved.id]);
+        return;
+      }
+      await this.reload();
+    });
   }
 
   /** The data a dialog recording a document from [line] needs: the line, its account and its window (BR-TRE-015). */
@@ -622,75 +634,83 @@ export class StatementPage {
   }
 
   /** UC-POS-010 A1: a closed session's deposit corrected from a line above zero, matched with it at once. */
-  protected async correctDeposit(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<LineCorrectionDialog, LineCorrectionDialogData, LineCorrectionResult>(LineCorrectionDialog, {
-          ...dialogSize('md'),
-          data: { statementBankAccountId: s.bankAccount.id, ...this.lineData(s, line) },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) {
-      this.toast.success('treasury.statementPage.correctionRecorded', { slip: saved.slip, entry: saved.entry });
-      this.toggleLine(line, false);
-    }
-    await this.reload();
+  protected correctDeposit(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<LineCorrectionDialog, LineCorrectionDialogData, LineCorrectionResult>(LineCorrectionDialog, {
+            ...dialogSize('md'),
+            data: { statementBankAccountId: s.bankAccount.id, ...this.lineData(s, line) },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) {
+        this.toast.success('treasury.statementPage.correctionRecorded', { slip: saved.slip, entry: saved.entry });
+        this.toggleLine(line, false);
+      }
+      await this.reload();
+    });
   }
 
   /** UC-PAY-033 A1: a supplier's refund of an advance recorded from the bank's credit line, matched with it at once. */
-  protected async recordRefund(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<LineRefundDialog, LineRefundDialogData, LineRefundResult>(LineRefundDialog, {
-          ...dialogSize('md'),
-          data: { bankAccountId: s.bankAccount.id, ...this.lineData(s, line) },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) {
-      this.toast.success('treasury.statementPage.refundRecorded', { number: saved.number, entry: saved.entry });
-      this.toggleLine(line, false);
-    }
-    await this.reload();
+  protected recordRefund(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<LineRefundDialog, LineRefundDialogData, LineRefundResult>(LineRefundDialog, {
+            ...dialogSize('md'),
+            data: { bankAccountId: s.bankAccount.id, ...this.lineData(s, line) },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) {
+        this.toast.success('treasury.statementPage.refundRecorded', { number: saved.number, entry: saved.entry });
+        this.toggleLine(line, false);
+      }
+      await this.reload();
+    });
   }
 
   /** UC-POS-021 A2: a deposit in transit confirmed from a credit line, matched with it at once. */
-  protected async confirmDeposit(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<ConfirmDepositDialog, ConfirmDepositDialogData, ConfirmDepositResult>(ConfirmDepositDialog, {
-          ...dialogSize('md'),
-          data: { mode: 'fromLine', line: { bankAccountId: s.bankAccount.id, ...this.lineData(s, line) } },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) {
-      this.toast.success('treasury.deposits.confirmed', { slip: saved.slip, entry: saved.entry });
-      this.toggleLine(line, false);
-    }
-    await this.reload();
+  protected confirmDeposit(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<ConfirmDepositDialog, ConfirmDepositDialogData, ConfirmDepositResult>(ConfirmDepositDialog, {
+            ...dialogSize('md'),
+            data: { mode: 'fromLine', line: { bankAccountId: s.bankAccount.id, ...this.lineData(s, line) } },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) {
+        this.toast.success('treasury.deposits.confirmed', { slip: saved.slip, entry: saved.entry });
+        this.toggleLine(line, false);
+      }
+      await this.reload();
+    });
   }
 
   /** UC-SAL-011 A1: a cheque's return recorded from the bank's debit line, matched with it at once. */
-  protected async returnCheque(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<LineReturnDialog, LineReturnDialogData, LineReturnResult>(LineReturnDialog, {
-          ...dialogSize('md'),
-          data: { bankAccountId: s.bankAccount.id, ...this.lineData(s, line) },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) {
-      this.toast.success('treasury.statementPage.returnRecorded', { number: saved.number, entry: saved.entry });
-      this.toggleLine(line, false);
-    }
-    await this.reload();
+  protected returnCheque(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<LineReturnDialog, LineReturnDialogData, LineReturnResult>(LineReturnDialog, {
+            ...dialogSize('md'),
+            data: { bankAccountId: s.bankAccount.id, ...this.lineData(s, line) },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) {
+        this.toast.success('treasury.statementPage.returnRecorded', { number: saved.number, entry: saved.entry });
+        this.toggleLine(line, false);
+      }
+      await this.reload();
+    });
   }
 
   /** UC-TRE-025: the pending lines picked, with a reason; the opening line is never offered (E4). */
@@ -715,14 +735,15 @@ export class StatementPage {
               { path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } },
               { lineIds: lines.map((line) => line.id), reason: reason.trim() }
             )
-          )
+          ),
+        refresh: () => {
+          this.clearSelection();
+          return this.reload();
+        }
       })
     );
-    if (done) {
-      this.toast.success('treasury.statementPage.discard.done', { count: lines.length });
-      this.clearSelection();
-    }
-    await this.reload();
+    if (done) this.toast.success('treasury.statementPage.discard.done', { count: lines.length });
+    else await this.reload();
   }
 
   /** UC-TRE-025 A1: every pending line; the statement goes too when nothing is left and it is the account's latest. */
@@ -744,14 +765,15 @@ export class StatementPage {
               { path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } },
               { all: true, reason: reason.trim() }
             )
-          )
+          ),
+        refresh: () => {
+          this.clearSelection();
+          return this.reload();
+        }
       })
     );
-    if (done) {
-      this.toast.success('treasury.statementPage.discardAll.done');
-      this.clearSelection();
-    }
-    await this.reload();
+    if (done) this.toast.success('treasury.statementPage.discardAll.done');
+    else await this.reload();
   }
 
   /** UC-TRE-023: the match's version is its own (1 while live), not the statement's the generated client would tag. */
@@ -773,29 +795,35 @@ export class StatementPage {
               { path: { id: group.statementId, matchId: group.matchId }, header: { 'If-Match': `"${LIVE_MATCH_VERSION}"` } },
               { reason: reason.trim() }
             )
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
-    if (done) this.toast.success('treasury.statementPage.unmatch.done');
-    await this.reload();
+    if (done) {
+      this.toast.success('treasury.statementPage.unmatch.done');
+      // The pairing may be matched again: that is a new request, never the replay of one whose answer was lost.
+      this.matchKeys.clear();
+    } else await this.reload();
   }
 
   /** UC-TRE-013: the dialog reads the figures again on a 412 and keeps the typed balance. */
-  protected async close(s: BankStatementResponse): Promise<void> {
-    const closed = await firstValueFrom(
-      this.dialog
-        .open<CloseDialog, CloseDialogData, BankStatementResponse>(CloseDialog, {
-          ...dialogSize('md'),
-          data: { statement: s, periodLabel: periodText(this.translate, s) },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (closed) {
-      this.toast.success('treasury.closeDialog.closed', { period: periodText(this.translate, s) });
-      this.clearSelection();
-    }
-    await this.reload();
+  protected close(s: BankStatementResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const closed = await firstValueFrom(
+        this.dialog
+          .open<CloseDialog, CloseDialogData, BankStatementResponse>(CloseDialog, {
+            ...dialogSize('md'),
+            data: { statement: s, periodLabel: periodText(this.translate, s) },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (closed) {
+        this.toast.success('treasury.closeDialog.closed', { period: periodText(this.translate, s) });
+        this.clearSelection();
+      }
+      await this.reload();
+    });
   }
 
   /** UC-TRE-024: by a holder of `bank.approve` who did not close it; the figures of the close stay in the history. */
@@ -814,11 +842,12 @@ export class StatementPage {
         action: (reason) =>
           firstValueFrom(
             this.api.reopenBankStatement({ path: { id: s.id }, header: { 'If-Match': `"${s.version}"` } }, { reason: reason.trim() })
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('treasury.statementPage.reopen.done', { period: periodText(this.translate, s) });
-    await this.reload();
+    else await this.reload();
   }
 
   private t(key: string): string {

@@ -186,7 +186,6 @@ export class EmployeeAdvanceDialog implements OnInit {
       this.dialogRef.close(saved);
     } catch (error) {
       const failure = toApiError(error);
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
           const control = this.form.get(field.field);

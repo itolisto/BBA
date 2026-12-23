@@ -83,7 +83,7 @@ type Line = ReturnType<typeof newLine>;
  * fee, a charge the invoices left out) against a counter account; an abono lowers it, and is applied to the customer's open
  * documents (credit sales and posted cargos, the oldest due date first, up to 50) each for up to its balance, the lines adding up to
  * the abono's amount (BR-SAL-036). The date is not before the documents it lowers; the branch is required, the other dimensions
- * only where the counter account asks for them. The note is requested with one `Idempotency-Key` per body and another person
+ * only where the counter account asks for them. The note is requested with one `Idempotency-Key`, kept after a failure, and another person
  * approves it (UC-SAL-030). The fee of a returned cheque is requested from the receipt's page, not here (UC-SAL-029 A1).
  * The navy workspace of ADR-0024.
  */
@@ -501,8 +501,6 @@ export class CustomerNoteFormPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
-  /** The body the key was last sent with: another body is another intention, with a new key. */
-  private sentBody: string | null = null;
   /** Each sent application's row on the page, for the API's `applications[n]` and `params.line`. */
   private sentRows: number[] = [];
   private generation = 0;
@@ -780,16 +778,12 @@ export class CustomerNoteFormPage implements OnInit {
       this.saving.set(false);
       return;
     }
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.sentRows = rows;
     try {
       const saved = await firstValueFrom(this.api.requestCustomerNote({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.key.renew();
-      this.sentBody = null;
       this.toast.success('sales.customerNoteForm.done', { number: saved.number, amount: formatMoney(saved.amount) });
-      void this.router.navigate(['/ventas/notas-de-cargo-y-abono', saved.id]);
+      await this.router.navigate(['/ventas/notas-de-cargo-y-abono', saved.id]);
     } catch (error) {
       await this.refused(toApiError(error));
     } finally {

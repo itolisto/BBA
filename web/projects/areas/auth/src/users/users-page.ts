@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { ProfileResponse, UserResponse } from '@bba/api';
 import { AuthApi } from '@bba/api/auth';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -81,6 +81,7 @@ export class UsersPage implements OnInit {
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly profiles = signal<ProfileResponse[]>([]);
+  protected readonly acting = new ActionLock();
   protected readonly busy = signal<string | null>(null);
   protected readonly status = new FormControl<string | null>(null);
   protected readonly profile = new FormControl<string | null>(null);
@@ -151,24 +152,26 @@ export class UsersPage implements OnInit {
   }
 
   /** UC-AUTH-007 (no user) and UC-AUTH-008 (a user). */
-  protected async edit(user: UserResponse | null): Promise<void> {
-    const data: UserDialogData = { profiles: this.profiles(), user, self: user?.id === this.myId() };
-    const result = await firstValueFrom(
-      this.dialog
-        .open<UserDialog, UserDialogData, UserDialogResult>(UserDialog, { ...dialogSize('md'), data, autoFocus: 'first-tabbable' })
-        .afterClosed()
-    );
-    if (!result) return;
-    // Deactivating and reactivating live in the edit dialog, one step from the list (AUTH-07): the list asks first and does it.
-    if ('toggleActive' in result) {
-      await this.setActive(user!, result.toggleActive);
-      return;
-    }
-    const saved = result;
-    this.toast.success(user ? 'auth.users.saved' : 'auth.users.invited', { name: saved.name, email: saved.email });
-    // UC-AUTH-007 step 9: the invited user shows in the list, whatever page it would fall on, so the list searches for it.
-    if (!user) this.navigate({ q: saved.email, estado: null, perfil: null, pagina: null });
-    else await this.reload();
+  protected edit(user: UserResponse | null): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const data: UserDialogData = { profiles: this.profiles(), user, self: user?.id === this.myId() };
+      const result = await firstValueFrom(
+        this.dialog
+          .open<UserDialog, UserDialogData, UserDialogResult>(UserDialog, { ...dialogSize('md'), data, autoFocus: 'first-tabbable' })
+          .afterClosed()
+      );
+      if (!result) return;
+      // Deactivating and reactivating live in the edit dialog, one step from the list (AUTH-07): the list asks first and does it.
+      if ('toggleActive' in result) {
+        await this.setActive(user!, result.toggleActive);
+        return;
+      }
+      const saved = result;
+      this.toast.success(user ? 'auth.users.saved' : 'auth.users.invited', { name: saved.name, email: saved.email });
+      // UC-AUTH-007 step 9: the invited user shows in the list, whatever page it would fall on, so the list searches for it.
+      if (!user) this.navigate({ q: saved.email, estado: null, perfil: null, pagina: null });
+      else await this.reload();
+    });
   }
 
   /** UC-AUTH-009. */
@@ -200,12 +203,11 @@ export class UsersPage implements OnInit {
           tone: 'warn',
           confirmLabel: 'auth.users.deactivateConfirm.confirm',
           icon: 'person_off',
-          action: () => this.api.updateUser({ path: { id: user.id } }, { active: false })
+          action: () => this.api.updateUser({ path: { id: user.id } }, { active: false }),
+          refresh: () => this.reload()
         })
       );
-      if (!confirmed) return;
-      this.toast.success('auth.users.deactivated', { name: user.name });
-      await this.reload();
+      if (confirmed) this.toast.success('auth.users.deactivated', { name: user.name });
       return;
     }
     this.busy.set(user.id);

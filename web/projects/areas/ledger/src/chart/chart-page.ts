@@ -274,6 +274,7 @@ export class ChartPage implements OnInit {
   private openSubAccountDialog(parent: Account, parents: readonly Account[] | null, sibling: string | null): void {
     const accounts = this.accounts();
     if (accounts.state !== 'ready' || childLength(parent.code) === null) return;
+    // write-lock-ignore: open() swaps the tree and the card for a spinner in the same turn the dialog closes, so no old button stays
     this.dialog
       .open<SubAccountDialogComponent, SubAccountDialogData, Account>(SubAccountDialogComponent, {
         ...dialogSize('md'),

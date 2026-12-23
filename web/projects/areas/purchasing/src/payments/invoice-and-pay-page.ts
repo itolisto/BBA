@@ -2,7 +2,14 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import type { BankAccountResponse, DteRowResponse, SupplierInvoiceRequest, SupplierInvoiceResponse, SupplierResponse } from '@bba/api';
+import type {
+  BankAccountResponse,
+  DteRowResponse,
+  SupplierInvoiceRequest,
+  SupplierInvoiceResponse,
+  SupplierPaymentResponse,
+  SupplierResponse
+} from '@bba/api';
 import { IntApi } from '@bba/api/int';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
@@ -478,13 +485,13 @@ export class InvoiceAndPayPage implements OnInit {
     if (!saved.entry) {
       // A waiting invoice (UC-PAY-003 A5) is not paid until its differences are authorised: its page says why.
       this.toast.success('widgets.invoiceForm.waiting', { number: saved.number, count: saved.differences?.length ?? 0 });
-      void this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backTo));
+      await this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backTo));
       return;
     }
     if (saved.balance === 0) {
       // Slice 14c-1 (BR-PAY-032): an advance paid the whole invoice, so there is nothing left to pay; its page shows the application.
       this.toast.success('purchasing.invoiceAndPay.paidByAdvance', { number: saved.number, advance: saved.advance?.number ?? '' });
-      void this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backTo));
+      await this.router.navigate(['/compras/facturas', saved.id], carryOrigin(this.backTo));
       return;
     }
     this.payKey.renew();
@@ -507,16 +514,19 @@ export class InvoiceAndPayPage implements OnInit {
       },
       [{ invoiceId: invoice.id, amount: invoice.balance, ...(invoice.isr ? { isrAmount: invoice.isr.suggested } : {}) }]
     );
+    let saved: SupplierPaymentResponse;
     try {
-      const saved = await firstValueFrom(
-        this.payApi.prepareSupplierPayment({ header: { 'Idempotency-Key': this.payKey.current() } }, body)
-      );
-      this.payKey.renew();
-      this.toast.success('purchasing.invoiceAndPay.done', { invoice: invoice.number, payment: saved.number });
-      void this.router.navigate(['/compras/pagos', saved.id], carryOrigin(this.backTo));
+      saved = await firstValueFrom(this.payApi.prepareSupplierPayment({ header: { 'Idempotency-Key': this.payKey.current() } }, body));
     } catch (error) {
       const refusal = toApiError(error);
       this.outcome.set({ state: 'refused', invoice, key: errorKey(refusal.code), params: { ...refusal.params } });
+      this.paying.set(false);
+      return;
+    }
+    this.payKey.renew();
+    this.toast.success('purchasing.invoiceAndPay.done', { invoice: invoice.number, payment: saved.number });
+    try {
+      await this.router.navigate(['/compras/pagos', saved.id], carryOrigin(this.backTo));
     } finally {
       this.paying.set(false);
     }

@@ -286,13 +286,13 @@ export class TransferPage {
   }
 
   protected async approve(t: TransferDetailResponse): Promise<void> {
-    if (await this.decisions.approve(t.id)) await this.reload();
+    await this.decisions.approve(t.id, () => this.reload());
   }
 
   protected async reject(t: TransferDetailResponse): Promise<void> {
-    await this.decisions.reject(t);
-    // A refusal was said in the dialog (a 412, decided meanwhile): the page shows what is stored now.
-    await this.reload();
+    // A refusal was said in the dialog (a 412, decided meanwhile): the page shows what is stored now. After a success the
+    // confirmation has already read it.
+    if (!(await this.decisions.reject(t, () => this.reload()))) await this.reload();
   }
 
   protected async reload(): Promise<void> {

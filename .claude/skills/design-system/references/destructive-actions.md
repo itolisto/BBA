@@ -29,13 +29,15 @@ this.confirm.confirm({
   confirmLabel: 'journal.void.confirm', // "Anular"
   icon: 'block',
   action: () => this.journal.void(entry.id, entry.version),
+  refresh: () => this.load(),           // awaited before the dialog closes
   errorMessage: 'journal.void.failed',
 }).subscribe(voided => {
-  if (voided) { this.toast.success('journal.void.success', { number: entry.number }); this.load(); }
+  if (voided) this.toast.success('journal.void.success', { number: entry.number });
 });
 ```
 
 - With `action`, the dialog runs the request: spinner on the confirm button, Cancel disabled, Escape and backdrop blocked, the API error code shown inline on failure, `true` emitted only after success.
+- With `refresh` (the read that brings the page up to date), the dialog stays locked until it settles, so the old record's buttons are never pressed (`states.md`, "Write buttons"). Its failure is ignored (the action succeeded; the page shows its own error) and the wait ends after 10 s. Ignored without `action`.
 - Without `action`, it emits `true` as soon as the user confirms; only when the caller must do several things first.
 - A dedicated dialog is written **only** when the confirmation needs input: a rejection reason, typing the entry number to confirm, choosing a replacement approver. It follows `dialogs.md` with a `warn` primary.
 

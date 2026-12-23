@@ -184,8 +184,6 @@ export class RateDialog {
       } else {
         this.failure.set(this.translate.instant(errorKey(refused.code), refused.params) as string);
       }
-      // A refused request did nothing, so the next attempt is a new one; after a lost answer the same key is sent again.
-      if (refused.status >= 400 && refused.status < 500) this.key.renew();
       this.saving.set(false);
       this.ref.disableClose = false;
     }

@@ -19,6 +19,8 @@
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the check against the accrual (`AttendanceService.replaceNovelties`, `VacationDays`; TC-PRL-014-04 and -05 in `PeriodApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)). Note: the brief's "keeps its error code" is read as E2's `OUT_OF_RANGE`; before this revision no vacation limit was refused, so this turns "shown" into "refused" (provisional, to the labour reviewer). RUN-3 (2026-12-20): a fixed-salary file's `HORAS_EXTRA` above 0 is refused (`PRL_CONCEPT_NOT_ALLOWED`, `AttendanceService`; TC-PRL-014-06, 014-07), the dialog no longer offers it.
 
+**Implementation Status (GEN-11):** Web 2026-12-22: the conflict step of the errors (`web/projects/areas/payroll/src/conflict/`).
+
 **Prototype:** None: V231 hard-codes each employee's overtime (`BT_EMPLOYEES`).
 
 #### Main Success Scenario (Basic Flow)
@@ -55,6 +57,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `404`; `412`; `428` |
+| 2 | Web | The answer never overwrites by itself (GEN-9, GEN-11, case 2; the version is the period's): the dialog reads the period and the employee's novedades (UC-PRL-012) again and takes the version that read gave. This employee's data did not move: it says so and "Guardar" saves. It moved: it lists those fields, "Guardado ahora" against "Lo que usted guardará", offers "Usar lo guardado", and only "Sobrescribir" writes over them. A read that fails keeps the old version |
 
 **E5: Overtime of a fixed-salary file** (at Step 2) `PRL_CONCEPT_NOT_ALLOWED` (BR-PRL-057)
 

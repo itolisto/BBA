@@ -166,9 +166,10 @@ export class PeriodsPage implements OnInit {
         confirmLabel: 'ledger.periods.approve',
         icon: 'lock_open',
         action: () =>
-          firstValueFrom(this.api.approvePeriodReopen({ path: { id: pending.id }, header: { 'If-Match': `"${pending.version}"` } }))
+          firstValueFrom(this.api.approvePeriodReopen({ path: { id: pending.id }, header: { 'If-Match': `"${pending.version}"` } })),
+        refresh: () => this.reload()
       })
-      .subscribe((done) => this.afterChange(done, 'ledger.periods.approved', period));
+      .subscribe((done) => this.afterConfirmation(done, 'ledger.periods.approved', period));
   }
 
   /** UC-PER-009: another holder of `period.reopen` rejects the request with a reason; the month stays closed. */
@@ -187,9 +188,10 @@ export class PeriodsPage implements OnInit {
         action: (reason) =>
           firstValueFrom(
             this.api.rejectPeriodReopen({ path: { id: pending.id }, header: { 'If-Match': `"${pending.version}"` } }, { reason })
-          )
+          ),
+        refresh: () => this.reload()
       })
-      .subscribe((done) => this.afterChange(done, 'ledger.periods.rejected', period));
+      .subscribe((done) => this.afterConfirmation(done, 'ledger.periods.rejected', period));
   }
 
   /** Whether the signed-in person may decide [period]'s request: a holder of `period.reopen` who did not ask (BR-APR-002). */
@@ -215,12 +217,19 @@ export class PeriodsPage implements OnInit {
         action: (reason) =>
           firstValueFrom(
             this.api.requestPeriodReopen({ path: { id: period.id }, header: { 'Idempotency-Key': this.reopenKey.current() } }, { reason })
-          )
+          ),
+        refresh: () => this.reload()
       })
-      .subscribe((done) => this.afterChange(done, 'ledger.periods.reopenRequested', period));
+      .subscribe((done) => this.afterConfirmation(done, 'ledger.periods.reopenRequested', period));
   }
 
-  /** After the dialog closes: on success a notice and a fresh list; on a refusal the dialog already showed the code, so reload to show the truth. */
+  /** After a confirmation: on success it has already read the list again; on a refusal or a cancel, read it here. */
+  private afterConfirmation(done: boolean, notice: string, period: PeriodResponse): void {
+    if (done) this.toast.success(notice, { period: this.periodName(period) });
+    else void this.reload();
+  }
+
+  /** After the checks dialog closes: on success a notice and a fresh list; on a refusal the dialog already showed the code, so reload to show the truth. */
   private afterChange(done: boolean, notice: string, period: PeriodResponse): void {
     if (done) this.toast.success(notice, { period: this.periodName(period) });
     // A refusal (stale version, already closed) leaves the dialog open with its code; closing it by cancel still re-reads, cheaply.

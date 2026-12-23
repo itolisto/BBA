@@ -41,7 +41,7 @@ const MOVEMENTS = 100;
  * It names the return (the receipt, the customer, the date), lists the bank's debit notes (`NOTA_DEBITO_BANCARIA`, registered) of the
  * receipt's bank account from the return's date on, asks the date, the branch and the reason, and requests the cargo with the
  * return and the movement: the customer, the amount and the counter account are theirs, so none is sent. Another person approves
- * it (UC-SAL-030). Needs `customer_note.create` and `bank.read`; one `Idempotency-Key` per body.
+ * it (UC-SAL-030). Needs `customer_note.create` and `bank.read`; one `Idempotency-Key` for the dialog.
  */
 @Component({
   selector: 'bba-fee-dialog',
@@ -179,7 +179,6 @@ export class FeeDialog implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly receipt = this.data.receipt;
   protected readonly today = todayInGuatemala();
@@ -296,9 +295,6 @@ export class FeeDialog implements OnInit {
       branchId: this.branchId.value!,
       reason: this.reason.value
     });
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;

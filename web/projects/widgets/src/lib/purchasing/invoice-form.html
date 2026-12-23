@@ -90,6 +90,7 @@
                 [accept]="supportAccept"
                 [extensions]="supportExtensions"
                 [maxBytes]="supportMax"
+                [disabled]="supportBusy()"
                 (fileChange)="supportChosen($event)"
               />
             }

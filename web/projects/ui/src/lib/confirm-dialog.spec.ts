@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DEFAULT_OPTIONS, MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
-import { ConfirmDialogService, LONG_CONFIRM_TITLE, type ConfirmOptions } from './confirm-dialog';
+import { CONFIRM_REFRESH_LIMIT_MS, ConfirmDialogService, LONG_CONFIRM_TITLE, type ConfirmOptions } from './confirm-dialog';
 
 const options: ConfirmOptions = { title: 'x.title', message: 'x.message', confirmLabel: 'x.confirm', tone: 'warn' };
 
@@ -88,6 +88,77 @@ describe('ConfirmDialogService (destructive-actions.md)', () => {
     button('ui.confirm.cancel').click();
     await settle();
     expect(answer).toBe(false);
+  });
+
+  it('runs refresh after the action and stays open, loading and not closable until it settles', async () => {
+    const steps: string[] = [];
+    let finish!: () => void;
+    open({
+      ...options,
+      action: async () => void steps.push('action'),
+      refresh: () => {
+        steps.push('refresh');
+        return new Promise<void>((resolve) => (finish = resolve));
+      }
+    });
+    await settle();
+    button('x.confirm').click();
+    await settle();
+
+    expect(steps).toEqual(['action', 'refresh']);
+    expect(answer).toBeUndefined();
+    expect(button('ui.confirm.cancel').disabled).toBe(true);
+    expect(button('x.confirm').disabled).toBe(true);
+    const [dialog] = TestBed.inject(MatDialog).openDialogs;
+    expect(dialog.disableClose).toBe(true);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+    await settle();
+    expect(TestBed.inject(MatDialog).openDialogs.length).toBe(1);
+
+    finish();
+    await settle();
+    expect(answer).toBe(true);
+    expect(steps).toEqual(['action', 'refresh']);
+  });
+
+  it('answers true when refresh fails: the action did succeed', async () => {
+    open({ ...options, action: () => Promise.resolve(), refresh: () => Promise.reject(new Error('read failed')) });
+    await settle();
+    button('x.confirm').click();
+    await settle();
+
+    expect(answer).toBe(true);
+  });
+
+  it('stops waiting for a refresh that hangs after the limit', async () => {
+    open({ ...options, action: () => Promise.resolve(), refresh: () => new Promise(() => undefined) });
+    await settle();
+    vi.useFakeTimers();
+    try {
+      button('x.confirm').click();
+      await vi.advanceTimersByTimeAsync(CONFIRM_REFRESH_LIMIT_MS - 1);
+      expect(answer).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      // The dialog's own closing timers, set on the same fake clock.
+      await vi.runOnlyPendingTimersAsync();
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+
+    expect(answer).toBe(true);
+  });
+
+  it('does not run refresh when the action fails', async () => {
+    const refresh = vi.fn(() => Promise.resolve());
+    open({ ...options, action: () => Promise.reject(new HttpErrorResponse({ status: 500 })), refresh });
+    await settle();
+    button('x.confirm').click();
+    await settle();
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(answer).toBeUndefined();
+    expect(button('x.confirm').disabled).toBe(false);
   });
 
   it("says a refusal with the API's params, or the screen's", async () => {

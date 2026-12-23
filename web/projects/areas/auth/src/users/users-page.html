@@ -23,6 +23,7 @@
         icon="person_add"
         data-testid="invite-user"
         [label]="'auth.users.invite' | translate"
+        [disabled]="acting.running()"
         (clicked)="edit(null)"
       />
     }
@@ -99,7 +100,14 @@
               <td class="actions-col">
                 <div class="row-actions">
                   @if (session.can('user.update')) {
-                    <bba-button size="sm" variant="text" icon="edit" [label]="'auth.users.edit' | translate" (clicked)="edit(user)" />
+                    <bba-button
+                      size="sm"
+                      variant="text"
+                      icon="edit"
+                      [label]="'auth.users.edit' | translate"
+                      [disabled]="acting.running()"
+                      (clicked)="edit(user)"
+                    />
                   }
                   @if (user.status === 'PENDING' && session.can('user.create')) {
                     <bba-button
@@ -109,6 +117,7 @@
                       data-testid="resend"
                       [label]="'auth.users.resend' | translate"
                       [loading]="busy() === user.id"
+                      [disabled]="acting.running()"
                       (clicked)="resend(user)"
                     />
                   }

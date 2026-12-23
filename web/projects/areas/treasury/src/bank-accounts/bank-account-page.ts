@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, BankMovementResponse, BankStatementResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -107,6 +107,7 @@ const RECENT = 10;
                   icon="add"
                   data-testid="record-movement"
                   [label]="'treasury.movements.record' | translate"
+                  [disabled]="acting.running() || activating()"
                   (clicked)="record()"
                 />
               }
@@ -117,6 +118,7 @@ const RECENT = 10;
                     icon="edit"
                     data-testid="edit"
                     [label]="'treasury.page.edit' | translate"
+                    [disabled]="acting.running() || activating()"
                     (clicked)="edit()"
                   />
                   @if (a.active) {
@@ -126,6 +128,7 @@ const RECENT = 10;
                       icon="block"
                       data-testid="deactivate"
                       [label]="'treasury.page.deactivate' | translate"
+                      [disabled]="acting.running()"
                       (clicked)="deactivate()"
                     />
                   } @else {
@@ -135,6 +138,7 @@ const RECENT = 10;
                       data-testid="activate"
                       [label]="'treasury.page.activate' | translate"
                       [loading]="activating()"
+                      [disabled]="acting.running()"
                       (clicked)="activate()"
                     />
                   }
@@ -409,6 +413,8 @@ export class BankAccountPage {
   protected readonly movements = signal<Movements>({ state: 'loading' });
   /** The account's balance in cents; undefined while loading, null when the read failed. */
   protected readonly balance = signal<number | null | undefined>(undefined);
+  protected readonly acting = new ActionLock();
+  private readonly activationLock = new ActionLock();
   protected readonly activating = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly account = computed(() => {
@@ -512,19 +518,21 @@ export class BankAccountPage {
   }
 
   /** UC-TRE-007 from the account's page: prefilled with it; the new movement opens on its page. */
-  protected async record(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<MovementDialog, MovementDialogData, BankMovementResponse>(MovementDialog, {
-          ...dialogSize('md'),
-          data: { bankAccountId: this.id() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('treasury.movementDialog.recorded', { number: saved.entry.number });
-    void this.origin.open(`/tesoreria/movimientos/${saved.id}`);
+  protected record(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<MovementDialog, MovementDialogData, BankMovementResponse>(MovementDialog, {
+            ...dialogSize('md'),
+            data: { bankAccountId: this.id() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('treasury.movementDialog.recorded', { number: saved.entry.number });
+      await this.origin.open(`/tesoreria/movimientos/${saved.id}`);
+    });
   }
 
   protected instant(iso: string): string {
@@ -553,20 +561,22 @@ export class BankAccountPage {
   }
 
   /** UC-TRE-004. */
-  protected async edit(): Promise<void> {
-    this.failure.set(null);
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<BankAccountDialog, BankAccountDialogData, BankAccountResponse>(BankAccountDialog, {
-          ...dialogSize('md'),
-          data: { account: this.account() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('treasury.dialog.saved');
-    // A refused save may have reloaded the account inside the dialog (412): the page shows what is stored now.
-    await this.reload();
+  protected edit(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      this.failure.set(null);
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<BankAccountDialog, BankAccountDialogData, BankAccountResponse>(BankAccountDialog, {
+            ...dialogSize('md'),
+            data: { account: this.account() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('treasury.dialog.saved');
+      // A refused save may have reloaded the account inside the dialog (412): the page shows what is stored now.
+      await this.reload();
+    });
   }
 
   /** UC-TRE-004 A2 (BR-TRE-003): the account stays listed, inactive; it is never deleted. */
@@ -582,11 +592,12 @@ export class BankAccountPage {
         confirmLabel: 'treasury.page.confirm.deactivate.confirm',
         icon: 'block',
         action: () =>
-          firstValueFrom(this.api.updateBankAccount({ path: { id: a.id }, header: { 'If-Match': `"${a.version}"` } }, { active: false }))
+          firstValueFrom(this.api.updateBankAccount({ path: { id: a.id }, header: { 'If-Match': `"${a.version}"` } }, { active: false })),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('treasury.page.done.deactivated');
-    await this.reload();
+    else await this.reload();
   }
 
   /**
@@ -594,35 +605,39 @@ export class BankAccountPage {
    * so the request runs after the confirmation and a refusal is said on the page in the field's words.
    */
   protected async activate(): Promise<void> {
-    if (this.activating()) return;
-    this.failure.set(null);
-    const a = this.account()!;
-    const confirmed = await firstValueFrom(
-      this.confirm.confirm({
-        title: 'treasury.page.confirm.activate.title',
-        message: 'treasury.page.confirm.activate.message',
-        params: { name: a.name },
-        confirmLabel: 'treasury.page.confirm.activate.confirm',
-        icon: 'restart_alt'
-      })
-    );
-    if (!confirmed) return;
-    this.activating.set(true);
-    try {
-      await firstValueFrom(this.api.updateBankAccount({ path: { id: a.id }, header: { 'If-Match': `"${a.version}"` } }, { active: true }));
-      this.toast.success('treasury.page.done.activated');
-    } catch (error) {
-      const failure = toApiError(error);
-      const field = failure.fieldErrors[0];
-      this.failure.set(
-        field
-          ? { key: bankFieldErrorKey(field.field, field.code), params: field.params }
-          : { key: errorKey(failure.code), params: failure.params }
+    // The lock starts before the confirmation; the spinner only after it, so "Cancelar" returns the focus to an enabled button.
+    await this.activationLock.run(async () => {
+      this.failure.set(null);
+      const a = this.account()!;
+      const confirmed = await firstValueFrom(
+        this.confirm.confirm({
+          title: 'treasury.page.confirm.activate.title',
+          message: 'treasury.page.confirm.activate.message',
+          params: { name: a.name },
+          confirmLabel: 'treasury.page.confirm.activate.confirm',
+          icon: 'restart_alt'
+        })
       );
-    } finally {
-      this.activating.set(false);
-    }
-    await this.reload();
+      if (!confirmed) return;
+      this.activating.set(true);
+      try {
+        await firstValueFrom(
+          this.api.updateBankAccount({ path: { id: a.id }, header: { 'If-Match': `"${a.version}"` } }, { active: true })
+        );
+        this.toast.success('treasury.page.done.activated');
+      } catch (error) {
+        const failure = toApiError(error);
+        const field = failure.fieldErrors[0];
+        this.failure.set(
+          field
+            ? { key: bankFieldErrorKey(field.field, field.code), params: field.params }
+            : { key: errorKey(failure.code), params: failure.params }
+        );
+      } finally {
+        await this.reload();
+        this.activating.set(false);
+      }
+    });
   }
 
   /** A label of the area, or the raw code when it has none (web/CLAUDE.md, "an enum value without a label shows its raw code"). */

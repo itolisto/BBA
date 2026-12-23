@@ -30,8 +30,9 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * "Nuevo servicio adicional" (UC-BIL-001; BR-BIL-007, BR-BIL-005): the day, the post (the posts in force that day of the
  * institutional customers' contracts, read from "Cobertura" of that one day, so a preparer needs no access to the customers), the
- * hours (more than 0, at most 24) and the customer's reference (one line, at most 60). One `Idempotency-Key` per body. Closes with
- * the extra as recorded; a refusal (the period already emitted, the post not in force) is said in the dialog.
+ * hours (more than 0, at most 24) and the customer's reference (one line, at most 60). One `Idempotency-Key` for the dialog,
+ * kept after a failure. Closes with the extra as recorded; a refusal (the period already emitted, the post not in force) is said in
+ * the dialog.
  */
 @Component({
   selector: 'bba-billing-extra-dialog',
@@ -119,7 +120,6 @@ export class ExtraDialog implements OnInit {
   private readonly api = inject(BilApi);
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
   private generation = 0;
 
   protected readonly today = todayInGuatemala();
@@ -194,9 +194,6 @@ export class ExtraDialog implements OnInit {
       hours: hours!,
       reference: value.reference.trim()
     };
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
@@ -219,10 +216,6 @@ export class ExtraDialog implements OnInit {
         this.failure.set({ key: 'sales.billing.invalid', params: {} });
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
-      }
-      if (failure.code !== 'IDEMPOTENCY_IN_PROGRESS') {
-        this.key.renew();
-        this.sentBody = null;
       }
       this.saving.set(false);
       this.dialogRef.disableClose = false;

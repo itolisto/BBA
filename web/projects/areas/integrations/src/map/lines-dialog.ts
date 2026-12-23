@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import type { DteItemMapResponse, DteLineView, DteRowLinesResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ErrorStateComponent,
@@ -103,6 +103,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                             variant="outlined"
                             icon="link"
                             data-testid="line-map"
+                            [disabled]="mapping.running()"
                             [label]="'integrations.lines.' + action | translate"
                             (clicked)="map(line)"
                           />
@@ -134,6 +135,8 @@ export class LinesDialog implements OnInit {
   private readonly api = inject(IntApi);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
+  /** The lines' buttons wait while an equivalence is saved and the lines read again. */
+  protected readonly mapping = new ActionLock();
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
 
@@ -182,26 +185,28 @@ export class LinesDialog implements OnInit {
   }
 
   /** UC-INT-012 from a line: the key is the row's NIT with the line's description and unit as the DTE gives them. */
-  protected async map(line: DteLineView): Promise<void> {
-    const load = this.load();
-    if (load.state !== 'ready') return;
-    const data: MapDialogData = {
-      issuerNit: load.answer.issuerNit,
-      description: line.description,
-      unit: line.unit,
-      current: line.map ? { version: line.map.version, productId: line.map.product.id, factor: line.map.factor } : null
-    };
-    const result = await firstValueFrom(
-      this.dialog
-        .open<MapDialog, MapDialogData, DteItemMapResponse | 'conflict' | undefined>(MapDialog, { ...dialogSize('md'), data })
-        .afterClosed()
-    );
-    if (result === 'conflict') this.toast.error('integrations.map.conflict');
-    else if (result) {
-      this.saved = true;
-      this.toast.success('integrations.map.saved');
-    }
-    if (result) await this.reload();
+  protected map(line: DteLineView): Promise<void> {
+    return runFromTrigger(this.mapping, async () => {
+      const load = this.load();
+      if (load.state !== 'ready') return;
+      const data: MapDialogData = {
+        issuerNit: load.answer.issuerNit,
+        description: line.description,
+        unit: line.unit,
+        current: line.map ? { version: line.map.version, productId: line.map.product.id, factor: line.map.factor } : null
+      };
+      const result = await firstValueFrom(
+        this.dialog
+          .open<MapDialog, MapDialogData, DteItemMapResponse | 'conflict' | undefined>(MapDialog, { ...dialogSize('md'), data })
+          .afterClosed()
+      );
+      if (result === 'conflict') this.toast.error('integrations.map.conflict');
+      else if (result) {
+        this.saved = true;
+        this.toast.success('integrations.map.saved');
+      }
+      if (result) await this.reload();
+    });
   }
 
   protected close(): void {

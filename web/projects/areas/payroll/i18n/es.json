@@ -385,7 +385,6 @@
       "salaryHint": "Se compara con el salario mínimo vigente de la circunscripción y la actividad.",
       "cancel": "Cancelar",
       "save": "Guardar",
-      "conflict": "Otra persona cambió el expediente. Revise los datos y vuelva a guardar.",
       "unchanged": "No hay cambios que guardar.",
       "paymentMethodHint": "Por transferencia se paga con el archivo del banco; por cheque se anota el número al pagar la planilla.",
       "personal": "Datos personales y de puesto",
@@ -465,8 +464,7 @@
       "dialog": {
         "title": "Editar política de nómina",
         "divisorInvalid": "Escriba un número entero de 1 a 744.",
-        "saved": "Política guardada.",
-        "conflict": "Otra persona cambió la política. Revise los valores y vuelva a guardar."
+        "saved": "Política guardada."
       },
       "provisionsNote": "Las provisiones de aguinaldo, bono 14, vacaciones e indemnización se calculan con las fracciones legales exactas del pago ordinario; ya no son un porcentaje de la empresa."
     },
@@ -1251,7 +1249,6 @@
       "history": "Cambios decididos",
       "historyNone": "Aún no hay cambios decididos.",
       "loading": "Cargando los cambios…",
-      "conflict": "Otra persona cambió este cambio de pago. Cierre el diálogo, revise y vuelva a intentarlo.",
       "optIn": {
         "yes": "Sí cotiza",
         "no": "No cotiza"
@@ -1668,7 +1665,6 @@
       "heldNote": "Motivo de la retención: {{note}}",
       "askedNote": "Gerencia pregunta: {{note}}",
       "noteHint": "De 3 a 400 caracteres; no basta con un \"no\".",
-      "conflict": "El caso cambió: se usará la versión actual. Revise y vuelva a intentarlo.",
       "stage": {
         "MARCADA": "Marcado",
         "CONTABILIDAD": "En contabilidad",
@@ -2526,6 +2522,58 @@
           "OTHER_AUTHOR": "El reporte lo generó otra persona: quien envía la planilla genera y revisa el reporte."
         }
       }
+    },
+    "conflict": {
+      "changed": "Otra persona cambió estos datos mientras usted los editaba.",
+      "unchanged": "Otra persona guardó mientras usted editaba; los datos que usted edita no cambiaron. Guarde de nuevo.",
+      "unchangedPeriod": "Otra persona guardó otros datos de este período mientras usted editaba; los de este empleado no cambiaron. Guarde de nuevo.",
+      "unchangedRun": "Los datos de la planilla cambiaron mientras usted editaba; los de este empleado no cambiaron. Guarde de nuevo.",
+      "decide": "Otra persona cambió estos datos. Revíselos y decida de nuevo.",
+      "decideSame": "Otra persona guardó cambios; los datos que se muestran aquí no cambiaron. Decida de nuevo.",
+      "at": "Guardado el {{at}}.",
+      "caption": "Datos que cambiaron",
+      "field": "Campo",
+      "stored": "Guardado ahora",
+      "yours": "Lo que usted guardará",
+      "before": "Antes",
+      "now": "Ahora",
+      "useStored": "Usar lo guardado",
+      "overwrite": "Sobrescribir",
+      "unread": "Otra persona cambió estos datos y no se pudieron volver a leer; no se guardó nada. Intente de nuevo.",
+      "gone": "Lo que usted editaba ya no existe; no se guardó nada. Cierre el diálogo y vuelva a abrirlo.",
+      "yes": "Sí",
+      "no": "No",
+      "status": "Estado",
+      "entry": "Registro del mes",
+      "entryStored": "Guardado",
+      "entryNone": "Sin registro",
+      "entrySaving": "Se guardará",
+      "noveltyQuantity": "{{kind}} ({{unit}})",
+      "noveltyReason": "{{kind}}: motivo",
+      "standing": "La vigente",
+      "loanReference": "Referencia de la cuota del préstamo",
+      "feeReference": "Referencia de la cuota de asociación",
+      "advance": "Anticipo {{number}}",
+      "advanceReason": "Anticipo {{number}}: motivo",
+      "effectiveFrom": "Vigente desde",
+      "previousSalary": "Sueldo actual",
+      "support": "Motivo",
+      "revision": "Envío número",
+      "stage": "Etapa",
+      "runStatus": "Estado de la planilla",
+      "holdNote": "Nota de la retención",
+      "askNote": "Pregunta de Gerencia",
+      "currentPost": "Puesto actual",
+      "scheme": "Esquema",
+      "hireDate": "Fecha de alta",
+      "changeClosed": "El cambio ya no está pendiente ({{status}}): no se puede aprobar.",
+      "changeClosedReason": "El cambio ya no está pendiente.",
+      "inactive": "El expediente ya no está activo ({{status}}).",
+      "inactiveReason": "El empleado ya no está activo.",
+      "caseMoved": "El caso ya no espera respuesta de contabilidad ({{stage}}).",
+      "caseMovedReason": "El caso ya no espera su respuesta.",
+      "notGuard": "El expediente ya no es de un guardia por turnos.",
+      "notGuardReason": "El expediente ya no admite puesto."
     }
   }
 }

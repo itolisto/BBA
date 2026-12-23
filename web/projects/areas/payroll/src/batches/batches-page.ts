@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { PayrollBatchItem } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   EmptyStateComponent,
   ErrorStateComponent,
@@ -136,6 +136,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         <bba-benefit-row-actions
                           kind="application"
                           [actions]="queueSteps(application)"
+                          [busy]="dialogLock.running()"
                           (act)="payApplication(application)"
                         />
                       </td>
@@ -285,6 +286,8 @@ export class PayrollBatchesPage implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   /** T-PRL P4 (UC-PRL-068): the authorised benefit applications Treasury pays, oldest first. */
@@ -358,19 +361,21 @@ export class PayrollBatchesPage implements OnInit {
 
   /** UC-PRL-071: the bank, the date and the voucher; the application leaves the queue once paid. */
   protected async payApplication(application: BenefitApplication): Promise<void> {
-    const paid = await firstValueFrom(
-      this.dialog
-        .open<PayApplicationDialog, PayApplicationDialogData, BenefitApplication>(PayApplicationDialog, {
-          ...dialogSize('md'),
-          data: { application },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (paid) {
-      this.toast.success('payroll.benefits.done.paid');
-      await this.fetchQueue();
-    }
+    await runFromTrigger(this.dialogLock, async () => {
+      const paid = await firstValueFrom(
+        this.dialog
+          .open<PayApplicationDialog, PayApplicationDialogData, BenefitApplication>(PayApplicationDialog, {
+            ...dialogSize('md'),
+            data: { application },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (paid) {
+        this.toast.success('payroll.benefits.done.paid');
+        await this.fetchQueue();
+      }
+    });
   }
 
   protected reload(): void {

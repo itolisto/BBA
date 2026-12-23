@@ -109,6 +109,7 @@ import { type KindConfig, USAGE_LIMIT } from './kinds';
                     icon="edit"
                     data-testid="edit"
                     [label]="'org.dim.edit' | translate"
+                    [disabled]="locked()"
                     (clicked)="edit.emit(value)"
                   />
                 }
@@ -119,7 +120,7 @@ import { type KindConfig, USAGE_LIMIT } from './kinds';
                     data-testid="row-menu"
                     matButton="text"
                     [matMenuTriggerFor]="rowMenu"
-                    [disabled]="busy() === value.id"
+                    [disabled]="locked() || busy() === value.id"
                     [attr.aria-label]="'org.dim.moreActions' | translate: { code: value.code, name: value.name }"
                   >
                     {{ 'org.dim.more' | translate }}
@@ -190,6 +191,8 @@ export class ValueTable {
   readonly canUpdate = input(false);
   readonly canDelete = input(false);
   readonly busy = input<string | null>(null);
+  /** A dialog of the page is saving or the list is being read again: the rows' actions wait (GEN-10). */
+  readonly locked = input(false);
   /** The regions' table: each row can be chosen to show its branches. */
   /** The company's establishments' names by code, for the branches' column: "1 · Casa matriz" (GAP-ORG-04); the code alone while unknown. */
   readonly establishmentNames = input<Readonly<Record<string, string>>>({});

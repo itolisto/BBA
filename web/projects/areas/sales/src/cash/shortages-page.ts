@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { CashShortageBalanceResponse, CashShortageRepaymentResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -68,7 +68,7 @@ const PAGE_SIZE = 50;
             icon="payments"
             data-testid="new-repayment"
             [label]="'sales.shortages.record.open' | translate"
-            [disabled]="recordBlock() !== null"
+            [disabled]="recordBlock() !== null || recordLock.running()"
             (clicked)="record(null)"
           />
         </div>
@@ -143,7 +143,7 @@ const PAGE_SIZE = 50;
                             icon="payments"
                             data-testid="repay-cashier"
                             [label]="'sales.shortages.record.short' | translate"
-                            [disabled]="noSession()"
+                            [disabled]="noSession() || recordLock.running()"
                             (clicked)="record(row.cashier.id)"
                           />
                         }
@@ -227,7 +227,7 @@ const PAGE_SIZE = 50;
                             icon="block"
                             data-testid="void-repayment"
                             [label]="'sales.shortages.void.open' | translate"
-                            [disabled]="voidBar(repayment) !== null"
+                            [disabled]="voidBar(repayment) !== null || recordLock.running()"
                             (clicked)="voidRepayment(repayment)"
                           />
                           @if (voidBar(repayment); as bar) {
@@ -332,6 +332,9 @@ export class ShortagesPage implements OnInit {
   /** SALES-07: a repayment is received into the recorder's own open session; `null` until the page knows. */
   private readonly ownSessions = signal<number | null>(null);
   protected readonly noSession = computed(() => this.canSupervise && this.ownSessions() === 0);
+
+  /** "Registrar reintegro", from the press until the balances and the list are read again (GEN-10). */
+  protected readonly recordLock = new ActionLock();
   /** The reason "Registrar reintegro" is unavailable, said beside it (UX-1). */
   protected readonly recordBlock = computed(() =>
     this.noSession()
@@ -397,18 +400,20 @@ export class ShortagesPage implements OnInit {
   }
 
   protected async record(cashierId: string | null): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<RepaymentDialog, RepaymentDialogData, CashShortageRepaymentResponse>(RepaymentDialog, {
-          ...dialogSize('md'),
-          data: { cashiers: this.repayable(), cashierId },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('sales.shortages.record.done', { number: saved.number, amount: formatMoney(saved.amount) });
-    await Promise.all([this.loadBalances(), this.loadRepayments()]);
+    await runFromTrigger(this.recordLock, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<RepaymentDialog, RepaymentDialogData, CashShortageRepaymentResponse>(RepaymentDialog, {
+            ...dialogSize('md'),
+            data: { cashiers: this.repayable(), cashierId },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('sales.shortages.record.done', { number: saved.number, amount: formatMoney(saved.amount) });
+      await Promise.all([this.loadBalances(), this.loadRepayments()]);
+    });
   }
 
   protected async voidRepayment(repayment: CashShortageRepaymentResponse): Promise<void> {
@@ -425,11 +430,11 @@ export class ShortagesPage implements OnInit {
           this.api.voidCashShortageRepayment(
             { path: { id: repayment.id }, header: { 'If-Match': `"${repayment.version}"` } },
             { reason: reason.trim() }
-          )
+          ),
+        refresh: () => Promise.all([this.loadBalances(), this.loadRepayments()])
       })
     );
     if (!confirmed) return;
     this.toast.success('sales.shortages.void.done', { number: repayment.number });
-    await Promise.all([this.loadBalances(), this.loadRepayments()]);
   }
 }

@@ -146,7 +146,6 @@ export class PayContributionDialog implements OnInit {
       this.dialogRef.close(payment);
     } catch (error) {
       const failure = toApiError(error);
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       if (failure.fieldErrors.length > 0) {
         this.failure.set({ key: fieldErrorKey(failure.fieldErrors[0].code), params: failure.fieldErrors[0].params });
       } else {

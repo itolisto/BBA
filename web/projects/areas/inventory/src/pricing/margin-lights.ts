@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { MatDialog } from '@angular/material/dialog';
 import type { EffectiveLightRule, LightRuleNode, LightRuleResponse, LightRulesResponse, OwnLightRule } from '@bba/api';
 import { InvApi } from '@bba/api/inv';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -69,6 +69,7 @@ const ROOT = 'root';
                     size="sm"
                     icon="edit"
                     data-testid="edit-light-root"
+                    [disabled]="editing.running()"
                     [label]="'inventory.pricing.lights.edit' | translate"
                     (clicked)="edit(null, rules.root ?? null, rules.rootEffective)"
                   />
@@ -78,6 +79,7 @@ const ROOT = 'root';
                       size="sm"
                       icon="undo"
                       data-testid="clear-light-root"
+                      [disabled]="editing.running()"
                       [label]="'inventory.pricing.lights.useDefault' | translate"
                       (clicked)="clear(null, rules.root)"
                     />
@@ -132,6 +134,7 @@ const ROOT = 'root';
                             size="sm"
                             icon="edit"
                             data-testid="edit-light-rule"
+                            [disabled]="editing.running()"
                             [label]="'inventory.pricing.lights.edit' | translate"
                             (clicked)="edit(row.node, row.rule ?? null, row.effective)"
                           />
@@ -141,6 +144,7 @@ const ROOT = 'root';
                               size="sm"
                               icon="undo"
                               data-testid="clear-light-rule"
+                              [disabled]="editing.running()"
                               [label]="'inventory.pricing.lights.useParent' | translate"
                               (clicked)="clear(row.node, row.rule)"
                             />
@@ -236,6 +240,8 @@ export class MarginLights implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  /** The rules' buttons wait while one is edited and the rules read again. */
+  protected readonly editing = new ActionLock();
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
 
@@ -273,25 +279,27 @@ export class MarginLights implements OnInit {
   }
 
   /** UC-INV-040: from the rule in force; the node's own version (0 when none) is the `If-Match`. */
-  protected async edit(node: LightRuleNode | null, own: OwnLightRule | null, effective: EffectiveLightRule): Promise<void> {
-    const data: LightRuleDialogData = {
-      id: node?.id ?? ROOT,
-      scope: node ? `${node.path} ${node.name}` : this.t('inventory.pricing.lights.company'),
-      startBp: effective.startBp,
-      endBp: effective.endBp,
-      version: own?.version ?? 0
-    };
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<LightRuleDialog, LightRuleDialogData, LightRuleResponse>(LightRuleDialog, {
-          ...dialogSize('sm'),
-          data,
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('inventory.pricing.lights.saved');
-    await this.reload();
+  protected edit(node: LightRuleNode | null, own: OwnLightRule | null, effective: EffectiveLightRule): Promise<void> {
+    return runFromTrigger(this.editing, async () => {
+      const data: LightRuleDialogData = {
+        id: node?.id ?? ROOT,
+        scope: node ? `${node.path} ${node.name}` : this.t('inventory.pricing.lights.company'),
+        startBp: effective.startBp,
+        endBp: effective.endBp,
+        version: own?.version ?? 0
+      };
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<LightRuleDialog, LightRuleDialogData, LightRuleResponse>(LightRuleDialog, {
+            ...dialogSize('sm'),
+            data,
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('inventory.pricing.lights.saved');
+      await this.reload();
+    });
   }
 
   /** UC-INV-043: "Usar regla superior" (the company's: "Usar la regla predeterminada") with a reason, inside the confirmation. */
@@ -304,14 +312,16 @@ export class MarginLights implements OnInit {
         confirmLabel: node ? 'inventory.pricing.lights.useParent' : 'inventory.pricing.lights.useDefault',
         icon: 'undo',
         reason: { label: 'inventory.pricing.dialog.reason', maxLength: REASON_MAX, singleLine: true },
+        refresh: () => this.reload(),
         action: (reason) =>
           firstValueFrom(
             this.api.clearMarginLightRule({ path: { id: node?.id ?? ROOT }, header: { 'If-Match': `"${own.version}"` } }, { reason })
           )
       })
     );
+    // After a success the confirmation has already read the rules again.
     if (done) this.toast.success('inventory.pricing.lights.clearedDone');
-    await this.reload();
+    else await this.reload();
   }
 
   protected async reload(): Promise<void> {

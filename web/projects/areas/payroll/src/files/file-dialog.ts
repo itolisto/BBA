@@ -457,8 +457,6 @@ export class FileDialog implements OnInit {
       this.failure.set({ key: `payroll.errors.fileExists.${field}`, params: {} });
     } else {
       this.failure.set({ key: errorKey(failure.code), params: failure.params });
-      // A key reused with another body is a new intention next time.
-      if (failure.code === 'IDEMPOTENCY_KEY_REUSED') this.key.renew();
     }
   }
 

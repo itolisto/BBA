@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type { SupplierDocumentResponse, SupplierResponse } from '@bba/api';
 import { SupApi } from '@bba/api/sup';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -56,6 +56,7 @@ const REASON_LENGTH = 500;
             icon="upload"
             data-testid="add-document"
             [label]="'partners.documents.add' | translate"
+            [disabled]="lock().running()"
             (clicked)="add()"
           />
         </div>
@@ -132,6 +133,7 @@ const REASON_LENGTH = 500;
                           data-testid="remove-document"
                           [label]="'partners.documents.remove' | translate"
                           [ariaLabel]="('partners.documents.remove' | translate) + ' ' + doc.name"
+                          [disabled]="lock().running()"
                           (clicked)="remove(doc)"
                         />
                       }
@@ -172,8 +174,10 @@ const REASON_LENGTH = 500;
 })
 export class SupplierDocuments {
   readonly supplier = input.required<SupplierResponse>();
-  /** A document attached or removed: the supplier's version went up (UC-SUP-022, UC-SUP-023). */
-  readonly changed = output<void>();
+  /** The page's lock: a document and the supplier's own writes must not overlap. */
+  readonly lock = input.required<ActionLock>();
+  /** Reads the supplier again: a document attached or removed raises its version (UC-SUP-022, UC-SUP-023). */
+  readonly refreshSupplier = input.required<() => Promise<void>>();
 
   private readonly api = inject(SupApi);
   private readonly dialog = inject(MatDialog);
@@ -223,22 +227,23 @@ export class SupplierDocuments {
     if (link) window.open(link.url, '_blank', 'noopener');
   }
 
-  protected async add(): Promise<void> {
-    const s = this.supplier();
-    const result = await firstValueFrom(
-      this.dialog
-        .open<DocumentDialog, DocumentDialogData, DocumentDialogResult>(DocumentDialog, {
-          ...dialogSize('md'),
-          data: { supplierId: s.id, version: s.version },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!result) return;
-    if (result === 'conflict') this.toast.error('partners.documents.conflict');
-    else this.toast.success('partners.documents.saved');
-    await this.reload();
-    this.changed.emit();
+  protected add(): Promise<void> {
+    return runFromTrigger(this.lock(), async () => {
+      const s = this.supplier();
+      const result = await firstValueFrom(
+        this.dialog
+          .open<DocumentDialog, DocumentDialogData, DocumentDialogResult>(DocumentDialog, {
+            ...dialogSize('md'),
+            data: { supplierId: s.id, version: s.version },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if (result === 'conflict') this.toast.error('partners.documents.conflict');
+      else this.toast.success('partners.documents.saved');
+      await this.refreshAll();
+    });
   }
 
   protected async remove(doc: SupplierDocumentResponse): Promise<void> {
@@ -255,11 +260,16 @@ export class SupplierDocuments {
         action: (reason) =>
           firstValueFrom(
             this.api.removeSupplierDocument({ path: { id: s.id, docId: doc.id }, header: { 'If-Match': `"${s.version}"` } }, { reason })
-          )
+          ),
+        refresh: () => this.refreshAll()
       })
     );
     if (done) this.toast.success('partners.documents.removed');
-    await this.reload();
-    if (done) this.changed.emit();
+    else await this.reload();
+  }
+
+  /** The documents and the supplier they belong to, both as stored. */
+  private async refreshAll(): Promise<void> {
+    await Promise.all([this.reload(), this.refreshSupplier()()]);
   }
 }

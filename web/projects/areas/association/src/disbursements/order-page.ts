@@ -366,6 +366,8 @@ export class OrderPage {
         icon: 'block',
         reason: { label: 'association.order.void.reason', maxLength: VOID_REASON_MAX, singleLine: true },
         errorLink: reconciledVoidLink(this.session.can('bank.read')),
+        // The list comes next: the confirmation waits for it to show.
+        refresh: () => this.router.navigate(['/asociacion/desembolsos']),
         action: (reason) =>
           firstValueFrom(
             this.api.voidAssociationDisbursement(
@@ -376,10 +378,8 @@ export class OrderPage {
           )
       })
       .subscribe((done) => {
-        if (done) {
-          this.toast.success('association.order.void.done', { number: paid.number });
-          void this.router.navigate(['/asociacion/desembolsos']);
-        } else void this.reload();
+        if (done) this.toast.success('association.order.void.done', { number: paid.number });
+        else void this.reload();
       });
   }
 }

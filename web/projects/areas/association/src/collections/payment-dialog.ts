@@ -226,6 +226,16 @@ export class PaymentDialog {
       : [];
   });
 
+  constructor() {
+    // Once recorded, Escape and the backdrop answer the payment too, so the page reads the loan again however the dialog closes.
+    this.dialogRef.keydownEvents().subscribe((event) => {
+      if (event.key === 'Escape' && this.result()) this.close();
+    });
+    this.dialogRef.backdropClick().subscribe(() => {
+      if (this.result()) this.close();
+    });
+  }
+
   protected resultItems(done: AssociationPaymentResponse): KeyValueItem[] {
     const t = (key: string) => this.translate.instant(`association.collections.result.${key}`) as string;
     const s = done.standing;
@@ -276,7 +286,8 @@ export class PaymentDialog {
       this.failure.set(failureOf(error, (field) => this.form.get(field)));
     } finally {
       this.saving.set(false);
-      this.dialogRef.disableClose = false;
+      // With a payment recorded the dialog closes only through close().
+      this.dialogRef.disableClose = this.result() !== null;
     }
   }
 }

@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { OrderRevisionView, PurchaseOrderResponse } from '@bba/api';
 import { PurApi } from '@bba/api/pur';
-import { OriginNav, SessionStore } from '@bba/core';
+import { ActionLock, OriginNav, SessionStore, runFromTrigger } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -38,7 +38,7 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
  * who holds `purchase_order.create` while an invoice of the order has its difference rejected and no revision is pending; each
  * revision, newest first, with its status, reason, invoice, revised total and level, the timeline of its round, and its lines
  * before and after; on the pending one, "Revisar", "Autorizar" and "Rechazar" as an order's round (R3, BR-APR-002), and "Retirar"
- * for its proposer. Each action sends the revision's own version as `If-Match` and answers the order, which [changed] hands back.
+ * for its proposer. Each action sends the revision's own version as `If-Match` and answers the order, which [refresh] shows.
  */
 @Component({
   selector: 'bba-order-revisions',
@@ -67,6 +67,7 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
               icon="edit"
               data-testid="propose-revision"
               [label]="'purchasing.revision.propose' | translate"
+              [disabled]="lock().running()"
               (clicked)="propose()"
             />
           </div>
@@ -145,7 +146,7 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
                       icon="fact_check"
                       data-testid="revision-review"
                       [label]="'purchasing.page.review' | translate"
-                      [disabled]="barred(a.review)"
+                      [disabled]="lock().running() || barred(a.review)"
                       (clicked)="review(revision)"
                     />
                   }
@@ -155,7 +156,7 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
                       icon="verified"
                       data-testid="revision-approve"
                       [label]="'purchasing.page.approve' | translate"
-                      [disabled]="barred(a.approve)"
+                      [disabled]="lock().running() || barred(a.approve)"
                       (clicked)="approve(revision)"
                     />
                   }
@@ -166,7 +167,7 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
                       icon="cancel"
                       data-testid="revision-reject"
                       [label]="'purchasing.page.reject' | translate"
-                      [disabled]="barred(a.reject)"
+                      [disabled]="lock().running() || barred(a.reject)"
                       (clicked)="reject(revision)"
                     />
                   }
@@ -176,6 +177,7 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
                       icon="undo"
                       data-testid="revision-withdraw"
                       [label]="'purchasing.revision.withdraw' | translate"
+                      [disabled]="lock().running()"
                       (clicked)="withdraw(revision)"
                     />
                   }
@@ -232,8 +234,10 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
 })
 export class OrderRevisions {
   readonly order = input.required<PurchaseOrderResponse>();
-  /** The order as an action answered it; the page shows it and reads it again. */
-  readonly changed = output<PurchaseOrderResponse | null>();
+  /** The page's lock: a proposal and the order's own actions must not overlap. */
+  readonly lock = input.required<ActionLock>();
+  /** Shows the order an action answered, if any, then reads it again. */
+  readonly refresh = input.required<(saved: PurchaseOrderResponse | null) => Promise<void>>();
 
   private readonly api = inject(PurApi);
   protected readonly origin = inject(OriginNav);
@@ -334,25 +338,28 @@ export class OrderRevisions {
   }
 
   /** UC-PUR-011: the form in a dialog; the order it answers is shown. */
-  protected async propose(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<RevisionDialog, RevisionDialogData, PurchaseOrderResponse | 'reload'>(RevisionDialog, {
-          ...dialogSize('lg'),
-          data: { order: this.order() }
-        })
-        .afterClosed()
-    );
-    if (saved === 'reload') this.changed.emit(null);
-    else if (saved) {
-      this.toast.success('purchasing.revision.done.proposed', { number: saved.pendingRevision ?? '' });
-      this.changed.emit(saved);
-    }
+  protected propose(): Promise<void> {
+    return runFromTrigger(this.lock(), async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<RevisionDialog, RevisionDialogData, PurchaseOrderResponse | 'reload'>(RevisionDialog, {
+            ...dialogSize('lg'),
+            data: { order: this.order() }
+          })
+          .afterClosed()
+      );
+      if (saved === 'reload') await this.refresh()(null);
+      else if (saved) {
+        this.toast.success('purchasing.revision.done.proposed', { number: saved.pendingRevision ?? '' });
+        await this.refresh()(saved);
+      }
+    });
   }
 
   /** UC-PUR-012: approves a level-1 revision, or validates a level-3 one. */
   protected review(revision: OrderRevisionView): Promise<void> {
     return this.run(revision, 'review', revision.round?.stepCount === 1 ? 'approves' : 'passes', (header) =>
+      // write-lock-ignore: the callback runs as the `action` of run()'s confirmation
       this.api.reviewPurchaseOrderRevision({ path: { id: this.order().id, number: String(revision.number) }, header })
     );
   }
@@ -360,6 +367,7 @@ export class OrderRevisions {
   /** UC-PUR-013: applies the revision to the order. */
   protected approve(revision: OrderRevisionView): Promise<void> {
     return this.run(revision, 'approve', 'message', (header) =>
+      // write-lock-ignore: the callback runs as the `action` of run()'s confirmation
       this.api.approvePurchaseOrderRevision({ path: { id: this.order().id, number: String(revision.number) }, header })
     );
   }
@@ -367,6 +375,7 @@ export class OrderRevisions {
   /** UC-PUR-014: a reason; the order stays as it was. */
   protected reject(revision: OrderRevisionView): Promise<void> {
     return this.run(revision, 'reject', 'message', (header, reason) =>
+      // write-lock-ignore: the callback runs as the `action` of run()'s confirmation
       this.api.rejectPurchaseOrderRevision(
         { path: { id: this.order().id, number: String(revision.number) }, header },
         { reason: reason.trim() }
@@ -377,6 +386,7 @@ export class OrderRevisions {
   /** UC-PUR-015: its proposer only; the order stays as it was. */
   protected withdraw(revision: OrderRevisionView): Promise<void> {
     return this.run(revision, 'withdraw', 'message', (header) =>
+      // write-lock-ignore: the callback runs as the `action` of run()'s confirmation
       this.api.withdrawPurchaseOrderRevision({ path: { id: this.order().id, number: String(revision.number) }, header })
     );
   }
@@ -400,12 +410,13 @@ export class OrderRevisions {
         ...(action === 'reject' ? { reason: { label: 'purchasing.revision.confirm.reject.reason', maxLength: REASON_LENGTH } } : {}),
         action: async (reason) => {
           answer.saved = await firstValueFrom(request({ 'If-Match': `"${revision.version}"` }, reason));
-        }
+        },
+        refresh: () => this.refresh()(null)
       })
     );
     if (!confirmed && !answer.saved) {
       // Dismissed, or refused (said in the confirmation: a 412 or a 409, the revision or the order changed): read it again.
-      this.changed.emit(null);
+      await this.refresh()(null);
     } else if (answer.saved) {
       const saved = answer.saved;
       const now = saved.revisions?.find((r) => r.number === revision.number)?.status ?? '';
@@ -413,7 +424,6 @@ export class OrderRevisions {
         number: revision.number,
         status: this.label('revisionStatus.' + now, now)
       });
-      this.changed.emit(saved);
     }
   }
 

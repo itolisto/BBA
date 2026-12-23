@@ -339,6 +339,8 @@ export class ProductImportPage {
   private readonly refusals = signal<ReadonlyMap<number, string>>(new Map());
   /** One key per part, kept on a retry and renewed when the file changes. */
   private keys: IdempotencyKey[] = [];
+  /** The confirmation is open: no second one. Not `busy`, which would take the focus Material gives back on "Cancelar". */
+  private asking = false;
 
   protected readonly rows = computed(() => {
     const chosen = this.chosen();
@@ -459,9 +461,11 @@ export class ProductImportPage {
 
   /** "Importar" (UC-INV-036): confirmed, then each part not yet imported, one after the other. */
   protected async importAll(): Promise<void> {
+    if (this.busy() || this.asking) return;
     if (!this.importable()) return;
     const done = this.imported()?.parts.length ?? 0;
     const parts = this.parts();
+    this.asking = true;
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'inventory.productImport.confirm.title',
@@ -477,6 +481,7 @@ export class ProductImportPage {
         icon: 'upload'
       })
     );
+    this.asking = false;
     if (!confirmed) return;
     this.failure.set(null);
     this.refusals.set(new Map());

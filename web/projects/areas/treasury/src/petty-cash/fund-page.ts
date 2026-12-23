@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { PettyCashFundResponse, PettyCashVoucherResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -123,6 +123,7 @@ const RECENT = 15;
                   icon="edit"
                   data-testid="edit-fund"
                   [label]="'treasury.fundPage.edit' | translate"
+                  [disabled]="acting.running()"
                   (clicked)="edit()"
                 />
               }
@@ -133,7 +134,7 @@ const RECENT = 15;
                   icon="lock"
                   data-testid="close-fund"
                   [label]="'treasury.fundPage.close' | translate"
-                  [disabled]="block() !== null"
+                  [disabled]="block() !== null || acting.running()"
                   (clicked)="closeFund()"
                 />
               }
@@ -307,6 +308,7 @@ export class PettyCashFundPage {
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly vouchers = signal<Vouchers>({ state: 'loading' });
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+  protected readonly acting = new ActionLock();
   private generation = 0;
 
   protected readonly fund = computed(() => {
@@ -385,20 +387,22 @@ export class PettyCashFundPage {
   }
 
   /** UC-TRE-035: the dialog changes the name, the custodian or the amount with the version on screen. */
-  protected async edit(): Promise<void> {
-    const fund = this.fund()!;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<FundDialog, { fund: PettyCashFundResponse }, PettyCashFundResponse>(FundDialog, {
-          ...dialogSize('md'),
-          autoFocus: 'first-tabbable',
-          data: { fund }
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('treasury.fundPage.done.saved');
-    await this.reload();
+  protected edit(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const fund = this.fund()!;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<FundDialog, { fund: PettyCashFundResponse }, PettyCashFundResponse>(FundDialog, {
+            ...dialogSize('md'),
+            autoFocus: 'first-tabbable',
+            data: { fund }
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('treasury.fundPage.done.saved');
+      await this.reload();
+    });
   }
 
   /** UC-TRE-035 A1: closed is final; the API refuses a balance or an open document (E5, E6). */
@@ -418,11 +422,12 @@ export class PettyCashFundPage {
         action: () =>
           firstValueFrom(
             this.api.updatePettyCashFund({ path: { id: f.id }, header: { 'If-Match': `"${f.version}"` } }, { status: 'CERRADO' })
-          )
+          ),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('treasury.fundPage.done.closed');
-    await this.reload();
+    else await this.reload();
   }
 
   protected async reload(): Promise<void> {

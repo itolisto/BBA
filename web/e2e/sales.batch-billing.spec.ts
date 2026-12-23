@@ -1,5 +1,6 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
+import { loseFirstAnswer } from './support/lost-answer';
 import { confirmDialog } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
@@ -70,11 +71,35 @@ async function discardSeptember(page: Page): Promise<void> {
   }
 }
 
+interface ExtraJson {
+  id: string;
+  reference: string;
+  status: string;
+  hours: number;
+  version: number;
+}
+
+/** The extra services of September carrying [reference] (UC-BIL-002). */
+async function extrasOf(page: Page, reference: string): Promise<ExtraJson[]> {
+  const answer = await page.request.get(`/api/v1/billing/extra-services?from=${MONTH.from}&to=${MONTH.to}&size=200`);
+  expect(answer.status()).toBe(200);
+  return ((await answer.json()) as { items: ExtraJson[] }).items.filter((item) => item.reference === reference);
+}
+
+/** "Nuevo servicio adicional" from post 1's row of "Cobertura", filled with 8 hours and [reference], not yet saved. */
+async function fillExtra(page: Page, reference: string): Promise<Locator> {
+  await page.goto(`/ventas/facturacion-masiva?desde=${MONTH.from}&hasta=${MONTH.to}`);
+  await page.locator(`[data-testid=coverage-row][data-contract="${CONTRACT}"][data-line="1"]`).getByTestId('coverage-add-extra').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('extra-post')).toContainText('Garita principal');
+  await dialog.getByLabel('Horas').fill('8');
+  await dialog.getByLabel('Referencia del cliente').fill(reference);
+  return dialog;
+}
+
 /** Cancels an extra service still pending (UC-BIL-003), with the version read just before. */
 async function cancelExtra(page: Page, reference: string): Promise<void> {
-  const answer = await page.request.get(`/api/v1/billing/extra-services?from=${MONTH.from}&to=${MONTH.to}&size=200`);
-  const items = ((await answer.json()) as { items: { id: string; reference: string; status: string; version: number }[] }).items;
-  for (const extra of items.filter((item) => item.reference === reference && item.status === 'PENDIENTE')) {
+  for (const extra of (await extrasOf(page, reference)).filter((item) => item.status === 'PENDIENTE')) {
     const cancelled = await page.request.post(`/api/v1/billing/extra-services/${extra.id}/cancel`, {
       headers: await headers(page, { 'If-Match': `"${extra.version}"` }),
       data: { reason: 'Limpieza de la prueba e2e' }
@@ -110,12 +135,7 @@ test('TC-BIL-001-01 An extra service recorded on screen', async ({ page }) => {
   await signIn(page, USERS.sales);
   const reference = `E2E-${Date.now()}`;
   try {
-    await page.goto(`/ventas/facturacion-masiva?desde=${MONTH.from}&hasta=${MONTH.to}`);
-    await page.locator(`[data-testid=coverage-row][data-contract="${CONTRACT}"][data-line="1"]`).getByTestId('coverage-add-extra').click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByTestId('extra-post')).toContainText('Garita principal');
-    await dialog.getByLabel('Horas').fill('8');
-    await dialog.getByLabel('Referencia del cliente').fill(reference);
+    const dialog = await fillExtra(page, reference);
     await dialog.getByTestId('save-extra').click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText(`Servicio adicional ${reference} registrado.`)).toBeVisible();
@@ -124,6 +144,43 @@ test('TC-BIL-001-01 An extra service recorded on screen', async ({ page }) => {
     await expect(row.getByTestId('extra-status')).toHaveText('Pendiente');
     await expect(row.getByTestId('extra-reference')).toHaveText(reference);
     await expect(row).toContainText('8');
+  } finally {
+    await cancelExtra(page, reference);
+  }
+});
+
+test('TC-BIL-001-06 An extra service whose answer is lost, saved again, is recorded once', async ({ page }) => {
+  await signIn(page, USERS.sales);
+  const reference = `E2E-${Date.now()}`;
+  try {
+    const dialog = await fillExtra(page, reference);
+    const keys = await loseFirstAnswer(page, '/api/v1/billing/extra-services');
+    await dialog.getByTestId('save-extra').click();
+    await expect(dialog.getByTestId('extra-failure')).toBeVisible();
+    await dialog.getByTestId('save-extra').click();
+    await expect(dialog).toHaveCount(0);
+    expect(await extrasOf(page, reference)).toHaveLength(1);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  } finally {
+    await cancelExtra(page, reference);
+  }
+});
+
+test('TC-BIL-001-07 An extra service whose answer is lost, changed and saved again, is refused', async ({ page }) => {
+  await signIn(page, USERS.sales);
+  const reference = `E2E-${Date.now()}`;
+  try {
+    const dialog = await fillExtra(page, reference);
+    const keys = await loseFirstAnswer(page, '/api/v1/billing/extra-services');
+    await dialog.getByTestId('save-extra').click();
+    await expect(dialog.getByTestId('extra-failure')).toBeVisible();
+    await dialog.getByLabel('Horas').fill('9');
+    await dialog.getByTestId('save-extra').click();
+    await expect(dialog.getByTestId('extra-failure')).toContainText('La solicitud anterior sí se guardó, con otros datos.');
+    expect((await extrasOf(page, reference)).map((extra) => extra.hours)).toEqual([8000]);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
   } finally {
     await cancelExtra(page, reference);
   }

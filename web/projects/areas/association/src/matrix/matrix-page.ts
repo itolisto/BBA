@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { AuthorisationMatrixResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -53,6 +53,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             icon="edit"
             data-testid="change-limit"
             [label]="'association.matrix.change' | translate"
+            [disabled]="dialogLock.running()"
             (clicked)="changeLimit()"
           />
         }
@@ -143,6 +144,8 @@ export class MatrixPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   protected readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   /** The permission codes are for who administers or audits the profiles (UX-6, like Perfiles y permisos). */
   protected readonly showCodes = computed(() => this.session.can('profile.read') || this.session.can('audit.read'));
@@ -185,16 +188,18 @@ export class MatrixPage {
 
   /** UC-ASO-014. */
   protected async changeLimit(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<LimitDialog, LimitDialogData, AuthorisationMatrixResponse>(LimitDialog, {
-          ...dialogSize('sm'),
-          data: { matrix: this.matrix()! },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('association.matrix.dialog.saved');
-    await this.reload();
+    await runFromTrigger(this.dialogLock, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<LimitDialog, LimitDialogData, AuthorisationMatrixResponse>(LimitDialog, {
+            ...dialogSize('sm'),
+            data: { matrix: this.matrix()! },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('association.matrix.dialog.saved');
+      await this.reload();
+    });
   }
 }

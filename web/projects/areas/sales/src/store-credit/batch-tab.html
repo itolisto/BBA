@@ -80,7 +80,7 @@
                   icon="payments"
                   data-testid="apply-payment"
                   [label]="'sales.storeCredit.batch.apply' | translate"
-                  [disabled]="apply() !== 'enabled'"
+                  [disabled]="apply() !== 'enabled' || dialogLock.running()"
                   (clicked)="openApply()"
                 />
               }
@@ -127,7 +127,7 @@
                   data-testid="send-return"
                   [label]="'sales.storeCredit.batch.sendReturn' | translate"
                   [loading]="sending()"
-                  [disabled]="file.problems.length > 0"
+                  [disabled]="file.problems.length > 0 || dialogLock.running()"
                   (clicked)="sendReturn()"
                 />
                 <bba-button
@@ -203,7 +203,7 @@
                 data-testid="emit-batch"
                 [label]="'sales.storeCredit.batch.emit.button' | translate"
                 [loading]="emitting()"
-                [disabled]="!data.canEmit"
+                [disabled]="!data.canEmit || dialogLock.running()"
                 (clicked)="emit()"
               />
             }
@@ -309,6 +309,7 @@
                         icon="rule"
                         data-testid="reconcile-hold"
                         [label]="'sales.storeCredit.batch.reconcile' | translate"
+                        [disabled]="dialogLock.running()"
                         (clicked)="openReconcile(hold)"
                       />
                     } @else if (!hold.liftable) {

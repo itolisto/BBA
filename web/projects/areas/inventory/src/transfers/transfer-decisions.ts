@@ -13,7 +13,8 @@ const REASON_LENGTH = 500;
  * The decisions on a pending transfer, the same from the list (UC-INV-008) and from its page (UC-INV-044): "Autorizar" reads the
  * transfer now (its lines, its version) and confirms with its lines named (UC-INV-010); "Rechazar" asks a reason of 1 to 500
  * characters in the confirmation and decides the whole transfer (UC-INV-011). Each sends the version it read as `If-Match`.
- * Provided by each page, so `acting` is that page's.
+ * The caller gives its `refresh`, the read of what it shows: the buttons stay locked until it ends. Provided by each page, so
+ * `acting` is that page's.
  */
 @Injectable()
 export class TransferDecisions {
@@ -25,9 +26,9 @@ export class TransferDecisions {
   /** The transfer whose decision is under way, so its button shows loading and the others wait. */
   readonly acting = signal<string | null>(null);
 
-  /** Answers whether anything changed (authorised, or found changed by someone else), so the caller reloads. */
-  async approve(id: string): Promise<boolean> {
-    if (this.acting()) return false;
+  /** `refresh` runs when anything changed: authorised, refused, or found changed by someone else. */
+  async approve(id: string, refresh: () => Promise<unknown>): Promise<void> {
+    if (this.acting()) return;
     this.acting.set(id);
     try {
       let transfer: TransferDetailResponse;
@@ -35,11 +36,12 @@ export class TransferDecisions {
         transfer = await firstValueFrom(this.api.getStockTransfer({ path: { id } }));
       } catch (error) {
         this.toast.error(errorKey(toApiError(error).code));
-        return false;
+        return;
       }
       if (transfer.status !== 'PENDIENTE') {
         this.toast.error(errorKey('INV_TRANSFER_STATUS_INVALID'));
-        return true;
+        await refresh();
+        return;
       }
       const lines = linesSummary(
         transfer.lines.map((line) => ({
@@ -61,7 +63,7 @@ export class TransferDecisions {
           icon: 'check'
         })
       );
-      if (!confirmed) return false;
+      if (!confirmed) return;
       try {
         await firstValueFrom(this.api.approveStockTransfer({ path: { id }, header: { 'If-Match': `"${transfer.version}"` } }));
         this.toast.success('inventory.transfers.done.approved', { number: transfer.number });
@@ -79,14 +81,14 @@ export class TransferDecisions {
           this.toast.error(errorKey(failure.code), failure.params);
         }
       }
-      return true;
+      await refresh();
     } finally {
       this.acting.set(null);
     }
   }
 
-  /** UC-INV-011: the reason, then the rejection inside the confirmation; a refusal is said there. */
-  async reject(transfer: { id: string; number: string; version: number }): Promise<boolean> {
+  /** UC-INV-011: the reason, then the rejection inside the confirmation; a refusal is said there. Answers whether it was rejected. */
+  async reject(transfer: { id: string; number: string; version: number }, refresh: () => Promise<unknown>): Promise<boolean> {
     if (this.acting()) return false;
     const done = await firstValueFrom(
       this.confirm.confirm({
@@ -97,6 +99,7 @@ export class TransferDecisions {
         confirmLabel: 'inventory.transfers.confirm.reject.confirm',
         icon: 'close',
         reason: { label: 'inventory.transfers.confirm.reject.reason', maxLength: REASON_LENGTH },
+        refresh,
         action: (reason) =>
           firstValueFrom(
             this.api.rejectStockTransfer({ path: { id: transfer.id }, header: { 'If-Match': `"${transfer.version}"` } }, { reason })

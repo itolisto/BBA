@@ -594,6 +594,7 @@ export class SatPaymentPage {
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         ...options,
+        refresh: () => this.reload(),
         errorParams: (error) => this.refusalParams(error),
         action: async (reason) => {
           try {
@@ -610,7 +611,9 @@ export class SatPaymentPage {
       const text = done(answer.saved);
       this.toast.success(text.key, text.params);
       this.load.set({ state: 'ready', payment: answer.saved });
-    } else if (answer.refused && ADVISED.includes(answer.refused.code)) {
+      return;
+    }
+    if (answer.refused && ADVISED.includes(answer.refused.code)) {
       this.advice.set({ key: `purchasing.satPage.advice.${answer.refused.code}`, params: this.refusalParams(answer.refused) });
     }
     await this.reload();

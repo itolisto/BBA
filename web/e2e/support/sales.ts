@@ -206,7 +206,8 @@ export async function coSignDiscount(page: Page, options: { customerId: string; 
  */
 export async function supervisorSigns(page: Page, reason: string, price?: string): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Autorización del supervisor' });
-  await expect(dialog).toBeVisible();
+  // The dialog focuses its first field once it has opened; typing before that can land in the wrong field.
+  await expect(dialog.locator('input').first()).toBeFocused();
   if (price !== undefined) await dialog.getByTestId('cosign-price').locator('input').fill(price);
   await dialog.getByTestId('cosign-email').locator('input').fill(USERS.supervisor);
   await dialog.getByTestId('cosign-password').locator('input').fill(password());

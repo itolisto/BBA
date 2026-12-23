@@ -5,7 +5,7 @@ import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import type { SystemAccountResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
-import { type ApiError, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, errorKey, fieldErrorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   type ComboOption,
@@ -219,6 +219,7 @@ export class SystemAccountDialog {
                           icon="edit"
                           data-testid="change"
                           [label]="'ledger.system.change' | translate"
+                          [disabled]="acting.running()"
                           (clicked)="change(item)"
                         />
                       }
@@ -254,6 +255,7 @@ export class SystemAccountsPage {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   protected readonly canUpdate = inject(SessionStore).can('account.update');
+  protected readonly acting = new ActionLock();
   protected readonly load = signal<Load>({ state: 'loading' });
   private readonly translate = inject(TranslateService);
   protected readonly query = signal('');
@@ -279,16 +281,21 @@ export class SystemAccountsPage {
     }
   }
 
-  protected async change(role: SystemAccountResponse): Promise<void> {
-    const options = await this.postingAccounts();
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<SystemAccountDialog, DialogData, SystemAccountResponse>(SystemAccountDialog, { ...dialogSize('md'), data: { role, options } })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('ledger.system.saved');
-    // A refused change (a role set meanwhile) also reloads, so the list shows the role as it is.
-    await this.reload();
+  protected change(role: SystemAccountResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const options = await this.postingAccounts();
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<SystemAccountDialog, DialogData, SystemAccountResponse>(SystemAccountDialog, {
+            ...dialogSize('md'),
+            data: { role, options }
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success('ledger.system.saved');
+      // A refused change (a role set meanwhile) also reloads, so the list shows the role as it is.
+      await this.reload();
+    });
   }
 
   protected toChart(): void {

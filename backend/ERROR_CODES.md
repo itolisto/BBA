@@ -32,7 +32,7 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 | `SORT_FIELD_INVALID` | 400 | `sort` names a field outside the endpoint's whitelist | `field`, `allowed` | | every list endpoint |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` is not accepted | `allowed` | | every write |
 | `VALIDATION_FAILED` | 400 | Request failed validation; details in `fieldErrors` | none | | every write |
-| `VERSION_CONFLICT` | 412 | `If-Match` version is stale: the resource changed since the client read it | `current` | | every PATCH, DELETE and action |
+| `VERSION_CONFLICT` | 412 | `If-Match` version, or the expected version a body carries (`API_CONVENTIONS.md` section 7), is stale: the record changed since the client read it | `current` | | every PATCH, DELETE and action |
 | `VERSION_REQUIRED` | 428 | `If-Match` header missing | none | | every PATCH, DELETE and action |
 
 ### APR

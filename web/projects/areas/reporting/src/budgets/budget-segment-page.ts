@@ -547,14 +547,13 @@ export class BudgetSegmentPage {
         ...options,
         action: async (reason) => {
           answer.saved = await firstValueFrom(options.action(reason));
-        }
+        },
+        refresh: () => this.reload()
       })
     );
-    if (confirmed && answer.saved) {
-      this.toast.success(done, this.params(answer.saved));
-      this.show(answer.saved);
-    }
-    await this.reload();
+    // After a success the confirmation has already read the page again.
+    if (confirmed && answer.saved) this.toast.success(done, this.params(answer.saved));
+    else await this.reload();
   }
 
   private params(s: BudgetSegmentResponse): Record<string, unknown> {

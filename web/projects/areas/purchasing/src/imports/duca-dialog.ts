@@ -18,7 +18,7 @@ export interface DucaDialogData {
  * "Registrar DUCA" (UC-PUR-024): the declaration's number, its date, and the DAI and the IVA in quetzales as the declaration states
  * them (together above 0). The rate is the stored one of that date, or of the 7 days before it; the API answers when there is none
  * (`PUR_IMPORT_RATE_MISSING`, with the date) and when the file or the number already has a live DUCA (`PUR_DUCA_EXISTS`, with its
- * reason). One `Idempotency-Key` per intention, renewed after a refusal. Closes with the DUCA recorded.
+ * reason). One `Idempotency-Key` per intention: a failure keeps it. Closes with the DUCA recorded.
  */
 @Component({
   selector: 'bba-duca-dialog',
@@ -165,7 +165,6 @@ export class DucaDialog {
       this.dialogRef.close(saved);
     } catch (error) {
       const failure = toApiError(error);
-      if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
       for (const field of failure.fieldErrors) {
         const control = this.form.get(field.field);
         control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });

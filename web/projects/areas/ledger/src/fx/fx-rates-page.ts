@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { ExchangeRateResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   DateInputComponent,
@@ -65,7 +65,14 @@ type Load =
       <div actions class="actions">
         <a class="link" [href]="banguat" target="_blank" rel="noopener noreferrer">{{ 'ledger.fx.official' | translate }}</a>
         @if (canRecord) {
-          <bba-button variant="filled" icon="add" data-testid="rate-record" [label]="'ledger.fx.record' | translate" (clicked)="record()" />
+          <bba-button
+            variant="filled"
+            icon="add"
+            data-testid="rate-record"
+            [label]="'ledger.fx.record' | translate"
+            [disabled]="acting.running()"
+            (clicked)="record()"
+          />
         }
       </div>
     </bba-page-header>
@@ -189,6 +196,7 @@ type Load =
                           icon="block"
                           data-testid="rate-void"
                           [label]="'ledger.fx.voidAction' | translate"
+                          [disabled]="acting.running()"
                           (clicked)="voidRate(rate)"
                         />
                       }
@@ -266,6 +274,7 @@ export class FxRatesPage implements OnInit {
     return this.filtered() || (latest.state === 'ready' && !!latest.rate) || (loaded.state === 'ready' && loaded.items.length > 0);
   });
   protected readonly filtered = computed(() => !!(this.query().from || this.query().to || this.query().source));
+  protected readonly acting = new ActionLock();
   private generation = 0;
 
   constructor() {
@@ -323,10 +332,16 @@ export class FxRatesPage implements OnInit {
         icon: 'block',
         reason: { label: 'ledger.fx.void.reason', maxLength: VOID_REASON_LENGTH, singleLine: true },
         action: (reason) =>
-          firstValueFrom(this.api.voidExchangeRate({ path: { id: rate.id }, header: { 'If-Match': `"${rate.version}"` } }, { reason }))
+          firstValueFrom(this.api.voidExchangeRate({ path: { id: rate.id }, header: { 'If-Match': `"${rate.version}"` } }, { reason })),
+        refresh: () => this.readRates()
       })
     );
     if (done) this.toast.success('ledger.fx.void.toast', { date: formatDate(rate.rateDate) });
+    else await this.readRates();
+  }
+
+  /** The list and the newest rate's tile, again. */
+  private async readRates(): Promise<void> {
     await Promise.all([this.reload(), this.loadLatest()]);
   }
 
@@ -351,13 +366,15 @@ export class FxRatesPage implements OnInit {
   }
 
   /** UC-INT-010: the list and the tile read again once a rate is stored. */
-  protected async record(): Promise<void> {
-    const created = await firstValueFrom(
-      this.dialog.open<RateDialog, void, ExchangeRateResponse | undefined>(RateDialog, { ...dialogSize('md') }).afterClosed()
-    );
-    if (!created) return;
-    this.toast.success('ledger.fx.recorded');
-    await Promise.all([this.reload(), this.loadLatest()]);
+  protected record(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const created = await firstValueFrom(
+        this.dialog.open<RateDialog, void, ExchangeRateResponse | undefined>(RateDialog, { ...dialogSize('md') }).afterClosed()
+      );
+      if (!created) return;
+      this.toast.success('ledger.fx.recorded');
+      await Promise.all([this.reload(), this.loadLatest()]);
+    });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

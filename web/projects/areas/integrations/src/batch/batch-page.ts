@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { DteBatchResponse, DteIssue, DteRowResponse } from '@bba/api';
 import { IntApi } from '@bba/api/int';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -113,6 +113,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 ? ('integrations.batchPage.recordPicked' | translate: { count: selected().size })
                 : ('integrations.batchPage.recordReady' | translate: { count: bulkCount() })
             "
+            [disabled]="recording.running()"
             (clicked)="recordReady()"
           />
         }
@@ -392,6 +393,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               variant="text"
                               icon="list_alt"
                               data-testid="row-lines-open"
+                              [disabled]="recording.running()"
                               [label]="'integrations.row.lines' | translate"
                               [ariaLabel]="'integrations.row.linesAria' | translate: { dte: dte(row) }"
                               (clicked)="openLines(row)"
@@ -403,6 +405,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               variant="outlined"
                               icon="task_alt"
                               data-testid="row-record"
+                              [disabled]="recording.running()"
                               [label]="'integrations.row.record' | translate"
                               [ariaLabel]="'integrations.row.recordAria' | translate: { dte: dte(row) }"
                               (clicked)="record(row)"
@@ -415,6 +418,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               tone="warn"
                               icon="playlist_remove"
                               data-testid="row-discard"
+                              [disabled]="recording.running()"
                               [label]="'integrations.row.discard' | translate"
                               [ariaLabel]="'integrations.row.discardAria' | translate: { dte: dte(row) }"
                               (clicked)="discard(row)"
@@ -586,6 +590,8 @@ export class BatchPage implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  /** Locked from "Registrar listas" until the batch shows what it recorded. */
+  protected readonly recording = new ActionLock();
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
 
@@ -819,6 +825,7 @@ export class BatchPage implements OnInit {
         icon: 'playlist_remove',
         reason: { label: 'integrations.discard.reason', maxLength: REASON_LENGTH, singleLine: true },
         errorParams: (error) => this.refusalParams(error),
+        refresh: () => this.reload(),
         action: (reason) =>
           this.api.discardDteRow(
             { path: { id: batchId, rowId: row.id }, header: { 'If-Match': ifMatch(row.version) } },
@@ -826,8 +833,9 @@ export class BatchPage implements OnInit {
           )
       })
     );
+    // After a success the confirmation has already read the batch again.
     if (done) this.toast.success('integrations.discard.done', { dte: this.dte(row) });
-    await this.reload();
+    else await this.reload();
   }
 
   /** A refusal's params as its text reads them: the state in words. */
@@ -838,25 +846,27 @@ export class BatchPage implements OnInit {
   }
 
   /** UC-INT-005: the dialog of the ready rows; the batch is read again whatever it did. */
-  protected async recordReady(): Promise<void> {
-    const batch = this.batch();
-    if (!batch) return;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<BulkDialog, BulkDialogData, BulkDialogResult>(BulkDialog, {
-          ...dialogSize('lg'),
-          data: { batchId: batch.id, version: batch.version, selected: [...this.selected()] },
-          // The title first: the branch's list would open over the rows and the sums.
-          autoFocus: 'first-heading'
-        })
-        .afterClosed()
-    );
-    if (result && result.recorded > 0) {
-      this.toast.success(result.stopped ? 'integrations.bulk.donePartial' : 'integrations.bulk.done', { count: result.recorded });
-      // What was picked is recorded, or was refused and said: the next "Registrar listas" starts from the ready rows again.
-      this.selected.set(new Set());
-    }
-    await this.reload();
+  protected recordReady(): Promise<void> {
+    return runFromTrigger(this.recording, async () => {
+      const batch = this.batch();
+      if (!batch) return;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<BulkDialog, BulkDialogData, BulkDialogResult>(BulkDialog, {
+            ...dialogSize('lg'),
+            data: { batchId: batch.id, version: batch.version, selected: [...this.selected()] },
+            // The title first: the branch's list would open over the rows and the sums.
+            autoFocus: 'first-heading'
+          })
+          .afterClosed()
+      );
+      if (result && result.recorded > 0) {
+        this.toast.success(result.stopped ? 'integrations.bulk.donePartial' : 'integrations.bulk.done', { count: result.recorded });
+        // What was picked is recorded, or was refused and said: the next "Registrar listas" starts from the ready rows again.
+        this.selected.set(new Set());
+      }
+      await this.reload();
+    });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

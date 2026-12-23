@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { AssociationLotResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -105,6 +105,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="send"
                   data-testid="send"
                   [label]="'association.lots.send.open' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="send()"
                 />
               }
@@ -114,6 +115,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="upload"
                   data-testid="upload-return"
                   [label]="'association.lots.return.open' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="uploadReturn()"
                 />
               }
@@ -123,6 +125,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="check"
                   data-testid="apply"
                   [label]="'association.lots.apply.open' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="apply()"
                 />
               }
@@ -132,6 +135,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="request-cancel"
                   [label]="'association.lots.cancel.open' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="requestCancel()"
                 />
               }
@@ -141,6 +145,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="check"
                   data-testid="approve-cancel"
                   [label]="'association.lots.cancel.approve' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="approveCancel()"
                 />
                 <bba-button
@@ -148,6 +153,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="reject-cancel"
                   [label]="'association.lots.cancel.reject' | translate"
+                  [disabled]="dialogLock.running()"
                   (clicked)="rejectCancel()"
                 />
               }
@@ -371,6 +377,8 @@ export class LotPage {
   private readonly session = inject(SessionStore);
   private readonly events = inject(EventFormatter);
   protected readonly origin = inject(OriginNav);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
   private readonly parent = this.origin.back({
     url: '/asociacion/descuentos',
     label: this.translate.instant('association.lots.title') as string
@@ -491,9 +499,9 @@ export class LotPage {
   }
 
   /** A `412` of any write: the lot changed under the screen, so it is read again and the person reviews (`web/CLAUDE.md`). */
-  private settled(result: unknown): void {
+  private async settled(result: unknown): Promise<void> {
     this.conflict.set(result === 'conflict');
-    void this.reload();
+    await this.reload();
   }
 
   protected async download(): Promise<void> {
@@ -508,52 +516,58 @@ export class LotPage {
   }
 
   protected async send(): Promise<void> {
-    const lot = this.lot();
-    if (!lot) return;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<SendDialog, SendDialogData, AssociationLotResponse | 'conflict'>(SendDialog, {
-          ...dialogSize('sm'),
-          data: { lot },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!result) return;
-    if (result !== 'conflict') this.toast.success('association.lots.send.done', { number: lot.number });
-    this.settled(result);
+    await runFromTrigger(this.dialogLock, async () => {
+      const lot = this.lot();
+      if (!lot) return;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<SendDialog, SendDialogData, AssociationLotResponse | 'conflict'>(SendDialog, {
+            ...dialogSize('sm'),
+            data: { lot },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if (result !== 'conflict') this.toast.success('association.lots.send.done', { number: lot.number });
+      await this.settled(result);
+    });
   }
 
   protected async uploadReturn(): Promise<void> {
-    const lot = this.lot();
-    if (!lot) return;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<ReturnDialog, ReturnDialogData, ReturnResult>(ReturnDialog, {
-          ...dialogSize('md'),
-          data: { lot },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (result) this.settled(result);
+    await runFromTrigger(this.dialogLock, async () => {
+      const lot = this.lot();
+      if (!lot) return;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<ReturnDialog, ReturnDialogData, ReturnResult>(ReturnDialog, {
+            ...dialogSize('md'),
+            data: { lot },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (result) await this.settled(result);
+    });
   }
 
   protected async apply(): Promise<void> {
-    const lot = this.lot();
-    if (!lot) return;
-    const result = await firstValueFrom(
-      this.dialog
-        .open<ApplyDialog, ApplyDialogData, 'applied' | 'conflict'>(ApplyDialog, {
-          ...dialogSize('md'),
-          data: { lot },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!result) return;
-    if (result === 'applied') this.toast.success('association.lots.apply.done', { number: lot.number });
-    this.settled(result);
+    await runFromTrigger(this.dialogLock, async () => {
+      const lot = this.lot();
+      if (!lot) return;
+      const result = await firstValueFrom(
+        this.dialog
+          .open<ApplyDialog, ApplyDialogData, 'applied' | 'conflict'>(ApplyDialog, {
+            ...dialogSize('md'),
+            data: { lot },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if (result === 'applied') this.toast.success('association.lots.apply.done', { number: lot.number });
+      await this.settled(result);
+    });
   }
 
   protected async requestCancel(): Promise<void> {
@@ -569,6 +583,7 @@ export class LotPage {
         confirmLabel: 'association.lots.cancel.confirm',
         icon: 'block',
         reason: { label: 'association.lots.cancel.reason', maxLength: LOT_REASON_MAX, singleLine: true },
+        refresh: () => this.reload(),
         action: (reason) =>
           firstValueFrom(
             this.api.requestAssociationLotCancel({ path: { id: lot.id }, header: { 'If-Match': `"${lot.version}"` } }, { reason })
@@ -576,7 +591,7 @@ export class LotPage {
       })
     );
     if (done) this.toast.success('association.lots.cancel.asked', { number: lot.number });
-    void this.reload();
+    else await this.reload();
   }
 
   protected async approveCancel(): Promise<void> {
@@ -591,12 +606,13 @@ export class LotPage {
         tone: 'warn',
         confirmLabel: 'association.lots.cancel.approve',
         icon: 'check',
+        refresh: () => this.reload(),
         action: () =>
           firstValueFrom(this.api.approveAssociationLotCancel({ path: { id: lot.id }, header: { 'If-Match': `"${lot.version}"` } }))
       })
     );
     if (done) this.toast.success('association.lots.cancel.approved', { number: lot.number });
-    void this.reload();
+    else await this.reload();
   }
 
   protected async rejectCancel(): Promise<void> {
@@ -611,6 +627,7 @@ export class LotPage {
         confirmLabel: 'association.lots.cancel.reject',
         icon: 'block',
         reason: { label: 'association.lots.cancel.rejectReason', maxLength: LOT_REASON_MAX, singleLine: true },
+        refresh: () => this.reload(),
         action: (reason) =>
           firstValueFrom(
             this.api.rejectAssociationLotCancel({ path: { id: lot.id }, header: { 'If-Match': `"${lot.version}"` } }, { reason })
@@ -618,6 +635,6 @@ export class LotPage {
       })
     );
     if (done) this.toast.success('association.lots.cancel.rejected', { number: lot.number });
-    void this.reload();
+    else await this.reload();
   }
 }

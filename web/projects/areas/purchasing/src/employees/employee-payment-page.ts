@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { EmployeePaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -91,7 +91,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="check_circle"
                   data-testid="approve"
                   [label]="'purchasing.employeePaymentPage.approve' | translate"
-                  [disabled]="barred(actions().approve)"
+                  [disabled]="acting.running() || barred(actions().approve)"
                   (clicked)="approve(p)"
                 />
               }
@@ -102,7 +102,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="cancel"
                   data-testid="reject"
                   [label]="'purchasing.employeePaymentPage.reject' | translate"
-                  [disabled]="barred(actions().reject)"
+                  [disabled]="acting.running() || barred(actions().reject)"
                   (clicked)="reject(p)"
                 />
               }
@@ -113,7 +113,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="void-employee-payment"
                   [label]="'purchasing.employeePaymentPage.void' | translate"
-                  [disabled]="barred(actions().void)"
+                  [disabled]="acting.running() || barred(actions().void)"
                   (clicked)="voidPayment(p)"
                 />
               }
@@ -181,6 +181,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       [label]="
                         (p.reference ? 'purchasing.paymentPage.changeReference' : 'purchasing.paymentPage.completeReference') | translate
                       "
+                      [disabled]="acting.running()"
                       (clicked)="completeReference(p)"
                     />
                   </div>
@@ -273,6 +274,8 @@ export class EmployeePaymentPage {
   private readonly dialog = inject(MatDialog);
 
   protected readonly canJournal = this.session.can('journal.read');
+  /** A write behind a dialog runs until the page shows what is stored: meanwhile every write of the page waits (GEN-10). */
+  protected readonly acting = new ActionLock();
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly advice = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly payment = computed(() => {
@@ -346,18 +349,20 @@ export class EmployeePaymentPage {
   }
 
   /** UC-PAY-072: the bank's reference in a dialog; the page then shows the payment as stored. */
-  protected async completeReference(p: EmployeePaymentResponse): Promise<void> {
-    const ref = this.dialog.open<SalaryAdvanceReferenceDialog, SalaryAdvanceReferenceDialogData, EmployeePaymentResponse | 'reload'>(
-      SalaryAdvanceReferenceDialog,
-      { ...dialogSize('md'), data: { payment: p } }
-    );
-    const result = await firstValueFrom(ref.afterClosed());
-    if (result && result !== 'reload') {
-      this.toast.success('purchasing.bankReference.done', { reference: result.reference ?? '' });
-      this.load.set({ state: 'ready', payment: result });
-    } else if (result === 'reload') {
-      await this.reload();
-    }
+  protected completeReference(p: EmployeePaymentResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const ref = this.dialog.open<SalaryAdvanceReferenceDialog, SalaryAdvanceReferenceDialogData, EmployeePaymentResponse | 'reload'>(
+        SalaryAdvanceReferenceDialog,
+        { ...dialogSize('md'), data: { payment: p } }
+      );
+      const result = await firstValueFrom(ref.afterClosed());
+      if (result && result !== 'reload') {
+        this.toast.success('purchasing.bankReference.done', { reference: result.reference ?? '' });
+        this.load.set({ state: 'ready', payment: result });
+      } else if (result === 'reload') {
+        await this.reload();
+      }
+    });
   }
 
   protected money(cents: number): string {
@@ -434,16 +439,20 @@ export class EmployeePaymentPage {
   }
 
   private async run(
-    options: ActionOptions<EmployeePaymentResponse>,
+    options: Omit<ActionOptions<EmployeePaymentResponse>, 'refresh'>,
     done: (saved: EmployeePaymentResponse) => { key: string; params: Record<string, unknown> }
   ): Promise<void> {
     this.advice.set(null);
-    const answer = await confirmAndRun(this.confirm, options, (error) => shapedParams(error, FUND_MONEY));
+    const answer = await confirmAndRun(this.confirm, { ...options, refresh: () => this.reload() }, (error) =>
+      shapedParams(error, FUND_MONEY)
+    );
     if (answer.saved) {
       const text = done(answer.saved);
       this.toast.success(text.key, text.params);
       this.load.set({ state: 'ready', payment: answer.saved });
-    } else if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
+      return;
+    }
+    if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
       this.advice.set({
         key: `purchasing.employeePaymentPage.advice.${answer.refused.code}`,
         params: shapedParams(answer.refused, FUND_MONEY)

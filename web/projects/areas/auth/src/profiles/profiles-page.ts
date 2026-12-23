@@ -337,12 +337,11 @@ export class ProfilesPage implements OnInit {
         tone: 'warn',
         confirmLabel: 'auth.profiles.deactivateConfirm.confirm',
         icon: 'block',
-        action: () => this.api.deactivateProfile({ path: { id: profile.id } })
+        action: () => this.api.deactivateProfile({ path: { id: profile.id } }),
+        refresh: () => this.reload()
       })
     );
-    if (!confirmed) return;
-    this.toast.success('auth.profiles.deactivated', { name: profile.name });
-    await this.reload();
+    if (confirmed) this.toast.success('auth.profiles.deactivated', { name: profile.name });
   }
 
   /** UC-AUTH-019. */

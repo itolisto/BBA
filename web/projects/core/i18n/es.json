@@ -156,7 +156,7 @@
       "FILE_UPLOAD_NOT_FOUND": "La carga del archivo venció o ya se usó. Elíjalo de nuevo.",
       "FIN_EXPORT_TOO_LARGE": "El rango tiene demasiadas líneas para una sola descarga. Acorte las fechas o, en el libro mayor, el rango de códigos de cuenta.",
       "IDEMPOTENCY_IN_PROGRESS": "La solicitud anterior todavía se está procesando.",
-      "IDEMPOTENCY_KEY_REUSED": "La solicitud no coincide con la anterior. Recargue la página.",
+      "IDEMPOTENCY_KEY_REUSED": "La solicitud anterior sí se guardó, con otros datos. Recargue la página y revise lo guardado antes de registrar otra.",
       "INTERNAL_ERROR": "Ocurrió un error inesperado.",
       "INT_BULK_ROW_REFUSED": "La fila {{row}} no se pudo registrar, así que no se registró ninguna. Revise esa fila y registre las demás sin ella.",
       "INT_DTE_LINES_MISMATCH": "El detalle del XML de la fila {{row}} no cuadra con su gran total. No se importó nada.",

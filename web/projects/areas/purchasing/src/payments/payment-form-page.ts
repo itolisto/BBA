@@ -10,7 +10,14 @@ import {
   Validators
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import type { AccountResponse, AdvanceResponse, BankAccountResponse, SupplierInvoiceResponse, SupplierResponse } from '@bba/api';
+import type {
+  AccountResponse,
+  AdvanceResponse,
+  BankAccountResponse,
+  SupplierInvoiceResponse,
+  SupplierPaymentResponse,
+  SupplierResponse
+} from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
@@ -158,8 +165,8 @@ type AdjustmentRow = FormGroup<{
  * when it names none), the method (the
  * supplier's by default; the electronic ones disabled while its bank details are not verified, BR-PAY-015), the reference or
  * cheque number, the date (today; not before the chosen invoices), the beneficiary (read-only) and notes, and the total.
- * "Enviar a aprobación" asks first, then prepares the payment with one `Idempotency-Key` per body (a retry of the same body reuses
- * it); the API's field errors go under their fields and invoices, its refusals are said above the button with their figures.
+ * "Enviar a aprobación" asks first, then prepares the payment with one `Idempotency-Key`, kept after a failure and renewed only
+ * after a success; the API's field errors go under their fields and invoices, its refusals are said above the button with their figures.
  */
 @Component({
   selector: 'bba-payment-form-page',
@@ -220,8 +227,6 @@ export class PaymentFormPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
-  /** The body the key was last sent with: another body is another intention, with a new key. */
-  private sentBody: string | null = null;
   /** Each sent line's row on the page, for the API's `lines[n]` and `params.line`. */
   private sentRows: number[] = [];
 
@@ -738,18 +743,19 @@ export class PaymentFormPage implements OnInit {
       this.adjustmentDrafts(),
       notesBody(this.noteDrafts())
     );
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.sentRows = rows;
+    let saved: SupplierPaymentResponse;
     try {
-      const saved = await firstValueFrom(this.api.prepareSupplierPayment({ header: { 'Idempotency-Key': this.key.current() } }, body));
-      this.key.renew();
-      this.sentBody = null;
-      this.toast.success('purchasing.paymentForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/pagos', saved.id], carryOrigin(this.backTo));
+      saved = await firstValueFrom(this.api.prepareSupplierPayment({ header: { 'Idempotency-Key': this.key.current() } }, body));
     } catch (error) {
       await this.refused(toApiError(error));
+      this.saving.set(false);
+      return;
+    }
+    this.key.renew();
+    this.toast.success('purchasing.paymentForm.done', { number: saved.number });
+    try {
+      await this.router.navigate(['/compras/pagos', saved.id], carryOrigin(this.backTo));
     } finally {
       this.saving.set(false);
     }

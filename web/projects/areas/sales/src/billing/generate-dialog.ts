@@ -105,7 +105,6 @@ export class GenerateDialog {
   private readonly api = inject(BilApi);
   private readonly translate = inject(TranslateService);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
   private readonly today = todayInGuatemala();
 
   protected readonly months: SelectOption[] = billableMonths(this.today).map((month) => ({
@@ -149,9 +148,6 @@ export class GenerateDialog {
     const value = this.form.getRawValue();
     // `contractIds` null asks for every due contract; an empty list is refused (TOO_SHORT).
     const body = { month: value.month!, half: this.half(value.half ?? WHOLE), contractIds: null };
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
@@ -173,10 +169,6 @@ export class GenerateDialog {
         this.failure.set({ key: fieldErrorKey(first.code), params: first.params });
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
-      }
-      if (failure.code !== 'IDEMPOTENCY_IN_PROGRESS') {
-        this.key.renew();
-        this.sentBody = null;
       }
       this.saving.set(false);
       this.dialogRef.disableClose = false;

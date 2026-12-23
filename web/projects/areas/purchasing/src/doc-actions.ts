@@ -8,12 +8,16 @@ export interface ActionAnswer<T> {
   readonly refused: ApiError | null;
 }
 
-export type ActionOptions<T> = Omit<ConfirmOptions, 'action' | 'errorParams'> & { action: (reason: string) => Observable<T> };
+export type ActionOptions<T> = Omit<ConfirmOptions, 'action' | 'errorParams' | 'refresh'> & {
+  action: (reason: string) => Observable<T>;
+  /** The page's read, run while the confirmation is still open so its old buttons are never pressed (GEN-10). */
+  refresh: () => Promise<unknown>;
+};
 
 /**
  * Confirms and runs an action of a document's page (approve, reject, void): the confirmation runs the request and says a refusal
  * inline; the answer carries what the page needs afterwards (the saved document to show, or the refusal for an advice). A page
- * calls `reload()` after it in every case, so after a `412` or a `409` it shows what is stored now.
+ * hands its read as `refresh`, and reads again itself when nothing was saved, so after a `412` or a `409` it shows what is stored now.
  */
 export async function confirmAndRun<T>(
   confirm: ConfirmDialogService,
@@ -24,6 +28,7 @@ export async function confirmAndRun<T>(
   const confirmed = await firstValueFrom(
     confirm.confirm({
       ...options,
+      refresh: options.refresh,
       errorParams: refusalParams,
       action: async (reason) => {
         try {

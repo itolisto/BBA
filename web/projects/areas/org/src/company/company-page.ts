@@ -5,7 +5,7 @@ import { MatIcon } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import type { CompanyResponse, EstablishmentResponse } from '@bba/api';
 import { OrgApi } from '@bba/api/org';
-import { type ApiError, OriginNav, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, errorKey, fieldErrorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   CardComponent,
@@ -195,7 +195,7 @@ const ISR_REGIMES = ['UTILIDADES', 'OPCIONAL_SIMPLIFICADO', 'EXENTO'] as const;
               icon="add"
               data-testid="new-establishment"
               [label]="'org.company.establishments.new' | translate"
-              [disabled]="busy() !== null"
+              [disabled]="busy() !== null || acting.running()"
               (clicked)="create()"
             />
           </div>
@@ -264,7 +264,7 @@ const ISR_REGIMES = ['UTILIDADES', 'OPCIONAL_SIMPLIFICADO', 'EXENTO'] as const;
                           icon="edit"
                           data-testid="edit-establishment"
                           [label]="'org.company.establishments.editAction' | translate"
-                          [disabled]="busy() !== null"
+                          [disabled]="busy() !== null || acting.running()"
                           (clicked)="edit(item)"
                         />
                         <bba-button
@@ -276,7 +276,7 @@ const ISR_REGIMES = ['UTILIDADES', 'OPCIONAL_SIMPLIFICADO', 'EXENTO'] as const;
                             (item.active ? 'org.company.establishments.deactivate' : 'org.company.establishments.reactivate') | translate
                           "
                           [loading]="busy() === item.id"
-                          [disabled]="busy() !== null && busy() !== item.id"
+                          [disabled]="(busy() !== null && busy() !== item.id) || acting.running()"
                           (clicked)="toggle(item)"
                         />
                       </div>
@@ -358,6 +358,7 @@ export class CompanyPage {
   protected readonly isrOptions = computed<SelectOption[]>(() =>
     ISR_REGIMES.map((value) => ({ value, label: this.translate.instant(`org.company.regimes.isrValue.${value}`) as string }))
   );
+  protected readonly acting = new ActionLock();
   protected readonly busy = signal<string | null>(null);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 
@@ -491,13 +492,11 @@ export class CompanyPage {
           tone: 'warn',
           confirmLabel: 'org.company.establishments.deactivateConfirm.confirm',
           icon: 'block',
-          action: () => this.api.updateEstablishment({ path: { id: establishment.id } }, { active: false })
+          action: () => this.api.updateEstablishment({ path: { id: establishment.id } }, { active: false }),
+          refresh: () => this.reload()
         })
       );
-      if (confirmed) {
-        this.toast.success('org.company.establishments.deactivated', params);
-        await this.reload();
-      }
+      if (confirmed) this.toast.success('org.company.establishments.deactivated', params);
       return;
     }
     this.busy.set(establishment.id);
@@ -508,20 +507,22 @@ export class CompanyPage {
       const failure = toApiError(error);
       this.toast.error(errorKey(failure.code), failure.params);
     } finally {
-      this.busy.set(null);
       await this.reload();
+      this.busy.set(null);
     }
   }
 
-  private async openDialog(data: EstablishmentDialogData, done: 'created' | 'saved'): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<EstablishmentDialog, EstablishmentDialogData, EstablishmentResponse>(EstablishmentDialog, { ...dialogSize('md'), data })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success(`org.company.establishments.${done}`, { code: saved.code, name: saved.name });
-    await this.reload();
+  private openDialog(data: EstablishmentDialogData, done: 'created' | 'saved'): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<EstablishmentDialog, EstablishmentDialogData, EstablishmentResponse>(EstablishmentDialog, { ...dialogSize('md'), data })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success(`org.company.establishments.${done}`, { code: saved.code, name: saved.name });
+      await this.reload();
+    });
   }
 
   /** The company as read: the page's state and the form's values. */

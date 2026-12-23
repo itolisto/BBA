@@ -205,7 +205,6 @@ export class HireDialog implements OnInit {
       this.dialogRef.close('conflict');
       return;
     }
-    if (failure.status >= 400 && failure.status < 500 && failure.code !== 'IDEMPOTENCY_IN_PROGRESS') this.key.renew();
     if (failure.fieldErrors.length > 0) {
       for (const field of failure.fieldErrors) {
         const control = this.form.get(field.field);

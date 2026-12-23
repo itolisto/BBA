@@ -289,8 +289,8 @@ export class SavingsCard {
 
   /** UC-ASO-025: the card reloads whatever the answer (a stale version too). */
   protected async voidSaving(saving: SavingResponse): Promise<void> {
-    const done = await confirmVoidSaving(this.confirm, this.api, saving, this.member().name);
+    const done = await confirmVoidSaving(this.confirm, this.api, saving, this.member().name, () => this.reload());
     if (done) this.toast.success('association.savings.void.done');
-    await this.reload();
+    else await this.reload();
   }
 }

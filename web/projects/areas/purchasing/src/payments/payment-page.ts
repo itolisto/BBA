@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { SupplierPaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -132,7 +132,7 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                   icon="check_circle"
                   data-testid="approve"
                   [label]="'purchasing.paymentPage.approve' | translate"
-                  [disabled]="barred(actions().approve)"
+                  [disabled]="acting.running() || barred(actions().approve)"
                   (clicked)="approve(p)"
                 />
               }
@@ -143,7 +143,7 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                   icon="cancel"
                   data-testid="reject"
                   [label]="'purchasing.paymentPage.reject' | translate"
-                  [disabled]="barred(actions().reject)"
+                  [disabled]="acting.running() || barred(actions().reject)"
                   (clicked)="reject(p)"
                 />
               }
@@ -154,7 +154,7 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                   icon="block"
                   data-testid="void-payment"
                   [label]="'purchasing.paymentPage.void' | translate"
-                  [disabled]="barred(actions().void)"
+                  [disabled]="acting.running() || barred(actions().void)"
                   (clicked)="voidPayment(p)"
                 />
               }
@@ -166,6 +166,7 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                   [label]="
                     (p.reference ? 'purchasing.paymentPage.changeReference' : 'purchasing.paymentPage.completeReference') | translate
                   "
+                  [disabled]="acting.running()"
                   (clicked)="completeReference(p)"
                 />
               }
@@ -571,6 +572,8 @@ export class PaymentPage {
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
   protected readonly canAdvances = this.session.can('advance.read');
+  /** A write behind a dialog runs until the page shows what is stored: meanwhile every write of the page waits (GEN-10). */
+  protected readonly acting = new ActionLock();
   protected readonly load = signal<Load>({ state: 'loading' });
   /** The advice of the last refused approval (UC-PAY-009 E4, E8), said once under the header. */
   protected readonly advice = signal<{ key: string; params: Record<string, unknown> } | null>(null);
@@ -659,18 +662,20 @@ export class PaymentPage {
   }
 
   /** UC-PAY-025: the reference and the lot in a dialog; the page then shows the payment as stored. */
-  protected async completeReference(p: SupplierPaymentResponse): Promise<void> {
-    const ref = this.dialog.open<BankReferenceDialog, BankReferenceDialogData, SupplierPaymentResponse | 'reload'>(BankReferenceDialog, {
-      ...dialogSize('md'),
-      data: { payment: p }
+  protected completeReference(p: SupplierPaymentResponse): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const ref = this.dialog.open<BankReferenceDialog, BankReferenceDialogData, SupplierPaymentResponse | 'reload'>(BankReferenceDialog, {
+        ...dialogSize('md'),
+        data: { payment: p }
+      });
+      const result = await firstValueFrom(ref.afterClosed());
+      if (result && result !== 'reload') {
+        this.toast.success('purchasing.bankReference.done', { reference: result.reference ?? '' });
+        this.load.set({ state: 'ready', payment: result });
+      } else if (result === 'reload') {
+        await this.reload();
+      }
     });
-    const result = await firstValueFrom(ref.afterClosed());
-    if (result && result !== 'reload') {
-      this.toast.success('purchasing.bankReference.done', { reference: result.reference ?? '' });
-      this.load.set({ state: 'ready', payment: result });
-    } else if (result === 'reload') {
-      await this.reload();
-    }
   }
 
   protected barred(action: PaymentActionState): boolean {
@@ -816,6 +821,7 @@ export class PaymentPage {
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         ...options,
+        refresh: () => this.reload(),
         errorParams: (error) => this.refusalParams(error),
         action: async (reason) => {
           try {
@@ -832,7 +838,9 @@ export class PaymentPage {
       const text = done(answer.saved);
       this.toast.success(text.key, text.params);
       this.load.set({ state: 'ready', payment: answer.saved });
-    } else if (answer.refused && ADVISED.includes(answer.refused.code)) {
+      return;
+    }
+    if (answer.refused && ADVISED.includes(answer.refused.code)) {
       this.advice.set({ key: `purchasing.paymentPage.advice.${answer.refused.code}`, params: this.refusalParams(answer.refused) });
     }
     await this.reload();

@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { PettyCashFundResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -56,7 +56,14 @@ const SIZE = 50;
     <bba-page-header [title]="'treasury.funds.title' | translate" [subtitle]="'treasury.funds.subtitle' | translate">
       <div actions>
         @if (canConfigure) {
-          <bba-button variant="filled" icon="add" data-testid="new-fund" [label]="'treasury.funds.new' | translate" (clicked)="create()" />
+          <bba-button
+            variant="filled"
+            icon="add"
+            data-testid="new-fund"
+            [label]="'treasury.funds.new' | translate"
+            [disabled]="acting.running()"
+            (clicked)="create()"
+          />
         }
       </div>
     </bba-page-header>
@@ -142,6 +149,7 @@ const SIZE = 50;
   `
 })
 export class PettyCashFundsPage {
+  protected readonly acting = new ActionLock();
   readonly estado = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
@@ -209,19 +217,21 @@ export class PettyCashFundsPage {
   }
 
   /** UC-TRE-034: the dialog creates the fund and its page opens. */
-  protected async create(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<FundDialog, { fund: PettyCashFundResponse | null }, PettyCashFundResponse>(FundDialog, {
-          ...dialogSize('md'),
-          autoFocus: 'first-tabbable',
-          data: { fund: null }
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('treasury.fundDialog.created', { name: saved.name });
-    void this.origin.open(`/tesoreria/cajas-chicas/${saved.id}`);
+  protected create(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<FundDialog, { fund: PettyCashFundResponse | null }, PettyCashFundResponse>(FundDialog, {
+            ...dialogSize('md'),
+            autoFocus: 'first-tabbable',
+            data: { fund: null }
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('treasury.fundDialog.created', { name: saved.name });
+      await this.origin.open(`/tesoreria/cajas-chicas/${saved.id}`);
+    });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

@@ -228,19 +228,53 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
             pay(advance).andExpect(status().isCreated)
         }
 
+        /** The version of the employee's stored row (`deductions` or `isrEntries`), 0 with none. */
+        fun rowVersion(
+            run: String,
+            file: String,
+            list: String,
+        ): Long =
+            JsonPath
+                .read<List<Number>>(
+                    preparer
+                        .get("$RUNS/$run/deductions")
+                        .andReturn()
+                        .response.contentAsString,
+                    "$.$list[?(@.employeeId == '$file')].rowVersion",
+                ).firstOrNull()
+                ?.toLong() ?: 0
+
+        fun seen(
+            body: String,
+            rowVersion: Long,
+        ): String {
+            val fields = body.trim().removePrefix("{").removeSuffix("}")
+            return "{" + (if (fields.isEmpty()) "" else "$fields,") + """"expectedRowVersion":$rowVersion}"""
+        }
+
         fun deduct(
             run: String,
             file: String,
             body: String,
             by: TestClient = preparer,
-        ): ResultActions = by.put("$RUNS/$run/deductions/$file", body, "\"${by.get("$RUNS/$run").read<Int>("$.version")}\"")
+        ): ResultActions =
+            by.put(
+                "$RUNS/$run/deductions/$file",
+                seen(body, rowVersion(run, file, "deductions")),
+                "\"${by.get("$RUNS/$run").read<Int>("$.version")}\"",
+            )
 
         fun isr(
             run: String,
             file: String,
             body: String,
             by: TestClient,
-        ): ResultActions = by.put("$RUNS/$run/isr/$file", body, "\"${by.get("$RUNS/$run").read<Int>("$.version")}\"")
+        ): ResultActions =
+            by.put(
+                "$RUNS/$run/isr/$file",
+                seen(body, rowVersion(run, file, "isrEntries")),
+                "\"${by.get("$RUNS/$run").read<Int>("$.version")}\"",
+            )
 
         fun lines(
             run: String,
@@ -583,7 +617,7 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
                 Thread {
                     statuses[code] =
                         a.preparer
-                            .put("$RUNS/$run/deductions/${call.first}", advances(call.second), version)
+                            .put("$RUNS/$run/deductions/${call.first}", a.seen(advances(call.second), 0), version)
                             .andReturn()
                             .response.status
                 }.also { it.start() }
@@ -604,6 +638,26 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
 
     /** The month's net of the one employee of [run] when both employees of the fixture earn the same: half of the run's. */
     private fun Desk.netOfOne(run: String): Long = preparer.get("$RUNS/$run").read<Number>("$.net").toLong() / 2
+
+    @Test
+    fun `TC-PRL-088-29 a refused save leaves the advance decisions, a change of decision alone moves the row version`() {
+        val a = Desk()
+        val (partner, file) = a.employee("RS-29")
+        val advance = a.paid(partner, 250_000)
+        val run = a.settlement()
+        a.deduct(run, file, advances(descontar(advance))).ok()
+        assertEquals(1L, a.rowVersion(run, file, "deductions"))
+        val before = a.decisions(run)
+
+        val version = "\"${a.preparer.get("$RUNS/$run").read<Int>("$.version")}\""
+        a.preparer
+            .put("$RUNS/$run/deductions/$file", a.seen(advances(diferir(advance)), 0), version)
+            .andExpect(status().isPreconditionFailed)
+        assertEquals(before, a.decisions(run), "the decision stays as the other person saved it")
+
+        a.deduct(run, file, advances(diferir(advance))).ok()
+        assertEquals(2L, a.rowVersion(run, file, "deductions"))
+    }
 
     @Test
     fun `TC-PRL-088-14 a held employee's advance is settled by its own lot, a saver is barred, a tampered case line is refused`() {

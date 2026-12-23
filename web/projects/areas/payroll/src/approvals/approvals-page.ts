@@ -383,14 +383,15 @@ export class PayrollApprovalsPage implements OnInit {
   }
 
   protected async onOpening(opening: BenefitOpening, step: RowAction['action']): Promise<void> {
-    const done = step === 'approve' ? await this.benefits.approveOpening(opening) : await this.benefits.rejectOpening(opening);
-    if (done) await this.fetch();
+    const refresh = () => this.fetch();
+    if (step === 'approve') await this.benefits.approveOpening(opening, refresh);
+    else await this.benefits.rejectOpening(opening, refresh);
   }
 
   protected async onApplication(application: BenefitApplication, step: RowAction['action']): Promise<void> {
-    const done =
-      step === 'approve' ? await this.benefits.approveApplication(application) : await this.benefits.rejectApplication(application);
-    if (done) await this.fetch();
+    const refresh = () => this.fetch();
+    if (step === 'approve') await this.benefits.approveApplication(application, refresh);
+    else await this.benefits.rejectApplication(application, refresh);
   }
 
   protected tone(status: string) {

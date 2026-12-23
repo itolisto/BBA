@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { PayrollRunItem, PayrollRunResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -60,6 +60,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             icon="add"
             data-testid="prepare-run"
             [label]="'payroll.runs.prepareAction' | translate"
+            [disabled]="dialogLock.running()"
             (clicked)="prepare()"
           />
         }
@@ -167,6 +168,8 @@ export class PayrollRunsPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  /** From the press on "Preparar" until the new run's page shows (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly statusControl = new FormControl<string | null>(null);
@@ -220,15 +223,15 @@ export class PayrollRunsPage implements OnInit {
     }
   }
 
-  protected prepare(): void {
-    this.dialog
-      .open(PrepareRunDialog, { ...dialogSize('md') })
-      .afterClosed()
-      .subscribe((run?: PayrollRunResponse) => {
-        if (!run) return;
-        this.toast.success(this.translate.instant('payroll.runs.prepared', { number: run.number }));
-        void this.router.navigate(['/nomina/planillas', run.id]);
-      });
+  protected async prepare(): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const run: PayrollRunResponse | undefined = await firstValueFrom(
+        this.dialog.open(PrepareRunDialog, { ...dialogSize('md') }).afterClosed()
+      );
+      if (!run) return;
+      this.toast.success(this.translate.instant('payroll.runs.prepared', { number: run.number }));
+      await this.router.navigate(['/nomina/planillas', run.id]);
+    });
   }
 
   protected tone(status: string) {

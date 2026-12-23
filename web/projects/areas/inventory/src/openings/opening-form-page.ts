@@ -161,8 +161,10 @@ export class OpeningFormPage implements OnInit {
   protected readonly recorded = signal<StockOpeningResponse[]>([]);
   /** The API's refusal of a CSV row, by its index among the file's sendable rows. */
   protected readonly rowRefusals = signal<ReadonlyMap<number, string>>(new Map());
-  /** One key per load of the file (or one for the typed load), kept on a retry and renewed when the file or the lines change. */
+  /** One key per load of the file (or one for the typed load), kept on a retry; a new file or a success renews it. */
   private keys: IdempotencyKey[] = [new IdempotencyKey()];
+  /** The confirmation is open: no second one. Not `saving`, which would take the focus Material gives back on "Cancelar". */
+  private asking = false;
 
   protected readonly branchId = new FormControl<string | null>(null, Validators.required);
   protected readonly cutDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
@@ -265,12 +267,10 @@ export class OpeningFormPage implements OnInit {
 
   protected addLine(): void {
     if (this.lines.length < MAX_LINES) this.lines.push(newLine());
-    this.keys = [new IdempotencyKey()];
   }
 
   protected removeLine(index: number): void {
     if (this.lines.length > 1) this.lines.removeAt(index);
-    this.keys = [new IdempotencyKey()];
   }
 
   /** A typed line's value per unit (UC-INV-020's `unitCost`, for display), or a dash. */
@@ -363,7 +363,7 @@ export class OpeningFormPage implements OnInit {
 
   /** "Registrar carga": checks the form, asks for a confirmation, then records the load (or the file's loads, one after the other). */
   protected async save(): Promise<void> {
-    if (this.saving()) return;
+    if (this.saving() || this.asking) return;
     this.failure.set(null);
     for (const control of [...Object.values(this.header.controls), ...this.lines.controls.flatMap((row) => Object.values(row.controls))]) {
       control.updateValueAndValidity({ emitEvent: false });
@@ -378,6 +378,7 @@ export class OpeningFormPage implements OnInit {
     const groups = fromFile ? chunks(this.fileLines()) : [this.typedLines()];
     const done = this.recorded().length;
     const preview = this.preview();
+    this.asking = true;
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'inventory.openingForm.confirm.title',
@@ -393,6 +394,7 @@ export class OpeningFormPage implements OnInit {
         icon: 'inventory'
       })
     );
+    this.asking = false;
     if (!confirmed) return;
     this.rowRefusals.set(new Map());
     const recorded = [...this.recorded()];
@@ -412,14 +414,18 @@ export class OpeningFormPage implements OnInit {
         return;
       }
     }
-    this.saving.set(null);
     this.keys = this.keys.map(() => new IdempotencyKey());
-    if (recorded.length === 1) {
-      this.toast.success('inventory.openingForm.recorded', { number: recorded[0].number });
-      void this.router.navigate(['/inventario/carga-inicial', recorded[0].id]);
-    } else {
-      this.toast.success('inventory.openingForm.recordedMany', { count: recorded.length });
-      void this.router.navigate(['/inventario/carga-inicial']);
+    // Stays locked until the next screen shows.
+    try {
+      if (recorded.length === 1) {
+        this.toast.success('inventory.openingForm.recorded', { number: recorded[0].number });
+        await this.router.navigate(['/inventario/carga-inicial', recorded[0].id]);
+      } else {
+        this.toast.success('inventory.openingForm.recordedMany', { count: recorded.length });
+        await this.router.navigate(['/inventario/carga-inicial']);
+      }
+    } finally {
+      this.saving.set(null);
     }
   }
 

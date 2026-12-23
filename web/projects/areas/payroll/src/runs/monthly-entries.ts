@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type { MonthlyEntryRow, PayrollRunResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { SessionStore, type ApiError, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -109,6 +109,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               variant="text"
                               icon="edit"
                               [label]="'payroll.runs.entries.edit' | translate"
+                              [disabled]="dialogLock.running()"
                               (clicked)="edit(row)"
                             />
                           }
@@ -118,6 +119,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               variant="text"
                               icon="close"
                               [label]="'payroll.runs.entries.discard' | translate"
+                              [disabled]="dialogLock.running()"
                               (clicked)="discard(row)"
                             />
                           }
@@ -159,8 +161,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 })
 export class MonthlyEntriesPanel {
   readonly run = input.required<PayrollRunResponse>();
-  /** An entry was saved or discarded: the page reads the run again (its computation may now be stale). */
-  readonly changed = output<void>();
+  /** The page's read of the run, after an entry was saved or discarded (its computation may now be stale). */
+  readonly reloadRun = input.required<() => Promise<unknown>>();
 
   private readonly api = inject(PrlApi);
   private readonly dialog = inject(MatDialog);
@@ -168,6 +170,8 @@ export class MonthlyEntriesPanel {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
+  /** From the press of a button that opens a dialog until the page is read again (GEN-10). */
+  protected readonly dialogLock = new ActionLock();
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly shown = computed(() => showsEntries(this.run()));
@@ -205,17 +209,14 @@ export class MonthlyEntriesPanel {
     }
   }
 
-  protected edit(row: MonthlyEntryRow): void {
-    const data: MonthlyEntryDialogData = { periodId: this.run().periodId, row };
-    this.dialog
-      .open(MonthlyEntryDialog, { ...dialogSize('md'), data })
-      .afterClosed()
-      .subscribe((done?: boolean) => {
-        if (!done) return;
-        this.toast.success(this.translate.instant('payroll.runs.entries.saved'));
-        void this.reload();
-        this.changed.emit();
-      });
+  protected async edit(row: MonthlyEntryRow): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      const data: MonthlyEntryDialogData = { periodId: this.run().periodId, row };
+      const done: unknown = await firstValueFrom(this.dialog.open(MonthlyEntryDialog, { ...dialogSize('md'), data }).afterClosed());
+      if (!done) return;
+      this.toast.success(this.translate.instant('payroll.runs.entries.saved'));
+      await this.refresh();
+    });
   }
 
   protected discard(row: MonthlyEntryRow): void {
@@ -229,13 +230,15 @@ export class MonthlyEntriesPanel {
         tone: 'warn',
         confirmLabel: 'payroll.runs.entries.discard',
         icon: 'close',
+        refresh: this.refresh,
         action: () => this.api.discardMonthlyEntry({ path: { id: entry.id }, header: { 'If-Match': `"${entry.version}"` } })
       })
       .subscribe((done) => {
         if (!done) return;
         this.toast.success(this.translate.instant('payroll.runs.entries.discarded'));
-        void this.reload();
-        this.changed.emit();
       });
   }
+
+  /** The entries and the run, both read again. */
+  private readonly refresh = (): Promise<unknown> => Promise.all([this.reload(), this.reloadRun()()]);
 }

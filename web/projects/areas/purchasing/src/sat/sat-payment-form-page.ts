@@ -2,7 +2,14 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import type { BankAccountResponse, IsrPendingMonth, IsrWithholdingResponse, SatPayableDuca, SatPaymentTypeView } from '@bba/api';
+import type {
+  BankAccountResponse,
+  IsrPendingMonth,
+  IsrWithholdingResponse,
+  SatPayableDuca,
+  SatPaymentResponse,
+  SatPaymentTypeView
+} from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
 import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
@@ -68,7 +75,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
  * ISR withholdings (the one "Pagar a SAT" named when it comes from "Retenciones ISR"), sees the month's withholdings and the total
  * and the count the API will check (BR-PAY-027), the bank account (active, in GTQ), BancaSAT as the only method, an optional
  * reference, the date (today; not before the latest withholding) and notes. "Enviar a aprobación" asks first, then prepares the
- * payment with one `Idempotency-Key` per body. A month that changed meanwhile (`PAY_SAT_TOTAL_CHANGED`, `PAY_SAT_NOTHING_PENDING`)
+ * payment with one `Idempotency-Key`, kept after a failure and renewed only after a success. A month that changed meanwhile (`PAY_SAT_TOTAL_CHANGED`, `PAY_SAT_NOTHING_PENDING`)
  * is read again and said.
  *
  * Since slice 14h "Qué se paga" also offers "Otros impuestos" (UC-PAY-020 A1, BR-PAY-030): the tax type in force on the payment date
@@ -433,8 +440,6 @@ export class SatPaymentFormPage implements OnInit {
     link?: { route: string[]; query: Record<string, string>; label: string };
   } | null>(null);
   private readonly key = new IdempotencyKey();
-  /** The body the key was last sent with: another body is another intention, with a new key. */
-  private sentBody: string | null = null;
 
   protected readonly kind = new FormControl<string | null>('ISR_RETENCIONES');
   protected readonly monthControl = new FormControl<string | null>(null);
@@ -718,7 +723,7 @@ export class SatPaymentFormPage implements OnInit {
       reference: this.reference.value,
       notes: this.notes.value
     });
-    await this.send(JSON.stringify(body), body);
+    await this.send(body);
   }
 
   /** "Enviar a aprobación" for a DUCA (UC-PAY-020 A2): the DUCA required, the date not before its own, then asked, then prepared. */
@@ -758,7 +763,7 @@ export class SatPaymentFormPage implements OnInit {
       reference: this.reference.value,
       notes: this.notes.value
     });
-    await this.send(JSON.stringify(body), body);
+    await this.send(body);
   }
 
   /** "Enviar a aprobación" for another tax (UC-PAY-020 A1): type, month and amount required, then asked, then prepared. */
@@ -821,21 +826,24 @@ export class SatPaymentFormPage implements OnInit {
       reference: this.reference.value,
       notes: this.notes.value
     });
-    await this.send(JSON.stringify(body), body);
+    await this.send(body);
   }
 
-  /** Sends [body] with one key per body, then opens the payment, or says the refusal. */
-  private async send(text: string, body: Parameters<PayApi['prepareSatPayment']>[1]): Promise<void> {
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
+  /** Sends [body] with the form's key, then opens the payment, or says the refusal. */
+  private async send(body: Parameters<PayApi['prepareSatPayment']>[1]): Promise<void> {
+    let saved: SatPaymentResponse;
     try {
-      const saved = await firstValueFrom(this.api.prepareSatPayment({ header: { 'Idempotency-Key': this.key.current() } }, body));
-      this.key.renew();
-      this.sentBody = null;
-      this.toast.success('purchasing.satForm.done', { number: saved.number });
-      void this.router.navigate(['/compras/pagos-sat', saved.id], carryOrigin(this.backTo));
+      // write-lock-ignore: send() is reached only through save(), which returns while `saving`; each path sets it before asking
+      saved = await firstValueFrom(this.api.prepareSatPayment({ header: { 'Idempotency-Key': this.key.current() } }, body));
     } catch (error) {
       await this.refused(toApiError(error));
+      this.saving.set(false);
+      return;
+    }
+    this.key.renew();
+    this.toast.success('purchasing.satForm.done', { number: saved.number });
+    try {
+      await this.router.navigate(['/compras/pagos-sat', saved.id], carryOrigin(this.backTo));
     } finally {
       this.saving.set(false);
     }

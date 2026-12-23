@@ -227,6 +227,7 @@ export class RecordPage implements OnInit {
     const ready = this.ready();
     const batchId = this.id();
     if (!ready || !batchId) return;
+    // write-lock-ignore: only the invoice form calls this, and it holds its saving lock from the first press until this resolves.
     const saved = await firstValueFrom(
       this.api.recordDteRow(
         { path: { id: batchId, rowId: ready.row.id }, header: { 'If-Match': ifMatch(ready.row.version), 'Idempotency-Key': key } },
@@ -243,7 +244,7 @@ export class RecordPage implements OnInit {
       }
     }
     this.toast.success(entry ? 'integrations.record.done' : 'integrations.record.doneNoEntry', { number: invoice?.number ?? '', entry });
-    void this.router.navigate(['/integraciones/dte-recibidos', batchId]);
+    await this.router.navigate(['/integraciones/dte-recibidos', batchId]);
   };
 
   /**

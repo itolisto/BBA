@@ -471,7 +471,6 @@ export class DecisionBoard implements OnInit {
   private readonly held = new Map<string, RowDraft>();
   private readonly draftsVersion = signal(0);
   private readonly key = new IdempotencyKey();
-  private lastBody = '';
   /** The batch as last sent, so a refusal's index names the draft it came from. */
   private sent: readonly DecisionBoardRow[] = [];
   private searching = 0;
@@ -674,24 +673,18 @@ export class DecisionBoard implements OnInit {
     return formatInstant(iso);
   }
 
-  /** UC-PRL-125: one batch, every item applied or none. The key stays for a retry of the same body, and is new for another. */
+  /** UC-PRL-125: one batch, every item applied or none. The key stays until a batch is saved (`IdempotencyKey`). */
   protected async save(): Promise<void> {
-    if (!this.canSave()) return;
+    if (this.saving() || !this.canSave()) return;
     const choices = this.choices();
     const items = buildBatch(choices);
     this.sent = chosenOf(choices).map((choice) => choice.row);
-    const body = JSON.stringify(items);
-    if (body !== this.lastBody) {
-      this.key.renew();
-      this.lastBody = body;
-    }
     this.saving.set(true);
     this.refusal.set(null);
     this.receipt.set([]);
     try {
       const answer = await firstValueFrom(this.api.savePayrollDecisions({ header: { 'Idempotency-Key': this.key.current() } }, { items }));
       this.key.renew();
-      this.lastBody = '';
       await this.afterSaved(decidedOf(answer));
     } catch (error) {
       await this.refused(toApiError(error));

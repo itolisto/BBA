@@ -26,7 +26,7 @@
 | 1 | Web | `GET /api/v1/payroll/runs/{id}/deductions` |
 | 2 | System | Reads the run (E2) and, for a settlement, its stored deductions rows and ISR entries in employee-code order |
 | 3 | System | Asks `SalaryAdvances.open(the partners of the rows, runId)` once and keeps the decided advances of each employee |
-| 4 | System | `200` with `{runVersion, deductions: [RunDeductionResponse], isrEntries: [RunIsrEntryResponse]}`: each element is what its `PUT` answers (UC-PRL-088, UC-PRL-089), `employeeId` being the labour file's id, `runVersion` the run's |
+| 4 | System | `200` with `{runVersion, deductions: [RunDeductionResponse], isrEntries: [RunIsrEntryResponse]}`: each element is what its `PUT` answers (UC-PRL-088, UC-PRL-089), `employeeId` being the labour file's id, `rowVersion` the stored row's (what the next save sends as `expectedRowVersion`; an employee with none is absent and sends 0), `runVersion` the run's |
 
 #### Error Flows
 
@@ -66,7 +66,7 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-127-01 | A saved row reads back whole | A draft `MES` settlement; two employees; one saved with a judicial amount of Q500.00 and its court order, a loan instalment with its reference, a fee `MONTO` of Q75.00 with its authorisation and a discounted advance; the other with an ISR entry `OPERADOR` of Q120.00 and its reference | Save each, read | `200` | The first row holds each value as saved (amounts in cents, references, the decision); the ISR entry holds the mode, the amount, the reference and `estimated`; `runVersion` is the run's; the employee with nothing stored is absent | api |
+| TC-PRL-127-01 | A saved row reads back whole | A draft `MES` settlement; two employees; one saved with a judicial amount of Q500.00 and its court order, a loan instalment with its reference, a fee `MONTO` of Q75.00 with its authorisation and a discounted advance; the other with an ISR entry `OPERADOR` of Q120.00 and its reference | Save each, read | `200` | The first row holds each value as saved (amounts in cents, references, the decision); the ISR entry holds the mode, the amount, the reference and `estimated`; each holds `rowVersion` 1; `runVersion` is the run's; the employee with nothing stored is absent | api |
 | TC-PRL-127-02 | A save then a second save reads the second | The same | A second save with the judicial amount 0 | `200` | The row holds the second values, not the first; one row per employee | api |
 | TC-PRL-127-03 | Another company's run; no permission; an unknown run | Two companies | Each | `404`; `403`; `404` | Nothing read | api |
 | TC-PRL-127-04 | The decisions on the advances read back | A discounted advance and a deferred one of an employee, with the real seam | Save the decisions, read | `200` | The row's `advances` hold both decisions with their numbers and the deferral's reason | api |

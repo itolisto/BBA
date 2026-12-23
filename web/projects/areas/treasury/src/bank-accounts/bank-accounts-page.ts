@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -74,6 +74,7 @@ const SIZE = 50;
             icon="add"
             data-testid="new-bank-account"
             [label]="'treasury.list.new' | translate"
+            [disabled]="acting.running()"
             (clicked)="create()"
           />
         }
@@ -217,6 +218,7 @@ const SIZE = 50;
   `
 })
 export class BankAccountsPage implements OnInit {
+  protected readonly acting = new ActionLock();
   readonly q = input<string | undefined>();
   readonly estado = input<string | undefined>();
   readonly orden = input<string | undefined>();
@@ -304,19 +306,21 @@ export class BankAccountsPage implements OnInit {
   }
 
   /** UC-TRE-003: the new account opens on its page. */
-  protected async create(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<BankAccountDialog, BankAccountDialogData, BankAccountResponse>(BankAccountDialog, {
-          ...dialogSize('md'),
-          data: { account: null },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('treasury.dialog.created');
-    void this.origin.open(`/tesoreria/cuentas-bancarias/${saved.id}`);
+  protected create(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<BankAccountDialog, BankAccountDialogData, BankAccountResponse>(BankAccountDialog, {
+            ...dialogSize('md'),
+            data: { account: null },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('treasury.dialog.created');
+      await this.origin.open(`/tesoreria/cuentas-bancarias/${saved.id}`);
+    });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

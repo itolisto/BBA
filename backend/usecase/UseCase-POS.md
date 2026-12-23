@@ -444,7 +444,7 @@ Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by 
 | UC-POS-012 | Implemented (backend and web, 2026-12-10, slice 15b stage 1) |
 | UC-POS-013 | Implemented (backend and web, 2026-12-10, slice 15b stage 1) |
 | UC-POS-014 | Implemented (backend and web, 2026-12-10, slice 15b stage 1) |
-| UC-POS-017 | Implemented (backend and web, 2026-12-11, slice 15b stage 5; TC-POS-017-09 written, its e2e not run by the track); the repayment dialog's branches read UC-DIM-005, 2026-12-21 (BR-AUTH-017) |
+| UC-POS-017 | Implemented (backend and web, 2026-12-11, slice 15b stage 5; TC-POS-017-09 written, its e2e not run by the track); the repayment dialog's branches read UC-DIM-005, 2026-12-21 (BR-AUTH-017); a lost answer keeps the request key (2026-12-22, TC-POS-017-11) |
 | UC-POS-018 | Implemented (backend and web, 2026-12-11, slice 15b stage 5) |
 | UC-POS-019 | Implemented (backend and web, 2026-12-11, slice 15b stage 5) |
 | UC-POS-020 | Implemented (backend and web, 2026-12-11, slice 15b stage 5); slice 14e: the confirmations' shortages counted (backend, 2026-12-11, stage 1; the web's count column reads "Casos", stage 2) |

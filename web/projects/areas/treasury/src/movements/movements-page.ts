@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { BankAccountResponse, BankMovementResponse } from '@bba/api';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, OriginNav, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   DateInputComponent,
@@ -82,6 +82,7 @@ const ACCOUNTS_PAGE = 200;
             icon="add"
             data-testid="record-movement"
             [label]="'treasury.movements.record' | translate"
+            [disabled]="acting.running()"
             (clicked)="record()"
           />
         }
@@ -266,6 +267,7 @@ const ACCOUNTS_PAGE = 200;
   `
 })
 export class MovementsPage implements OnInit {
+  protected readonly acting = new ActionLock();
   readonly cuenta = input<string | undefined>();
   readonly tipo = input<string | undefined>();
   readonly estado = input<string | undefined>();
@@ -381,19 +383,21 @@ export class MovementsPage implements OnInit {
   }
 
   /** UC-TRE-007: prefilled with the account the list is filtered by; the new movement opens on its page. */
-  protected async record(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<MovementDialog, MovementDialogData, BankMovementResponse>(MovementDialog, {
-          ...dialogSize('md'),
-          data: { bankAccountId: this.accountFilter() },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('treasury.movementDialog.recorded', { number: saved.entry.number });
-    void this.router.navigate(['/tesoreria/movimientos', saved.id]);
+  protected record(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<MovementDialog, MovementDialogData, BankMovementResponse>(MovementDialog, {
+            ...dialogSize('md'),
+            data: { bankAccountId: this.accountFilter() },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (!saved) return;
+      this.toast.success('treasury.movementDialog.recorded', { number: saved.entry.number });
+      await this.router.navigate(['/tesoreria/movimientos', saved.id]);
+    });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

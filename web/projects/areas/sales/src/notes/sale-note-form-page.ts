@@ -119,8 +119,8 @@ type Line = ReturnType<typeof newLine>;
  * (`SALDO`, the only form built, BR-SAL-040). What a line takes follows the reason: under `DEVOLUCION` goods take the quantity
  * returned (up to three decimals; the credit is derived by the server at the line's net unit price and shown here as an estimate),
  * services take their amount; under `DESCUENTO` and `ERROR` every line takes its amount, IVA included; `ANULACION` takes no
- * lines: the whole open total is credited and goods go back to stock. The note is requested with one `Idempotency-Key` per body;
- * another person authorises it (UC-SAL-038). A debit note's request is not built (UC-SAL-037: the API refuses it until a later
+ * lines: the whole open total is credited and goods go back to stock. The note is requested with one `Idempotency-Key`, kept after a
+ * failure; another person authorises it (UC-SAL-038). A debit note's request is not built (UC-SAL-037: the API refuses it until a later
  * stage), so the page has no debit form: an extension point for it is `reasonKind` and `noteBody`. The navy workspace of ADR-0024.
  */
 @Component({
@@ -213,8 +213,6 @@ export class SaleNoteFormPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
-  /** The body the key was last sent with: another body is another intention, with a new key. */
-  private sentBody: string | null = null;
   /** Each sent line's row on the page, for the API's `lines[n]` and `params.index`. */
   private sentRows: number[] = [];
   private generation = 0;
@@ -627,16 +625,12 @@ export class SaleNoteFormPage implements OnInit {
       { saleId: sale.id, reasonKind: kind, reason: this.reason.value, noteDate: this.noteDate.value, refund },
       drafts
     );
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.sentRows = rows;
     try {
       const saved = await firstValueFrom(this.api.requestSaleCreditNote({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.key.renew();
-      this.sentBody = null;
       this.toast.success('sales.noteForm.done', { number: saved.number, total: formatMoney(saved.total) });
-      void this.router.navigate(['/ventas/notas-de-credito-y-debito', saved.id]);
+      await this.router.navigate(['/ventas/notas-de-credito-y-debito', saved.id]);
     } catch (error) {
       await this.refused(toApiError(error));
     } finally {

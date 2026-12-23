@@ -583,11 +583,10 @@ export class ImportPage {
           base: this.t(`import.${base}${annulled > 0 ? 'Annulled' : ''}`, params),
           detail
         });
-      void this.router.navigate(['/integraciones/dte-recibidos', answer.id]);
+      // Stays locked until the batch shows.
+      await this.router.navigate(['/integraciones/dte-recibidos', answer.id]);
     } catch (error) {
       const failure = toApiError(error);
-      // A refused request stored nothing; the next one is another request.
-      this.key = new IdempotencyKey();
       if (failure.fieldErrors.length > 0) {
         const first = failure.fieldErrors[0];
         this.failure.set({

@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { FixedAssetClassResponse, FixedAssetMovementResponse, FixedAssetResponse } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -101,6 +101,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   variant="filled"
                   icon="task_alt"
                   data-testid="complete"
+                  [disabled]="changing.running()"
                   [label]="'assets.complete.action' | translate"
                   (clicked)="complete()"
                 />
@@ -110,6 +111,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   variant="outlined"
                   icon="edit"
                   data-testid="edit"
+                  [disabled]="changing.running()"
                   [label]="'assets.asset.edit' | translate"
                   (clicked)="edit()"
                 />
@@ -121,6 +123,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       icon="block"
                       data-testid="void"
                       [label]="'assets.asset.void' | translate"
+                      [disabled]="changing.running()"
                       (clicked)="voidAsset()"
                     />
                   }
@@ -143,6 +146,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     variant="outlined"
                     icon="swap_horiz"
                     data-testid="transfer"
+                    [disabled]="changing.running()"
                     [label]="'assets.asset.transfer' | translate"
                     (clicked)="requestMovement('TRASLADO')"
                   />
@@ -152,6 +156,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   tone="warn"
                   icon="playlist_remove"
                   data-testid="write-off"
+                  [disabled]="changing.running()"
                   [label]="'assets.asset.writeOff' | translate"
                   (clicked)="requestMovement('BAJA')"
                 />
@@ -159,6 +164,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   variant="outlined"
                   icon="sell"
                   data-testid="authorise-sale"
+                  [disabled]="changing.running()"
                   [label]="'assets.asset.authoriseSale' | translate"
                   (clicked)="requestMovement('VENTA')"
                 />
@@ -172,6 +178,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       icon="cancel"
                       data-testid="cancel-sale"
                       [label]="'assets.asset.cancelSale' | translate"
+                      [disabled]="changing.running()"
                       (clicked)="cancelSale(auth)"
                     />
                   }
@@ -458,6 +465,8 @@ export class AssetPage {
   private readonly dialog = inject(MatDialog);
   private readonly confirmation = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  /** The asset's actions wait while one that reads the page again runs. */
+  protected readonly changing = new ActionLock();
   private readonly translate = inject(TranslateService);
   private readonly movementActions = inject(MovementActions);
   protected readonly session = inject(SessionStore);
@@ -645,24 +654,26 @@ export class AssetPage {
   }
 
   /** UC-AST-004: the completion dialog; the completed asset replaces the page's. */
-  protected async complete(): Promise<void> {
-    const asset = this.asset();
-    if (!asset || asset.status !== 'PENDIENTE') return;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<CompleteDialog, CompleteDialogData, FixedAssetResponse>(CompleteDialog, {
-          ...dialogSize('md'),
-          data: { asset },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) {
-      this.toast.success('assets.complete.done', { code: saved.code });
-      this.load.set({ state: 'ready', asset: saved });
-    } else {
-      void this.refreshQuietly(asset.id);
-    }
+  protected complete(): Promise<void> {
+    return runFromTrigger(this.changing, async () => {
+      const asset = this.asset();
+      if (!asset || asset.status !== 'PENDIENTE') return;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<CompleteDialog, CompleteDialogData, FixedAssetResponse>(CompleteDialog, {
+            ...dialogSize('md'),
+            data: { asset },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) {
+        this.toast.success('assets.complete.done', { code: saved.code });
+        this.load.set({ state: 'ready', asset: saved });
+      } else {
+        await this.refreshQuietly(asset.id);
+      }
+    });
   }
 
   /** A2: `ANULADO` with a reason; the version on screen goes as `If-Match`, a `412` reloads the page. */
@@ -680,6 +691,8 @@ export class AssetPage {
         icon: 'block',
         confirmLabel: 'assets.asset.confirm.confirm',
         reason: { label: 'assets.asset.confirm.reason', maxLength: LIMITS.reason },
+        // The request answers the asset as it now is: the page shows it while the confirmation is still open.
+        refresh: async () => this.load.set({ state: 'ready', asset: result.saved! }),
         action: async (reason) => {
           result.saved = await firstValueFrom(
             this.api.updateFixedAsset(
@@ -692,7 +705,6 @@ export class AssetPage {
     );
     if (done && result.saved) {
       this.toast.success('assets.asset.voided', { code: asset.code });
-      this.load.set({ state: 'ready', asset: result.saved });
     } else if (!done) {
       // A refusal is said in the dialog; a conflict leaves the page stale, so it is read again.
       void this.refreshQuietly(asset.id);
@@ -700,20 +712,22 @@ export class AssetPage {
   }
 
   /** UC-AST-011: "Trasladar" or "Dar de baja"; the page is read again to show the waiting movement. */
-  protected async requestMovement(kind: 'TRASLADO' | 'BAJA' | 'VENTA'): Promise<void> {
-    const asset = this.asset();
-    if (!asset || asset.status !== 'ACTIVO') return;
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<MovementDialog, MovementDialogData, FixedAssetMovementResponse>(MovementDialog, {
-          ...dialogSize('md'),
-          data: { asset, kind },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success(`assets.movement.dialog.requested.${kind}`);
-    void this.refreshQuietly(asset.id);
+  protected requestMovement(kind: 'TRASLADO' | 'BAJA' | 'VENTA'): Promise<void> {
+    return runFromTrigger(this.changing, async () => {
+      const asset = this.asset();
+      if (!asset || asset.status !== 'ACTIVO') return;
+      const saved = await firstValueFrom(
+        this.dialog
+          .open<MovementDialog, MovementDialogData, FixedAssetMovementResponse>(MovementDialog, {
+            ...dialogSize('md'),
+            data: { asset, kind },
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (saved) this.toast.success(`assets.movement.dialog.requested.${kind}`);
+      await this.refreshQuietly(asset.id);
+    });
   }
 
   /** UC-AST-015: the asset `ACTIVO` again; the page is read again either way. */
@@ -723,13 +737,13 @@ export class AssetPage {
 
   /** UC-AST-016: the authorisation ends `CANCELADO`; the page is read again either way. */
   protected async cancelSale(m: FixedAssetMovementResponse): Promise<void> {
-    await this.movementActions.cancelSale(m);
-    void this.refreshQuietly(m.asset.id);
+    const refresh = () => this.refreshQuietly(m.asset.id);
+    if (!(await this.movementActions.cancelSale(m, refresh))) void refresh();
   }
 
   protected async voidWriteOff(m: FixedAssetMovementResponse): Promise<void> {
-    await this.movementActions.voidWriteOff(m);
-    void this.refreshQuietly(m.asset.id);
+    const refresh = () => this.refreshQuietly(m.asset.id);
+    if (!(await this.movementActions.voidWriteOff(m, refresh))) void refresh();
   }
 
   private async refreshQuietly(id: string): Promise<void> {

@@ -52,10 +52,23 @@ internal class RunDeductionController(
         val runId = uuid(id)
         val fileId = uuid(employeeId)
         val version = IfMatch.parse(ifMatch)
-        val fields = JsonBody.of(body, JUDICIAL, COURT_ORDER, LOAN, LOAN_REFERENCE, FEE_MODE, FEE_AMOUNT, FEE_REFERENCE, ADVANCES)
+        val fields =
+            JsonBody.of(
+                body,
+                JUDICIAL,
+                COURT_ORDER,
+                LOAN,
+                LOAN_REFERENCE,
+                FEE_MODE,
+                FEE_AMOUNT,
+                FEE_REFERENCE,
+                ADVANCES,
+                EXPECTED_ROW_VERSION,
+            )
         val node = checkNotNull(body)
         val extra = mutableListOf<FieldError>()
         val advances = advancesOf(node, extra)
+        val rowVersion = fields.integer(EXPECTED_ROW_VERSION, 0, Long.MAX_VALUE)
         val judicial = if (present(node, JUDICIAL)) fields.integer(JUDICIAL, 0, MAX_CENTS) else 0L
         val order = text(fields, COURT_ORDER, MAX_REFERENCE)
         val loan = if (present(node, LOAN)) fields.integer(LOAN, 0, MAX_LOAN) else null
@@ -77,7 +90,18 @@ internal class RunDeductionController(
                 refused.fieldErrors + extra
             }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
-        val request = RunDeductionRequest(checkNotNull(judicial), order, loan, loanReference, feeMode, feeAmount, feeReference, advances)
+        val request =
+            RunDeductionRequest(
+                checkNotNull(judicial),
+                order,
+                loan,
+                loanReference,
+                feeMode,
+                feeAmount,
+                feeReference,
+                advances,
+                checkNotNull(rowVersion),
+            )
         return deductions.saveDeductions(runId, fileId, version, request, session)
     }
 
@@ -117,7 +141,7 @@ internal class RunDeductionController(
         val runId = uuid(id)
         val fileId = uuid(employeeId)
         val version = IfMatch.parse(ifMatch)
-        val fields = JsonBody.of(body, MODE, AMOUNT, REFERENCE)
+        val fields = JsonBody.of(body, MODE, AMOUNT, REFERENCE, EXPECTED_ROW_VERSION)
         val node = checkNotNull(body)
         val extra = mutableListOf<FieldError>()
         val mode = enumOf<IsrMode>(node, MODE, extra)
@@ -125,6 +149,7 @@ internal class RunDeductionController(
         val operator = mode == IsrMode.OPERADOR
         val amount = if (operator) fields.integer(AMOUNT, 0, MAX_CENTS) else null
         val reference = if (operator) fields.string(REFERENCE, true, MAX_ISR_REFERENCE, true, true, minLength = MIN_TEXT) else null
+        val rowVersion = fields.integer(EXPECTED_ROW_VERSION, 0, Long.MAX_VALUE)
         val errors =
             try {
                 fields.validate()
@@ -133,7 +158,8 @@ internal class RunDeductionController(
                 refused.fieldErrors + extra
             }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
-        val saved = deductions.saveIsr(runId, fileId, version, RunIsrEntryRequest(checkNotNull(mode), amount, reference), session)
+        val request = RunIsrEntryRequest(checkNotNull(mode), amount, reference, checkNotNull(rowVersion))
+        val saved = deductions.saveIsr(runId, fileId, version, request, session)
         return ResponseEntity.ok().body(saved)
     }
 
@@ -246,6 +272,7 @@ internal class RunDeductionController(
         const val FEE_AMOUNT = "feeAmount"
         const val FEE_REFERENCE = "feeReference"
         const val ADVANCES = "advances"
+        const val EXPECTED_ROW_VERSION = "expectedRowVersion"
         const val ADVANCE_ID = "advanceId"
         const val DECISION = "decision"
         const val REASON = "reason"

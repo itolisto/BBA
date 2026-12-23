@@ -424,6 +424,49 @@ test.describe('UC-POS-007 Review a close', () => {
       );
     }
   });
+
+  test('TC-POS-007-13 "Revisar" pressed twice while the limit is read opens one dialog', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    const sales: SaleJson[] = [];
+    let sessionId: string | null = null;
+    await closeOpenSessions(page);
+    try {
+      const session = await openSession(page);
+      sessionId = session.id;
+      sales.push(await counterSale(page, 40));
+      await closeCounted(page, session.id, sales[0].total - 15_000, 'Faltan Q150.00 (e2e)');
+
+      // A slow network, which the stack does not have, made with `page.route` (web/CLAUDE.md, "Tests").
+      let reads = 0;
+      await treasury.route('**/api/v1/cash-settings', async (route) => {
+        reads += 1;
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await route.continue();
+      });
+      await treasury.goto(`/ventas/caja/${session.id}`);
+      const review = treasury.getByTestId('review-close').getByRole('button');
+      await review.dblclick();
+      const dialog = treasury.getByRole('dialog');
+      await expect(dialog.getByTestId('review-difference')).toHaveText('Faltante de Q 150.00');
+      await expect(dialog).toHaveCount(1);
+      expect(reads).toBe(1);
+
+      // Cancelled, the button that opened it has the focus again.
+      await treasury.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(review).toBeFocused();
+    } finally {
+      await treasury.unrouteAll({ behavior: 'ignoreErrors' });
+      if (sessionId) await reviewClose(treasury, sessionId, 'CONFIRM', 'Confirmado al terminar la prueba (e2e).');
+      await closeOpenSessions(page);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
 });
 
 test.describe('UC-POS-009 Change the cash settings', () => {

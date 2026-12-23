@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { CashSessionResponse, CashSettingsResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PosApi } from '@bba/api/pos';
-import { type ApiError, OriginNav, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -119,6 +119,7 @@ const SIZE = 50;
               icon="point_of_sale"
               data-testid="open-session"
               [label]="'sales.cash.open.action' | translate"
+              [disabled]="openLock.running()"
               (clicked)="open()"
             />
           }
@@ -403,6 +404,9 @@ export class CashSessionsPage implements OnInit {
     });
   }
 
+  /** "Abrir caja", from the press until the session's page shows (GEN-10). */
+  protected readonly openLock = new ActionLock();
+
   ngOnInit(): void {
     this.branch.setValue(this.branchFilter(), { emitEvent: false });
     this.cashier.setValue(this.cashierFilter(), { emitEvent: false });
@@ -500,12 +504,14 @@ export class CashSessionsPage implements OnInit {
   }
 
   protected async open(): Promise<void> {
-    const opened = await firstValueFrom(
-      this.dialog.open<OpenSessionDialog, null, CashSessionResponse>(OpenSessionDialog, { ...dialogSize('sm'), data: null }).afterClosed()
-    );
-    if (!opened) return;
-    this.toast.success('sales.cash.open.done', { number: opened.number, float: formatMoney(opened.openingFloat) });
-    void this.router.navigate(['/ventas/caja', opened.id]);
+    await runFromTrigger(this.openLock, async () => {
+      const opened = await firstValueFrom(
+        this.dialog.open<OpenSessionDialog, null, CashSessionResponse>(OpenSessionDialog, { ...dialogSize('sm'), data: null }).afterClosed()
+      );
+      if (!opened) return;
+      this.toast.success('sales.cash.open.done', { number: opened.number, float: formatMoney(opened.openingFloat) });
+      await this.router.navigate(['/ventas/caja', opened.id]);
+    });
   }
 
   private navigate(params: Record<string, string | number | null>): void {

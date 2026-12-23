@@ -77,7 +77,7 @@ function countRange(control: AbstractControl<number | null>): ValidationErrors |
  * difference posts to, for who may read the chart, and required where that account requires it: "Diferencias de caja" for a
  * shortage, "Sobrantes de caja" for an overage since slice 15b stage 4, BR-POS-013). It warns that a difference posts at once and is
  * logged as critical, and that the session cannot be reopened. Sends the expected cash it showed and the session's version as
- * `If-Match`, with one `Idempotency-Key` per body. E3 (the expected cash changed) reads the session again and keeps the count; E5 and
+ * `If-Match`, with one `Idempotency-Key` for the dialog. E3 (the expected cash changed) reads the session again and keeps the count; E5 and
  * E6 are said with what to do; E7 closes the dialog and the page reloads.
  */
 @Component({
@@ -280,7 +280,6 @@ export class CloseSessionDialog implements OnInit {
   private readonly store = inject(SessionStore);
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
-  private sentBody: string | null = null;
 
   protected readonly notesLength = CLOSE_NOTES_LENGTH;
   protected readonly canDimensions = canLookUpDimensions((code) => this.store.can(code));
@@ -475,9 +474,6 @@ export class CloseSessionDialog implements OnInit {
       businessLineId: value.businessLineId,
       projectId: value.projectId
     });
-    const text = JSON.stringify(body);
-    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
-    this.sentBody = text;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;

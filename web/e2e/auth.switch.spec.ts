@@ -47,6 +47,8 @@ test('TC-AUTH-020-09 switch company on screen, with the password again', async (
 
   // And back: the row is still there (the person has two companies), and Escape closes the dialog and returns the focus to it.
   await page.getByTestId('change-company').click();
+  // The dialog's code loads on the click: an Escape sent before it opens closes nothing.
+  await expect(dialog.getByLabel('Contraseña')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Cambiar empresa' })).toHaveCount(0);
   await expect(page.getByTestId('change-company').getByRole('button')).toBeFocused();

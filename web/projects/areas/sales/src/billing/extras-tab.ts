@@ -316,11 +316,12 @@ export class ExtrasTab implements OnInit {
         icon: 'cancel',
         reason: { label: 'sales.billing.reason', maxLength: BILLING_REASON.max, singleLine: true },
         action: (reason) =>
-          this.api.cancelBillingExtra({ path: { id: extra.id }, header: { 'If-Match': `"${extra.version}"` } }, { reason: reason.trim() })
+          this.api.cancelBillingExtra({ path: { id: extra.id }, header: { 'If-Match': `"${extra.version}"` } }, { reason: reason.trim() }),
+        refresh: () => this.reload()
       })
     );
     if (done) this.toast.success('sales.billing.extras.cancelled', { reference: extra.reference });
-    void this.reload();
+    else await this.reload();
   }
 
   /** A date reaches the URL only when complete and real, or when the box is emptied. */

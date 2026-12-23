@@ -531,6 +531,10 @@ export class LotsPage {
         params: { month: this.monthName(), count: month.rowCount, total: formatMoney(month.expectedTotal) },
         confirmLabel: 'association.lots.issue.confirm',
         icon: 'description',
+        // The lot's page comes next: the confirmation waits for it to show.
+        refresh: async () => {
+          if (created) await this.origin.open(`/asociacion/descuentos/${(created as { id: string }).id}`);
+        },
         action: async () => {
           created = await firstValueFrom(
             this.api.createAssociationLot(
@@ -551,9 +555,7 @@ export class LotsPage {
       })
     );
     if (done && created) {
-      const lot = created as { id: string; number: string };
-      this.toast.success('association.lots.issue.done', { number: lot.number });
-      void this.origin.open(`/asociacion/descuentos/${lot.id}`);
+      this.toast.success('association.lots.issue.done', { number: (created as { number: string }).number });
     } else {
       // A refusal shows in the dialog; the preview may have moved under it (a loan changed), so it is read again.
       void this.loadPreview();

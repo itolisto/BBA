@@ -10,7 +10,7 @@ import type {
 } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ActionLock, type ApiError, SessionStore, runFromTrigger, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ButtonToggleGroupComponent,
@@ -94,6 +94,7 @@ export class ProjectionPage {
   protected readonly items = signal<Items>({ state: 'loading' });
   protected readonly commitments = signal<CashFlowCommitmentResponse[] | null>(null);
   private rubros: CashFlowRubroResponse[] = [];
+  protected readonly acting = new ActionLock();
   private generation = 0;
 
   protected readonly grain = computed<Grain>(() => grainOf(this.vista()));
@@ -234,48 +235,56 @@ export class ProjectionPage {
     this.cell.set(null);
   }
 
-  protected async moveDate(item: ProjectionItem): Promise<void> {
-    const ref = this.dialog.open(MoveDateDialog, { ...dialogSize('sm'), data: { item }, autoFocus: 'first-tabbable' });
-    if (await firstValueFrom(ref.afterClosed())) await this.refresh();
-  }
-
-  protected async editReserve(): Promise<void> {
-    const ref = this.dialog.open(ReserveDialog, { ...dialogSize('sm'), autoFocus: 'first-tabbable' });
-    if (await firstValueFrom(ref.afterClosed())) await this.refresh();
-  }
-
-  protected async editCommitment(commitment: CashFlowCommitmentResponse | null): Promise<void> {
-    if (this.rubros.length === 0) await this.loadRubros();
-    const data: CommitmentDialogData = { commitment, rubros: this.rubros.filter((r) => r.active || r.id === commitment?.rubro.id) };
-    const ref = this.dialog.open(CommitmentDialog, { ...dialogSize('md'), data, autoFocus: 'first-tabbable' });
-    await firstValueFrom(ref.afterClosed());
-    await this.refresh();
-  }
-
-  protected async closeCommitment(commitment: CashFlowCommitmentResponse, status: 'CUMPLIDO' | 'CANCELADO'): Promise<void> {
-    // The candidates of a fulfilment: the open items the projection places in the commitment's period, in its direction.
-    let items: readonly ProjectionItem[] = [];
-    const load = this.load();
-    const period =
-      load.state === 'ready'
-        ? load.answer.periods.find((p) => p.from <= commitment.expectedDate && commitment.expectedDate <= p.to)
-        : undefined;
-    if (status === 'CUMPLIDO' && period) {
-      try {
-        const answer = await firstValueFrom(
-          this.api.getCashFlowProjectionItems({ query: { grain: this.grain(), period: period.index, direction: commitment.direction } })
-        );
-        items = answer.items;
-      } catch {
-        items = [];
-      }
-    }
-    const ref = this.dialog.open(CloseCommitmentDialog, {
-      ...dialogSize('sm'),
-      data: { commitment, status, items },
-      autoFocus: 'first-tabbable'
+  protected moveDate(item: ProjectionItem): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const ref = this.dialog.open(MoveDateDialog, { ...dialogSize('sm'), data: { item }, autoFocus: 'first-tabbable' });
+      if (await firstValueFrom(ref.afterClosed())) await this.refresh();
     });
-    if (await firstValueFrom(ref.afterClosed())) await this.refresh();
+  }
+
+  protected editReserve(): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      const ref = this.dialog.open(ReserveDialog, { ...dialogSize('sm'), autoFocus: 'first-tabbable' });
+      if (await firstValueFrom(ref.afterClosed())) await this.refresh();
+    });
+  }
+
+  protected editCommitment(commitment: CashFlowCommitmentResponse | null): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      if (this.rubros.length === 0) await this.loadRubros();
+      const data: CommitmentDialogData = { commitment, rubros: this.rubros.filter((r) => r.active || r.id === commitment?.rubro.id) };
+      const ref = this.dialog.open(CommitmentDialog, { ...dialogSize('md'), data, autoFocus: 'first-tabbable' });
+      await firstValueFrom(ref.afterClosed());
+      await this.refresh();
+    });
+  }
+
+  protected closeCommitment(commitment: CashFlowCommitmentResponse, status: 'CUMPLIDO' | 'CANCELADO'): Promise<void> {
+    return runFromTrigger(this.acting, async () => {
+      // The candidates of a fulfilment: the open items the projection places in the commitment's period, in its direction.
+      let items: readonly ProjectionItem[] = [];
+      const load = this.load();
+      const period =
+        load.state === 'ready'
+          ? load.answer.periods.find((p) => p.from <= commitment.expectedDate && commitment.expectedDate <= p.to)
+          : undefined;
+      if (status === 'CUMPLIDO' && period) {
+        try {
+          const answer = await firstValueFrom(
+            this.api.getCashFlowProjectionItems({ query: { grain: this.grain(), period: period.index, direction: commitment.direction } })
+          );
+          items = answer.items;
+        } catch {
+          items = [];
+        }
+      }
+      const ref = this.dialog.open(CloseCommitmentDialog, {
+        ...dialogSize('sm'),
+        data: { commitment, status, items },
+        autoFocus: 'first-tabbable'
+      });
+      if (await firstValueFrom(ref.afterClosed())) await this.refresh();
+    });
   }
 
   private async refresh(): Promise<void> {
