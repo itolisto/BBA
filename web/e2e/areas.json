@@ -1,5 +1,8 @@
 {
-  "upward": "seeds",
+  "upward": "usage",
+  "packagePrefixes": {
+    "ledger.fx": ["int"]
+  },
   "smoke": ["auth.sign-in", "menu.rail", "shell.my-account", "ux.origin-back", "reporting.home"],
   "migrationPrefixesForAll": ["platform", "reg"],
   "migrationPrefixModules": {

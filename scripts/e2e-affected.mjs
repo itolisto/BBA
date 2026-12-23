@@ -25,8 +25,11 @@
 // out, and a path openapi.json does not know counts as every module. A spec with no footprint yet starts from the static derivation:
 // the @bba/api/<tag> imports of its areas, the /api/v1 paths its code calls directly and areas.json. Either way the modules close over
 // downward (the modules each one may depend on, the table of backend/CLAUDE.md "Modules", read as ModuleDependencyTest reads it) and
-// upward (a module that implements an interface declared in the `api` package of a module the spec reaches itself: PeriodCloseChecks,
-// FelCertifier, ..., scanned from the Kotlin sources; areas.json "upward": "closure" follows them to a fixpoint instead).
+// upward (a module that implements an interface declared in the `api` package of a module the spec reaches: PeriodCloseChecks,
+// FelCertifier, ..., scanned from the Kotlin sources), where areas.json "upward": "usage" (the default) adds the implementer only when
+// the spec's footprint has an operation whose tag is a use-case prefix whose main code USES the interface (the period close runs
+// the PeriodCloseChecks; listing accounts does not), "seeds" whenever the spec reaches the declaring module itself (and for a spec
+// with no footprint yet), and "closure" follows both edges to a fixpoint. BBA_E2E_UPWARD overrides the mode for a probe.
 // The footprints (web/.state/e2e-footprint.json) are refreshed only for the spec files that passed in full, like the ledger.
 // A spec the map cannot resolve takes every input (fail safe); the smoke set (areas.json) takes every input too. Version lines that the
 // release commit rewrites (package.json, package-lock.json, build.gradle.kts) are hashed as a fixed token and db/VERSION is left out.
@@ -401,6 +404,54 @@ export function upwardEdges() {
     );
   }
   return upwardCache;
+}
+
+let usageCache;
+/**
+ * Where each upward interface is USED: for every `declarer|iface` of the upward edges, the use-case prefixes (= OpenAPI tags) of the
+ * packages whose main code refers to it, other than its declaration and the classes that implement it (an implementer answers; it
+ * does not call). A file refers to it when it imports it from the declaring package, or sits in that package, and names it outside
+ * a comment. The prefix of a file is its sub-package under `com.bbacore.<module>` when that is one of the module's prefixes (the
+ * table of backend/CLAUDE.md, plus areas.json "packagePrefixes" such as `ledger.fx` -> int); a file in the module's root, `api`
+ * or any other common package counts for every prefix of its module.
+ */
+export function interfaceUsage() {
+  if (!usageCache) {
+    const table = moduleTable();
+    const edges = upwardEdges();
+    const wanted = new Map();
+    for (const edge of edges)
+      wanted.set(`${edge.declarer}|${edge.iface}`, { declarer: edge.declarer, iface: edge.iface, tags: new Set(), files: [] });
+    const stripped = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const files = repoFiles()
+      .map((path) => ({ path, module: path.match(/^backend\/modules\/([a-z-]+)\/src\/main\/kotlin\/.*\.kt$/)?.[1] }))
+      .filter((file) => file.module && table.features.includes(file.module));
+    const info = files.map((file) => {
+      const source = textOf(file.path);
+      const pkg = source.match(/^package ([\w.]+)/m)?.[1] ?? '';
+      return { ...file, source, pkg, code: stripped(source) };
+    });
+    for (const item of wanted.values()) {
+      const declaration = new RegExp(`\\b(?:interface|class|object)\\s+${item.iface}\\b`);
+      const home = info.find((file) => file.module === item.declarer && declaration.test(file.code));
+      const declaredIn = home?.pkg ?? `com.bbacore.${item.declarer}.api`;
+      const word = new RegExp(`\\b${item.iface}\\b`);
+      const imports = new RegExp(`^import ${declaredIn.replaceAll('.', '\\.')}\\.${item.iface}\\s*$`, 'm');
+      for (const file of info) {
+        if (file === home || !word.test(file.code)) continue;
+        if (!(file.pkg === declaredIn || imports.test(file.source))) continue;
+        if (supertypesOf(file.code).has(item.iface)) continue;
+        const sub = file.pkg.split('.')[3];
+        const own = table.modules.get(file.module).prefixes;
+        const aliased = config().packagePrefixes?.[`${file.module}.${sub}`];
+        const tags = aliased ?? (sub && own.includes(sub) ? [sub] : own);
+        for (const tag of tags) item.tags.add(tag);
+        item.files.push(file.path);
+      }
+    }
+    usageCache = wanted;
+  }
+  return usageCache;
 }
 
 // ----------------------------------------------------------------------------------------------------------------------- units
@@ -799,16 +850,18 @@ function footprintSeeds(spec, footprints) {
   if (!entry) return null;
   const ambient = ambientOps(footprints);
   const seeds = new Map();
+  const tags = new Map();
   let dropped = 0;
   for (const op of entry.ops ?? []) {
     if (ambient.has(op)) {
       dropped++;
       continue;
     }
+    for (const tag of tagsOfOperation(op) ?? []) if (!tags.has(tag)) tags.set(tag, op);
     for (const tag of tagsOfOperation(op) ?? [])
       for (const name of modulesOfTag(tag) ?? []) if (!seeds.has(name)) seeds.set(name, `footprint ${op}`);
   }
-  return { seeds, dropped, calls: (entry.ops ?? []).length, unknown: entry.unknown ?? [] };
+  return { seeds, tags, dropped, calls: (entry.ops ?? []).length, unknown: entry.unknown ?? [] };
 }
 
 /** The footprints of a run: `report` is Playwright's JSON report, `log` the lines of serve-dist's BBA_E2E_API_LOG. */
@@ -891,13 +944,18 @@ export function analyse(spec, footprints = loadFootprints()) {
   for (const [name, via] of base.declaredModules) if (!modules.has(name)) modules.set(name, via);
   if (base.everything)
     for (const name of features) if (!modules.has(name)) modules.set(name, base.smoke ? 'smoke / all' : 'unmapped: every input');
-  // Close over downward edges and upward implementations. areas.json "upward": "closure" runs both to a fixpoint, so an
-  // implementer's own closure comes in too; "seeds" (the default) adds the implementers of the interfaces of the modules the spec
-  // reaches itself (its footprint, or its api tags, direct calls and areas.json), once, and does not follow the modules it only
-  // reaches downward.
+  // Close over downward edges and upward implementations (areas.json "upward"):
+  //   usage (the default)  an implementer of an interface of a module the spec reaches is added only when the spec's footprint has an
+  //                        operation whose tag is a use-case prefix whose code USES that interface (interfaceUsage): the period close
+  //                        runs the PeriodCloseChecks, a plain account list does not. A spec with no footprint takes "seeds".
+  //   seeds                adds the implementers of the interfaces of the modules the spec reaches itself (its footprint, or its api
+  //                        tags, direct calls and areas.json), once, and does not follow the modules it only reaches downward.
+  //   closure              both edges to a fixpoint, so an implementer's own closure comes in too.
   const edges = upwardEdges();
   const seeds = new Set(modules.keys());
-  const fromClosure = (config().upward ?? 'seeds') === 'closure';
+  const mode = process.env['BBA_E2E_UPWARD'] ?? config().upward ?? 'usage';
+  const fromClosure = mode === 'closure';
+  const byUsage = mode === 'usage' && source === 'footprint';
   const downward = () => {
     for (let changed = true; changed;) {
       changed = false;
@@ -912,16 +970,31 @@ export function analyse(spec, footprints = loadFootprints()) {
     }
   };
   downward();
-  for (let changed = true; changed;) {
-    changed = false;
+  if (byUsage) {
+    const usage = interfaceUsage();
     for (const edge of edges) {
-      if ((fromClosure ? modules.has(edge.declarer) : seeds.has(edge.declarer)) && !modules.has(edge.implementer)) {
-        modules.set(edge.implementer, `upward: implements ${edge.iface} of ${edge.declarer}`);
-        changed = true;
+      if (modules.has(edge.implementer)) continue;
+      const used = usage.get(`${edge.declarer}|${edge.iface}`);
+      const tag = used ? [...used.tags].find((candidate) => fromFootprint.tags.has(candidate)) : undefined;
+      if (tag) {
+        modules.set(
+          edge.implementer,
+          `upward: implements ${edge.iface} of ${edge.declarer}, used by prefix ${tag}, called through ${fromFootprint.tags.get(tag)}`
+        );
       }
     }
-    if (changed && fromClosure) downward();
-    if (!fromClosure) break;
+  } else {
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const edge of edges) {
+        if ((fromClosure ? modules.has(edge.declarer) : seeds.has(edge.declarer)) && !modules.has(edge.implementer)) {
+          modules.set(edge.implementer, `upward: implements ${edge.iface} of ${edge.declarer}`);
+          changed = true;
+        }
+      }
+      if (changed && fromClosure) downward();
+      if (!fromClosure) break;
+    }
   }
   if (base.everything)
     for (const dir of base.dirs) if (!areas.has(dir)) areas.set(dir, base.smoke ? 'smoke / all' : 'unmapped: every input');

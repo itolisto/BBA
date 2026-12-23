@@ -374,6 +374,60 @@ describe('the footprint', () => {
   });
 });
 
+describe('upward edges by usage', () => {
+  const spec = 'e2e/org.backups.spec.ts';
+  const withOps = (...ops) => analyse(spec, { [spec]: { specPart: 'x', ops, unknown: [] } });
+  const whyAdded = (result, module) => result.modules.get(module);
+
+  it('finds where each interface is used, not where it is implemented', () => {
+    const usage = lib.interfaceUsage();
+    assert.deepEqual([...usage.get('ledger|PeriodCloseChecks').tags].sort(), ['per', 'rep']);
+    assert.deepEqual([...usage.get('approval|ApprovalPlans').tags], ['apr']);
+    assert.ok(usage.get('sales|FelCertifier').tags.has('sal'));
+    assert.ok(![...usage.get('ledger|PeriodCloseChecks').tags].includes('coa'));
+  });
+
+  it('does not take the close checks or the approval plans for a spec that only lists accounts', () => {
+    const accounts = withOps('GET /api/v1/accounts');
+    assert.ok(accounts.modules.has('ledger'));
+    for (const module of ['association', 'assets', 'payroll', 'purchasing', 'sales', 'treasury']) {
+      assert.ok(!/PeriodCloseChecks|ApprovalPlans/.test(whyAdded(accounts, module) ?? ''), module);
+    }
+    assert.ok(!accounts.modules.has('association'));
+  });
+
+  it('takes every implementer of PeriodCloseChecks for a spec that closes a period', () => {
+    const close = withOps('POST /api/v1/periods/{id}/close');
+    for (const module of ['association', 'assets', 'payroll', 'purchasing', 'sales', 'treasury']) {
+      assert.match(
+        whyAdded(close, module),
+        /implements PeriodCloseChecks of ledger, used by prefix per, called through POST \/api\/v1\/periods/,
+        module
+      );
+    }
+  });
+
+  it('takes the approval plans for a spec that calls the approval engine', () => {
+    const approval = lib.matchOperation('GET', '/api/v1/approval-plans');
+    const op = approval?.op;
+    assert.ok(op, 'an approval operation exists');
+    assert.match(whyAdded(withOps(op), 'association') ?? '', /ApprovalPlans of approval, used by prefix apr/);
+  });
+
+  it('takes the FEL certifier of integrations for a sales spec', () => {
+    const sale = lib.matchOperation('GET', '/api/v1/sales');
+    assert.ok(sale.tags.includes('sal'));
+    assert.match(whyAdded(withOps(sale.op), 'integrations') ?? '', /implements FelCertifier of sales, used by prefix sal/);
+    assert.ok(!withOps('GET /api/v1/accounts').modules.has('integrations'));
+  });
+
+  it('keeps the seeds behaviour for a spec with no footprint', () => {
+    const none = analyse(spec, {});
+    assert.equal(none.source, 'static');
+    assert.ok(none.modules.has('ledger'));
+  });
+});
+
 after(() => {
   writeFileSync(join(scratch, 'done'), '');
 });
