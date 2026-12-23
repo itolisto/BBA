@@ -8,7 +8,12 @@
 #   scripts/verify.sh --full        web: every unit test (npm test) instead of the affected ones; backend: also the volume
 #                                   tests (query plans at three years of data, about a million rows)
 #   scripts/verify.sh --e2e         also the web e2e specs, on a stack of their own that scripts/e2e.sh starts
-#                                   and removes (needs Docker and BBA_DEMO_PASSWORD; web/README.md)
+#                                   and removes (needs Docker and BBA_DEMO_PASSWORD; web/README.md). When the backend check
+#                                   runs too, it runs beside the e2e specs: e2e.sh starts in the background, verify waits until
+#                                   its API is up (its Gradle build over, its ports bound), runs ./gradlew check, then waits for
+#                                   the specs and prints their log under "web: e2e (own stack)" (the gate takes about the longer
+#                                   of the two, not the sum). The log file stays in the temporary directory; its path is printed.
+#                                   Ctrl-C or TERM stops the specs, whose own cleanup removes the stack.
 #
 # Every step runs even after a failure, so one run lists every problem; the exit code is 1 if any step failed.
 # Environment passed through: GRADLE_USER_HOME, and BBA_GRADLE_ARGS for extra Gradle arguments (for example the
@@ -32,6 +37,19 @@ done
 
 failed=()
 passed=()
+
+# The e2e run started beside the backend check (--e2e with web and backend): its pid, log, ready file and start second.
+e2e_pid="" e2e_log="" e2e_ready="" e2e_start=0
+stop_e2e() { # idempotent: stops the background e2e run, if any, so its own trap removes the stack
+  if [[ -n "$e2e_pid" ]]; then
+    kill -TERM "$e2e_pid" 2>/dev/null || true
+    wait "$e2e_pid" 2>/dev/null || true
+    e2e_pid=""
+  fi
+}
+trap 'stop_e2e' EXIT
+trap 'stop_e2e; exit 130' INT
+trap 'stop_e2e; exit 143' TERM
 
 step() { # <name> <command...>
   local name="$1"; shift
@@ -79,7 +97,25 @@ if [[ $web -eq 1 ]]; then
     step "web: production build" in_web npx ng build --stats-json
     step "web: initial bundle" in_web node scripts/check-initial.mjs
     if [[ $e2e -eq 1 ]]; then
-      step "web: e2e (own stack)" bash scripts/e2e.sh
+      if [[ $backend -eq 1 ]] && docker info >/dev/null 2>&1; then
+        # Beside the backend check: e2e.sh builds its API jar with Gradle first, so ./gradlew check starts only once the e2e
+        # API is up (the ready file); the lane's ports are bound by then, which keeps Testcontainers off lane 0's 54330.
+        e2e_log="$(mktemp "${TMPDIR:-/tmp}/bba-verify-e2e-log.XXXXXX")"
+        e2e_ready="$(mktemp "${TMPDIR:-/tmp}/bba-verify-e2e-ready.XXXXXX")"
+        rm -f "$e2e_ready"   # only the fresh path is wanted: e2e.sh creates the file when its API is up
+        printf '\n==> web: e2e (own stack) started in the background; log %s\n' "$e2e_log"
+        e2e_start=$SECONDS
+        BBA_E2E_READY_FILE="$e2e_ready" bash scripts/e2e.sh >"$e2e_log" 2>&1 &
+        e2e_pid=$!
+        while [[ ! -e "$e2e_ready" ]] && kill -0 "$e2e_pid" 2>/dev/null; do sleep 2; done
+        if [[ -e "$e2e_ready" ]]; then
+          echo "verify: the e2e API is up (lane $(cat "$e2e_ready" 2>/dev/null || true)); the backend check runs beside the specs"
+        else
+          echo "verify: the e2e run ended before its API was up; the backend check runs now" >&2
+        fi
+      else
+        step "web: e2e (own stack)" bash scripts/e2e.sh
+      fi
     fi
   fi
 fi
@@ -94,6 +130,23 @@ if [[ $backend -eq 1 ]]; then
     [[ $full -eq 1 ]] && volume="-PvolumeTests"
     step "backend: ./gradlew check (tests, ktlint, architecture, registries, OpenAPI snapshot${volume:+, volume tests})" in_backend ./gradlew check ${volume} ${BBA_GRADLE_ARGS:-}
   fi
+fi
+
+# --- the e2e run started beside the backend check ----------------------------------------------------------------
+if [[ -n "$e2e_pid" ]]; then
+  e2e_status=0
+  wait "$e2e_pid" || e2e_status=$?
+  e2e_pid=""
+  printf '\n==> web: e2e (own stack)\n'
+  cat "$e2e_log"
+  [[ -z "$e2e_ready" ]] || rm -f "$e2e_ready"
+  if [[ $e2e_status -eq 0 ]]; then
+    passed+=("web: e2e (own stack) ($((SECONDS - e2e_start)) s)")
+  else
+    failed+=("web: e2e (own stack)")
+    printf '!!! web: e2e (own stack) failed (exit %s); its log: %s\n' "$e2e_status" "$e2e_log" >&2
+  fi
+  printf 'verify: e2e log kept at %s\n' "$e2e_log"
 fi
 
 printf '\n==> summary\n'

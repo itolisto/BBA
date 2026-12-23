@@ -16,17 +16,23 @@
 # (scripts/verify.sh --e2e passes the environment through). A lane is claimed with an atomic lock directory under the user's
 # temporary directory, holding the claiming script's pid; a lock whose pid is gone is taken over. --replace never crosses lanes.
 #
+# The API runs from its boot jar: `./gradlew :app:bootJar` builds it in the foreground, then `java -jar` runs it in the background,
+# so no Gradle build stays open during the specs (scripts/verify.sh --e2e runs `./gradlew check` beside them, and two Gradle builds
+# must not run in backend/ at once).
+#
 # Environment: BBA_DEMO_PASSWORD (required), BBA_GRADLE_ARGS and GRADLE_USER_HOME as in scripts/verify.sh (for example the
-# -Dorg.gradle.java.installations.paths=... a machine needs to find JDK 21).
+# -Dorg.gradle.java.installations.paths=... a machine needs to find JDK 21), BBA_JAVA_HOME (the JDK 21 that runs the jar; default
+# the Homebrew openjdk@21 path, as infra/aws-demo/scripts/deploy.sh), BBA_E2E_READY_FILE (when set, the script writes the lane
+# number into that file once the API answers, i.e. when its Gradle build is over and its ports are bound; verify.sh waits for it).
 #
 # Timing: each phase prints one greppable line `e2e-time: <phase> <seconds> s` (whole seconds, the phase's own duration, not a running
-# total): compose-up, migrate, seed, api-ready (from the Gradle start to the CSRF probe), specs (the whole Playwright run,
+# total): compose-up, migrate, seed, api-build (the `bootJar` Gradle build), api-ready (from the java start to the CSRF probe), specs (the whole Playwright run,
 # including the `ng serve` start), web-ready (inside specs: Playwright's global setup prints it once the web server answers, so
 # specs minus web-ready is the browser run itself), total (script start to the end of the specs) and teardown. A failed run prints
 # the lines of the phases it reached. Parse with: grep '^e2e-time:'.
 #
 # Teardown removes only this project's containers and volumes (`down -v` on bba-e2e or bba-e2e-N; the project name is built
-# here from the lane's single digit, never read whole from the environment). It stops the API this script started. Nothing is done to the default `bba` project.
+# here from the lane's single digit, never read whole from the environment). It stops the API (the java process) this script started. Nothing is done to the default `bba` project.
 
 set -euo pipefail
 E2E_T_START=$SECONDS
@@ -105,6 +111,8 @@ docker info >/dev/null 2>&1 || { echo "e2e: Docker is not running" >&2; exit 2; 
 node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
 [[ $node_major -ge 26 ]] || { echo "e2e: Node 26 or later is required (web/.nvmrc), found $(node --version 2>/dev/null || echo none)" >&2; exit 2; }
 [[ -d web/node_modules ]] || { echo "e2e: run npm ci in web/ first" >&2; exit 2; }
+java_bin="${BBA_JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}/bin/java"
+[[ -x "$java_bin" ]] || { echo "e2e: no JDK 21 at $java_bin; set BBA_JAVA_HOME to a JDK 21 home" >&2; exit 2; }
 
 if [[ -n "$(compose ps -aq 2>/dev/null)" ]]; then
   if [[ $replace -eq 1 ]]; then
@@ -130,7 +138,7 @@ cleanup() {
   E2E_T_MARK=$SECONDS
   if [[ -n "$api_pid" ]]; then
     kill "$api_pid" 2>/dev/null || true
-    # Gradle may leave the application JVM running: stop whatever still listens on the API port (this port only).
+    # Stop whatever still listens on the API port (this port only), should the JVM outlive its kill.
     for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -z "$(listening $API_PORT)" ]] && break; sleep 1; done
     leftover="$(listening $API_PORT)"
     [[ -z "$leftover" ]] || kill $leftover 2>/dev/null || true
@@ -158,17 +166,30 @@ compose run --rm seed >/dev/null
 phase_done seed
 
 echo "==> API on :$API_PORT"
-# Canonical properties on the command line win over application-dev.yml (which names the development ports).
-api_args="--spring.profiles.active=dev --server.port=$API_PORT"
-api_args+=" --spring.datasource.url=jdbc:postgresql://127.0.0.1:$PG_PORT/bba --spring.mail.port=$SMTP_PORT"
-api_args+=" --bba.http.allowed-origins=http://localhost:$WEB_PORT --bba.mail.web-base-url=http://localhost:$WEB_PORT"
-api_args+=" --bba.storage.endpoint=http://127.0.0.1:$S3_PORT"
+# The jar of the version in backend/build.gradle.kts, never the first one in the directory (older builds stay there), as deploy.sh.
+BACKEND_VERSION="$(sed -n 's/^[[:space:]]*version = "\(.*\)"[[:space:]]*$/\1/p' backend/build.gradle.kts | head -n 1)"
+api_jar="$ROOT/backend/app/build/libs/app-$BACKEND_VERSION.jar"
 E2E_T_MARK=$SECONDS
 (
   cd backend
   # shellcheck disable=SC2086  # BBA_GRADLE_ARGS holds several arguments on purpose
-  exec ./gradlew :app:bootRun --args="$api_args" ${BBA_GRADLE_ARGS:-}
-) >"$api_log" 2>&1 &
+  ./gradlew :app:bootJar ${BBA_GRADLE_ARGS:-}
+) >"$api_log" 2>&1 || { echo "e2e: the API build (bootJar) failed; see $api_log" >&2; exit 1; }
+[[ -n "$BACKEND_VERSION" && -f "$api_jar" ]] || { echo "e2e: no boot jar $api_jar (version of backend/build.gradle.kts) after the build" >&2; exit 1; }
+phase_done api-build
+# Canonical properties on the command line win over application-dev.yml (which names the development ports).
+api_args=(
+  --spring.profiles.active=dev --server.port="$API_PORT"
+  --spring.datasource.url="jdbc:postgresql://127.0.0.1:$PG_PORT/bba" --spring.mail.port="$SMTP_PORT"
+  --bba.http.allowed-origins="http://localhost:$WEB_PORT" --bba.mail.web-base-url="http://localhost:$WEB_PORT"
+  --bba.storage.endpoint="http://127.0.0.1:$S3_PORT"
+)
+E2E_T_MARK=$SECONDS
+# exec: the background process is the JVM itself, so killing api_pid stops the API.
+(
+  cd backend/app
+  exec "$java_bin" -jar "$api_jar" "${api_args[@]}"
+) >>"$api_log" 2>&1 &
 api_pid=$!
 
 ready=0
@@ -184,6 +205,8 @@ csrf=$(curl -s -X POST "http://localhost:$API_PORT/api/v1/auth/sign-in" -H "Orig
   -H 'X-XSRF-TOKEN: probe' -H 'Cookie: XSRF-TOKEN=probe' -H 'Content-Type: application/json' -d '{}')
 [[ "$csrf" != *CSRF_TOKEN_INVALID* ]] || { echo "e2e: the API does not accept the e2e web origin (allowed-origins override failed)" >&2; exit 1; }
 phase_done api-ready
+# Tells scripts/verify.sh --e2e that the API is up: the Gradle build is over and the lane's ports are bound.
+[[ -z "${BBA_E2E_READY_FILE:-}" ]] || echo "$LANE" >"$BBA_E2E_READY_FILE"
 
 # --- the specs ------------------------------------------------------------------------------------------------------
 echo "==> e2e specs"
