@@ -50,13 +50,16 @@ in `s3://<artifacts bucket>/logs/` (do not rely on the script's exit code throug
 the repository's own files: `db/bootstrap/010-roles.sh` (once, as the RDS master user), Flyway as `bba_owner`, then
 `db/seeds/*.sql` (once, on an empty database).
 
-**Web-only release.** After each successful install `deploy.sh` writes `s3://<artifacts bucket>/releases/live.json` (the commit,
-the release, the time). The next run compares `backend/` and `db/` with that commit (the version lines `scripts/version.py`
-writes do not count) and, when they are unchanged, skips the jar: the bundle carries only the web, and `box-install.sh` keeps
-the live `app.jar`, skips the database and configuration steps and does not restart the API (`deploy: web-only release (...)`
-is printed first; `--full`, `--seed` and `--hold-jobs` force a full release, and so does any doubt). Caveat: after a web-only
-release the API keeps reporting the previous version (its jar is unchanged) until the next full release; the web shows its
-own. The first deploy after this was added is full (no `live.json` yet).
+**Web-only release.** After each successful install `deploy.sh` writes a record on **your machine only**,
+`live.json` in the gitignored `.state` folder of `infra/aws-demo` (the commit, the release, the time and the SHA-256 of the jar the release runs). It
+is not kept in S3 because the instance role can write anywhere in the artifacts bucket, so a record there could be rewritten from
+the box to make a deploy skip new backend code. The next run compares `backend/` and `db/` with that commit (the version lines
+`scripts/version.py` writes do not count) and, when they are unchanged, skips the jar: the bundle carries only the web and the
+jar's hash, and `box-install.sh` checks the live `app.jar` against that hash, keeps it, skips the database and configuration
+steps and does not restart the API (`deploy: web-only release (...)` is printed first; `--full`, `--seed` and `--hold-jobs` force
+a full release, and so does any doubt). Caveats: after a web-only release the API keeps reporting the previous version (its jar
+is unchanged) until the next full release, and the web shows its own; a deploy from another machine, or after the record was
+deleted, has no local record and is full. The first deploy after this was added is full.
 
 Two things differ from the local stack, both recorded in ADR-0022: RDS lets no one store the `bba.allow_seeds` setting the
 repository's seed guard reads, so the bundle carries `seeds/000_guard.sql` of this directory **in place of**

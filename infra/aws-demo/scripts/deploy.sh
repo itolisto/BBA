@@ -3,6 +3,7 @@
 #
 #   infra/aws-demo/scripts/deploy.sh [--seed | --hold-jobs] [--full] [--allow-dirty] [--dry-run [--live-commit <sha>]]
 #   infra/aws-demo/scripts/deploy.sh --decide-only <from> <to>
+#   infra/aws-demo/scripts/deploy.sh --classify-files <nul-file>
 #
 #   --seed         also load db/seeds (once; the box refuses a second time)
 #   --hold-jobs    a new release on a database the story has not loaded yet: the periods' jobs stay off, as with --seed, but no seeds run
@@ -11,18 +12,21 @@
 #   --dry-run      build the API and the web and the bundle in infra/aws-demo/build/, print the timings and stop before the
 #                  upload: no AWS call is made (no Terraform outputs, no account check), so it needs no credentials. A dirty
 #                  tree still needs --allow-dirty.
-#   --live-commit  (with --dry-run only) the commit live.json would name; without it a dry run behaves as if there were no live.json
+#   --live-commit  (with --dry-run only) use this commit as the live one, in place of the local live record's
 #   --decide-only  debug: print the release-kind decision for two revisions (<to> may be "worktree") and exit; builds nothing,
 #                  calls nothing
+#   --classify-files  debug: read a NUL-separated list of paths from a file and print which ones would block a web-only release
 #
-# Web-only release: after a successful install the script writes s3://<artifacts bucket>/releases/live.json (commit, release,
-# deployedAt). The next run reads it and, when nothing under backend/ or db/ changed since that commit (the version lines that
-# scripts/version.py writes, in backend/build.gradle.kts and db/VERSION, do not count) and nothing under infra/aws-demo/ except
-# nginx.conf, README.md and scripts/deploy.sh, it skips the jar: the bundle carries only the web (release-kind "web-only") and
-# box-install.sh keeps the live app.jar, skips the database and configuration steps and does not restart the API. Any doubt (no
-# live.json, a commit that is not an ancestor of HEAD, --seed, --hold-jobs, a live release that held the periods' jobs or was
-# built from a dirty tree) makes it a full release. The decision is printed first: `deploy: web-only release (...)` or
-# `deploy: full release (reason)`.
+# Web-only release: after a successful install the script writes the local record infra/aws-demo/.state/live.json (gitignored:
+# commit, release, deployedAt, kind, the SHA-256 of the jar the live release runs). It is kept on this machine on purpose: the
+# instance role may write anywhere in the artifacts bucket, so a record kept there could be rewritten from the box to make the
+# next deploy skip new backend code. The next run reads it and, when nothing under backend/ or db/ changed since that commit (the
+# version lines that scripts/version.py writes, in backend/build.gradle.kts and db/VERSION, do not count) and nothing under
+# infra/aws-demo/ except nginx.conf, README.md and scripts/deploy.sh, it skips the jar: the bundle carries only the web
+# (release-kind "web-only") and the jar's hash (live-jar-sha256); box-install.sh checks the live app.jar against that hash, keeps
+# it, skips the database and configuration steps and does not restart the API. Any doubt (no local record, a commit that is not an
+# ancestor of HEAD, --seed, --hold-jobs, a live release that held the periods' jobs or was built from a dirty tree) makes it a
+# full release. The decision is printed first: `deploy: web-only release (...)` or `deploy: full release (reason)`.
 #
 # Timing: each step prints one greppable line `deploy-time: <step> <seconds> s` (whole seconds, that step's own duration):
 # preflight, build-api, build-web, bundle, upload, ssm-wait, deploy, log; then `deploy-time: total`. A failed run prints the
@@ -51,6 +55,7 @@ FULL=0
 LIVE_COMMIT=""
 DECIDE_FROM=""
 DECIDE_TO=""
+CLASSIFY_FILE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --seed) SEED="--seed" ;;
@@ -61,6 +66,9 @@ while [ $# -gt 0 ]; do
     --live-commit)
       [ $# -ge 2 ] || { echo "--live-commit needs a commit" >&2; exit 2; }
       LIVE_COMMIT="$2"; shift ;;
+    --classify-files)
+      [ $# -ge 2 ] || { echo "--classify-files needs a file" >&2; exit 2; }
+      CLASSIFY_FILE="$2"; shift ;;
     --decide-only)
       [ $# -ge 3 ] || { echo "--decide-only needs <from> <to>" >&2; exit 2; }
       DECIDE_FROM="$2"; DECIDE_TO="$3"; shift 2 ;;
@@ -68,7 +76,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -z "$LIVE_COMMIT" ] || [ "$DRY_RUN" = 1 ] || { echo "--live-commit is only for --dry-run (a real deploy reads live.json)" >&2; exit 2; }
+[ -z "$LIVE_COMMIT" ] || [ "$DRY_RUN" = 1 ] || { echo "--live-commit is only for --dry-run (a real deploy reads the local live record)" >&2; exit 2; }
 
 cd "$(dirname "$0")/../../.."
 [ -f infra/aws-demo/versions.tf ] && [ -d backend ] && [ -d web ] || { echo "run this from the BBA repository" >&2; exit 2; }
@@ -98,10 +106,36 @@ version_only_change() {
   [ "$a" = "$b" ]
 }
 
+# classify_files <nul-file> <from> <to>: reads a NUL-separated path list (git ... -z, never quoted) and sets BLOCK_N and BLOCKED
+# (the first three blocking paths). A path blocks a web-only release when it is under backend/ or db/ or under infra/aws-demo/
+# without being one of WEB_ONLY_INFRA, unless it only changes the version lines. Fail closed: the three prefixes are matched in
+# any letter case (the laptop's file system folds case), and a path that starts with a double quote or holds a newline blocks.
+classify_files() {
+  local f
+  BLOCK_N=0
+  BLOCKED=""
+  while IFS= read -r -d '' f; do
+    [ -n "$f" ] || continue
+    case "$f" in
+      \"*|*"$NL"*) ;;
+      backend/build.gradle.kts|db/VERSION)
+        if version_only_change "$2" "$3" "$f"; then continue; fi ;;
+      [Bb][Aa][Cc][Kk][Ee][Nn][Dd]/*|[Dd][Bb]/*) ;;
+      [Ii][Nn][Ff][Rr][Aa]/[Aa][Ww][Ss]-[Dd][Ee][Mm][Oo]/*)
+        case " $WEB_ONLY_INFRA " in *" $f "*) continue ;; esac ;;
+      *) continue ;;
+    esac
+    BLOCK_N=$((BLOCK_N + 1))
+    if [ "$BLOCK_N" -le 3 ]; then BLOCKED="${BLOCKED:+$BLOCKED, }$f"; fi
+  done < "$1"
+}
+NL="
+"
+
 # decide_release <from> <to>: sets KIND (web-only | full) and REASON. <to> is a revision, or "worktree" for HEAD plus the
 # working tree's uncommitted and untracked changes. Anything it cannot establish is a full release.
 decide_release() {
-  local from="$1" to="$2" head_rev files f blocked="" n=0 short
+  local from="$1" to="$2" head_rev tmp short
   KIND=full
   REASON=""
   head_rev="$to"
@@ -113,34 +147,33 @@ decide_release() {
   if ! git merge-base --is-ancestor "$from" "$head_rev" 2>/dev/null; then
     REASON="live commit $short is not an ancestor of $head_rev"; return 0
   fi
+  # NUL-separated, so no path is quoted or split (git writes "caf\303\251" in quotes by default); a git error is a full release.
+  tmp="$(mktemp)"
   if [ "$to" = worktree ]; then
-    files="$({ git diff --no-renames --name-only "$from"; git ls-files --others --exclude-standard; } | sort -u)"
+    { git -c core.quotePath=false diff --no-renames --name-only -z "$from" \
+        && git -c core.quotePath=false ls-files -z --others --exclude-standard; } > "$tmp" || {
+      rm "$tmp"; REASON="git could not list the changed files"; return 0; }
   else
-    files="$(git diff --no-renames --name-only "$from" "$to")"
+    git -c core.quotePath=false diff --no-renames --name-only -z "$from" "$to" > "$tmp" || {
+      rm "$tmp"; REASON="git could not list the changed files"; return 0; }
   fi
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    case "$f" in
-      backend/build.gradle.kts|db/VERSION)
-        if version_only_change "$from" "$to" "$f"; then continue; fi ;;
-      backend/*|db/*) ;;
-      infra/aws-demo/*)
-        case " $WEB_ONLY_INFRA " in *" $f "*) continue ;; esac ;;
-      *) continue ;;
-    esac
-    n=$((n + 1))
-    if [ "$n" -le 3 ]; then blocked="${blocked:+$blocked, }$f"; fi
-  done <<EOF
-$files
-EOF
-  if [ "$n" -gt 0 ]; then
-    [ "$n" -le 3 ] || blocked="$blocked, +$((n - 3)) more"
-    REASON="$blocked changed since $short"
+  classify_files "$tmp" "$from" "$to"
+  rm "$tmp"
+  if [ "$BLOCK_N" -gt 0 ]; then
+    [ "$BLOCK_N" -le 3 ] || BLOCKED="$BLOCKED, +$((BLOCK_N - 3)) more"
+    REASON="$BLOCKED changed since $short"
     return 0
   fi
   KIND=web-only
   REASON="backend/ and db/ unchanged since $short"
 }
+
+if [ -n "$CLASSIFY_FILE" ]; then
+  trap - EXIT
+  classify_files "$CLASSIFY_FILE" HEAD HEAD
+  echo "blocking paths: $BLOCK_N${BLOCKED:+ ($BLOCKED)}"
+  exit 0
+fi
 
 if [ -n "$DECIDE_FROM" ]; then
   trap - EXIT
@@ -177,30 +210,36 @@ RELEASE="$SHA-$(date -u +%Y%m%d%H%M%S)"
 STAGE="infra/aws-demo/build/$RELEASE"
 mkdir -p "$STAGE"
 
-# live.json: what is on the box now. A dry run makes no AWS call: it takes the commit from --live-commit, or has none.
+# The local live record: what this machine last installed (see the header). Never read from S3: the box can write there.
+LIVE_FILE="infra/aws-demo/.state/live.json"
 LIVE_RELEASE=""
 LIVE_DIRTY=0
 LIVE_KIND=""
 LIVE_HELD=0
-if [ "$DRY_RUN" = 1 ]; then
-  [ -z "$LIVE_COMMIT" ] || LIVE_RELEASE="dry-run"
-else
-  LIVE_JSON="$(aws s3 cp "s3://$ARTIFACTS/releases/live.json" - --only-show-errors 2>/dev/null || true)"
-  PARSED="$(printf '%s' "$LIVE_JSON" | python3 -I -c 'import json,sys
-d = json.load(sys.stdin)
-for k in ("commit", "release", "kind"):
-    print(d.get(k) or "-")
-print("1" if d.get("dirty") else "0")
-print("1" if d.get("jobsHeld") else "0")' 2>/dev/null || true)"
-  if [ -n "$PARSED" ]; then
-    {
-      read -r LIVE_COMMIT; read -r LIVE_RELEASE; read -r LIVE_KIND; read -r LIVE_DIRTY; read -r LIVE_HELD
-    } <<DOC
+LIVE_JAR_SHA256=""
+PARSED="$(python3 -I -c 'import json,re,sys
+try:
+    d = json.load(open(sys.argv[1]))
+    out = [str(d.get(k) or "-") for k in ("commit", "release", "kind", "jarSha256")]
+    if not re.fullmatch(r"[0-9a-f]{64}", out[3]): out[3] = "-"
+    out += ["1" if d.get("dirty") else "0", "1" if d.get("jobsHeld") else "0"]
+    print("\n".join(out))
+except Exception:
+    pass' "$LIVE_FILE" 2>/dev/null || true)"
+if [ -n "$PARSED" ]; then
+  {
+    read -r REC_COMMIT; read -r LIVE_RELEASE; read -r LIVE_KIND; read -r LIVE_JAR_SHA256; read -r LIVE_DIRTY; read -r LIVE_HELD
+  } <<DOC
 $PARSED
 DOC
-    [ "$LIVE_COMMIT" != "-" ] || LIVE_COMMIT=""
-    [ "$LIVE_RELEASE" != "-" ] || LIVE_RELEASE=""
-  fi
+  [ "$LIVE_RELEASE" != "-" ] || LIVE_RELEASE=""
+  [ "$LIVE_JAR_SHA256" != "-" ] || LIVE_JAR_SHA256=""
+  [ "$REC_COMMIT" = "-" ] || [ -n "$LIVE_COMMIT" ] || LIVE_COMMIT="$REC_COMMIT"
+fi
+if [ "$DRY_RUN" = 1 ] && [ -n "$LIVE_COMMIT" ]; then
+  # --live-commit stands in for a record: whatever the file lacks is a placeholder (a dry run never writes the record).
+  [ -n "$LIVE_RELEASE" ] || LIVE_RELEASE="dry-run"
+  [ -n "$LIVE_JAR_SHA256" ] || LIVE_JAR_SHA256="0000000000000000000000000000000000000000000000000000000000000000"
 fi
 
 # The release kind, decided before anything is built.
@@ -211,7 +250,9 @@ if [ "$FULL" = 1 ]; then
 elif [ -n "$SEED" ]; then
   KIND=full; REASON="$SEED: the database steps and the jobs' setting belong to a full release"
 elif [ -z "$LIVE_COMMIT" ] || [ -z "$LIVE_RELEASE" ]; then
-  KIND=full; REASON="no live.json"
+  KIND=full; REASON="no local live record"
+elif [ -z "$LIVE_JAR_SHA256" ]; then
+  KIND=full; REASON="the local live record has no jar hash"
 elif [ "$LIVE_HELD" = 1 ]; then
   KIND=full; REASON="the live release holds the periods' jobs; a full release turns them on"
 elif [ "$LIVE_DIRTY" = 1 ] && [ "$LIVE_KIND" != web-only ]; then
@@ -239,6 +280,8 @@ else
   [ -n "$BACKEND_VERSION" ] && [ -f "$JAR" ] || { echo "no boot jar $JAR (version of backend/build.gradle.kts) after the build" >&2; exit 1; }
   cp "$JAR" "$STAGE/app.jar"
 fi
+# The hash of the jar the new release runs: a full release's own, a web-only release's is the previous record's.
+if [ "$KIND" = full ]; then JAR_SHA256="$(shasum -a 256 "$STAGE/app.jar" | cut -d' ' -f1)"; else JAR_SHA256="$LIVE_JAR_SHA256"; fi
 
 step build-web "build the web"
 NODE_BIN="${BBA_NODE_BIN:-$HOME/.nvm/versions/node/v26.13.1/bin}"
@@ -261,7 +304,10 @@ if [ "$KIND" = full ]; then
 fi
 # What box-install.sh reads: a web-only bundle has no jar and no db/; it keeps the jar of the release named in live-release.
 echo "$KIND" > "$STAGE/release-kind"
-if [ "$KIND" = web-only ]; then echo "$LIVE_RELEASE" > "$STAGE/live-release"; fi
+if [ "$KIND" = web-only ]; then
+  echo "$LIVE_RELEASE" > "$STAGE/live-release"
+  echo "$LIVE_JAR_SHA256" > "$STAGE/live-jar-sha256"
+fi
 cp infra/aws-demo/scripts/box-install.sh "$STAGE/box-install.sh"
 cp infra/aws-demo/nginx.conf "$STAGE/nginx.conf"
 # COPYFILE_DISABLE: macOS tar would add a "._name" metadata file beside every file, and Flyway rejects "._V...sql".
@@ -303,19 +349,21 @@ step log "log of the run"
 aws s3 cp "s3://$ARTIFACTS/logs/deploy-$RELEASE.log" - --only-show-errors || echo "(no log was uploaded)"
 [ "$STATUS" = "Success" ] || { echo "deploy $RELEASE: $STATUS" >&2; exit 1; }
 
-# Only after a successful install: the next run compares its tree with this commit. "dirty" and "jobsHeld" are written only
-# when true; "kind" says whether this release's jar was built here or kept (a kept jar is as clean as the one before it).
+# Only after a successful install, and only on this machine (never in S3: the box can write there): the next run compares its tree
+# with this commit. "dirty" and "jobsHeld" are written only when true; "kind" says whether this release's jar was built here or
+# kept (a kept jar is as clean as the one before it); "jarSha256" is the hash box-install.sh will check before keeping the jar.
 step live "record the live release"
 DIRTY_FLAG=0
 case "$SHA" in *-dirty) DIRTY_FLAG=1 ;; esac
 HELD_FLAG=0
 [ -z "$SEED" ] || HELD_FLAG=1
+mkdir -p "$(dirname "$LIVE_FILE")"
 python3 -I -c 'import json,sys,datetime
-commit, release, kind, dirty, held = sys.argv[1:6]
-d = {"commit": commit, "release": release, "deployedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "kind": kind}
+commit, release, kind, jar, dirty, held = sys.argv[1:7]
+d = {"commit": commit, "release": release, "deployedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "kind": kind, "jarSha256": jar}
 if dirty == "1": d["dirty"] = True
 if held == "1": d["jobsHeld"] = True
-print(json.dumps(d, indent=2))' "$(git rev-parse HEAD)" "$RELEASE" "$KIND" "$DIRTY_FLAG" "$HELD_FLAG" \
-  | aws s3 cp - "s3://$ARTIFACTS/releases/live.json" --only-show-errors \
-  || echo "warning: live.json was not written; the next deploy will be a full release" >&2
+print(json.dumps(d, indent=2))' "$(git rev-parse HEAD)" "$RELEASE" "$KIND" "$JAR_SHA256" "$DIRTY_FLAG" "$HELD_FLAG" > "$LIVE_FILE.tmp" \
+  && mv "$LIVE_FILE.tmp" "$LIVE_FILE" \
+  || echo "warning: the local live record was not written; the next deploy will be a full release" >&2
 echo "== deployed $RELEASE: $URL"

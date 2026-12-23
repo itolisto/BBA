@@ -49,6 +49,8 @@ infra/**/*.tfstate.*
 infra/**/*.tfvars
 infra/**/*.tfplan
 infra/aws-demo/build/
+# the local live record of the demo deploy (infra/aws-demo/scripts/deploy.sh): commit, release, jar hash; machine-specific
+infra/aws-demo/.state/
 
 # UX capture (scripts/ux-capture): screenshots show the client item master (on disk only) and a run's output
 scripts/ux-capture/shots/

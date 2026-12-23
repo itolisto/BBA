@@ -39,11 +39,20 @@ if [ "$WEB_ONLY" = 1 ]; then
   echo "== web-only release: the live release's jar is kept"
   [ -z "$SEED" ] || { echo "STOP: a web-only release takes no $SEED (deploy.sh makes those releases full)"; exit 1; }
   LIVE_RELEASE="$(cat "$REL/live-release")"
+  LIVE_SHA256="$(cat "$REL/live-jar-sha256")"
   LIVE_DIR="$(readlink -f /opt/bba/current || true)"
-  # The release the laptop saw in live.json must still be the one served: after a deploy that failed half-way, or one made by
-  # hand, the jar here may not be the one the web release was decided against. Nothing is changed before this check.
+  # The release the laptop recorded must still be the one served: after a deploy that failed half-way, or one made by hand, the
+  # jar here may not be the one the web release was decided against. Nothing is changed before these checks.
   if [ "$LIVE_DIR" != "/opt/bba/releases/$LIVE_RELEASE" ] || [ ! -f "$LIVE_DIR/app.jar" ]; then
     echo "STOP: the release served is '$LIVE_DIR', not /opt/bba/releases/$LIVE_RELEASE (or it has no app.jar): deploy with --full."
+    exit 1
+  fi
+  # The jar served must be the one the laptop recorded: its hash comes in the bundle, from the laptop's own record (S3 holds none).
+  case "$LIVE_SHA256" in *[!0-9a-f]*|"") echo "STOP: the bundle has no valid live-jar-sha256: deploy with --full."; exit 1 ;; esac
+  [ "${#LIVE_SHA256}" = 64 ] || { echo "STOP: the bundle has no valid live-jar-sha256: deploy with --full."; exit 1; }
+  ACTUAL_SHA256="$(sha256sum "$LIVE_DIR/app.jar" | cut -d' ' -f1)"
+  if [ "$ACTUAL_SHA256" != "$LIVE_SHA256" ]; then
+    echo "STOP: $LIVE_DIR/app.jar has SHA-256 $ACTUAL_SHA256, not the recorded $LIVE_SHA256: deploy with --full."
     exit 1
   fi
   # A copy, not a link: the running API keeps its own file open, and the next restart finds this release complete.
