@@ -33,6 +33,11 @@
 # specs minus web-ready is the browser run itself), total (script start to the end of the specs) and teardown. A failed run prints
 # the lines of the phases it reached. Parse with: grep '^e2e-time:'.
 #
+# Signals: TERM or INT (Ctrl-C) during any phase stops the run within about 20 s and exits 143 / 130. Every long command (compose,
+# the Gradle build, Playwright) runs as a background job the script `wait`s for, because bash runs a trap only between foreground
+# commands but interrupts `wait` at once; the cleanup then stops that job and its descendants (Playwright, its web server, the
+# browsers), whatever still listens on this lane's web and API ports, the API and the lane's containers.
+#
 # Teardown removes only this project's containers and volumes (`down -v` on bba-e2e or bba-e2e-N; the project name is built
 # here from the lane's single digit, never read whole from the environment). It stops the API (the java process) this script started. Nothing is done to the default `bba` project.
 
@@ -139,12 +144,34 @@ done
 work="$(mktemp -d)"
 api_log="$work/api.log"
 api_pid=""
+fg_pid=""   # the tracked command running now (see `track`)
+
+# Prints pid $1 and every descendant of it, one per line, parents first (read before anything is killed: a killed parent orphans its children).
+tree_pids() { local c; echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null || true); do tree_pids "$c"; done; }
+# Runs "$@" as a background job and waits for it, so that a TERM or INT reaches the trap at once; returns the command's status.
+track() { local rc=0; "$@" & fg_pid=$!; wait "$fg_pid" || rc=$?; fg_pid=""; return $rc; }
 
 cleanup() {
   status=$?
-  trap - EXIT INT TERM
+  trap '' INT TERM   # the cleanup is not interrupted halfway: it would leave the stack up
   printf 'e2e-time: %-11s %4d s\n' total $((SECONDS - E2E_T_START))
   E2E_T_MARK=$SECONDS
+  if [[ -n "$fg_pid" ]] && kill -0 "$fg_pid" 2>/dev/null; then
+    # The command that was running (compose, Gradle, Playwright with its web server and browsers): TERM the whole tree, KILL what stays.
+    pids="$(tree_pids "$fg_pid")"
+    kill $pids 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$fg_pid" 2>/dev/null || break; sleep 1; done
+    for p in $pids; do if kill -0 "$p" 2>/dev/null; then kill -KILL "$p" 2>/dev/null || true; fi; done
+  fi
+  fg_pid=""
+  # Whatever still listens on this lane's web port (this port only): a web server that outlived Playwright.
+  leftover="$(listening $WEB_PORT)"
+  if [[ -n "$leftover" ]]; then
+    kill $leftover 2>/dev/null || true
+    for _ in 1 2 3 4 5; do [[ -z "$(listening $WEB_PORT)" ]] && break; sleep 1; done
+    leftover="$(listening $WEB_PORT)"
+    [[ -z "$leftover" ]] || kill -KILL $leftover 2>/dev/null || true
+  fi
   if [[ -n "$api_pid" ]]; then
     kill "$api_pid" 2>/dev/null || true
     # Stop whatever still listens on the API port (this port only), should the JVM outlive its kill.
@@ -162,16 +189,18 @@ cleanup() {
   release_lane
   exit $status
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT   # no effect when a parent shell started this script with & (INT is then ignored); verify.sh sends TERM
+trap 'exit 143' TERM
 
 # --- the stack ------------------------------------------------------------------------------------------------------
 echo "==> database, mail catcher and file store ($PROJECT)"
 E2E_T_MARK=$SECONDS
-compose up -d --wait postgres mailpit storage
+track compose up -d --wait postgres mailpit storage
 phase_done compose-up
-compose run --rm migrate >/dev/null
+track compose run --rm migrate >/dev/null
 phase_done migrate
-compose run --rm seed >/dev/null
+track compose run --rm seed >/dev/null
 phase_done seed
 
 echo "==> API on :$API_PORT"
@@ -179,11 +208,14 @@ echo "==> API on :$API_PORT"
 BACKEND_VERSION="$(sed -n 's/^[[:space:]]*version = "\(.*\)"[[:space:]]*$/\1/p' backend/build.gradle.kts | head -n 1)"
 api_jar="$ROOT/backend/app/build/libs/app-$BACKEND_VERSION.jar"
 E2E_T_MARK=$SECONDS
-(
-  cd backend
-  # shellcheck disable=SC2086  # BBA_GRADLE_ARGS holds several arguments on purpose
-  ./gradlew :app:bootJar ${BBA_GRADLE_ARGS:-}
-) >"$api_log" 2>&1 || { echo "e2e: the API build (bootJar) failed; see $api_log" >&2; exit 1; }
+build_api() {
+  (
+    cd backend
+    # shellcheck disable=SC2086  # BBA_GRADLE_ARGS holds several arguments on purpose
+    ./gradlew :app:bootJar ${BBA_GRADLE_ARGS:-}
+  ) >"$api_log" 2>&1
+}
+track build_api || { echo "e2e: the API build (bootJar) failed; see $api_log" >&2; exit 1; }
 [[ -n "$BACKEND_VERSION" && -f "$api_jar" ]] || { echo "e2e: no boot jar $api_jar (version of backend/build.gradle.kts) after the build" >&2; exit 1; }
 phase_done api-build
 # Canonical properties on the command line win over application-dev.yml (which names the development ports).
@@ -222,5 +254,6 @@ echo "==> e2e specs"
 # Playwright's global setup reads the start time to print `web-ready` (the web server answered).
 export BBA_E2E_SPECS_START_MS="$(python3 -c 'import time; print(int(time.time()*1000))')"
 export BBA_E2E_WEB_URL="http://localhost:$WEB_PORT" BBA_E2E_API_URL="http://localhost:$API_PORT" BBA_MAILPIT_URL="http://127.0.0.1:$MAIL_UI_PORT"
-(cd web && npm run -s e2e -- ${playwright_args[@]+"${playwright_args[@]}"})
+run_playwright() { (cd web && npm run -s e2e -- ${playwright_args[@]+"${playwright_args[@]}"}); }
+track run_playwright
 phase_done specs

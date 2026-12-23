@@ -13,7 +13,11 @@
 #                                   its API is up (its Gradle build over, its ports bound), runs ./gradlew check, then waits for
 #                                   the specs and prints their log under "web: e2e (own stack)" (the gate takes about the longer
 #                                   of the two, not the sum). The log file stays in the temporary directory; its path is printed.
-#                                   Ctrl-C or TERM stops the specs, whose own cleanup removes the stack.
+#                                   Ctrl-C or TERM, in any phase, stops the running step (its whole process tree, the Gradle build
+#                                   included) and the specs, whose own cleanup removes the stack, then exits 130 (INT) or 143 (TERM),
+#                                   within about 20 s. Every step runs as a background job that verify `wait`s for, because bash runs
+#                                   a trap only between foreground commands but interrupts `wait` at once (a step's stdin is then
+#                                   /dev/null, as for any background job).
 #                                   The specs run on the production build this script has just made (BBA_E2E_DIST=1:
 #                                   web/e2e/support/serve-dist.mjs serves it, not `ng serve`).
 #
@@ -42,6 +46,17 @@ passed=()
 
 # The e2e run started beside the backend check (--e2e with web and backend): its pid, log, ready file and start second.
 e2e_pid="" e2e_log="" e2e_ready="" e2e_start=0
+step_pid=""   # the step running now (see `step`)
+tree_pids() { local c; echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null || true); do tree_pids "$c"; done; }   # pid and descendants, parents first
+stop_step() { # idempotent: TERM the running step and everything under it (a step may be a function in a subshell), KILL what stays
+  [[ -n "$step_pid" ]] || return 0
+  local pids p
+  pids="$(tree_pids "$step_pid")"
+  kill -TERM $pids 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$step_pid" 2>/dev/null || break; sleep 1; done
+  for p in $pids; do if kill -0 "$p" 2>/dev/null; then kill -KILL "$p" 2>/dev/null || true; fi; done
+  step_pid=""
+}
 stop_e2e() { # idempotent: stops the background e2e run, if any, so its own trap removes the stack
   if [[ -n "$e2e_pid" ]]; then
     kill -TERM "$e2e_pid" 2>/dev/null || true
@@ -49,15 +64,19 @@ stop_e2e() { # idempotent: stops the background e2e run, if any, so its own trap
     e2e_pid=""
   fi
 }
-trap 'stop_e2e' EXIT
-trap 'stop_e2e; exit 130' INT
-trap 'stop_e2e; exit 143' TERM
+trap 'stop_step; stop_e2e' EXIT
+trap 'stop_step; stop_e2e; exit 130' INT
+trap 'stop_step; stop_e2e; exit 143' TERM
 
 step() { # <name> <command...>
-  local name="$1"; shift
+  local name="$1" rc=0
+  shift
   local start=$SECONDS
   printf '\n==> %s\n' "$name"
-  if "$@"; then
+  "$@" & step_pid=$!
+  wait "$step_pid" || rc=$?
+  step_pid=""
+  if [[ $rc -eq 0 ]]; then
     passed+=("$name ($((SECONDS - start)) s)")
   else
     failed+=("$name")
