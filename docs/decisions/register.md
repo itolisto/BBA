@@ -1626,6 +1626,6 @@ The user's decisions that were stated in conversation and recorded where they ap
 | U-2026-12-12-5 | 2026-12-12 | ADR-0023 amendment 4 accepted as built (slice 22) | `docs/adr/0023-two-open-months-and-posting-date.md:262` |
 | U-2026-12-12-6 | 2026-12-12 | ADR-0027 (fetch of Banguat's day rate) accepted as built | `docs/adr/0027-banguat-rate-fetch.md:3` |
 | U-2026-12-23-1 | 2026-12-23 | The plain-HTTP fallbacks for `crypto.randomUUID` and `crypto.subtle` are temporary, removed once every environment serves TLS | `docs/backlog.md` B-074 |
-| U-2026-12-23-2 | 2026-12-23 | HTTPS for the AWS demo through CloudFront, ADR-0022 amendment 1 accepted; 0.338.16 deploys after the CloudFront update; if the free plan refuses the distribution, deploy 0.338.16 on plain HTTP | `docs/adr/0022-aws-demo-environment.md` amendment 1 |
+| U-2026-12-23-2 | 2026-12-23 | HTTPS for the AWS demo through CloudFront, ADR-0022 amendment 1 accepted; 0.338.16 deploys after the CloudFront update; if the free plan refuses the distribution, deploy 0.338.16 on plain HTTP. Done the same day: the Free plan created the distribution; cutover on the user's yes (`https://d3nukja978oswp.cloudfront.net`; the IP no longer answers) | `docs/adr/0022-aws-demo-environment.md` amendment 1 |
 
 Counts: 1,162 dated sentences found; 652 skipped as already carded (a card id, list, numbered decision, conflict or the standing decision of 2026-12-11 in the same sentence); 223 rows written, repeats of one decision across files collapsed into its home.
