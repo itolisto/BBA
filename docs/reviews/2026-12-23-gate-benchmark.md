@@ -38,6 +38,18 @@ Run 2 forced every module's tests at once and 488 failed with `BindException: Ca
 
 A first try failed 199 specs with connection refused: Node 26's V8 aborted inside `ng serve` (`Lazy deopt after a fast API call with return value is unsupported`) after spec 470, a random abort seen once before. Its backend half had also been restored from the build cache (the scratch edit was byte-identical to the one of the "before" sample), so it measured nothing; the rerun used a unique edit. Stage 2 takes `ng serve` out of the gate.
 
+## After stage 2: the browser suite on the production build
+
+`verify.sh --e2e` runs the specs on the build it has just made (`BBA_E2E_DIST=1`): `web/e2e/support/serve-dist.mjs` serves `dist/web/browser` and passes `/api` to the e2e API unchanged, in place of `ng serve`. `e2e.sh` refuses a build older than the web sources.
+
+| Measurement | Before | After stage 2 |
+|---|---|---|
+| `verify.sh --e2e`, backend cached (S1 to S3 until stage 4) | 2976 s (49.6 min) | passed, **1838 s (30.6 min)** |
+| browser suite (specs) | 2908 s, 2904 s | **1775 s**, 693 passed, 6 skipped, no failure |
+| web start | 14 s (`ng serve`; 21 s beside the backend) | 1 s |
+
+The gain is far larger than the start-up: every spec runs faster on the production build (minified chunks loaded whole, no development-mode checks, no Vite module graph), about 39% off the specs' time. It also takes `ng serve`, and its random V8 abort, out of the gate.
+
 ## After
 
-(Filled in once stages 2, 4 and 5 are in: S1 to S6 with `verify.sh --e2e`, S5 and S6 twice, `--e2e-all` once, D1 and D2.)
+(Filled in once stages 4 and 5 are in: S1 to S6 with `verify.sh --e2e`, S5 and S6 twice, `--e2e-all` once, D1 and D2.)

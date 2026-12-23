@@ -14,6 +14,8 @@
 #                                   the specs and prints their log under "web: e2e (own stack)" (the gate takes about the longer
 #                                   of the two, not the sum). The log file stays in the temporary directory; its path is printed.
 #                                   Ctrl-C or TERM stops the specs, whose own cleanup removes the stack.
+#                                   The specs run on the production build this script has just made (BBA_E2E_DIST=1:
+#                                   web/e2e/support/serve-dist.mjs serves it, not `ng serve`).
 #
 # Every step runs even after a failure, so one run lists every problem; the exit code is 1 if any step failed.
 # Environment passed through: GRADLE_USER_HOME, and BBA_GRADLE_ARGS for extra Gradle arguments (for example the
@@ -105,7 +107,7 @@ if [[ $web -eq 1 ]]; then
         rm -f "$e2e_ready"   # only the fresh path is wanted: e2e.sh creates the file when its API is up
         printf '\n==> web: e2e (own stack) started in the background; log %s\n' "$e2e_log"
         e2e_start=$SECONDS
-        BBA_E2E_READY_FILE="$e2e_ready" bash scripts/e2e.sh >"$e2e_log" 2>&1 &
+        BBA_E2E_DIST=1 BBA_E2E_READY_FILE="$e2e_ready" bash scripts/e2e.sh >"$e2e_log" 2>&1 &
         e2e_pid=$!
         while [[ ! -e "$e2e_ready" ]] && kill -0 "$e2e_pid" 2>/dev/null; do sleep 2; done
         if [[ -e "$e2e_ready" ]]; then
@@ -114,7 +116,7 @@ if [[ $web -eq 1 ]]; then
           echo "verify: the e2e run ended before its API was up; the backend check runs now" >&2
         fi
       else
-        step "web: e2e (own stack)" bash scripts/e2e.sh
+        step "web: e2e (own stack)" env BBA_E2E_DIST=1 bash scripts/e2e.sh
       fi
     fi
   fi

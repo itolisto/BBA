@@ -23,7 +23,9 @@
 # Environment: BBA_DEMO_PASSWORD (required), BBA_GRADLE_ARGS and GRADLE_USER_HOME as in scripts/verify.sh (for example the
 # -Dorg.gradle.java.installations.paths=... a machine needs to find JDK 21), BBA_JAVA_HOME (the JDK 21 that runs the jar; default
 # the Homebrew openjdk@21 path, as infra/aws-demo/scripts/deploy.sh), BBA_E2E_READY_FILE (when set, the script writes the lane
-# number into that file once the API answers, i.e. when its Gradle build is over and its ports are bound; verify.sh waits for it).
+# number into that file once the API answers, i.e. when its Gradle build is over and its ports are bound; verify.sh waits for it),
+# BBA_E2E_DIST=1 (the specs run on the production build, web/dist/web/browser, served by web/e2e/support/serve-dist.mjs instead
+# of `ng serve`; the script refuses a build older than the web sources. scripts/verify.sh --e2e sets it after its own build).
 #
 # Timing: each phase prints one greppable line `e2e-time: <phase> <seconds> s` (whole seconds, the phase's own duration, not a running
 # total): compose-up, migrate, seed, api-build (the `bootJar` Gradle build), api-ready (from the java start to the CSRF probe), specs (the whole Playwright run,
@@ -113,6 +115,13 @@ node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0
 [[ -d web/node_modules ]] || { echo "e2e: run npm ci in web/ first" >&2; exit 2; }
 java_bin="${BBA_JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}/bin/java"
 [[ -x "$java_bin" ]] || { echo "e2e: no JDK 21 at $java_bin; set BBA_JAVA_HOME to a JDK 21 home" >&2; exit 2; }
+if [[ "${BBA_E2E_DIST:-}" == 1 ]]; then
+  # The specs would test an older build without a word: refuse a dist older than any web source or config.
+  dist_index=web/dist/web/browser/index.html
+  [[ -f "$dist_index" ]] || { echo "e2e: BBA_E2E_DIST=1 but there is no production build; run npx ng build in web/" >&2; exit 2; }
+  newer="$(find web/projects web/angular.json web/package-lock.json web/tsconfig.json -newer "$dist_index" -type f -print 2>/dev/null | head -n 1)"
+  [[ -z "$newer" ]] || { echo "e2e: the production build is older than $newer; run npx ng build in web/" >&2; exit 2; }
+fi
 
 if [[ -n "$(compose ps -aq 2>/dev/null)" ]]; then
   if [[ $replace -eq 1 ]]; then
