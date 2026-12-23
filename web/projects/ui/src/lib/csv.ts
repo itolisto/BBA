@@ -1,7 +1,7 @@
 /**
  * A CSV file read in the browser, for the imports that send rows as JSON (UC-TRE-009, the bank's statement; UC-INT-002, SAT's
  * received DTEs): its text from its bytes, its separator, its rows (RFC 4180), an amount's integer cents from its decimal text (no
- * floating point, ADR-0005), a request's size and the file's SHA-256. Pure functions; nothing is uploaded.
+ * floating point, ADR-0005), a request's size and the file's SHA-256 (`sha256.ts`). Pure functions; nothing is uploaded.
  */
 
 export type CsvDelimiter = ',' | ';' | '\t';
@@ -133,8 +133,4 @@ export function requestBytes(lines: readonly unknown[]): number {
   return new TextEncoder().encode(JSON.stringify(lines)).length;
 }
 
-/** The SHA-256 of a file's bytes as 64 lower-case hexadecimal characters (informational in an import's audit). */
-export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
+export { sha256Hex } from './sha256';

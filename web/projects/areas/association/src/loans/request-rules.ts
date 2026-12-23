@@ -1,5 +1,5 @@
 import type { AssociationLoanResponse, LoanDocumentResponse } from '@bba/api';
-import type { StatusTone } from '@bba/ui';
+import { sha256Hex as sharedSha256Hex, type StatusTone } from '@bba/ui';
 
 /** A loan request's statuses, in the order of its path (BR-ASO-015); `PAGADO` is slice S5's and never listed before it exists. */
 export const LOAN_STATUSES = [
@@ -226,10 +226,9 @@ export function canonicalTerms(terms: HashedTerms): string {
   );
 }
 
-/** Lowercase hexadecimal SHA-256 of [text]'s UTF-8 bytes. */
+/** Lowercase hexadecimal SHA-256 of [text]'s UTF-8 bytes (`@bba/ui`'s, which also works on plain HTTP). */
 export async function sha256Hex(text: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return sharedSha256Hex(new TextEncoder().encode(text));
 }
 
 export const termsHashOf = (terms: HashedTerms): Promise<string> => sha256Hex(canonicalTerms(terms));
