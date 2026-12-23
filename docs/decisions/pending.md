@@ -6,12 +6,12 @@ Last reviewed 2026-12-22 (the UX build: the item "UX audit" lists six calls; bef
 
 | Decider | Items |
 |---|---|
-| The user | 17 |
+| The user | 18 |
 | The accountant | 49 (30 headed items and 19 rows of the card table) |
 | The labour reviewer | 14 |
 | The client | 8 |
 
-Total 88. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 89. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -133,6 +133,13 @@ Total 88. The accountant's minor cards, each with its option already built, are 
 - **Provisional, as built.** (1) The lists of UX-52, empty until set; nothing reads them. (2) An active profile of the company grants one of the plan's submit permissions. (3) Both groups. (4) Each rule Draft, its Source line says what is provisional; each provisional register row is built as written. (5) The columns stay NULLable, frozen, with the application role's INSERT revoked (UX-78). (6) Nothing built for ASO-05; the comparison hides its variation columns without a comparison (UX-70).
 - **Blocks / if answered otherwise.** Nothing is blocked. (3) a menu change; (4) a reopened rule needs a revision and the code that follows; (5) the migration of B-058.
 - **Links.** `docs/reviews/2026-12-21-ux-audit.md`, "Build status"; `docs/backlog.md` B-058, B-059..B-073; register rows UX-21, UX-28, UX-29, UX-43, UX-49..UX-81.
+
+### GEN-11: a notice when only another employee's deductions or ISR changed
+- **Question.** The user agreed (2026-12-22) that, when only another employee's data changed, the dialog says so and lets the person save. For deductions and ISR the built save goes through with no notice. Is that enough?
+- **Options.** (a) no notice, nothing conflicts (recommended); (b) say it as well.
+- **Provisional, as built.** (a). A save names the version of the employee's own row (`expectedRowVersion`), because these saves never moved the run's version; the notice shows after a recomputation. Novedades show it as agreed.
+- **Blocks / if answered otherwise.** Nothing blocked. (b) needs the run to change with each save, so a migration of `payroll_run_guard` (BR-PRL-030), or a separate mark.
+- **Links.** Register GEN-11; UC-PRL-088, UC-PRL-089.
 
 ## The accountant
 
