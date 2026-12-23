@@ -14,39 +14,7 @@ const VECTORS: [string, Uint8Array<ArrayBuffer>, string][] = [
 ];
 
 describe('sha256Hex', () => {
-  describe('with crypto.subtle', () => {
-    it.each(VECTORS)('hashes %s', async (_name, input, expected) => {
-      expect(typeof crypto.subtle?.digest).toBe('function');
-      expect(await sha256Hex(input)).toBe(expected);
-    });
-  });
-
-  describe('without crypto.subtle (plain HTTP, not a secure context)', () => {
-    let original: SubtleCrypto;
-
-    beforeEach(() => {
-      original = crypto.subtle;
-      Object.defineProperty(crypto, 'subtle', { value: undefined, configurable: true });
-    });
-
-    afterEach(() => {
-      Object.defineProperty(crypto, 'subtle', { value: original, configurable: true });
-    });
-
-    it.each(VECTORS)('hashes %s', async (_name, input, expected) => {
-      expect(crypto.subtle).toBeUndefined();
-      expect(await sha256Hex(input)).toBe(expected);
-    });
-
-    it('agrees with crypto.subtle on every length around the block edges and on non-ASCII text', async () => {
-      const inputs = [
-        ...Array.from({ length: 140 }, (_, n) => new Uint8Array(n).map((_, i) => (i * 31 + n) & 0xff)),
-        bytes('Préstamo ñandú € 😀')
-      ];
-      const fallback = await Promise.all(inputs.map((input) => sha256Hex(input)));
-      Object.defineProperty(crypto, 'subtle', { value: original, configurable: true });
-      const native = await Promise.all(inputs.map((input) => sha256Hex(input)));
-      expect(fallback).toEqual(native);
-    });
+  it.each(VECTORS)('hashes %s', async (_name, input, expected) => {
+    expect(await sha256Hex(input)).toBe(expected);
   });
 });

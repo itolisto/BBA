@@ -36,9 +36,9 @@ terraform apply -var account_id=<12-digit id of the BBA account>
 ```
 
 `account_id` is also checked by the provider (`allowed_account_ids`), so a wrong profile fails before anything is created.
-To narrow who may reach the web before the cutover: `-var 'allowed_cidrs=["203.0.113.0/24"]'`. Every apply must carry the same
-variables (`account_id`, and `cloudfront_cutover` once it is on): put them in `terraform.auto.tfvars` (git-ignored), or an apply
-without `-var cloudfront_cutover=true` goes back to the trial phase and reopens the security group.
+To narrow who may reach the web in the trial phase: `-var 'allowed_cidrs=["203.0.113.0/24"]'`. `cloudfront_cutover` defaults to
+`true` since the cutover (2026-12-23), so a plain apply keeps the IP closed; only `-var cloudfront_cutover=false` (the rollback)
+reopens it.
 
 ## Deploy and load
 
@@ -127,7 +127,7 @@ IP's DNS name over **plain HTTP, port 80** (the box has no certificate), so that
   header they send. The API's trusted proxy stays `127.0.0.1`.
 - A request that runs longer than **60 s** fails at CloudFront (504), though nginx waits 120 s.
 
-**Two phases, one variable, `cloudfront_cutover`** (default `false`):
+**Two phases, one variable, `cloudfront_cutover`** (default `true` since the cutover of 2026-12-23; `false` until then):
 
 | | trial (`false`) | cutover (`true`) |
 |---|---|---|
@@ -143,8 +143,10 @@ The API's settings are written only by a **full release**, so each change of the
 `/etc/bba/web-mode`) and stops with "deploy with --full". A deploy made before the first apply of `cloudfront.tf` works as it did
 (the new SSM parameters read as absent: no secret, nothing enforced).
 
-**Rollback** from the cutover: set `cloudfront_cutover` to `false`, `terraform apply` (the security group reopens to
-`allowed_cidrs`), `deploy.sh --full`. The web is back on `http://<ip>` and CloudFront remains, harmless. Between the apply and the
+**Rollback** from the cutover: `terraform apply -var cloudfront_cutover=false` (the security group reopens to
+`allowed_cidrs`), `deploy.sh --full`. The web is back on `http://<ip>` and CloudFront remains, harmless. **But since B-074 the web
+needs a secure context:** on `http://<ip>` every create page goes blank again unless the fallbacks are restored first
+(`git revert` of the commit that removed them, `git log --grep B-074`), deployed in the same release. Between the apply and the
 deploy the API still sets `Secure` cookies: sign in through the CloudFront URL meanwhile. To remove CloudFront altogether, delete
 `cloudfront.tf` and the references to it in `secrets.tf`, `storage.tf` and `outputs.tf`.
 
@@ -183,9 +185,8 @@ Test nginx's part locally (Docker only, no AWS): `infra/aws-demo/scripts/test-ng
 5. **Cutover:** `terraform apply -var cloudfront_cutover=true` (with the other variables), then `deploy.sh --full` at once. Check:
    `curl -m 10 http://<ip>/` times out (the group is closed), the CloudFront URL works, sign-in sets a `Secure` cookie, the box's
    own check in the deploy log says `without the secret HTTP 403, with it HTTP 200`.
-6. The `http://<ip>` bookmarks stop working: announce the HTTPS address. B-074 (remove the plain-HTTP fallbacks in the web) can
-   be taken up, and the "plain HTTP" remarks in `db/seeds/README.md` (exposure paragraph) and the comments of `scripts/verify.sh`
-   (the secure-context step) are updated with it.
+6. The `http://<ip>` bookmarks stop working: announce the HTTPS address. (Done 2026-12-23, with B-074: the web's plain-HTTP
+   fallbacks are gone, so the app now needs HTTPS.)
 7. Rollback is above. Rotating the secret: in the trial phase (`terraform apply -replace=random_password.origin_verify`, then
    `deploy.sh`; a cutover box refuses CloudFront between the apply and the deploy).
 

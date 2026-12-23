@@ -226,7 +226,7 @@ export function canonicalTerms(terms: HashedTerms): string {
   );
 }
 
-/** Lowercase hexadecimal SHA-256 of [text]'s UTF-8 bytes (`@bba/ui`'s, which also works on plain HTTP). */
+/** Lowercase hexadecimal SHA-256 of [text]'s UTF-8 bytes (`@bba/ui`'s). */
 export async function sha256Hex(text: string): Promise<string> {
   return sharedSha256Hex(new TextEncoder().encode(text));
 }

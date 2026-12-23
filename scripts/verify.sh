@@ -30,9 +30,6 @@
 # Whenever the web checks run, so does `e2e selection (map check, self-test)`: `node scripts/e2e-affected.mjs check` (every spec is
 # mapped) and `node --test scripts/e2e-affected.test.mjs`.
 #
-# The web checks also include `web: secure context` (`web/scripts/secure-context-check.mjs`): the AWS demo was plain HTTP until 2026-12-23 (backlog B-074), so
-# `crypto.randomUUID`, `crypto.subtle`, `navigator.clipboard` and the like are used only inside the core/ui wrappers.
-#
 # Every step runs even after a failure, so one run lists every problem; the exit code is 1 if any step failed.
 # Environment passed through: GRADLE_USER_HOME, and BBA_GRADLE_ARGS for extra Gradle arguments (for example the
 # -Dorg.gradle.java.installations.paths=... a machine needs to find JDK 21).
@@ -125,7 +122,6 @@ if [[ $web -eq 1 ]]; then
     step "web: formatter" in_web npx prettier --check .
     step "web: import boundaries" in_web bash scripts/check-boundaries.sh
     step "web: write locks" in_web node scripts/write-lock-check.mjs   # GEN-10: no write button pressed twice
-    step "web: secure context" in_web node scripts/secure-context-check.mjs   # plain HTTP (B-074): no crypto.subtle, randomUUID, clipboard outside the wrappers
     step "web: translations" in_web node scripts/i18n-check.mjs
     step "e2e selection (map check, self-test)" bash -c 'node scripts/e2e-affected.mjs check && node --test --test-reporter=dot scripts/e2e-affected.test.mjs'
     if [[ $full -eq 1 ]]; then
