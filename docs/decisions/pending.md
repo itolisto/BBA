@@ -2,16 +2,16 @@
 
 Every decision still waiting for an answer, one item per decision, grouped by who decides: the user, the accountant, the labour reviewer, the client. This file lists; it decides nothing, and every "as built" line below is a provisional choice, not an answer.
 Nothing here is decided until its decider answers. The answer then goes to `docs/decisions/register.md` (and, where it applies, into the rule, ADR or use case it changes) and the item leaves this file.
-Last reviewed 2026-12-23 (the item "ADR-0022 amendment 1" added and answered the same day: the Free plan created the distribution; 2026-12-22: the UX build: the item "UX audit" lists six calls; before it, the V338 wave end: the labour reviewer's and the association's items added, the counts recounted).
+Last reviewed 2026-12-24 (the V344 review: five items for the accountant, one for the client; 2026-12-23: the item "ADR-0022 amendment 1" added and answered the same day: the Free plan created the distribution; 2026-12-22: the UX build: the item "UX audit" lists six calls; before it, the V338 wave end: the labour reviewer's and the association's items added, the counts recounted).
 
 | Decider | Items |
 |---|---|
 | The user | 18 |
-| The accountant | 49 (30 headed items and 19 rows of the card table) |
+| The accountant | 54 (35 headed items and 19 rows of the card table) |
 | The labour reviewer | 14 |
-| The client | 8 |
+| The client | 9 |
 
-Total 89. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 95. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -145,7 +145,7 @@ Total 89. The accountant's minor cards, each with its option already built, are 
 
 ### a-05: the sales notes' accounts
 - **Question.** Which accounts do the credit notes (returns, discounts, errors, a customer's advance) and debit notes of sales post to? The page's card a-05 asks something else ("how many credit-note flows": a only the fiscal flow, b only the partners' flow, c one flow with another person's approval of total voids) and has no option chosen, only the note «Pendiente de validar el módulo que está utilizando los flujos de nota de crédito» (2026-12-02); the rules call "a-05" the notes' accounts, which the page never asked.
-- **Options.** The card's options are in the 14-split list; no recommendation is recorded here.
+- **Options.** The card's options are in the 14-split list; no recommendation is recorded here. V344 adds one: debit the item's own sales account (review V344 R-82); V41 names our 411010501 "Descuento sobre ventas de abarrotes".
 - **Provisional, as built.** A credit note debits `SALES_RETURNS` (411010501) and `VAT_DEBIT`, credits the sale's receivable, cash or bank; a note on an advance debits `CUSTOMER_ADVANCES`; a debit note credits each line's sales account and `VAT_DEBIT`. V231's legacy 4190 is not used.
 - **Blocks / if answered otherwise.** A data fix of the role's account; BR-SAL-038..044 stay Draft until answered.
 - **Links.** BR-SAL-002, BR-SAL-038..044, conflicts #6 and #35 to #38; `14efg-15cd-v231.md` "15d".
@@ -337,6 +337,41 @@ Total 89. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** Seed 200, `association_account_default` and the roles (UC-COA-007); (b) a treasury use case (B-048); the first year close of the association.
 - **Links.** ADR-0030 (questions 6 and 7), BR-ASO-002, BR-ASO-021, BR-ASO-029, BR-COA-007; `docs/decisions/lists/v338/T-ASOC.md` ("Taken provisionally", S1 stage 3, S4 stage 3, S6 stage 1); B-048.
 
+### V344: credit notes and voids of a CF sale
+- **Question.** (1) Does FEL admit a credit note (NCRE) on an invoice issued to "CF"? (2) Until when can a CF invoice be cancelled: the end of its month, or its day and the next?
+- **Options.** (a) As V344: no notes for CF, void by the next day. (b) As built. If (1) is no, how is a late return by a CF customer documented?
+- **Provisional, as built.** A CF sale takes a credit note (never a debit note) and is voided until the end of its month. To check also against the certifier (G-51).
+- **Blocks / if answered otherwise.** BR-SAL-001, BR-SAL-002, UC-SAL-004, UC-SAL-036; the till's returns.
+- **Links.** Conflict #68; review V344 R-74, R-75; `docs/domain/guatemala.md` "Pending" (§3.22.6).
+
+### V344: the void of a sale in the following month
+- **Question.** The user moved the limit to the end of the next month while the sale's month is open (V344:R-76, R-76b). Is that within SAT's term for cancelling a DTE, and must a void be refused once the sale was in a filed IVA return (V344 asks the user, N-104)?
+- **Options.** (a) As decided. (b) As decided, plus the question "was it declared?", a yes refusing the void. (c) An earlier date.
+- **Provisional, as built.** The end of the sale's own month until 0.344.0 is built.
+- **Blocks / if answered otherwise.** BR-SAL-001, `dteCancellationDeadline`, UC-SAL-004.
+- **Links.** Conflict #65; a-12; review V344 R-76, N-104.
+
+### V344: the window of a note
+- **Question.** Between the 60 days of BR-TAX-003 and the two months of BR-TAX-007 (one day shorter for sales of January, February and 31 December), what happens on the day between?
+- **Options.** (a) Refuse the note. (b) Warn that it restores no IVA. (c) Keep 60 days with no notice.
+- **Provisional, as built.** (c).
+- **Blocks / if answered otherwise.** BR-TAX-003, BR-TAX-007, UC-SAL-036, UC-SAL-037.
+- **Links.** Conflict #69; review V344 R-77.
+
+### V344: the refund owed to a customer
+- **Question.** (1) Which account holds what a note or a void leaves owed to a customer (role `CUSTOMER_REFUNDS_PAYABLE`)? (2) If the customer withheld IVA on the invoice, is that part refunded in money?
+- **Options.** (1) A new sub-account under 2110201 / V344's default 211020101 / another. (2) No, only money received / yes.
+- **Provisional.** Not built; the plan is a new provisional sub-account and only money received.
+- **Blocks / if answered otherwise.** The role's account; the refund's cap (BR-SAL-040).
+- **Links.** Conflict #36; V344:Q3; review V344 R-81, R-93; a-39, a-63.
+
+### V344: notes on an IVA-exempt sale
+- **Question.** May a credit or debit note be issued on a sale exempt from IVA? V344 refuses every one until the exemption certificate is reviewed.
+- **Options.** (a) Yes, with IVA 0. (b) No.
+- **Provisional, as built.** (a).
+- **Blocks / if answered otherwise.** BR-SAL-002, BR-SAL-007, UC-SAL-036, UC-SAL-037.
+- **Links.** Review V344 R-84.
+
 ### Accountant's recommended-option cards
 Cards whose recommended or chosen option is already built and which the page did not answer, or answered only in part; each waits for the accountant's confirmation. Any other answer is a rule revision plus the code named.
 
@@ -457,6 +492,13 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Links.** `guatemala.md` lines 105 to 112, BR-PRL.md, BR-TAX.
 
 ## The client
+
+### V344: surcharges by debit note, and sales by the association
+- **Question.** (1) Does ASTRA charge customers surcharges (administrative service, account handling, late payment) by debit note, and to which income account? (2) Does the association issue sale invoices?
+- **Options.** (1) Yes: a reason `RECARGO` with a configured account / no. (2) Yes: its sales roles and notes / no.
+- **Provisional, as built.** Neither: a debit note is for an error or an adjustment, and the association sells nothing.
+- **Blocks / if answered otherwise.** BR-SAL-041, UC-SAL-037; ADR-0030 and the association's roles.
+- **Links.** Review V344 R-83, R-92.
 
 ### N-8: a real authorised third party
 - **Question.** Does ASTRA have a real case of a person authorised by a supplier to collect its cheques? Without one, the master (UC-SUP-024..031, subject `THIRD_PARTY`, series `TE`) is not built.
