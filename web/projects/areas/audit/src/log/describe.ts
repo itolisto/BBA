@@ -46,6 +46,7 @@ export const ENTITY_TYPES = [
   'cost_center',
   'customer',
   'customer_note',
+  'customer_refund',
   'dte_import_batch',
   'dte_import_row',
   'dte_item_map',
@@ -229,6 +230,8 @@ export function recordText(entityType: string, summary: Record<string, unknown>)
     supplier_regularisation: () =>
       value('number') ? { key: 'audit.record.supplierRegularisationNumber', params: { number: value('number') } } : null,
     customer_note: () => (value('number') ? { key: 'audit.record.customerNoteNumber', params: { number: value('number') } } : null),
+    // T-REF 5b (UC-SAL-063..067): a refund's events name it by its number.
+    customer_refund: () => (value('number') ? { key: 'audit.record.customerRefundNumber', params: { number: value('number') } } : null),
     // Slice 15d (UC-SAL-036..041): a sale note's events name it by its number.
     sale_note: () => (value('number') ? { key: 'audit.record.saleNoteNumber', params: { number: value('number') } } : null),
     // V270 build, slice A1 (UC-CLI-027..033): a matrix version's events name it by its number.
@@ -289,9 +292,9 @@ export function severityTone(severity: string): StatusTone {
 const CRITICAL_REASON_ACTIONS: Readonly<Record<string, string>> = {
   period:
     'period.open period.close period.reopen period.reopen_request year_close.request year_close.approve year_close.reject year_close.void',
-  void: 'sale.void sale_note.void customer_note.void supplier_credit_note.void advance_refund.void cash_shortage_repayment.void cash_deposit.confirm_void cash_deposit_correction.void',
+  void: 'sale.void sale_note.void customer_note.void customer_refund.void supplier_credit_note.void advance_refund.void cash_shortage_repayment.void cash_deposit.confirm_void cash_deposit_correction.void',
   note: 'sale_note.authorize customer_note.approve supplier_credit_note.record',
-  refund: 'advance_refund.record',
+  refund: 'advance_refund.record customer_refund.approve',
   cash: 'cash_deposit.confirm cash_deposit_correction.record cash_session.close cash_session.review cash_shortage_repayment.record',
   access: 'profile.create profile.update profile.deactivate profile.reactivate',
   account: 'account.deactivate account.reactivate',
@@ -316,6 +319,7 @@ const RECORD_PAGES: Readonly<Record<string, string>> = {
   receipt: '/ventas/cobros',
   sale_note: '/ventas/notas-de-credito-y-debito',
   customer_note: '/ventas/notas-de-cargo-y-abono',
+  customer_refund: '/ventas/reembolsos',
   supplier_invoice: '/compras/facturas',
   supplier_payment: '/compras/pagos',
   purchase_order: '/compras/ordenes',

@@ -76,6 +76,7 @@ internal class ReceiptReturnService(
     /** Since slice 15d stage 5: the debit notes a receipt collected, locked before the sales. */
     private val debitRows: DebitNoteRows,
     private val feeHolds: FeeNoteHolds,
+    private val confirmationReads: ChequeConfirmationReads,
     private val audit: AuditWriter,
     private val clock: Clock,
     private val refunds: SaleRefundPayables,
@@ -458,6 +459,8 @@ internal class ReceiptReturnService(
         ) {
             check(statementPostings.release(document, session.userId)) { "a return from a line holds its claim" }
         }
+        // BR-SAL-053: the receipt's confirmation is cleared with the return's void (setStatus), so what it said goes to the audit.
+        val confirmation = confirmationReads.of(listOf(receipt.id))[receipt.id]
         val now = clock.instant()
         val updated =
             jdbc
@@ -490,7 +493,16 @@ internal class ReceiptReturnService(
                 action = "receipt.return_void",
                 entityType = ReceiptService.ENTITY,
                 entityId = receipt.id,
-                before = mapOf("number" to receipt.number, "status" to receipt.status.name, "entry" to voided.single().number),
+                before =
+                    mapOf("number" to receipt.number, "status" to receipt.status.name, "entry" to voided.single().number) +
+                        confirmation
+                            ?.let {
+                                mapOf(
+                                    "fundsReleasedOn" to it.fundsReleasedOn.toString(),
+                                    "confirmedBy" to it.confirmedBy.id.toString(),
+                                    "confirmedAt" to it.confirmedAt.toString(),
+                                )
+                            }.orEmpty(),
                 after =
                     linkedMapOf(
                         "number" to receipt.number,
@@ -527,10 +539,17 @@ internal class ReceiptReturnService(
         now: Instant,
         user: UUID,
     ) {
+        // BR-SAL-053: a receipt that applies again after its return is voided is confirmed again (receipt_guard demands it).
+        val unconfirm =
+            if (to == ReceiptStatus.CONTABILIZADO) {
+                "funds_released_on = NULL, funds_confirmed_at = NULL, funds_confirmed_by = NULL, "
+            } else {
+                ""
+            }
         val updated =
             jdbc
                 .sql(
-                    "UPDATE receipt SET status = :to, updated_at = :now, updated_by = :user, version = version + 1 " +
+                    "UPDATE receipt SET status = :to, ${unconfirm}updated_at = :now, updated_by = :user, version = version + 1 " +
                         "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = :from",
                 ).param("to", to.name)
                 .param("now", now.toSqlTimestamp())

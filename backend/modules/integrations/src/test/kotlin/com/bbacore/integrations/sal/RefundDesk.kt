@@ -152,9 +152,12 @@ internal class RefundDesk(
         val withheld: Long,
         val abonos: Long,
         val moved: Long,
+        val refunded: Long,
     ) {
-        val owed: Long get() = maxOf(notes + money + withheld + abonos - total, 0)
-        val balance: Long get() = total - notes - money - withheld - abonos + owed
+        /** What was moved to the payable: `max(N + M + W + B - T, refunds posted, 0)`. */
+        val payable: Long get() = maxOf(notes + money + withheld + abonos - total, refunded, 0)
+        val owed: Long get() = payable - refunded
+        val balance: Long get() = total - notes - money - withheld - abonos + payable
     }
 
     private fun sales(): List<Figures> =
@@ -175,7 +178,9 @@ internal class RefundDesk(
                   coalesce((SELECT sum(a.amount) FROM customer_note_application a JOIN customer_note n ON n.tenant_id = a.tenant_id
                     AND n.id = a.note_id WHERE a.tenant_id = s.tenant_id AND a.sale_id = s.id AND n.status = 'CONTABILIZADA'), 0) AS abonos,
                   coalesce((SELECT sum(m.amount) FROM customer_refund_movement m WHERE m.tenant_id = s.tenant_id
-                    AND m.sale_id = s.id), 0) AS moved
+                    AND m.sale_id = s.id), 0) AS moved,
+                  coalesce((SELECT -sum(m.amount) FROM customer_refund_movement m WHERE m.tenant_id = s.tenant_id AND m.sale_id = s.id
+                    AND m.kind IN ('REEMBOLSO', 'REEMBOLSO_ANULADO')), 0) AS refunded
                 FROM sale s WHERE s.tenant_id = ? AND s.condition = 'CREDITO' AND s.status = 'EMITIDA' ORDER BY s.id
                 """.trimIndent(),
                 c.tenant,
@@ -189,12 +194,14 @@ internal class RefundDesk(
                     it["withheld"].long(),
                     it["abonos"].long(),
                     it["moved"].long(),
+                    it["refunded"].long(),
                 )
             }
 
     /**
-     * The invariants of every event, per sale and per customer: the balance is `T - N - M - W - B` plus what is owed and never below 0;
-     * what is owed is what was collected over the total, never more than the money received and never IVA withheld; the receivable
+     * The invariants of every event, per sale and per customer: the balance is `T - N - M - W - B` plus what was moved to the payable and
+     * never below 0; what is owed is what was collected over the total (or what was refunded, when more) less the refunds posted, never
+     * more than the money received and never IVA withheld; the receivable
      * account ([receivables], the only one the sales of this company debit) equals the open balances and the payable what is owed; the
      * stored customer balance has no drift and equals the balances of the customer's sales.
      */
@@ -204,7 +211,7 @@ internal class RefundDesk(
     ) {
         val all = sales()
         all.forEach { s ->
-            assertEquals(s.owed, s.moved, "$label: the movements of ${s.id} are P ($s)")
+            assertEquals(s.owed, s.moved, "$label: the movements of ${s.id} are P less the refunds ($s)")
             assertTrue(s.balance >= 0, "$label: the balance of ${s.id} is never below 0 ($s)")
             assertTrue(s.owed <= s.money, "$label: never more owed than the money received ($s)")
             val shown = figures(s.id.toString())

@@ -3,12 +3,20 @@ import { TRAY_CODES, TRAY_KINDS, commitmentChanges, grainOf, listFilterOf, pctOf
 
 describe('the treasury tray (UC-REP-025)', () => {
   it('opens for any of the five read codes and links every kind to its page', () => {
-    expect([...TRAY_CODES].sort()).toEqual(['advance.read', 'bank.read', 'cash.read', 'payment.read', 'receipt.read']);
+    expect([...TRAY_CODES].sort()).toEqual([
+      'advance.read',
+      'bank.read',
+      'cash.read',
+      'customer_refund.read',
+      'payment.read',
+      'receipt.read'
+    ]);
     for (const kind of TRAY_KINDS) expect(trayLink(kind, 'x')).not.toBeNull();
     expect(trayLink('SAT_PAYMENT', 'id')).toEqual(['/compras/pagos-sat', 'id']);
     expect(trayLink('CASH_DEPOSIT_CORRECTION', 'session')).toEqual(['/ventas/caja', 'session']);
     expect(trayLink('CASH_DEPOSIT_CONFIRMATION', 'session')).toEqual(['/ventas/caja', 'session']);
     expect(trayLink('SALE_NOTE_REFUND', 'id')).toEqual(['/ventas/notas-de-credito-y-debito', 'id']);
+    expect(trayLink('CUSTOMER_REFUND', 'id')).toEqual(['/ventas/reembolsos', 'id']);
     expect(trayLink('UNKNOWN', 'id')).toBeNull();
   });
 

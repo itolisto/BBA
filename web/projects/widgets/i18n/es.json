@@ -223,6 +223,13 @@
           "withdraw": "Nota de regularización de cliente retirada",
           "void": "Nota de regularización de cliente anulada"
         },
+        "customer_refund": {
+          "prepare": "Reembolso a cliente preparado",
+          "approve": "Reembolso a cliente aprobado y contabilizado",
+          "reject": "Reembolso a cliente rechazado",
+          "withdraw": "Reembolso a cliente retirado",
+          "void": "Reembolso a cliente anulado"
+        },
         "sale_note": {
           "request": "Nota de crédito de venta solicitada",
           "authorize": "Nota de crédito de venta autorizada y contabilizada",
@@ -357,7 +364,9 @@
           "record": "Cobro registrado y contabilizado",
           "void": "Cobro anulado",
           "return": "Cheque devuelto registrado y contabilizado",
-          "return_void": "Devolución de cheque anulada"
+          "return_void": "Devolución de cheque anulada",
+          "confirm_cheque": "Fondos de cheque confirmados",
+          "unconfirm_cheque": "Confirmación de fondos de cheque quitada"
         },
         "report": {
           "export": "Reporte exportado"
@@ -1035,6 +1044,10 @@
         "vatWithholdingAgent": "Agente de retención de IVA",
         "certificateNumber": "Constancia de retención",
         "certificateDate": "Fecha de la constancia",
+        "cheque": "Cheque",
+        "fundsReleasedOn": "Fondos liberados el",
+        "confirmedBy": "Confirmado por",
+        "confirmedAt": "Confirmado el",
         "balanceBefore": "Saldo del anticipo antes",
         "statementLine": "Línea del estado de cuenta",
         "advanceDate": "Fecha del anticipo",
@@ -1146,7 +1159,11 @@
           "VIGENTE": "Vigente",
           "RECHAZADO": "Rechazado",
           "DESCARTADO": "Descartado",
-          "PAGADO": "Pagado"
+          "PAGADO": "Pagado",
+          "PENDIENTE": "Pendiente",
+          "CONTABILIZADO": "Contabilizado",
+          "RETIRADO": "Retirado",
+          "ANULADO": "Anulado"
         },
         "route": {
           "GERENCIA": "Gerencia",
@@ -1203,6 +1220,10 @@
         "method": {
           "TYPED": "Precio escrito",
           "MARGIN": "Margen sobre el costo"
+        },
+        "paymentMethod": {
+          "CHEQUE": "Cheque",
+          "TRANSFERENCIA": "Transferencia"
         }
       },
       "contextField": {

@@ -3,7 +3,8 @@
     "barred": {
       "SUBMITTER": "Usted lo registró: debe decidirlo otra persona",
       "EDITOR": "Usted lo modificó: debe decidirlo otra persona",
-      "VALIDATOR": "Usted lo revisó: debe decidirlo otra persona"
+      "VALIDATOR": "Usted lo revisó: debe decidirlo otra persona",
+      "CONFIRMER": "Usted confirmó los fondos de un cheque que este reembolso cuenta: debe aprobarlo otra persona"
     },
     "felSimulated": {
       "banner": "Certificador de prueba: las facturas que emita aquí no se envían a la SAT y no tienen validez fiscal."
@@ -21,6 +22,7 @@
       "quotes": "Cotizaciones",
       "batchBilling": "Facturación masiva",
       "customerNotes": "Notas de cargo y abono",
+      "customerRefunds": "Reembolsos a clientes",
       "creditDebitNotes": "Notas de crédito y débito",
       "payrollDeductions": "Descuentos por planilla"
     },
@@ -239,7 +241,10 @@
       "applicationVat": "IVA",
       "creditNote": "Crear nota de crédito",
       "debitNote": "Crear nota de débito",
-      "notes": "Notas de la factura"
+      "notes": "Notas de la factura",
+      "refundOwed": "Por devolver al cliente",
+      "prepareRefund": "Preparar reembolso",
+      "saleRefunds": "Ver los reembolsos de la factura"
     },
     "form": {
       "title": "Nueva factura",
@@ -390,7 +395,8 @@
       "notes": "Observaciones",
       "currency": "Moneda",
       "reversal": "Reversión",
-      "cashSession": "Caja"
+      "cashSession": "Caja",
+      "funds": "Fondos del cheque"
     },
     "receipts": {
       "title": "Cobros",
@@ -402,7 +408,24 @@
       "bankAccount": "Cuenta bancaria",
       "loading": "Cargando los cobros…",
       "emptyTitle": "Sin cobros",
-      "emptyBody": "Aún no hay cobros registrados."
+      "emptyBody": "Aún no hay cobros registrados.",
+      "waiting": "Solo cheques por confirmar"
+    },
+    "chequeFunds": {
+      "title": "Confirmar fondos del cheque · {{number}}",
+      "note": "Una línea del estado de cuenta no basta: confirme con el banco que el dinero ya está disponible.",
+      "date": "Fondos liberados el",
+      "before": "No puede ser anterior al {{date}}, la fecha del cobro.",
+      "after": "No puede ser posterior a hoy.",
+      "confirm": "Confirmar fondos",
+      "done": "Se confirmaron los fondos del cheque de {{number}}.",
+      "changed": "El cobro cambió mientras tanto: la página muestra lo guardado ahora; revíselo antes de seguir.",
+      "remove": {
+        "title": "¿Quitar la confirmación de {{number}}?",
+        "message": "El cheque volverá a quedar sin confirmar.",
+        "confirm": "Quitar confirmación",
+        "done": "Se quitó la confirmación del cheque de {{number}}."
+      }
     },
     "receiptPage": {
       "lineWithheld": "Incluye IVA retenido Q {{amount}} · constancia {{certificate}} del {{date}}",
@@ -451,7 +474,11 @@
       "returnVoided": "Anulada por {{name}} el {{when}}. Motivo: {{reason}}",
       "returnLine": "Registrada desde el estado de cuenta de {{month}} {{year}}",
       "returnChanged": "El cobro cambió mientras tanto (otra persona lo anuló, lo devolvió o anuló su devolución): la página muestra lo guardado ahora; revíselo antes de seguir.",
-      "feeAction": "Cargar comisión al cliente"
+      "feeAction": "Cargar comisión al cliente",
+      "confirmCheque": "Confirmar fondos del cheque",
+      "unconfirmCheque": "Quitar confirmación",
+      "fundsUnconfirmed": "Sin confirmar",
+      "fundsReleased": "Liberados el {{date}}. Confirmó {{name}} el {{when}}."
     },
     "collect": {
       "title": "Registrar cobro",
@@ -544,7 +571,8 @@
       "certificateDateRequired": "Escriba la fecha de la constancia.",
       "certificateBeforeSale": "No puede ser anterior a la factura ({{date}}).",
       "certificateAfterReceipt": "No puede ser posterior al cobro ({{date}}).",
-      "openCustomer": "Abrir el cliente"
+      "openCustomer": "Abrir el cliente",
+      "withheldUpTo": "En esta factura puede retener hasta Q {{max}}."
     },
     "receivables": {
       "title": "Saldos por cobrar",
@@ -1187,7 +1215,8 @@
       "aboveBalance": "La factura {{sale}} ya no admite este cobro completo, porque se cobró de nuevo o sus notas y retenciones lo impiden (disponible Q {{balance}}, el cobro le aplica Q {{amount}}): anule primero ese otro documento, o deje la devolución.",
       "notCollectable": "La factura {{sale}} se anuló (o su anulación está en curso) después de la devolución: la devolución queda.",
       "periodClosed": "El período {{period}} está cerrado: la devolución no se puede anular mientras no se reabra.",
-      "done": "Se anuló la devolución del cobro {{number}}; el cobro vuelve a aplicarse a sus facturas."
+      "done": "Se anuló la devolución del cobro {{number}}; el cobro vuelve a aplicarse a sus facturas.",
+      "unconfirms": "Se quitará la confirmación de fondos: habrá que confirmar el cheque otra vez."
     },
     "cosign": {
       "title": "Autorización del supervisor",
@@ -2641,6 +2670,166 @@
         "confirm": "Solicitar"
       },
       "done": "La nota {{number}} por Q {{total}} se solicitó: queda por autorizar."
+    },
+    "customerRefundStatus": {
+      "PENDIENTE": "Pendiente de aprobación",
+      "CONTABILIZADO": "Contabilizado",
+      "RECHAZADO": "Rechazado",
+      "RETIRADO": "Retirado",
+      "ANULADO": "Anulado"
+    },
+    "customerRefundMethod": {
+      "TRANSFERENCIA": "Transferencia",
+      "CHEQUE": "Cheque"
+    },
+    "customerRefunds": {
+      "title": "Reembolsos a clientes",
+      "subtitle": "Dinero que se devuelve al cliente de lo cobrado de más en sus ventas al crédito",
+      "tabs": {
+        "lista": "Reembolsos",
+        "porReembolsar": "Por reembolsar"
+      },
+      "search": "Número o referencia",
+      "searchSale": "Buscar por número de venta",
+      "customer": "Cliente",
+      "status": "Estado",
+      "anyStatus": "Todos",
+      "date": "Fecha",
+      "number": "Número",
+      "sale": "Venta",
+      "method": "Forma de pago",
+      "amount": "Monto (Q)",
+      "loading": "Cargando los reembolsos…",
+      "emptyTitle": "Sin reembolsos",
+      "emptyBody": "Aún no se ha preparado ningún reembolso. Se preparan desde «Por reembolsar».",
+      "payables": {
+        "balance": "Saldo del cliente en la venta (Q)",
+        "owed": "Por devolver (Q)",
+        "available": "Disponible (Q)",
+        "action": "Acción",
+        "waiting": "Cheque sin fondos confirmados",
+        "pendingNote": "Nota {{notes}} por certificar",
+        "reserved": "Reservado por reembolsos pendientes: Q {{amount}}",
+        "prepare": "Preparar reembolso",
+        "prepareShort": "Preparar",
+        "emptyTitle": "Nada por reembolsar",
+        "emptyBody": "Ninguna venta tiene dinero por devolver al cliente."
+      },
+      "seePayables": "Ver por reembolsar"
+    },
+    "customerRefund": {
+      "loading": "Cargando el reembolso…",
+      "pageTitle": "Reembolso {{number}}",
+      "pageTitleLoading": "Reembolso",
+      "printTitle": "Reembolso a cliente {{number}}",
+      "printCut": "Con fecha {{date}} · {{status}}",
+      "data": "Datos del reembolso",
+      "round": "Aprobación",
+      "accounting": "Contabilidad",
+      "customer": "Cliente",
+      "nit": "NIT",
+      "sale": "Venta",
+      "saleTotal": "Total de la venta",
+      "saleBalance": "Saldo que el cliente debe en la venta",
+      "amount": "Monto",
+      "date": "Fecha del reembolso",
+      "method": "Forma de pago",
+      "account": "Cuenta bancaria",
+      "chequeNumber": "Número de cheque",
+      "transferReference": "Referencia de la transferencia",
+      "payee": "A nombre de",
+      "payableAccount": "Cuenta que se carga",
+      "entry": "Partida",
+      "reversal": "Partida de reversión",
+      "noEntry": "Sin partida: se contabiliza al aprobarlo.",
+      "openSale": "Abrir la venta {{number}}",
+      "requestedBy": "Preparado por",
+      "requestedAt": "Preparado el",
+      "decidedBy": "Decidido por",
+      "decidedAt": "Decidido el",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "withdraw": "Retirar",
+      "void": "Anular reembolso",
+      "pendingNote": "El monto queda reservado mientras se aprueba. No sale dinero ni se contabiliza antes.",
+      "rejectedNote": "Rechazado por {{by}} el {{at}}: {{reason}}",
+      "withdrawnNote": "Retirado por quien lo preparó el {{at}}.",
+      "voidedNote": "Anulado por {{by}} el {{at}}: {{reason}}",
+      "voidBarred": "Usted preparó o aprobó este reembolso: debe anularlo otra persona",
+      "signPrepared": "Preparado por",
+      "signApproved": "Aprobado por",
+      "signReceived": "Recibí conforme",
+      "confirmApprove": {
+        "title": "¿Aprobar el reembolso {{number}}?",
+        "message": "Se contabilizará el pago de Q {{amount}} a {{customer}}.",
+        "warning": "Sale dinero del banco: verifique el cheque o la transferencia antes de aprobar.",
+        "confirm": "Aprobar"
+      },
+      "confirmReject": {
+        "title": "¿Rechazar el reembolso {{number}}?",
+        "message": "No se pagará ni se contabilizará. El monto queda libre para otro reembolso.",
+        "confirm": "Rechazar",
+        "reason": "Motivo del rechazo"
+      },
+      "confirmWithdraw": {
+        "title": "¿Retirar el reembolso {{number}}?",
+        "message": "No se pagará ni se contabilizará. El monto queda libre para otro reembolso.",
+        "confirm": "Retirar"
+      },
+      "confirmVoid": {
+        "title": "¿Anular el reembolso {{number}}?",
+        "message": "Se revertirá su partida y el dinero vuelve a quedar por devolver al cliente.",
+        "warning": "La referencia de la transferencia queda libre. Anule solo si el dinero no salió.",
+        "warningCheque": "El número del cheque queda usado. Anule solo si el cheque no se cobró.",
+        "confirm": "Anular reembolso",
+        "reason": "Motivo de la anulación"
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó el reembolso {{number}}.",
+        "rejected": "Se rechazó el reembolso {{number}}.",
+        "withdrawn": "Se retiró el reembolso {{number}}.",
+        "voided": "Se anuló el reembolso {{number}}."
+      },
+      "adviceDate": "La fecha del reembolso quedó antes del {{min}}, el primer día que ahora se puede usar: quien lo preparó debe retirarlo y preparar otro.",
+      "adviceBank": "La cuenta bancaria del reembolso ya no se puede usar: quien lo preparó debe retirarlo y preparar otro."
+    },
+    "customerRefundForm": {
+      "title": "Preparar reembolso",
+      "subtitle": "Se paga con cheque o transferencia cuando otra persona lo aprueba",
+      "loading": "Cargando la venta…",
+      "noneTitle": "Nada por reembolsar",
+      "noneBody": "Esta venta no tiene dinero por devolver al cliente.",
+      "seePayables": "Ver las ventas por reembolsar",
+      "sale": "Venta que se reembolsa",
+      "owed": "Por devolver",
+      "pending": "Reservado por reembolsos pendientes",
+      "available": "Disponible para este reembolso",
+      "pendingNotes": "La nota {{notes}} espera la certificación: prepare el reembolso cuando termine.",
+      "waiting": "Hay cheques sin fondos confirmados ({{receipts}}): ese dinero todavía no se puede reembolsar.",
+      "openReceipt": "Abrir el cobro",
+      "reserved": "Todo lo disponible ya está reservado por otro reembolso pendiente.",
+      "customerOwes": "El cliente todavía debe Q {{amount}} en sus facturas.",
+      "amount": "Monto",
+      "date": "Fecha del reembolso",
+      "dateHint": "Para reembolsar todo lo disponible, la fecha puede ser desde el {{date}}.",
+      "method": "Forma de pago",
+      "bankAccount": "Cuenta bancaria",
+      "noBank": "No hay una cuenta bancaria activa en quetzales.",
+      "bankRead": "Su perfil no puede ver las cuentas bancarias: no puede preparar reembolsos.",
+      "send": "Preparar reembolso",
+      "invalid": "Revise los campos marcados.",
+      "amountPositive": "Escriba un monto mayor que cero.",
+      "amountAbove": "No puede ser mayor que Q {{available}}.",
+      "chequeInvalid": "Solo dígitos, hasta 20.",
+      "transferInvalid": "Letras, números, espacios, guiones y diagonales, hasta 40.",
+      "dateBefore": "No puede ser anterior al {{min}}.",
+      "dateAfter": "No puede ser posterior al {{max}}.",
+      "confirm": {
+        "title": "¿Preparar el reembolso?",
+        "message": "Se preparará un reembolso de Q {{amount}} a {{customer}} por {{method}}. No sale dinero ni se contabiliza hasta que otra persona lo apruebe.",
+        "confirm": "Preparar"
+      },
+      "done": "Reembolso {{number}} preparado: queda pendiente de aprobación."
     }
   }
 }

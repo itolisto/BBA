@@ -246,6 +246,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'cash-shortages',
       // 12d (UC-SAL-013): the price changes at sale, for price_override.read.
       'price-changes',
+      // T-REF 5b (UC-SAL-060): "Reembolsos a clientes", in Ventas.
+      'customer-refunds',
       // 21a (UC-BIL-012, UC-BIL-013): "Facturación masiva", for billing.read, last in Ventas.
       'batch-billing',
       // V270 slice A1 (UC-SAL-049, UC-CLI-026): "Descuentos por planilla", for store_credit.read, in "Cuentas por cobrar" through `MenuEntry.group`.

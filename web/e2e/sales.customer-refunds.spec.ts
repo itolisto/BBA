@@ -1,0 +1,238 @@
+import { type Page, expect, test } from '@playwright/test';
+import { headers, today } from './support/api';
+import { openMenuEntry } from './support/menu';
+import { confirmDialog } from './support/purchase-orders';
+import { type ReceiptJson, recordReceipt, voidReceipts } from './support/receipts';
+import { CREDIT_CUSTOMER, SALE_SERVICE, type SaleJson, customerByName, issueSale, money, voidSales } from './support/sales';
+import { USERS, signIn } from './support/session';
+import { PAYING_BANK, payingBankId } from './support/supplier-payments';
+import { personPage } from './support/suppliers';
+
+// V344 T-REF part 5b, the refunds to customers (UC-SAL-060..067): the whole path on screen. The seller (ventas@) issues a credit sale
+// of the delivery service; the treasurer (tesoreria@) records the transfer that collects it in full; the seller requests a discount
+// note and the finance manager (finanzas@) authorises it, so its amount is owed to the customer; the treasurer prepares the
+// refund; the finance manager approves it; the accountant (contador@), neither of the two, voids it. Everything is taken back in
+// `finally`: the refund, the note (by the administrator, neither its requester nor its authoriser), the receipt and the sale. A refund
+// is never deleted: it keeps its RCL number, and the voided transfer frees its reference.
+
+const SALE_NOTES = '/api/v1/sale-notes';
+const REFUNDS = '/api/v1/customer-refunds';
+const RECEIPTS = '/api/v1/receipts';
+const OWED = 1500;
+
+interface DocumentJson {
+  readonly id: string;
+  readonly number: string;
+  readonly status: string;
+  readonly version: number;
+}
+
+async function read(page: Page, path: string): Promise<DocumentJson> {
+  return (await (await page.request.get(path)).json()) as DocumentJson;
+}
+
+/** A write on a document at its current version, as [page]'s user; a refusal stops the test with its body. */
+async function act(page: Page, path: string, action: string, data?: Record<string, unknown>): Promise<void> {
+  const document = await read(page, path);
+  const answer = await page.request.post(`${path}/${action}`, {
+    ...(data ? { data } : {}),
+    headers: await headers(page, { 'If-Match': `"${document.version}"` })
+  });
+  if (!answer.ok()) throw new Error(`${action} of ${document.number} answered ${answer.status()}: ${await answer.text()}`);
+}
+
+/** A DESCUENTO note of [amount] cents on the sale's first line, requested through the API (UC-SAL-036). */
+async function requestNote(page: Page, sale: SaleJson, amount: number): Promise<string> {
+  const answer = await page.request.post(`${SALE_NOTES}/credit`, {
+    data: {
+      saleId: sale.id,
+      reasonKind: 'DESCUENTO',
+      reason: 'Descuento posterior pactado en la prueba e2e',
+      noteDate: today(),
+      refundForm: 'SALDO',
+      lines: [{ saleLineNo: 1, amount }]
+    },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`requesting a sale note answered ${answer.status()}: ${await answer.text()}`);
+  return ((await answer.json()) as DocumentJson).id;
+}
+
+/** A transfer refunding all of [OWED], prepared through the API as [page]'s user (UC-SAL-063); answers its id. */
+async function prepareRefund(page: Page, sale: SaleJson): Promise<string> {
+  const answer = await page.request.post(REFUNDS, {
+    data: {
+      saleId: sale.id,
+      amount: OWED,
+      refundDate: today(),
+      method: 'TRANSFERENCIA',
+      bankAccountId: await payingBankId(page),
+      reference: `RCL-E2E-${Date.now()}`
+    },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`preparing a refund answered ${answer.status()}: ${await answer.text()}`);
+  return ((await answer.json()) as DocumentJson).id;
+}
+
+test.describe('UC-SAL-060 to UC-SAL-067 A refund to a customer', () => {
+  test('TC-SAL-064-10 TC-SAL-060-02 prepare, approve, print and void a refund on screen', async ({ page, browser }) => {
+    test.slow();
+    await signIn(page, USERS.treasury);
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const accountant = await personPage(browser, USERS.contador);
+    const admin = await personPage(browser, USERS.admin);
+    let sale: SaleJson | null = null;
+    let receipt: ReceiptJson | null = null;
+    let noteId: string | null = null;
+    let refundId: string | null = null;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      sale = await issueSale(seller, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_SERVICE, units: 2 }] });
+      // The sale is collected in full first, so the whole of the note is owed back to the customer (BR-SAL-050).
+      receipt = await recordReceipt(page, { customerId: customer.id, applications: [{ saleId: sale.id, amount: sale.total }] });
+      noteId = await requestNote(seller, sale, OWED);
+      await act(finance, `${SALE_NOTES}/${noteId}`, 'authorize');
+
+      // The sale's page says what is owed back and links to the form and to the sale's refunds.
+      await page.goto(`/ventas/${sale.id}`);
+      await expect(page.getByTestId('refund-owed')).toHaveText(`Q ${money(OWED)}`);
+      await expect(page.getByTestId('sale-refunds-link')).toHaveAttribute('href', `/ventas/reembolsos?venta=${sale.id}`);
+      await page.getByTestId('prepare-refund-link').click();
+      await expect(page).toHaveURL(new RegExp(`/ventas/reembolsos/nuevo\\?venta=${sale.id}$`));
+
+      // "Por reembolsar" lists the sale with what it owes; "Preparar reembolso" opens the form filled with all of it.
+      await openMenuEntry(page, 'customer-refunds');
+      await expect(page.getByRole('heading', { name: 'Reembolsos a clientes', level: 1 })).toBeVisible();
+      await page.getByTestId('tab-porReembolsar').click();
+      const owing = page.getByTestId('refund-payables').locator(`tbody tr[data-number="${sale.number}"]`);
+      await expect(owing.getByTestId('payable-owed')).toHaveText(money(OWED));
+      await owing.getByTestId('prepare-refund').click();
+      await expect(page.getByRole('heading', { name: 'Preparar reembolso', level: 1 })).toBeVisible();
+      await expect(page.getByTestId('refund-amount').locator('input')).toHaveValue(money(OWED));
+      await page.getByTestId('refund-bank').getByRole('combobox').click();
+      await page.getByRole('option', { name: new RegExp(PAYING_BANK) }).click();
+      await page.getByTestId('refund-reference').locator('input').fill(`RCL-E2E-${Date.now()}`);
+      await page.getByTestId('send-refund').click();
+      await confirmDialog(page, 'Preparar');
+      await expect(page).toHaveURL(/\/ventas\/reembolsos\/[0-9a-f-]{36}$/);
+      refundId = page.url().split('/').pop()!;
+      await expect(page.getByTestId('refund-status')).toHaveText('Pendiente de aprobación');
+      // The preparer does not approve (BR-APR-002).
+      await expect(page.getByTestId('approve-refund')).toHaveCount(0);
+      const number = (await read(page, `${REFUNDS}/${refundId}`)).number;
+
+      // Another person approves it: it posts, and the sale owes nothing back.
+      await finance.goto(`/ventas/reembolsos/${refundId}`);
+      await finance.getByTestId('approve-refund').click();
+      await confirmDialog(finance, 'Aprobar');
+      await expect(finance.getByText(`Se aprobó y contabilizó el reembolso ${number}.`)).toBeVisible();
+      await expect(finance.getByTestId('refund-status')).toHaveText('Contabilizado');
+      await expect(finance.getByTestId('entry-link')).toBeVisible();
+
+      // The printed voucher has its heading and its signature lines.
+      await finance.emulateMedia({ media: 'print' });
+      await expect(finance.getByTestId('print-head')).toContainText(number);
+      await expect(finance.getByText('Recibí conforme')).toBeVisible();
+      await finance.emulateMedia({ media: 'screen' });
+
+      // TC-SAL-060-02: the list shows it, and "Por reembolsar" no longer lists the sale.
+      await page.goto('/ventas/reembolsos');
+      const row = page.getByTestId('refunds').locator(`tbody tr[data-number="${number}"]`);
+      await expect(row.getByTestId('refund-status')).toHaveText('Contabilizado');
+      await expect(row.getByTestId('refund-amount')).toHaveText(money(OWED));
+      await page.goto(`/ventas/reembolsos?vista=porReembolsar&q=${sale.number}`);
+      await expect(page.getByRole('heading', { name: 'Reembolsos a clientes', level: 1 })).toBeVisible();
+      await expect(page.getByTestId('refund-payables').locator(`tbody tr[data-number="${sale.number}"]`)).toHaveCount(0);
+
+      // A receipt of a refunded sale is not voided, and the page says which refund holds it (BR-SAL-052).
+      await finance.goto(`/ventas/cobros/${receipt.id}`);
+      await finance.getByTestId('void-receipt').click();
+      const dialog = finance.getByRole('dialog');
+      await dialog.getByRole('textbox').fill('Prueba de la retención e2e');
+      await dialog.getByRole('button', { name: 'Anular cobro', exact: true }).click();
+      await expect(dialog).toContainText(number);
+      await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+
+      // A third person voids it.
+      await accountant.goto(`/ventas/reembolsos/${refundId}`);
+      await accountant.getByTestId('void-refund').click();
+      await confirmDialog(accountant, 'Anular reembolso', 'La transferencia no salió (prueba e2e).');
+      await expect(accountant.getByTestId('refund-status')).toHaveText('Anulado');
+      await expect(accountant.getByTestId('reversal-link')).toBeVisible();
+    } finally {
+      if (refundId) {
+        const refund = await read(page, `${REFUNDS}/${refundId}`);
+        if (refund.status === 'PENDIENTE') await act(page, `${REFUNDS}/${refundId}`, 'withdraw');
+        if (refund.status === 'CONTABILIZADO') await act(accountant, `${REFUNDS}/${refundId}`, 'void', { reason: 'Limpieza e2e' });
+      }
+      if (noteId && (await read(admin, `${SALE_NOTES}/${noteId}`)).status === 'AUTORIZADA') {
+        await act(admin, `${SALE_NOTES}/${noteId}`, 'void', { reason: 'Limpieza de la prueba e2e' });
+      }
+      await voidReceipts(finance, [receipt?.id ?? null]);
+      await voidSales(finance, [sale?.id ?? null]);
+      for (const person of [seller, finance, accountant, admin]) await person.context().close();
+    }
+  });
+
+  test('TC-SAL-064-11 "Aprobar" is disabled, with the reason, for the preparer and for who confirmed its cheque', async ({
+    page,
+    browser
+  }) => {
+    test.slow();
+    // The administrator holds every code, so only who they are on the refund keeps the button disabled.
+    await signIn(page, USERS.admin);
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    let sale: SaleJson | null = null;
+    let receipt: ReceiptJson | null = null;
+    let noteId: string | null = null;
+    let refundId: string | null = null;
+    // Who prepared the refund that may still be pending, so that `finally` withdraws it.
+    let preparer = treasury;
+    let confirmed = false;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      sale = await issueSale(seller, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_SERVICE, units: 2 }] });
+      receipt = await recordReceipt(treasury, {
+        customerId: customer.id,
+        applications: [{ saleId: sale.id, amount: sale.total }],
+        form: 'CHEQUE',
+        reference: `${Date.now()}`
+      });
+      noteId = await requestNote(seller, sale, OWED);
+      await act(finance, `${SALE_NOTES}/${noteId}`, 'authorize');
+      await act(page, `${RECEIPTS}/${receipt.id}`, 'confirm-cheque', { fundsReleasedOn: today() });
+      confirmed = true;
+
+      // Prepared by the treasurer: the administrator, who confirmed the cheque, is told why they may not approve it (BR-SAL-053).
+      refundId = await prepareRefund(treasury, sale);
+      await page.goto(`/ventas/reembolsos/${refundId}`);
+      await expect(page.getByTestId('approve-refund').locator('button')).toBeDisabled();
+      await expect(page.getByTestId('approve-barred')).toContainText('Usted confirmó los fondos de un cheque');
+      await expect(page.getByTestId('reject-refund').locator('button')).toBeEnabled();
+      await act(treasury, `${REFUNDS}/${refundId}`, 'withdraw');
+
+      // Prepared by the administrator: neither approves nor rejects, and withdraws (BR-APR-002).
+      refundId = await prepareRefund(page, sale);
+      preparer = page;
+      await page.goto(`/ventas/reembolsos/${refundId}`);
+      await expect(page.getByTestId('approve-refund').locator('button')).toBeDisabled();
+      await expect(page.getByTestId('approve-barred')).toContainText('Usted lo registró: debe decidirlo otra persona');
+      await expect(page.getByTestId('reject-refund').locator('button')).toBeDisabled();
+      await expect(page.getByTestId('withdraw-refund').locator('button')).toBeEnabled();
+    } finally {
+      if (refundId && (await read(page, `${REFUNDS}/${refundId}`)).status === 'PENDIENTE')
+        await act(preparer, `${REFUNDS}/${refundId}`, 'withdraw');
+      if (noteId && (await read(page, `${SALE_NOTES}/${noteId}`)).status === 'AUTORIZADA') {
+        await act(page, `${SALE_NOTES}/${noteId}`, 'void', { reason: 'Limpieza de la prueba e2e' });
+      }
+      if (confirmed && receipt) await act(page, `${RECEIPTS}/${receipt.id}`, 'unconfirm-cheque');
+      await voidReceipts(finance, [receipt?.id ?? null]);
+      await voidSales(finance, [sale?.id ?? null]);
+      for (const person of [seller, finance, treasury]) await person.context().close();
+    }
+  });
+});

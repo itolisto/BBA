@@ -34,6 +34,7 @@ import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.sales.pos.CashSessions
 import com.bbacore.sales.pos.PosErrorCode
 import com.bbacore.sales.pos.PosPermissions
+import com.bbacore.sales.sal.CustomerRefundHolds
 import com.bbacore.sales.sal.FelStatus
 import com.bbacore.sales.sal.SalErrorCode
 import com.bbacore.sales.sal.SalPermissions
@@ -86,6 +87,7 @@ internal class ReceiptService(
     private val cashSessions: CashSessions,
     private val dimensions: Dimensions,
     private val returnReads: ReceiptReturnReads,
+    private val confirmationReads: ChequeConfirmationReads,
     /** Since slice 14b: BR-TRE-018, a transfer's or a deposit's reference on its bank account. */
     private val bankReferences: BankReferences,
     /** Since slice 14f: BR-SAL-035, the IVA agents' rate in force, the ceiling of a withholding. */
@@ -95,6 +97,7 @@ internal class ReceiptService(
     private val clock: Clock,
     /** T-REF stage 4 (BR-SAL-050): what a void takes back from what is owed to a customer. */
     private val refunds: SaleRefundPayables,
+    private val refundHolds: CustomerRefundHolds,
 ) {
     private class Row(
         val id: UUID,
@@ -198,6 +201,11 @@ internal class ReceiptService(
             // The REC number or the reference anywhere, ignoring case.
             conditions += "(number ILIKE :q ESCAPE '\\' OR reference ILIKE :q ESCAPE '\\')"
             params["q"] = "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        }
+        filter.awaitingConfirmation?.let {
+            // The literal predicates let the planner prove receipt_cheque_waiting_idx.
+            val waiting = "form = 'CHEQUE' AND status = 'CONTABILIZADO' AND funds_confirmed_at IS NULL"
+            conditions += if (it) waiting else "NOT ($waiting)"
         }
         val order =
             request.sort.joinToString(", ") { key ->
@@ -390,6 +398,10 @@ internal class ReceiptService(
         val settled = collections.settled(sales.keys)
         val noteCollected = noteRows.collected(notes.keys)
         val debitCollected = debitRows.collected(debits.keys)
+        // BR-SAL-050: the credit notes, the IVA withheld and the abonos never pass a sale's total. A receipt with no withholding cannot
+        // pass it; one that withholds can, once a refund was posted and the cheque it came from returned (the customer owes it again),
+        // so what it withholds has a limit of its own, apart from the sale's balance.
+        val noteTaken = if (withheld > 0) collections.noteTaken(sales.keys, pending = false) else emptyMap()
         command.applications.forEachIndexed { index, application ->
             if (application.saleNoteId != null) {
                 val debit = debits.getValue(application.saleNoteId)
@@ -407,6 +419,14 @@ internal class ReceiptService(
                     throw ApiException(
                         SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
                         mapOf("line" to index + 1, "sale" to sale.number, "balance" to balance, "amount" to application.amount),
+                    )
+                }
+                val room = maxOf(0L, sale.total - (noteTaken[sale.id] ?: 0))
+                if ((application.vatWithheld?.amount ?: 0L) > room) {
+                    val field = "$APPLICATIONS[$index].$VAT_WITHHELD.amount"
+                    throw ApiException(
+                        GenericErrorCode.VALIDATION_FAILED,
+                        fieldErrors = listOf(FieldError(field, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to room))),
                     )
                 }
             } else {
@@ -654,6 +674,7 @@ internal class ReceiptService(
         val voidApplications = applications(id)
         debitRows.lock(voidApplications.mapNotNull { it.debitId })
         lockSales(voidApplications.mapNotNull { it.saleId })
+        refundHolds.requireNone(voidApplications.mapNotNull { it.saleId }) // BR-SAL-052, under the sales' locks
         noteRows.lock(voidApplications.mapNotNull { it.noteId })
         checkNotNull(customers.lock(row.customerId)) { "a foreign key" }
         row.cashSessionId?.let { cashSessions.share(it) } // 7d, BR-POS-005
@@ -981,6 +1002,7 @@ internal class ReceiptService(
             returnReads
                 .views(returnReads.of(rows.filter { it.status == ReceiptStatus.DEVUELTO }.map { it.id }, liveOnly = true), permissions)
                 .associate { (stored, view) -> stored.receiptId to view }
+        val confirmations = confirmationReads.of(rows.filter { it.form == ReceiptForm.CHEQUE }.map { it.id })
         return rows.map { row ->
             val customer = customerMap.getValue(row.customerId)
             val account = if (row.bankAccountId != null && !namesBanks) null else ledger.getValue(row.debitAccountId)
@@ -1021,6 +1043,7 @@ internal class ReceiptService(
                 voidedAt = row.voidedAt,
                 voidedBy = row.voidedBy?.let { ReceiptPerson(it, people[it]) },
                 liveReturn = live[row.id],
+                chequeConfirmation = confirmations[row.id],
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,

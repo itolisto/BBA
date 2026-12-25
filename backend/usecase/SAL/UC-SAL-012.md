@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The return `ANULADA` with `void_reason`, `voided_at`, `voided_by`; its entry `VOIDED` with a reversal `RV`; the receipt `CONTABILIZADO`, its `version` one higher; each sale's balance lower by its application; `customer_balance` lower by the amount; a claimed line released; an `audit_event` `receipt.return_void` (INFO) with the receipt's number, the reason and the reversal's number; the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-022, BR-SAL-037, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005, BR-SAL-050
+**Rules:** BR-SAL-022, BR-SAL-037, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005, BR-SAL-050, BR-SAL-053
 
 **Prototype:** none (UC-SAL-011).
 
@@ -139,6 +139,13 @@ Every refusal changes nothing and takes no number.
 |---|---|---|
 | 1 | User | A new return is recorded (UC-SAL-011); the receipt's `returns` keeps the voided one with its reversal |
 
+**A3: The cheque was confirmed before it came back** (at Step 4; V344 T-REF part 5a, BR-SAL-053)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The receipt applies again **unconfirmed**: the void clears its `chequeConfirmation` in the same change, and the `audit_event` `receipt.return_void` keeps in `before` the date, who and when. Treasury confirms it again (UC-SAL-068) once the bank releases the funds. `receipt_guard` refuses a voided return that keeps a confirmation |
+| 2 | Web | The dialog says the confirmation is removed and must be made again |
+
 #### API Endpoint
 
 `POST /api/v1/receipts/{id}/return/void`: synchronous. `@RequiresPermission("receipt.void")`. **`If-Match` required** (the receipt's version). `Idempotency-Key` not used: the version guards it (a repeat finds the receipt `CONTABILIZADO` and answers `409 SAL_RECEIPT_STATUS_INVALID`), as a receipt's void (UC-SAL-010). Body `{ "reason": "…" }` (1 to 500).
@@ -176,3 +183,4 @@ Every refusal changes nothing and takes no number.
 | TC-SAL-012-21 | A return void after a note (BR-SAL-050) | A returned cheque's sale credited since | Void the return | `200`, the difference owed | The sale's first movement | api |
 | TC-SAL-012-22 | No payable account | The same with the role empty | Void the return | `422 SAL_SYSTEM_ACCOUNT_MISSING` | Nothing saved | api |
 | TC-SAL-012-23 | The withholding no longer fits (E7) | A withheld receipt returned, then credited | Void the return | `422 SAL_RECEIPT_ABOVE_BALANCE` | The return stays | api |
+| TC-SAL-012-15 | A voided return clears the confirmation (A3) | A confirmed cheque receipt, returned | Void the return; then confirm again | `200`; `chequeConfirmation` `null`; `200` | The receipt is listed by `awaitingConfirmation=true` between them; `receipt.return_void`'s `before` holds the date and who | api |

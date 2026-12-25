@@ -24,6 +24,7 @@ internal class SalesExportPart : ExportPart {
             "customer_balance",
             "customer_note",
             "customer_note_application",
+            "customer_refund",
             "customer_refund_movement",
             "quote",
             "quote_line",

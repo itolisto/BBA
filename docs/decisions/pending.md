@@ -372,6 +372,13 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** BR-SAL-002, BR-SAL-007, UC-SAL-036, UC-SAL-037.
 - **Links.** Review V344 R-84.
 
+### V344: who confirms a cheque, and what a voided return leaves
+- **Question.** (1) May the person who recorded a cheque receipt confirm its funds? (2) After a cheque's return is voided, is the earlier confirmation still good?
+- **Options.** (1) (a) Yes. (b) No, another person. (2) (a) No: it is confirmed again. (b) Yes: it stays.
+- **Provisional, as built** (V344 T-REF part 5a, 2026-12-25). (1) (a), with `receipt.confirm_cheque` for `ADMIN` and `TESORERIA`. (2) (a).
+- **Blocks / if answered otherwise.** BR-SAL-053, UC-SAL-068, UC-SAL-012 A3; `receipt_guard`; the profiles' seed.
+- **Links.** V344:Q3f, Q3g, Q3h; `docs/decisions/lists/v344/T-REF.md`, "Taken provisionally".
+
 ### Accountant's recommended-option cards
 Cards whose recommended or chosen option is already built and which the page did not answer, or answered only in part; each waits for the accountant's confirmation. Any other answer is a rule revision plus the code named.
 

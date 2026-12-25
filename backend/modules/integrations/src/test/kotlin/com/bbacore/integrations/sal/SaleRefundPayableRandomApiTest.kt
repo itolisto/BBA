@@ -11,8 +11,8 @@ import java.util.UUID
 import kotlin.random.Random
 
 /**
- * BR-SAL-050: a few hundred events in any valid order on several credit sales (a fixed seed), with the invariants of
- * [RefundDesk.invariants] checked after each. The clock is noon of 2026-11-26 in Guatemala; documents are dated on any day from
+ * BR-SAL-050, BR-SAL-051: a few hundred events in any valid order on several credit sales (a fixed seed), refunds among them, with the
+ * invariants of [RefundDesk.invariants] checked after each and, at every approval, the posted refunds within the confirmed money. The clock is noon of 2026-11-26 in Guatemala; documents are dated on any day from
  * their sale's (or receipt's) to today, so a cheque is returned before the date of a note recorded earlier.
  */
 class SaleRefundPayableRandomApiTest : SaleTestBase() {
@@ -26,6 +26,7 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
         val customers: List<UUID>,
         val agent: UUID,
         val random: Random,
+        val d: RefundDocDesk,
     ) {
         val c = r.c
         var cheques = 0
@@ -74,6 +75,18 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
             return c.issue(c.body(listOf(c.line(c.service, 1000, amount)), customer = customer, date = date))
         }
 
+        /** What the credit notes and abonos leave of the total (BR-SAL-050): after a refund and a return the customer may owe more. */
+        fun withholdingRoom(sale: String): Long =
+            c
+                .query(
+                    "SELECT s.total - coalesce((SELECT sum(n.total) FROM sale_note n WHERE n.sale_id = s.id AND n.status = 'AUTORIZADA' " +
+                        "AND n.type = 'NCV' AND n.refund_form = 'SALDO'), 0) - coalesce((SELECT sum(a.amount) " +
+                        "FROM customer_note_application a JOIN customer_note n ON n.id = a.note_id WHERE a.sale_id = s.id " +
+                        "AND n.status = 'CONTABILIZADA'), 0) AS room FROM sale s WHERE s.id = ?::uuid",
+                    sale,
+                ).single()["room"]
+                .long()
+
         fun collect(cheque: Boolean): ResultActions? {
             val sale = pick(sales().filter { r.figures(it).first > 0 }) ?: return null
             val balance = r.figures(sale).first
@@ -91,7 +104,7 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
                     0
                 } else {
                     val vat = c.query("SELECT vat_total FROM sale WHERE id = ?::uuid", sale).single()["vat_total"].long()
-                    minOf(vat * 15 / 100, amount - 1).coerceAtLeast(0)
+                    minOf(vat * 15 / 100, amount - 1, withholdingRoom(sale)).coerceAtLeast(0)
                 }
             val date = dayFrom(saleDate(sale))
             val application =
@@ -123,9 +136,82 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
         }
 
         fun cancelNote(): ResultActions? {
-            val note = pick(ids("SELECT id FROM sale_note WHERE status = 'AUTORIZADA' ORDER BY number")) ?: return null
+            // One of a sale with a live refund is refused (BR-SAL-052).
+            val note = pick(ids("SELECT n.id FROM sale_note n WHERE n.status = 'AUTORIZADA' ORDER BY n.number")) ?: return null
             return r.notes.void(note)
         }
+
+        private fun cheque(confirmed: Boolean): String? =
+            pick(
+                ids(
+                    "SELECT id FROM receipt WHERE status = 'CONTABILIZADO' AND form = 'CHEQUE' AND funds_released_on IS " +
+                        (if (confirmed) "NOT NULL" else "NULL") + " ORDER BY number",
+                ),
+            )
+
+        fun confirm(): ResultActions? {
+            val receipt = cheque(confirmed = false) ?: return null
+            val day = dayFrom(dateOf("SELECT receipt_date FROM receipt WHERE id = ?::uuid", receipt))
+            return d.confirmer.post(
+                "$RECEIPTS/$receipt/confirm-cheque",
+                """{"fundsReleasedOn":"$day"}""",
+                ifMatch(r.returns.version(receipt)),
+            )
+        }
+
+        fun unconfirm(): ResultActions? {
+            val receipt = cheque(confirmed = true) ?: return null
+            return d.confirmer.post("$RECEIPTS/$receipt/unconfirm-cheque", null, ifMatch(r.returns.version(receipt)))
+        }
+
+        private fun refund(status: String): String? = pick(ids("SELECT id FROM customer_refund WHERE status = '$status' ORDER BY number"))
+
+        fun prepare(): ResultActions? {
+            val payables = d.preparer.get(REFUND_PAYABLES, "size" to "200")
+            val open = payables.read<List<Map<String, Any?>>>("$.items[?(@.available > 0)]")
+            val row = pick(open) ?: return null
+            val sale = (row["sale"] as Map<*, *>)["id"] as String
+            val floor = LocalDate.parse(row["earliestRefundDate"] as String)
+            val method = if (random.nextBoolean()) "CHEQUE" else "TRANSFERENCIA"
+            return d.prepare(d.body(sale, some((row["available"] as Number).toLong()), dayFrom(floor), method))
+        }
+
+        fun approve(): ResultActions? {
+            val id = refund("PENDIENTE") ?: return null
+            val answer = d.approve(id)
+            if (answer.andReturn().response.status == 200) withinConfirmedMoney(id)
+            return answer
+        }
+
+        /** BR-SAL-053: right after an approval, the sale's posted refunds are within `max(N + confirmed M + W + B - T, 0)`. */
+        private fun withinConfirmedMoney(id: String) {
+            val row =
+                c
+                    .query(
+                        """
+                        SELECT
+                          (SELECT coalesce(sum(f2.amount), 0) FROM customer_refund f2 WHERE f2.sale_id = s.id
+                             AND f2.status = 'CONTABILIZADO') AS posted,
+                          coalesce((SELECT sum(t.total) FROM sale_note t WHERE t.sale_id = s.id AND t.type = 'NCV'
+                             AND t.refund_form = 'SALDO' AND t.status = 'AUTORIZADA'), 0)
+                          + coalesce((SELECT sum(x.amount) FROM receipt_application x JOIN receipt r ON r.id = x.receipt_id
+                             WHERE x.sale_id = s.id AND r.status = 'CONTABILIZADO'), 0)
+                          - coalesce((SELECT sum(x.amount - x.vat_withheld) FROM receipt_application x JOIN receipt r
+                             ON r.id = x.receipt_id WHERE x.sale_id = s.id AND r.status = 'CONTABILIZADO' AND r.form = 'CHEQUE'
+                             AND r.funds_released_on IS NULL), 0)
+                          + coalesce((SELECT sum(a.amount) FROM customer_note_application a JOIN customer_note n ON n.id = a.note_id
+                             WHERE a.sale_id = s.id AND n.status = 'CONTABILIZADA'), 0)
+                          - s.total AS confirmed
+                        FROM customer_refund f JOIN sale s ON s.id = f.sale_id WHERE f.id = ?::uuid
+                        """.trimIndent(),
+                        id,
+                    ).single()
+            assertTrue(row["posted"].long() <= maxOf(row["confirmed"].long(), 0), "posted refunds within the confirmed money: $row")
+        }
+
+        fun reject(): ResultActions? = refund("PENDIENTE")?.let { d.reject(it) }
+
+        fun voidRefund(): ResultActions? = refund("CONTABILIZADO")?.let { d.void(it) }
 
         fun voidReceipt(): ResultActions? {
             val receipt = pick(ids("SELECT id FROM receipt WHERE status = 'CONTABILIZADO' ORDER BY number")) ?: return null
@@ -143,10 +229,34 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
             return r.returns.voidReturn(receipt)
         }
 
+        /**
+         * What an abono may apply to [sale] (BR-SAL-050): its balance, within what the credit notes, the IVA withheld and the abonos leave
+         * of its total, which after a refund and a returned cheque is less.
+         */
+        private fun abonoRoom(sale: String): Long {
+            val taken =
+                c
+                    .query(
+                        """
+                        SELECT s.total
+                          - coalesce((SELECT sum(t.total) FROM sale_note t WHERE t.sale_id = s.id AND t.type = 'NCV'
+                              AND t.refund_form = 'SALDO' AND t.status = 'AUTORIZADA'), 0)
+                          - coalesce((SELECT sum(x.vat_withheld) FROM receipt_application x JOIN receipt r ON r.id = x.receipt_id
+                              WHERE x.sale_id = s.id AND r.status = 'CONTABILIZADO'), 0)
+                          - coalesce((SELECT sum(a.amount) FROM customer_note_application a JOIN customer_note n ON n.id = a.note_id
+                              WHERE a.sale_id = s.id AND n.status = 'CONTABILIZADA'), 0) AS room
+                        FROM sale s WHERE s.id = ?::uuid
+                        """.trimIndent(),
+                        sale,
+                    ).single()["room"]
+                    .long()
+            return minOf(r.figures(sale).first, taken)
+        }
+
         fun abono(): ResultActions? {
-            val sale = pick(sales().filter { r.figures(it).first > 0 }) ?: return null
+            val sale = pick(sales().filter { abonoRoom(it) > 0 }) ?: return null
             val customer = customerOf(sale)
-            val amount = some(r.figures(sale).first)
+            val amount = some(abonoRoom(sale))
             val id =
                 r.abonos.requested(
                     r.abonos.body(
@@ -174,13 +284,14 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-038-44 three hundred events in a random order keep every figure`() {
+    fun `TC-SAL-038-44 six hundred events in a random order keep every figure`() {
         val c = company()
         c.role("VAT_WITHHELD_RECEIVED", "112020106")
         val r = RefundDesk(c) { permissions -> signedIn(c.tenant, *permissions) }
         val agent =
             c.customer().also { c.owner("UPDATE customer SET vat_withholding_agent = true, version = version + 1 WHERE id = '$it'") }
-        val run = Run(r, listOf(c.credit, c.customer()), agent, Random(SEED))
+        val d = RefundDocDesk(c) { permissions -> signedIn(c.tenant, *permissions) }
+        val run = Run(r, listOf(c.credit, c.customer()), agent, Random(SEED), d)
         repeat(3) { run.sellTo(agent).andReturn() }
         val events: List<Pair<String, () -> ResultActions?>> =
             listOf(
@@ -197,6 +308,16 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
                 "return void" to run::voidReturn,
                 "abono" to run::abono,
                 "abono void" to run::voidAbono,
+                "confirmation" to run::confirm,
+                "confirmation" to run::confirm,
+                "confirmation removed" to run::unconfirm,
+                "refund" to run::prepare,
+                "refund" to run::prepare,
+                "refund" to run::prepare,
+                "refund approval" to run::approve,
+                "refund approval" to run::approve,
+                "refund rejection" to run::reject,
+                "refund void" to run::voidRefund,
             )
         val done = mutableMapOf<String, Int>()
         val refused = mutableMapOf<String, Int>()
@@ -209,8 +330,10 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
                 done.merge(name, 1, Int::plus)
                 r.invariants("event $steps, $name")
             } else {
-                // A rule may refuse an event (a return's void past the total, a certificate used); nothing else may happen.
-                assertTrue(answer.status in setOf(409, 422), "event $steps, $name: ${answer.status} ${answer.contentAsString}")
+                // A rule may refuse an event (a return's void past the total, a certificate used); nothing else may happen. An approval is
+                // also refused when the payable, or a cheque's funds, came after the pending refund's date since it was prepared.
+                val dateMoved = name == "refund approval" && answer.status == 400 && "\"refundDate\"" in answer.contentAsString
+                assertTrue(answer.status in setOf(409, 422) || dateMoved, "event $steps, $name: ${answer.status} ${answer.contentAsString}")
                 refused.merge("$name ${answer.contentAsString.substringAfter("\"code\":\"").substringBefore('"')}", 1, Int::plus)
                 r.invariants("event $steps, $name refused")
             }
@@ -219,7 +342,10 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
         assertTrue(done.values.sum() >= EVENTS, "$done; refused: $refused")
         assertTrue(done.size == events.map { it.first }.distinct().size, "every kind of event happened: $done; $refused")
         val kinds = c.query("SELECT DISTINCT kind FROM customer_refund_movement ORDER BY kind").map { it["kind"] }
-        assertTrue(kinds == listOf("NOTA", "NOTA_ANULADA", "TRASLADO"), "every movement kind happened: $kinds")
+        assertTrue(
+            kinds == listOf("NOTA", "NOTA_ANULADA", "REEMBOLSO", "REEMBOLSO_ANULADO", "TRASLADO"),
+            "every movement kind happened: $kinds",
+        )
         assertTrue(r.withheldAndOwed, "some sale with IVA withheld was owed something")
         val moved =
             c.query(
@@ -231,6 +357,6 @@ class SaleRefundPayableRandomApiTest : SaleTestBase() {
 
     private companion object {
         const val SEED = 20_261_224
-        const val EVENTS = 300
+        const val EVENTS = 600
     }
 }

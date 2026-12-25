@@ -94,6 +94,7 @@ internal class SaleNoteService(
     private val clock: Clock,
     private val refunds: SaleRefundPayables,
     private val posting: SaleNotePosting,
+    private val refundHolds: CustomerRefundHolds,
 ) {
     internal class Row(
         val id: UUID,
@@ -848,6 +849,8 @@ internal class SaleNoteService(
         }
         // The sale, then the period held shared to the end of this transaction (a close waits; a closed month refuses, BR-JRN-019).
         reads.find(row.saleId, lock = true)
+        // BR-SAL-052: a live refund pays what this credit note leaves owed. A debit note moves nothing of the sale's figures.
+        if (row.type == SaleNoteType.NCV) refundHolds.requireNone(listOf(row.saleId))
         // Step 6 (BR-SAL-043): goods that came back and were sold since cannot go out again: refused now, the products locked (before
         // the ledger's locks, as every stock writer takes them).
         if (row.type == SaleNoteType.NDV) {

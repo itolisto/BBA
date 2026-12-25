@@ -18,13 +18,14 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   // credit note (15d), an import file's close (16d) and a supplier's SAT payment (14a).
   // Then the three of V270: the store-credit matrix's version (A1), a budget segment (T-BUD B2, one step by a holder of `budget.approve`
   // who is none of its editors) and a pay change (T-PRL P3, one step by another holder of `payroll_change.approve`, BR-PRL-042).
+  // Twenty-eight since V344's customer refund (`CUSTOMER_REFUND`, one step by another holder of `customer_refund.approve`, BR-SAL-051).
   // Twenty-seven since RUN-1's held case (`PAYROLL_HELD_CASE`), T-ASOC S4's credit (`ASOC_CREDIT`, one step by a holder of `association_credit.approve`), its release (`ASOC_RELEASE`, two signatures of two people holding a seat code) and T-ASOC S5's lot cancellation (`ASOC_LOT_CANCEL`, one step by a holder of `association_lot.approve` who is not the requester).
   // UX-29: the plans of modules the company does not use stay hidden (the association's three, here), with a line that says so and a switch.
   await expect(page.getByTestId('hidden-plans')).toContainText('3 planes de módulos que la empresa no usa están ocultos');
   await expect(plans.locator('[data-subject="ASOC_CREDIT"]')).toHaveCount(0);
-  await expect(plans.locator('[data-subject]')).toHaveCount(24);
+  await expect(plans.locator('[data-subject]')).toHaveCount(25);
   await page.getByTestId('show-all-plans').getByRole('switch').click();
-  await expect(plans.locator('[data-subject]')).toHaveCount(27);
+  await expect(plans.locator('[data-subject]')).toHaveCount(28);
   await expect(plans.locator('[data-subject="ASOC_CREDIT"]').getByTestId('plan-unused')).toContainText('Sin uso en esta empresa');
   await expect(plans.locator('[data-subject="PAYROLL"]')).toContainText('Planilla de nómina');
   // T-PRL P1 (BR-APR-001): the run's round has two steps after the submission, as the supplier's: the accountant validates it
@@ -57,6 +58,8 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   await expect(plans.locator('[data-subject="PERIOD_REOPEN"]')).toContainText('Reapertura de un período contable cerrado');
   await expect(plans.locator('[data-subject="BUDGET"]')).toContainText('Versión del presupuesto anual');
   await expect(plans.locator('[data-subject="BUDGET_SEGMENT"]')).toContainText('Segmento del presupuesto anual');
+  const refund = plans.locator('[data-subject="CUSTOMER_REFUND"]');
+  await expect(refund.locator('[data-tier="0"] li')).toHaveCount(1);
   // V270 build, slice A1 (TC-APR-001-06): the store-credit matrix's plan, from `partners`.
   await expect(plans.locator('[data-subject="STORE_CREDIT_MATRIX"]')).toContainText('Versión de la matriz de cuotas de crédito de tienda');
   await expect(page.getByRole('tab', { name: 'Usuarios', exact: true })).toHaveCount(0);

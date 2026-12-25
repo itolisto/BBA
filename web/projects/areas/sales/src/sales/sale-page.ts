@@ -305,6 +305,37 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <dd class="amount" data-testid="advance-balance">Q {{ money(s.advanceBalance) }}</dd>
                     </div>
                   }
+                  @if (s.refundOwed > 0) {
+                    <!-- UC-SAL-060, UC-SAL-063 (BR-SAL-050): what is owed back to the customer on this sale. -->
+                    <div>
+                      <dt class="text-caption">{{ 'sales.page.refundOwed' | translate }}</dt>
+                      <dd class="amount" data-testid="refund-owed">Q {{ money(s.refundOwed) }}</dd>
+                      @if (canPrepareRefund) {
+                        <dd>
+                          <a
+                            class="link"
+                            data-testid="prepare-refund-link"
+                            routerLink="/ventas/reembolsos/nuevo"
+                            [queryParams]="{ venta: s.id }"
+                            [state]="origin.from()"
+                            >{{ 'sales.page.prepareRefund' | translate }}</a
+                          >
+                        </dd>
+                      }
+                      @if (canRefunds) {
+                        <dd>
+                          <a
+                            class="link"
+                            data-testid="sale-refunds-link"
+                            routerLink="/ventas/reembolsos"
+                            [queryParams]="{ venta: s.id }"
+                            [state]="origin.from()"
+                            >{{ 'sales.page.saleRefunds' | translate }}</a
+                          >
+                        </dd>
+                      }
+                    </div>
+                  }
                   @if (s.condition === 'CREDITO') {
                     <div>
                       <dt class="text-caption">{{ 'sales.sale.balance' | translate }}</dt>
@@ -735,6 +766,9 @@ export class SalePage {
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canCustomers = this.session.can('customer.read');
   protected readonly canCollect = this.session.can('receipt.create');
+  protected readonly canRefunds = this.session.can('customer_refund.read');
+  /** UC-SAL-063: preparing also chooses a bank account, so it needs `bank.read`. */
+  protected readonly canPrepareRefund = this.session.can('customer_refund.prepare') && this.session.can('bank.read');
   protected readonly canNote = this.session.can('sale_note.create');
   /** `sale.void_till` (V344:R-74a): "Anular venta" on the till's cash sales to the consumer final of an open cash session. */
   private readonly canVoidTill = this.session.can('sale.void_till');

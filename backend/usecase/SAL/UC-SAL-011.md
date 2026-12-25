@@ -23,7 +23,7 @@
 - From a line: a match `ACTIVA` of the line with the return's line 1, the line `CONCILIADA` and claimed by the return (BR-TRE-016), and `bank_match.create`.
 - An `audit_event` `receipt.return` (INFO) with the receipt's number, the customer's code, the cheque number, the amount, the date, the reason, the entry's number and the sales' numbers with their amounts; the ledger's `journal_entry.post`.
 
-**Rules:** BR-SAL-022, BR-SAL-017, BR-SAL-018, BR-SAL-020, BR-SAL-021, BR-CLI-005, BR-JRN-016, BR-TRE-011, BR-TRE-015, BR-TRE-016, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005, BR-SAL-050
+**Rules:** BR-SAL-022, BR-SAL-017, BR-SAL-018, BR-SAL-020, BR-SAL-021, BR-CLI-005, BR-JRN-016, BR-TRE-011, BR-TRE-015, BR-TRE-016, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005, BR-SAL-050, BR-SAL-053
 
 **Prototype:** none: receipts take only Efectivo or Transferencia and nothing returns a cheque (`formCobro` L1916-1918, `registrarCobro` L1049; prototype-scout 2026-11-27). Built with 10a-2, not in the prototype: the parity table "Registrar cobro".
 
@@ -155,6 +155,12 @@ Every refusal changes nothing and takes no number.
 |---|---|---|
 | 1 | User | The bank's charge for the returned cheque is recorded from its own statement line as a bank debit note (UC-TRE-012); the customer's new cheque or transfer is a new receipt of the reopened sales (UC-SAL-009). Charging the customer that fee waits for a-36 and increment 7c |
 
+**A6: A confirmed cheque comes back** (at Step 4; V344:Q3g, BR-SAL-053, BR-SAL-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A confirmation (UC-SAL-068) never refuses a return: the bank's fact is recorded as for any cheque. The `DEVUELTO` receipt keeps `chequeConfirmation` as history; the receipt's money counts nowhere |
+
 #### API Endpoint
 
 `POST /api/v1/receipts/{id}/return`: synchronous. `@RequiresPermission("receipt.return")`; the service requires `bank.read` and `bank.reconcile` with `statementLineId` (E7). **`If-Match` required** (the receipt's version; the action changes its status). **`Idempotency-Key` required** (it posts an entry and takes a number, as a close's review, UC-POS-007). Body: `reason` (1 to 500), `statementLineId` (optional), `date` (with a line only; by default the window's first day).
@@ -201,3 +207,7 @@ The changes of 10a-2 to the built UC-SAL-001, UC-SAL-002, UC-SAL-004, UC-SAL-006
 | TC-SAL-011-18 | A return from the bank's debit line on screen (A1; added with the web stage of 10b, the 10a-2 carry-over) | A certified credit sale the spec issues as the seller; a cheque receipt of it the spec records as the treasurer into "BAC Monetaria quetzales"; a statement of that account with a line of the receipt's amount below zero | On the statement's page, "Cheque devuelto" on the line; the receipt proposed; a reason; "Registrar cheque devuelto" | The notice with the receipt's and the entry's numbers; the line under "Conciliadas"; the receipt "Devuelto" with its return; the sale owes its total again | In `finally` the statement is discarded whole (its match removed), then the finance manager voids the return, the receipt and the sale | e2e |
 | TC-SAL-011-21 | A returned cheque and what is owed (BR-SAL-050) | A cheque-paid sale with a credit note, before and after | Return the cheque | What is owed falls first; nothing moves when the note came after | Ledger and balances agree | api |
 | TC-SAL-011-22 | A cheque returned before the note's date (BR-SAL-050) | A cheque-paid sale credited on a later date than the bank's debit | Return the cheque dated before the note | The transfer takes the note's date; between the two the sale owes its total | Ledger, aging and statement agree; the payable is 0 | api |
+| TC-SAL-011-23 | A confirmed cheque returned (A6) | A confirmed cheque receipt | Return it | `200`; the receipt `DEVUELTO` | `chequeConfirmation` unchanged; the sale's balance reopened as for any return | api |
+| TC-SAL-011-40 | A return with something owed, its month closed (BR-SAL-052) | A confirmed cheque of November, a note that owes, November closed in December | Return it from a bank line dated in November; then by hand | `409 JRN_PERIOD_CLOSED` for the line (E9); `200` by hand | The receipt `DEVUELTO`; the transfer posts today; nothing is owed | api |
+| TC-SAL-011-41 | The same with a refund pending | As above, with a refund prepared | Return it by hand | `200` | The refund stays pending | api |
+| TC-SAL-011-42 | The same with a refund posted for part of what is owed | As above, with a refund of part approved | Return it by hand | `200` | Only what was not refunded moves back; the payable is 0 | api |

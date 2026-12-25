@@ -186,6 +186,7 @@
       "cash_flow_plan": "Proyección de flujo de efectivo",
       "company": "Datos de la empresa",
       "customer_note": "Notas de regularización",
+      "customer_refund": "Reembolsos a clientes",
       "depreciation": "Depreciación",
       "dimension": "Dimensiones",
       "employee": "Empleados",
@@ -238,6 +239,7 @@
       "bank_read": "Ver cuentas bancarias",
       "cancel": "Cancelar",
       "configure": "Configurar",
+      "confirm_cheque": "Confirmar fondos de cheques",
       "delete": "Eliminar",
       "emit": "Emitir",
       "employee": "Gestionar empleados",
@@ -352,6 +354,10 @@
         "CUSTOMER_NOTE": {
           "title": "Nota de regularización de cliente",
           "note": "Un cargo o un abono."
+        },
+        "CUSTOMER_REFUND": {
+          "title": "Reembolso a cliente",
+          "note": "El pago de lo que se le debe de una venta al crédito."
         },
         "SALE_NOTE": {
           "title": "Nota de crédito de venta (NCRE)",

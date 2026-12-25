@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The note `ANULADA`, `fel.status` `ANULADO`, its entry voided; audit `sale_note.void_request` and `sale_note.void`.
 
-**Rules:** BR-SAL-043, BR-SAL-050, BR-APR-007, BR-JRN-019, BR-TRE-018
+**Rules:** BR-SAL-043, BR-SAL-050, BR-SAL-052, BR-APR-007, BR-JRN-019, BR-TRE-018
 
 #### Main Success Scenario (Basic Flow)
 
@@ -25,7 +25,7 @@
 
 #### Error Flows
 
-**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`). **E7: The returned goods were sold since** (BR-SAL-043 terminal outcome): refused before the certifier is asked, the note stands (`200`, `fel.cancelRefusalCode` `STOCK_SOLD`); when the certifier's own cancellation arrives after that, the worker ends the note `ANULADA` / `ANULADO` with `stockKept` true, as UC-SAL-038 E6 does for a rejection. **E8: A debit note a receipt applies to** (slice 15d stage 5, BR-SAL-041) [api] `SAL_HAS_COLLECTIONS` (409, `params.balance`, `params.total`): an `NDV` with a posted receipt applied is not cancelled until the receipt is voided; the certifier is not asked.
+**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`). **E7: The returned goods were sold since** (BR-SAL-043 terminal outcome): refused before the certifier is asked, the note stands (`200`, `fel.cancelRefusalCode` `STOCK_SOLD`); when the certifier's own cancellation arrives after that, the worker ends the note `ANULADA` / `ANULADO` with `stockKept` true, as UC-SAL-038 E6 does for a rejection. **E8: A debit note a receipt applies to** (slice 15d stage 5, BR-SAL-041) [api] `SAL_HAS_COLLECTIONS` (409, `params.balance`, `params.total`): an `NDV` with a posted receipt applied is not cancelled until the receipt is voided; the certifier is not asked. **E9: A live refund on the sale** (V344 T-REF 5b, BR-SAL-052) [api] `SAL_HAS_REFUNDS` (409, `params.refunds`): a credit note is not cancelled while a refund of its sale is pending or posted; reject, withdraw or void the refund first. A debit note moves nothing of the sale's figures and is not held.
 
 #### Alternative Flows
 
@@ -39,7 +39,7 @@
 
 `POST /api/v1/sale-notes/{id}/void`: `@RequiresPermission("sale.void")`; `If-Match`.
 
-**Error codes:** `AUTH_FORBIDDEN` (403), `VERSION_CONFLICT` (412), `JRN_VOID_BY_AUTHOR` (422), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_SALE_NOTE_STATUS_INVALID` (409), `INV_INSUFFICIENT_STOCK` (422), `INV_RETURN_STOCK_VALUE` (422), `INV_MOVEMENT_BEFORE_LAST` (409).
+**Error codes:** `AUTH_FORBIDDEN` (403), `VERSION_CONFLICT` (412), `JRN_VOID_BY_AUTHOR` (422), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_SALE_NOTE_STATUS_INVALID` (409), `SAL_HAS_COLLECTIONS` (409), `SAL_HAS_REFUNDS` (409), `INV_INSUFFICIENT_STOCK` (422), `INV_RETURN_STOCK_VALUE` (422), `INV_MOVEMENT_BEFORE_LAST` (409).
 
 #### Test Cases
 
@@ -58,3 +58,4 @@
 | TC-SAL-041-10 | Cancel the note that owes (BR-SAL-050) | A note on a paid sale | Cancel, also after the receipt's void | The payable is given back and the split settled | Ledger and balances agree | api |
 | TC-SAL-041-11 | Cancel a note that did not owe | A later note owes | Cancel the first | What is owed returns to the balance | A `TRASLADO` movement | api |
 | TC-SAL-041-12 | A note a later transfer had drawn on (BR-SAL-050) | A note, a receipt's void, a second note | Cancel the first note | Two transfers: one puts back, one moves the rest | The payable is never below 0 at any date | api |
+| TC-SAL-041-30 | A live refund holds the note (BR-SAL-052) | A note on a paid sale with a refund pending | Cancel the note | `409 SAL_HAS_REFUNDS` | The note stays certified; once the refund is rejected it is cancelled. The database keeps the same hold (TC-SAL-067-24) | api |
