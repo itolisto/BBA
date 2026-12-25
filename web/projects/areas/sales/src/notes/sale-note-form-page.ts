@@ -11,7 +11,7 @@ import {
 } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
-import type { BankAccountResponse, CashSessionResponse, CustomerResponse, Params, SaleNoteResponse, SaleResponse } from '@bba/api';
+import type { BankAccountResponse, CashSessionResponse, CustomerResponse, SaleNoteResponse, SaleResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
 import { TreApi } from '@bba/api/tre';
 import { CliApi } from '@bba/api/cli';
@@ -21,8 +21,6 @@ import { SessionStore } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
-  type ComboOption,
-  ComboboxComponent,
   ConfirmDialogService,
   DateInputComponent,
   ErrorStateComponent,
@@ -40,6 +38,7 @@ import {
   formatMoney,
   formatQuantity,
   parseQuantity,
+  quantityText,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -49,10 +48,8 @@ import {
   type LineInput,
   type LineRoom,
   NOTE_REASON_LENGTH,
-  NOTE_WINDOW_DAYS,
   SALE_NOTE_REASONS,
   type SaleNoteReasonKind,
-  addDays,
   annulmentFits,
   annulmentReturnsStock,
   cashNoteOffered,
@@ -69,7 +66,10 @@ import {
   noteBody,
   noteDateMax,
   noteDeadline,
-  openBalance,
+  noteBlockOf,
+  noteSplit,
+  noteTally,
+  returnable,
   roomLines,
   rowOfRefusal,
   windowClosed
@@ -79,11 +79,9 @@ import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog }
 import { myOpenSessions } from '../cash/cash-choices';
 import { loadBankAccounts, loadCustomers } from '../sales/sale-choices';
 import { noteRefusalParams } from './note-errors';
+import { SaleFinder } from './sale-finder';
 
 const PAGE_SIZE = 200;
-
-/** What `GET /sales` is filtered by. */
-type SaleFilters = NonNullable<NonNullable<Params<'listSales'>>['query']>;
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; customers: readonly CustomerResponse[] };
 type Detail =
@@ -101,7 +99,7 @@ interface Failure {
 const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
 
 /** A quantity typed as "12", "12.5" or "0.250": at most three decimals, above zero (UC-SAL-036, thousandths on the wire). */
-function quantityText(control: AbstractControl<string>): ValidationErrors | null {
+function quantityTyped(control: AbstractControl<string>): ValidationErrors | null {
   const text = (control.value ?? '').trim();
   if (text === '') return null;
   const value = parseQuantity(text);
@@ -110,7 +108,7 @@ function quantityText(control: AbstractControl<string>): ValidationErrors | null
 
 function newLine() {
   return new FormGroup({
-    quantity: new FormControl('', { nonNullable: true, validators: quantityText }),
+    quantity: new FormControl('', { nonNullable: true, validators: quantityTyped }),
     amount: new FormControl<number | null>(null, [Validators.min(1)])
   });
 }
@@ -119,15 +117,16 @@ type Line = ReturnType<typeof newLine>;
 
 /**
  * "Nueva nota de crédito" (UC-SAL-036, slice 15d; `/ventas/notas-de-credito-y-debito/nueva`, `?venta=` from a sale's page): the sale (its
- * page names it; from the list or the counter, the customer is picked, never the consumer final, and then one of its certified sales:
- * on credit with a balance, or cash of the last 60 days; a sale to the consumer final named by the address takes no note and shows why
- * in place of the form, V344:R-74), the reason (devolución, descuento, error,
+ * page names it; from the list or the counter it is found by `bba-note-sale-finder`, V344 N-107; a sale to the consumer final named by
+ * the address takes no note and shows why in place of the form, V344:R-74), the reason (devolución, descuento, error,
  * anulación), the date (not before the sale, at most 60 days after it, not in the future, BR-TAX-003), the reason's text, and
  * the sale's lines with what each still allows after the live notes (BR-SAL-044). The refund goes to the sale's balance
  * (`SALDO`, the only form built, BR-SAL-040). What a line takes follows the reason: under `DEVOLUCION` goods take the quantity
  * returned (up to three decimals; the credit is derived by the server at the line's net unit price and shown here as an estimate),
  * services take their amount; under `DESCUENTO` and `ERROR` every line takes its amount, IVA included; `ANULACION` takes no
- * lines: the whole open total is credited and goods go back to stock. The note is requested with one `Idempotency-Key`, kept after a
+ * lines: the whole open total is credited and goods go back to stock. Under `DEVOLUCION` "Devolver todo", "Todas" per line and
+ * "Limpiar cantidades" fill the quantities (V344 N-109), and the lines, units and credit follow as they are typed; a credit sale's form
+ * also says how much lowers the balance and how much would be owed to the customer (BR-SAL-050, as of now). The note is requested with one `Idempotency-Key`, kept after a
  * failure; another person authorises it (UC-SAL-038). A debit note's request is not built (UC-SAL-037: the API refuses it until a later
  * stage), so the page has no debit form: an extension point for it is `reasonKind` and `noteBody`. The navy workspace of ADR-0024.
  */
@@ -142,7 +141,7 @@ type Line = ReturnType<typeof newLine>;
     FieldComponent,
     DateInputComponent,
     MoneyInputComponent,
-    ComboboxComponent,
+    SaleFinder,
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -217,8 +216,6 @@ export class SaleNoteFormPage implements OnInit {
   );
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly detail = signal<Detail>({ state: 'idle' });
-  /** The chosen customer's sales a note may be requested on. */
-  private readonly customerSales = signal<readonly SaleResponse[]>([]);
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
@@ -226,7 +223,6 @@ export class SaleNoteFormPage implements OnInit {
   private sentRows: number[] = [];
   private generation = 0;
 
-  protected readonly customerId = new FormControl<string | null>(null);
   protected readonly saleId = new FormControl<string | null>(null, Validators.required);
   protected readonly reasonKind = new FormControl<string | null>('DEVOLUCION', Validators.required);
   protected readonly noteDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
@@ -236,7 +232,6 @@ export class SaleNoteFormPage implements OnInit {
   });
   protected readonly lines = new FormArray<Line>([]);
   protected readonly group = new FormGroup({
-    customerId: this.customerId,
     saleId: this.saleId,
     reasonKind: this.reasonKind,
     noteDate: this.noteDate,
@@ -252,34 +247,8 @@ export class SaleNoteFormPage implements OnInit {
 
   private readonly groupChanges = toSignal(this.group.valueChanges.pipe(startWith(null)));
 
-  /** `?venta=` names the sale: the pickers stay out. */
+  /** `?venta=` names the sale: the finder stays out. */
   protected readonly fixedSale = computed(() => !!this.venta());
-  protected readonly customerOptions = computed<ComboOption[]>(() => {
-    const load = this.load();
-    return load.state === 'ready'
-      ? load.customers
-          .filter((customer) => !customer.finalConsumer)
-          .map((customer) => ({ value: customer.id, code: customer.code, label: customer.legalName }))
-      : [];
-  });
-  protected readonly saleOptions = computed<SelectOption[]>(() =>
-    this.customerSales().map((sale) => ({
-      value: sale.id,
-      label: this.t(sale.condition === 'CONTADO' ? 'noteForm.saleOptionCash' : 'noteForm.saleOption', {
-        number: sale.number,
-        date: formatDate(sale.saleDate),
-        balance: formatMoney(sale.balance),
-        total: formatMoney(sale.total)
-      })
-    }))
-  );
-  protected readonly saleHint = computed(() =>
-    !this.canCustomers || this.customerId.value
-      ? this.customerSales().length === 0 && this.customerId.value
-        ? this.t('noteForm.noSales')
-        : null
-      : null
-  );
 
   protected readonly sale = computed(() => {
     const detail = this.detail();
@@ -303,12 +272,12 @@ export class SaleNoteFormPage implements OnInit {
     const sale = this.sale();
     return sale ? lineRooms(roomLines(sale), this.notes()) : [];
   });
-  /** The most a note may credit: a credit sale's open balance, a cash sale's lines' rooms (the server bounds the refund too). */
+  /** The most a note may credit: a credit sale's ceiling (BR-SAL-050), a cash sale's lines' rooms (the server bounds the refund too). */
   protected readonly isCash = computed(() => this.sale()?.condition === 'CONTADO');
   protected readonly open = computed(() => {
     const sale = this.sale();
     if (!sale) return 0;
-    if (sale.condition !== 'CONTADO') return openBalance(sale, this.notes());
+    if (sale.condition !== 'CONTADO') return sale.creditNoteAvailable ?? 0;
     const rooms = this.rooms().reduce((sum, room) => sum + room.availableAmount, 0);
     // A customer's advance also holds what its applications took (UC-SAL-036 A3): its balance is the ceiling.
     return sale.kind === 'ANTICIPO' ? Math.min(rooms, sale.advanceBalance ?? rooms) : rooms;
@@ -346,6 +315,22 @@ export class SaleNoteFormPage implements OnInit {
   protected readonly total = computed(() => creditTotal(this.rooms(), this.reasonKind.value as SaleNoteReasonKind, this.drafts()));
   protected readonly annulmentFits = computed(() => annulmentFits(this.rooms(), this.open()));
   protected readonly returnsStock = computed(() => annulmentReturnsStock(this.rooms()));
+  protected readonly customers = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.customers : [];
+  });
+  /** V344 N-109: the lines, units and credit of what is typed now. */
+  protected readonly tally = computed(() => noteTally(this.rooms(), this.reasonKind.value as SaleNoteReasonKind, this.drafts()));
+  /** "Devolver todo" and "Limpiar cantidades" show while some goods can still come back. */
+  protected readonly canReturnAll = computed(() => {
+    this.groupChanges();
+    return this.reasonKind.value === 'DEVOLUCION' && this.rooms().some(returnable);
+  });
+  /** BR-SAL-050: what of a credit sale's note lowers the balance and what would be owed to the customer, as of now. */
+  protected readonly split = computed(() => {
+    const sale = this.sale();
+    return sale && sale.condition === 'CREDITO' && this.total() > 0 ? noteSplit(this.total(), sale.balance) : null;
+  });
   protected readonly reasonHint = computed(() => {
     this.groupChanges();
     return this.reasonKind.value ? this.t(`noteForm.hint.${this.reasonKind.value}`) : null;
@@ -360,7 +345,6 @@ export class SaleNoteFormPage implements OnInit {
   });
 
   ngOnInit(): void {
-    this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.loadCustomerSales(id));
     this.saleId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.selectSale(id));
     this.reasonKind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.reasonChanged());
     void this.start();
@@ -370,7 +354,7 @@ export class SaleNoteFormPage implements OnInit {
     this.load.set({ state: 'loading' });
     const fixed = this.venta();
     try {
-      // The customers fill the picker only when no sale is named; a session without `customer.read` names the sale through its page.
+      // The customers fill the finder only when no sale is named.
       const [customers, sessions] = await Promise.all([
         this.canCustomers && !fixed ? loadCustomers(this.customersApi) : Promise.resolve([] as CustomerResponse[]),
         this.canCash ? myOpenSessions(this.pos).catch(() => null) : Promise.resolve(null)
@@ -380,41 +364,6 @@ export class SaleNoteFormPage implements OnInit {
       if (fixed) this.saleId.setValue(fixed);
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
-    }
-  }
-
-  /**
-   * The customer's certified sales a note may be requested on (UC-SAL-036 E3, E4, A1 to A3): on credit with a balance, and cash of the
-   * note's window (BR-SAL-002), newest first.
-   */
-  private async loadCustomerSales(customer: string | null): Promise<void> {
-    this.customerSales.set([]);
-    this.saleId.setValue(null);
-    if (!customer) return;
-    const certified = { customerId: customer, status: ['EMITIDA'], felStatus: ['CERTIFICADO'], sort: '-saleDate' } satisfies SaleFilters;
-    try {
-      const [credit, cash] = await Promise.all([
-        this.readSales({ ...certified, condition: 'CREDITO', open: true }),
-        this.readSales({ ...certified, condition: 'CONTADO', from: addDays(this.today, -NOTE_WINDOW_DAYS) })
-      ]);
-      if (this.customerId.value !== customer) return;
-      this.customerSales.set(
-        [...credit, ...cash]
-          .filter((sale) => creditNoteOffered(sale, true) || cashNoteOffered(sale, true))
-          .sort((a, b) => b.saleDate.localeCompare(a.saleDate) || b.number.localeCompare(a.number))
-      );
-    } catch (error) {
-      this.failure.set({ key: errorKey(toApiError(error).code), params: {} });
-    }
-  }
-
-  /** Every page of the sales [filters] name. */
-  private async readSales(filters: SaleFilters): Promise<SaleResponse[]> {
-    const items: SaleResponse[] = [];
-    for (let page = 1; ; page++) {
-      const answer = await firstValueFrom(this.api.listSales({ query: { ...filters, page, size: PAGE_SIZE } }));
-      items.push(...answer.items);
-      if (!answer.page.hasNext) return items;
     }
   }
 
@@ -453,8 +402,10 @@ export class SaleNoteFormPage implements OnInit {
       }
       if (sale.condition === 'CONTADO' && this.refundOptions().length === 0)
         this.failure.set({ key: 'sales.noteForm.noRefundForm', params: {} });
-      else if (!creditNoteOffered(sale, true) && !cashNoteOffered(sale, true))
-        this.failure.set({ key: 'sales.noteForm.saleNotOffered', params: {} });
+      else if (!creditNoteOffered(sale, true) && !cashNoteOffered(sale, true)) {
+        const block = noteBlockOf(sale, 'NCV');
+        this.failure.set({ key: block ? `sales.noteFinder.block.${block}` : 'sales.noteForm.saleNotOffered', params: {} });
+      }
     } catch (error) {
       if (generation === this.generation) this.detail.set({ state: 'error', error: toApiError(error) });
     }
@@ -475,6 +426,25 @@ export class SaleNoteFormPage implements OnInit {
     for (const row of this.lines.controls) row.reset({ quantity: '', amount: null }, { emitEvent: false });
     this.failure.set(null);
     this.group.updateValueAndValidity({ emitEvent: true });
+  }
+
+  /** "Devolver todo": every unit still to take back of each goods line; amounts typed on services stay. */
+  protected returnAll(): void {
+    this.rooms().forEach((_room, index) => this.returnLine(index));
+  }
+
+  /** "Todas": every unit still to take back of the line. */
+  protected returnLine(index: number): void {
+    const room = this.rooms()[index];
+    if (!room || !returnable(room)) return;
+    const control = this.lines.at(index).controls.quantity;
+    control.setValue(quantityText(room.availableQuantity));
+    control.markAsDirty();
+  }
+
+  /** "Limpiar cantidades". */
+  protected clearQuantities(): void {
+    for (const row of this.lines.controls) row.controls.quantity.setValue('');
   }
 
   protected inputOf(room: LineRoom): LineInput {

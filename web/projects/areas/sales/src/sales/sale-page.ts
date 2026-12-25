@@ -320,6 +320,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <dd data-testid="due-date">{{ date(s.dueDate) }}</dd>
                     </div>
                   }
+                  <!-- BR-SAL-050: what a credit note left owed to the customer on a paid sale. -->
+                  @if (s.refundOwed > 0) {
+                    <div>
+                      <dt class="text-caption">{{ 'sales.sale.refundOwed' | translate }}</dt>
+                      <dd class="amount" data-testid="sale-refund-owed">Q {{ money(s.refundOwed) }}</dd>
+                    </div>
+                  }
                 </dl>
               </bba-card>
             </div>

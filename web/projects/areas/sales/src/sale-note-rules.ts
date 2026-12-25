@@ -182,27 +182,41 @@ export function windowClosed(saleDate: string, today: string): boolean {
   return today > noteDeadline(saleDate);
 }
 
+// ---- Why a sale takes no note -------------------------------------------------------------------------------------------------------
+
+/** Why a sale takes no further note of a type: the server's refusals (UC-SAL-036 E3), the consumer final, and nothing left to credit. */
+export type NoteBlock = 'ASSET_SALE' | 'ADVANCE' | 'REJECTED' | 'ANNULLED' | 'NOT_CERTIFIED' | 'FINAL_CONSUMER' | 'NOTHING_LEFT';
+
+/** What of a sale says whether a note may be requested on it. */
+export type NoteSale = Pick<
+  SaleResponse,
+  'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale' | 'advanceApplied' | 'advanceBalance' | 'creditNoteAvailable'
+> & { receiver: Pick<SaleResponse['receiver'], 'idKind'> };
+
 /**
- * Whether the sale's page offers "Crear nota de crédito" (UC-SAL-036 E3, E4, BR-SAL-040): a live, certified credit sale of goods or
- * services (not a fixed-asset sale, not an advance) that still owes something, to a holder of `sale_note.create`. A sale to the
- * consumer final takes no note (V344:R-74). The API decides.
+ * Why [sale] takes no further note of [type], or null when it takes one; the API decides. In the server's order: a fixed-asset sale, a
+ * sale that applied advances (or, for a debit note, an advance), not certified or annulled, the consumer final (V344:R-74), and for a
+ * credit note nothing left to credit (a credit sale's ceiling of BR-SAL-050, an advance's balance). The 60 days (BR-TAX-003) are not
+ * here: a note dated within them is still taken afterwards.
  */
-export function creditNoteOffered(
-  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale' | 'balance'> & {
-    receiver: Pick<SaleResponse['receiver'], 'idKind'>;
-  },
-  canCreate: boolean
-): boolean {
-  return (
-    canCreate &&
-    sale.receiver.idKind !== 'CF' &&
-    sale.status === 'EMITIDA' &&
-    sale.felStatus === 'CERTIFICADO' &&
-    sale.condition === 'CREDITO' &&
-    sale.kind === 'VENTA' &&
-    !sale.assetSale &&
-    sale.balance > 0
-  );
+export function noteBlockOf(sale: NoteSale, type: SaleNoteType): NoteBlock | null {
+  if (sale.assetSale) return 'ASSET_SALE';
+  if ((type === 'NDV' && sale.kind === 'ANTICIPO') || sale.advanceApplied > 0) return 'ADVANCE';
+  if (sale.felStatus === 'RECHAZADO') return 'REJECTED';
+  if (sale.status === 'ANULADA') return 'ANNULLED';
+  if (sale.felStatus !== 'CERTIFICADO') return 'NOT_CERTIFIED';
+  if (sale.receiver.idKind === 'CF') return 'FINAL_CONSUMER';
+  if (type === 'NDV') return null;
+  if (sale.condition === 'CREDITO') return (sale.creditNoteAvailable ?? 0) > 0 ? null : 'NOTHING_LEFT';
+  return sale.kind === 'ANTICIPO' && sale.advanceBalance === 0 ? 'NOTHING_LEFT' : null;
+}
+
+/**
+ * Whether the sale's page offers "Crear nota de crédito" (UC-SAL-036 E3, E4, BR-SAL-040, BR-SAL-050): a credit sale of goods or
+ * services that takes one, paid or not while something can still be credited, to a holder of `sale_note.create`.
+ */
+export function creditNoteOffered(sale: NoteSale, canCreate: boolean): boolean {
+  return canCreate && sale.condition === 'CREDITO' && sale.kind === 'VENTA' && noteBlockOf(sale, 'NCV') === null;
 }
 
 /** The sale's line as the room arithmetic reads it. */
@@ -279,17 +293,13 @@ export function lineRooms(lines: readonly RoomSaleLine[], notes: readonly RoomNo
   });
 }
 
-/** What the live credit notes' totals already take from the sale's balance (the server's `pendingSaldo`: the pending ones). */
-export function pendingTotal(notes: readonly Pick<SaleNoteResponse, 'status' | 'type' | 'total'>[]): number {
-  return notes.filter((note) => note.status === 'PENDIENTE' && note.type === 'NCV').reduce((sum, note) => sum + note.total, 0);
-}
-
-/** BR-SAL-040: the most a new note may credit to the sale's balance: what it owes less the pending notes. */
-export function openBalance(
-  sale: Pick<SaleResponse, 'balance'>,
-  notes: readonly Pick<SaleNoteResponse, 'status' | 'type' | 'total'>[]
-): number {
-  return Math.max(0, sale.balance - pendingTotal(notes));
+/**
+ * How a credit note of [total] on a credit sale splits, as of now (BR-SAL-050): it lowers the open balance first and the rest, already
+ * paid, is owed to the customer. A note or a receipt recorded before the authorisation changes it.
+ */
+export function noteSplit(total: number, balance: number): { lowers: number; owed: number } {
+  const lowers = Math.max(0, Math.min(total, balance));
+  return { lowers, owed: total - lowers };
 }
 
 /**
@@ -341,24 +351,11 @@ export type NoteRefund =
 export const REFERENCE_PATTERN = /^[A-Za-z0-9/ -]{1,30}$/;
 
 /**
- * Whether the sale's page offers "Crear nota de crédito" for a cash sale (UC-SAL-036 A1, A2, A3): a live, certified cash sale of goods or
- * services or a customer's advance, not a fixed-asset sale and not to the consumer final (V344:R-74), to a holder of
- * `sale_note.create`. The API decides.
+ * Whether the sale's page offers "Crear nota de crédito" for a cash sale (UC-SAL-036 A1, A2, A3): a cash sale of goods or services or
+ * a customer's advance that takes one, to a holder of `sale_note.create`. The API decides.
  */
-export function cashNoteOffered(
-  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale'> & {
-    receiver: Pick<SaleResponse['receiver'], 'idKind'>;
-  },
-  canCreate: boolean
-): boolean {
-  return (
-    canCreate &&
-    sale.receiver.idKind !== 'CF' &&
-    sale.status === 'EMITIDA' &&
-    sale.felStatus === 'CERTIFICADO' &&
-    sale.condition === 'CONTADO' &&
-    !sale.assetSale
-  );
+export function cashNoteOffered(sale: NoteSale, canCreate: boolean): boolean {
+  return canCreate && sale.condition === 'CONTADO' && noteBlockOf(sale, 'NCV') === null;
 }
 
 /** The reasons a credit note on [kind] of sale takes (UC-SAL-036 A3): a customer's advance has no goods and is not annulled by a note. */
@@ -479,21 +476,8 @@ export const DEBIT_NOTE_REASONS: readonly SaleNoteReasonKind[] = ['ERROR', 'AJUS
  * or services, that is no asset sale, no advance, applied no advance and is not the consumer final's, to a holder of `sale_note.create`.
  * The API decides.
  */
-export function debitNoteOffered(
-  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'kind' | 'assetSale' | 'advanceApplied'> & {
-    receiver: Pick<SaleResponse['receiver'], 'idKind'>;
-  },
-  canCreate: boolean
-): boolean {
-  return (
-    canCreate &&
-    sale.status === 'EMITIDA' &&
-    sale.felStatus === 'CERTIFICADO' &&
-    sale.kind === 'VENTA' &&
-    !sale.assetSale &&
-    sale.advanceApplied === 0 &&
-    sale.receiver.idKind !== 'CF'
-  );
+export function debitNoteOffered(sale: NoteSale, canCreate: boolean): boolean {
+  return canCreate && sale.kind === 'VENTA' && noteBlockOf(sale, 'NDV') === null;
 }
 
 /** A line the user typed: the amount charged on a sale line, IVA included, in cents. */
@@ -536,4 +520,52 @@ export function debitTotal(lines: readonly DraftDebitLine[]): number {
 /** A debit note's due date: its date plus the customer's credit days (UC-SAL-037), shown on the note's page. */
 export function debitDueDate(noteDate: string, creditDays: number): string {
   return addDays(noteDate, Math.max(0, creditDays));
+}
+
+// ---- The whole return and the live figures (V344 N-109) ----------------------------------------------------------------------------
+
+/** Whether "Devolver todo" and "Todas" fill the line: goods with units and money still to take back. */
+export function returnable(room: LineRoom): boolean {
+  return room.kind === 'PRODUCTO' && room.availableQuantity > 0 && room.availableAmount > 0;
+}
+
+/** What the note takes as typed: how many lines, how many units of goods (thousandths) and the credit (cents, IVA included). */
+export function noteTally(
+  rooms: readonly LineRoom[],
+  reasonKind: SaleNoteReasonKind,
+  drafts: readonly DraftNoteLine[]
+): { lines: number; units: number; total: number } {
+  const total = creditTotal(rooms, reasonKind, drafts);
+  if (reasonKind === 'ANULACION') {
+    const taken = rooms.filter((room) => room.availableAmount > 0);
+    const units = taken.reduce((sum, room) => sum + (room.kind === 'PRODUCTO' ? room.availableQuantity : 0), 0);
+    return { lines: taken.length, units, total };
+  }
+  let lines = 0;
+  let units = 0;
+  for (const draft of drafts) {
+    const byQuantity = lineInputOf(draft.kind, reasonKind) === 'QUANTITY';
+    const typed = (byQuantity ? draft.quantity : draft.amount) ?? 0;
+    if (typed <= 0) continue;
+    lines++;
+    if (byQuantity) units += typed;
+  }
+  return { lines, units, total };
+}
+
+// ---- A note past its void term (UC-SAL-041) ----------------------------------------------------------------------------------------
+
+/**
+ * How a note that can no longer be cancelled is corrected: by the opposite note on its sale, while the sale's 60 days run and the sale
+ * takes that note (never the consumer final's). Null when there is no advice.
+ */
+export function voidTermAdvice(
+  note: { readonly type: SaleNoteType },
+  sale: NoteSale & Pick<SaleResponse, 'saleDate'>,
+  today: string
+): { other: SaleNoteType; deadline: string } | null {
+  if (windowClosed(sale.saleDate, today)) return null;
+  const other: SaleNoteType = note.type === 'NCV' ? 'NDV' : 'NCV';
+  const offered = other === 'NDV' ? debitNoteOffered(sale, true) : creditNoteOffered(sale, true) || cashNoteOffered(sale, true);
+  return offered ? { other, deadline: noteDeadline(sale.saleDate) } : null;
 }

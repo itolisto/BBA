@@ -78,7 +78,9 @@ internal class SaleController(
     @Parameter(
         name = Q,
         `in` = ParameterIn.QUERY,
-        description = "Part of the VTA number, the DTE's number, the receiver's name (any case and accents) or NIT",
+        description =
+            "Part of the VTA number, the DTE's series or number (\"series-number\" too), the receiver's name (any case and accents) or " +
+                "NIT; or the DTE's whole authorisation number (a UUID)",
         schema = Schema(type = "string", maxLength = MAX_Q),
     )
     @Parameter(

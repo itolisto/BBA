@@ -13,11 +13,32 @@
 .header .form-row {
   flex-wrap: wrap;
 }
-.header .customer {
-  flex: 2 1 22rem;
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
-.header .sale {
-  flex: 2 1 22rem;
+.tally {
+  font-variant-numeric: tabular-nums;
+}
+.split {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-self: flex-end;
+  min-width: min(100%, 22rem);
+  margin: 0;
+}
+.split div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.split dd {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .header .kind {
   flex: 1 1 14rem;

@@ -40,6 +40,7 @@ import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
@@ -163,22 +164,29 @@ internal class SaleService(
             conditions += if (it) SaleCollections.CREDITABLE else "NOT ${SaleCollections.CREDITABLE}"
         }
         filter.q?.let { text ->
-            // The VTA number, the DTE's number or the receiver's name anywhere, ignoring case and accents; the NIT when the text
-            // normalises to one.
-            val searched =
-                mutableListOf(
-                    "number ILIKE :q ESCAPE '\\'",
-                    "fel_number ILIKE :q ESCAPE '\\'",
-                    "translate(lower(receiver_name), 'áéíóúüñ', 'aeiouun') LIKE :folded ESCAPE '\\'",
-                )
-            params["q"] = like(text)
-            params["folded"] = like(fold(text))
-            val nit = text.uppercase().filter { it.isDigit() || it == 'K' }.trimStart('0')
-            if (nit.length >= 2 && nit.length == text.count { it.isLetterOrDigit() }) {
-                searched += "receiver_nit LIKE :nit ESCAPE '\\'"
-                params["nit"] = like(nit)
+            val authorisation = JsonBody.parseUuid(text)
+            if (authorisation != null) {
+                // V344 N-107: a whole authorisation number finds its DTE alone, through sale_fel_uuid_key.
+                conditions += "fel_uuid = :felUuid"
+                params["felUuid"] = authorisation
+            } else {
+                // The VTA number, the DTE's series and number ("series-number", or either alone) or the receiver's name anywhere,
+                // ignoring case and accents; the NIT when the text normalises to one.
+                val searched =
+                    mutableListOf(
+                        "number ILIKE :q ESCAPE '\\'",
+                        "(fel_series || '-' || fel_number) ILIKE :q ESCAPE '\\'",
+                        "translate(lower(receiver_name), 'áéíóúüñ', 'aeiouun') LIKE :folded ESCAPE '\\'",
+                    )
+                params["q"] = like(text)
+                params["folded"] = like(fold(text))
+                val nit = text.uppercase().filter { it.isDigit() || it == 'K' }.trimStart('0')
+                if (nit.length >= 2 && nit.length == text.count { it.isLetterOrDigit() }) {
+                    searched += "receiver_nit LIKE :nit ESCAPE '\\'"
+                    params["nit"] = like(nit)
+                }
+                conditions += searched.joinToString(" OR ", "(", ")")
             }
-            conditions += searched.joinToString(" OR ", "(", ")")
         }
         val order =
             request.sort.joinToString(", ") { key ->

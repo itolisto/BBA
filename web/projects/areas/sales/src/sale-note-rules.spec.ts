@@ -19,15 +19,19 @@ import {
   linePath,
   lineProblem,
   lineRooms,
+  noteBlockOf,
   noteBody,
   noteDateMax,
   noteDeadline,
   noteOffers,
   noteReasonsFor,
   noteSearchOf,
-  openBalance,
+  noteSplit,
+  noteTally,
+  returnable,
   rowOfRefusal,
   saleNoteListQuery,
+  voidTermAdvice,
   windowClosed
 } from './sale-note-rules';
 
@@ -148,26 +152,113 @@ describe('creditNoteOffered (UC-SAL-036 E3, E4)', () => {
     condition: 'CREDITO',
     kind: 'VENTA',
     assetSale: false,
-    balance: 1000,
+    advanceApplied: 0,
+    advanceBalance: null,
+    creditNoteAvailable: 1000,
     receiver: { idKind: 'NIT' }
   } as const;
 
-  it('offers a certified credit sale with a balance to a holder of sale_note.create', () => {
+  it('offers a certified credit sale with something left to credit to a holder of sale_note.create', () => {
     expect(creditNoteOffered(sale, true)).toBe(true);
     expect(creditNoteOffered(sale, false)).toBe(false);
   });
 
-  it('does not offer a cash sale, an advance, an asset sale, a voided or an uncertified one, or a paid one', () => {
+  it('offers a paid sale too: what counts is what can still be credited, never the balance (BR-SAL-050)', () => {
+    expect(creditNoteOffered({ ...sale, balance: 0 } as never, true)).toBe(true);
+  });
+
+  it('does not offer a cash sale, an advance, an asset sale, a voided or an uncertified one, or a fully credited one', () => {
     expect(creditNoteOffered({ ...sale, condition: 'CONTADO' }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, kind: 'ANTICIPO' }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, assetSale: true }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, status: 'ANULADA' }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, felStatus: 'PENDIENTE' }, true)).toBe(false);
-    expect(creditNoteOffered({ ...sale, balance: 0 }, true)).toBe(false);
+    expect(creditNoteOffered({ ...sale, creditNoteAvailable: 0 }, true)).toBe(false);
+    expect(creditNoteOffered({ ...sale, creditNoteAvailable: null }, true)).toBe(false);
   });
 
   it('offers none on a sale to the consumer final (V344:R-74)', () => {
     expect(creditNoteOffered({ ...sale, receiver: { idKind: 'CF' } }, true)).toBe(false);
+  });
+});
+
+describe('noteBlockOf (UC-SAL-036 E3, V344 N-107)', () => {
+  const sale = {
+    status: 'EMITIDA',
+    felStatus: 'CERTIFICADO',
+    condition: 'CREDITO',
+    kind: 'VENTA',
+    assetSale: false,
+    advanceApplied: 0,
+    advanceBalance: null,
+    creditNoteAvailable: 1000,
+    receiver: { idKind: 'NIT' }
+  } as const;
+
+  it('says why a sale takes no note, or nothing', () => {
+    expect(noteBlockOf(sale, 'NCV')).toBeNull();
+    expect(noteBlockOf(sale, 'NDV')).toBeNull();
+    expect(noteBlockOf({ ...sale, assetSale: true }, 'NCV')).toBe('ASSET_SALE');
+    expect(noteBlockOf({ ...sale, advanceApplied: 1 }, 'NCV')).toBe('ADVANCE');
+    expect(noteBlockOf({ ...sale, kind: 'ANTICIPO', condition: 'CONTADO', advanceBalance: 10 }, 'NCV')).toBeNull();
+    expect(noteBlockOf({ ...sale, kind: 'ANTICIPO', condition: 'CONTADO', advanceBalance: 0 }, 'NCV')).toBe('NOTHING_LEFT');
+    expect(noteBlockOf({ ...sale, kind: 'ANTICIPO' }, 'NDV')).toBe('ADVANCE');
+    expect(noteBlockOf({ ...sale, felStatus: 'RECHAZADO', status: 'ANULADA' }, 'NCV')).toBe('REJECTED');
+    expect(noteBlockOf({ ...sale, status: 'ANULADA', felStatus: 'ANULADO' }, 'NCV')).toBe('ANNULLED');
+    expect(noteBlockOf({ ...sale, felStatus: 'PENDIENTE' }, 'NDV')).toBe('NOT_CERTIFIED');
+    expect(noteBlockOf({ ...sale, receiver: { idKind: 'CF' } }, 'NCV')).toBe('FINAL_CONSUMER');
+    expect(noteBlockOf({ ...sale, creditNoteAvailable: 0 }, 'NCV')).toBe('NOTHING_LEFT');
+    expect(noteBlockOf({ ...sale, creditNoteAvailable: 0 }, 'NDV')).toBeNull();
+  });
+});
+
+describe('the whole return and the live figures (V344 N-109)', () => {
+  const rooms = lineRooms([GOODS, SERVICE], [{ status: 'PENDIENTE', lines: [{ saleLineNo: 1, amount: 25_000, quantityReturned: 1000 }] }]);
+
+  it('fills the goods with units and money still to take back, never a service', () => {
+    expect(rooms.map(returnable)).toEqual([true, false]);
+    expect(returnable({ ...rooms[0], availableQuantity: 0 })).toBe(false);
+    expect(returnable({ ...rooms[0], availableAmount: 0 })).toBe(false);
+  });
+
+  it('counts the lines, the units of goods and the credit of what is typed', () => {
+    const drafts: DraftNoteLine[] = [
+      { saleLineNo: 1, kind: 'PRODUCTO', quantity: 2500, amount: null },
+      { saleLineNo: 2, kind: 'SERVICIO', quantity: null, amount: 10_000 }
+    ];
+    expect(noteTally(rooms, 'DEVOLUCION', drafts)).toEqual({ lines: 2, units: 2500, total: 62_500 + 10_000 });
+    expect(noteTally(rooms, 'DESCUENTO', drafts)).toEqual({ lines: 1, units: 0, total: 10_000 });
+    expect(noteTally(rooms, 'ANULACION', [])).toEqual({ lines: 2, units: 3000, total: 125_000 });
+    expect(noteTally(rooms, 'DEVOLUCION', [])).toEqual({ lines: 0, units: 0, total: 0 });
+  });
+});
+
+describe('a note past its void term (UC-SAL-041)', () => {
+  const sale = {
+    saleDate: '2026-12-01',
+    status: 'EMITIDA',
+    felStatus: 'CERTIFICADO',
+    condition: 'CREDITO',
+    kind: 'VENTA',
+    assetSale: false,
+    advanceApplied: 0,
+    advanceBalance: null,
+    creditNoteAvailable: 1000,
+    receiver: { idKind: 'NIT' }
+  } as const;
+
+  it('advises the opposite note while the 60 days of the sale run', () => {
+    expect(voidTermAdvice({ type: 'NCV' }, sale, '2027-01-30')).toEqual({ other: 'NDV', deadline: '2027-01-30' });
+    expect(voidTermAdvice({ type: 'NDV' }, sale, '2027-01-02')).toEqual({ other: 'NCV', deadline: '2027-01-30' });
+    expect(voidTermAdvice({ type: 'NDV' }, { ...sale, condition: 'CONTADO' }, '2027-01-02')?.other).toBe('NCV');
+  });
+
+  it('gives no advice past the 60 days, to the consumer final or where the other note is not taken', () => {
+    expect(voidTermAdvice({ type: 'NCV' }, sale, '2027-01-31')).toBeNull();
+    expect(voidTermAdvice({ type: 'NCV' }, { ...sale, receiver: { idKind: 'CF' } }, '2027-01-02')).toBeNull();
+    expect(voidTermAdvice({ type: 'NDV' }, { ...sale, receiver: { idKind: 'CF' } }, '2027-01-02')).toBeNull();
+    expect(voidTermAdvice({ type: 'NCV' }, { ...sale, kind: 'ANTICIPO' }, '2027-01-02')).toBeNull();
+    expect(voidTermAdvice({ type: 'NDV' }, { ...sale, creditNoteAvailable: 0 }, '2027-01-02')).toBeNull();
   });
 });
 
@@ -207,16 +298,11 @@ describe('lineRooms (BR-SAL-044, BR-SAL-039)', () => {
   });
 });
 
-describe('openBalance (BR-SAL-040)', () => {
-  it('is the balance less the pending credit notes only', () => {
-    expect(
-      openBalance({ balance: 90_000 }, [
-        { status: 'PENDIENTE', type: 'NCV', total: 30_000 },
-        { status: 'AUTORIZADA', type: 'NCV', total: 20_000 },
-        { status: 'RECHAZADA', type: 'NCV', total: 40_000 }
-      ])
-    ).toBe(60_000);
-    expect(openBalance({ balance: 10_000 }, [{ status: 'PENDIENTE', type: 'NCV', total: 30_000 }])).toBe(0);
+describe('noteSplit (BR-SAL-050)', () => {
+  it('lowers the balance first and owes the customer what was already paid', () => {
+    expect(noteSplit(30_000, 90_000)).toEqual({ lowers: 30_000, owed: 0 });
+    expect(noteSplit(30_000, 10_000)).toEqual({ lowers: 10_000, owed: 20_000 });
+    expect(noteSplit(30_000, 0)).toEqual({ lowers: 0, owed: 30_000 });
   });
 });
 
@@ -305,6 +391,9 @@ describe('noteBody (UC-SAL-036)', () => {
       condition: 'CONTADO',
       kind: 'VENTA',
       assetSale: false,
+      advanceApplied: 0,
+      advanceBalance: null,
+      creditNoteAvailable: null,
       receiver: { idKind: 'NIT' }
     } as const;
     expect(cashNoteOffered(cashSale, true)).toBe(true);
@@ -323,6 +412,9 @@ describe('noteBody (UC-SAL-036)', () => {
       condition: 'CONTADO',
       kind: 'ANTICIPO',
       assetSale: false,
+      advanceApplied: 0,
+      advanceBalance: 5_000,
+      creditNoteAvailable: null,
       receiver: { idKind: 'NIT' }
     } as const;
     expect(cashNoteOffered(advance, true)).toBe(true);
@@ -398,9 +490,12 @@ describe('the debit note (UC-SAL-037, BR-SAL-041)', () => {
   const sale = {
     status: 'EMITIDA',
     felStatus: 'CERTIFICADO',
+    condition: 'CREDITO',
     kind: 'VENTA',
     assetSale: false,
     advanceApplied: 0,
+    advanceBalance: null,
+    creditNoteAvailable: 1000,
     receiver: { idKind: 'NIT' }
   } as const;
 

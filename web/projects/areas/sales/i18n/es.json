@@ -109,6 +109,7 @@
       "receivedIn": "Recibido en",
       "total": "Total",
       "balance": "Saldo",
+      "refundOwed": "Por devolver al cliente",
       "dueDate": "Vence",
       "stockDate": "Fecha del inventario",
       "felStatus": "Estado",
@@ -2452,6 +2453,41 @@
         "voidRefused": "El certificador no aceptó anular la nota {{number}} (código {{code}})."
       }
     },
+    "noteFinder": {
+      "search": "Factura, serie, autorización, NIT o nombre",
+      "loading": "Buscando facturas",
+      "results": "Facturas encontradas",
+      "pick": "Elegir",
+      "pickOf": "Elegir la factura {{number}}",
+      "change": "Cambiar factura",
+      "cash": "Contado",
+      "noMatch": "Ninguna factura coincide.",
+      "more": "Hay más facturas: escriba más para afinar la búsqueda.",
+      "late": "Pasó el plazo de 60 días para una nota.",
+      "block": {
+        "ASSET_SALE": "Sin nota: es una venta de activos fijos.",
+        "ADVANCE": "Sin nota: es un anticipo o aplica anticipos.",
+        "REJECTED": "Sin nota: el certificador la rechazó.",
+        "ANNULLED": "Sin nota: está anulada.",
+        "NOT_CERTIFIED": "Sin nota: aún no está certificada.",
+        "FINAL_CONSUMER": "Sin nota: es de consumidor final.",
+        "NOTHING_LEFT": "Sin nota: no queda nada por acreditar."
+      }
+    },
+    "noteReturn": {
+      "all": "Devolver todo",
+      "clear": "Limpiar cantidades",
+      "allLine": "Todas",
+      "allLineOf": "Devolver todas las unidades de la línea {{line}}",
+      "tally": "Líneas: {{lines}} · Unidades: {{units}} · Crédito: Q {{total}}",
+      "lowers": "Baja el saldo",
+      "owed": "Por devolver al cliente",
+      "asOfNow": "Reparto a hoy: lo que se cobre o acredite antes de autorizar lo cambia."
+    },
+    "noteLate": {
+      "NDV": "Para corregirla, solicite una nota de débito sobre la factura (hasta el {{date}}).",
+      "NCV": "Para corregirla, solicite una nota de crédito sobre la factura (hasta el {{date}})."
+    },
     "noteForm": {
       "title": "Nueva nota de crédito",
       "subtitleCash": "Baja lo que cobra una factura certificada y genera un DTE ante la SAT. Un supervisor la autoriza al enviarla.",
@@ -2462,14 +2498,11 @@
       "header": "Factura",
       "customer": "Cliente",
       "sale": "Factura",
-      "chooseCustomer": "Elija el cliente para ver sus facturas al crédito con saldo y al contado de los últimos 60 días.",
       "finalConsumer": "Consumidor Final: no admite notas de crédito ni de débito.",
-      "noSales": "El cliente no tiene facturas certificadas al crédito con saldo ni al contado de los últimos 60 días.",
-      "saleOption": "{{number}} · {{date}} · saldo Q {{balance}}",
-      "saleOptionCash": "{{number}} · {{date}} · contado Q {{total}}",
+      "noSales": "El cliente no tiene facturas al crédito por acreditar ni al contado de los últimos 60 días.",
       "saleInfo": "Factura {{number}} de {{receiver}} del {{date}}: total Q {{total}}, saldo Q {{balance}}.",
       "chooseSale": "Elija la factura sobre la que se emite la nota.",
-      "saleNotOffered": "Esta factura no admite una nota de crédito: debe estar certificada y ser una venta a un cliente identificado, al crédito con saldo o al contado.",
+      "saleNotOffered": "Esta factura no admite una nota de crédito.",
       "bankAccount": "Cuenta bancaria del reintegro",
       "reference": "Referencia del reintegro",
       "cashRefundNote": "El reintegro sale de su sesión de caja abierta: un supervisor lo autoriza al enviar la nota y queda autorizada de inmediato.",
@@ -2485,7 +2518,6 @@
       "reason": "Explicación",
       "debitTitle": "Nueva nota de débito",
       "debitSubtitle": "Sube lo que cobra una factura certificada cuando quedó corta y genera un DTE ante la SAT. Se solicita aquí y otra persona la autoriza.",
-      "debitSaleOption": "{{number}} · {{date}} · total Q {{total}}",
       "noDebitSales": "El cliente no tiene facturas certificadas que admitan una nota de débito.",
       "debitSaleInfo": "Factura {{number}} de {{receiver}} del {{date}}: total Q {{total}}.",
       "debitNotOffered": "Esta factura no admite una nota de débito: debe estar certificada, y no ser de consumidor final, de activos fijos ni un anticipo.",
@@ -2506,7 +2538,7 @@
         "DESCUENTO": "Escriba el monto que se descuenta de cada línea, con IVA.",
         "ERROR": "Escriba el monto que se corrige en cada línea, con IVA.",
         "AJUSTE": "Escriba el monto que se ajusta en cada línea, con IVA.",
-        "ANULACION": "Acredita todo el saldo de la factura; los bienes vuelven a la existencia."
+        "ANULACION": "Acredita todo lo que queda de la factura; los bienes vuelven a la existencia."
       },
       "lines": "Líneas de la factura",
       "saleLine": "Línea",
@@ -2524,10 +2556,10 @@
       "estimateNote": "El monto de una devolución es una estimación: el sistema lo calcula al precio neto de la línea.",
       "fullyCredited": "Ya acreditada por completo",
       "creditTotal": "Total de la nota",
-      "openBalance": "Saldo abierto de la factura",
-      "annulmentNote": "La nota acredita todo el saldo abierto de la factura y no lleva líneas.",
+      "openBalance": "Se puede acreditar hasta",
+      "annulmentNote": "La nota acredita todo lo que queda de la factura y no lleva líneas.",
       "annulmentStock": "Los bienes vendidos vuelven a la existencia.",
-      "annulmentBlocked": "Una anulación acredita toda la factura, pero ya hay notas o cobros: el saldo abierto es Q {{open}}.",
+      "annulmentBlocked": "La factura ya no se puede anular completa (hay abonos, retención de IVA o notas sobre sus bienes). Acredite una parte: hasta Q {{open}}.",
       "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales.",
       "quantityAbove": "Solo se puede devolver {{available}}.",
       "amountAbove": "La línea solo permite acreditar Q {{available}}.",

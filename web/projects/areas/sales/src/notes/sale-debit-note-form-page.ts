@@ -17,8 +17,6 @@ import { type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, field
 import {
   BannerComponent,
   ButtonComponent,
-  type ComboOption,
-  ComboboxComponent,
   ConfirmDialogService,
   DateInputComponent,
   ErrorStateComponent,
@@ -45,14 +43,14 @@ import {
   debitTotal,
   debitableLines,
   linePath,
+  noteBlockOf,
   noteDateMax,
   noteDeadline,
   windowClosed
 } from '../sale-note-rules';
 import { loadCustomers } from '../sales/sale-choices';
 import { noteRefusalParams } from './note-errors';
-
-const PAGE_SIZE = 200;
+import { SaleFinder } from './sale-finder';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; customers: readonly CustomerResponse[] };
 type Detail = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sale: SaleResponse };
@@ -67,7 +65,8 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
 
 /**
  * "Nueva nota de débito" (UC-SAL-037, slice 15d stage 5; `/ventas/notas-de-credito-y-debito/nueva-debito`, `?venta=` from a sale's
- * page): the sale (a certified one, cash or credit, that is no advance, asset sale or consumer final's), the reason (error or
+ * page, else found by `bba-note-sale-finder`, V344 N-107): the sale (a certified one, cash or credit, that is no advance, asset sale or
+ * consumer final's), the reason (error or
  * adjustment), the date (not before the sale, at most 60 days after it, BR-TAX-003), the reason's text and an amount, IVA included,
  * on each of the sale's lines that carries a credit. A debit note has no cap against the sale (it raises what is owed, BR-SAL-044
  * as revised) and no refund form; another person authorises it (UC-SAL-038 A1) and it is then collected by receipts. The note is
@@ -84,7 +83,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
     FieldComponent,
     DateInputComponent,
     MoneyInputComponent,
-    ComboboxComponent,
+    SaleFinder,
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -124,7 +123,6 @@ export class SaleDebitNoteFormPage implements OnInit {
   protected readonly canCustomers = this.session.can('customer.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly detail = signal<Detail>({ state: 'idle' });
-  protected readonly sales = signal<readonly SaleResponse[]>([]);
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
@@ -132,7 +130,6 @@ export class SaleDebitNoteFormPage implements OnInit {
   private sentRows: number[] = [];
   private generation = 0;
 
-  protected readonly customerId = new FormControl<string | null>(null);
   protected readonly saleId = new FormControl<string | null>(null, Validators.required);
   protected readonly reasonKind = new FormControl<string | null>('ERROR', Validators.required);
   protected readonly noteDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
@@ -142,7 +139,6 @@ export class SaleDebitNoteFormPage implements OnInit {
   });
   protected readonly lines = new FormArray<FormControl<number | null>>([]);
   protected readonly group = new FormGroup({
-    customerId: this.customerId,
     saleId: this.saleId,
     reasonKind: this.reasonKind,
     noteDate: this.noteDate,
@@ -159,27 +155,12 @@ export class SaleDebitNoteFormPage implements OnInit {
 
   private readonly groupChanges = toSignal(this.group.valueChanges.pipe(startWith(null)));
 
-  /** `?venta=` names the sale: the pickers stay out. */
+  /** `?venta=` names the sale: the finder stays out. */
   protected readonly fixedSale = computed(() => !!this.venta());
-  protected readonly customerOptions = computed<ComboOption[]>(() => {
+  protected readonly customers = computed(() => {
     const load = this.load();
-    return load.state === 'ready'
-      ? load.customers.map((customer) => ({ value: customer.id, code: customer.code, label: customer.legalName }))
-      : [];
+    return load.state === 'ready' ? load.customers : [];
   });
-  protected readonly saleOptions = computed<SelectOption[]>(() =>
-    this.sales().map((sale) => ({
-      value: sale.id,
-      label: this.t('noteForm.debitSaleOption', { number: sale.number, date: formatDate(sale.saleDate), total: formatMoney(sale.total) })
-    }))
-  );
-  protected readonly saleHint = computed(() =>
-    !this.canCustomers || this.customerId.value
-      ? this.sales().length === 0 && this.customerId.value
-        ? this.t('noteForm.noDebitSales')
-        : null
-      : null
-  );
   protected readonly sale = computed(() => {
     const detail = this.detail();
     return detail.state === 'ready' ? detail.sale : null;
@@ -212,7 +193,6 @@ export class SaleDebitNoteFormPage implements OnInit {
   protected readonly total = computed(() => debitTotal(this.drafts()));
 
   ngOnInit(): void {
-    this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.loadSales(id));
     this.saleId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.selectSale(id));
     void this.start();
   }
@@ -226,28 +206,6 @@ export class SaleDebitNoteFormPage implements OnInit {
       if (fixed) this.saleId.setValue(fixed);
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
-    }
-  }
-
-  /** The customer's certified sales a debit note may charge, every page (UC-SAL-037 E3). */
-  private async loadSales(customer: string | null): Promise<void> {
-    this.sales.set([]);
-    this.saleId.setValue(null);
-    if (!customer) return;
-    try {
-      const items: SaleResponse[] = [];
-      for (let page = 1; ; page++) {
-        const answer = await firstValueFrom(
-          this.api.listSales({
-            query: { customerId: customer, status: ['EMITIDA'], felStatus: ['CERTIFICADO'], sort: '-saleDate', page, size: PAGE_SIZE }
-          })
-        );
-        items.push(...answer.items);
-        if (!answer.page.hasNext) break;
-      }
-      if (this.customerId.value === customer) this.sales.set(items.filter((sale) => debitNoteOffered(sale, true)));
-    } catch (error) {
-      this.failure.set({ key: errorKey(toApiError(error).code), params: {} });
     }
   }
 
@@ -266,7 +224,10 @@ export class SaleDebitNoteFormPage implements OnInit {
       for (const _line of debitableLines(sale)) this.lines.push(new FormControl<number | null>(null, [Validators.min(1)]));
       this.noteDate.setValue(noteDateMax(sale.saleDate, this.today));
       this.detail.set({ state: 'ready', sale });
-      if (!debitNoteOffered(sale, true)) this.failure.set({ key: 'sales.noteForm.debitNotOffered', params: {} });
+      if (!debitNoteOffered(sale, true)) {
+        const block = noteBlockOf(sale, 'NDV');
+        this.failure.set({ key: block ? `sales.noteFinder.block.${block}` : 'sales.noteForm.debitNotOffered', params: {} });
+      }
     } catch (error) {
       if (generation === this.generation) this.detail.set({ state: 'error', error: toApiError(error) });
     }

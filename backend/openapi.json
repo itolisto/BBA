@@ -73514,7 +73514,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Part of the VTA number, the DTE's number, the receiver's name (any case and accents) or NIT",
+          "description" : "Part of the VTA number, the DTE's series or number (\"series-number\" too), the receiver's name (any case and accents) or NIT; or the DTE's whole authorisation number (a UUID)",
           "in" : "query",
           "name" : "q",
           "schema" : {

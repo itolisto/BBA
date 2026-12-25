@@ -48,14 +48,26 @@
 
 **E10: The reference is taken** [api] `TRE_REFERENCE_DUPLICATE` (409, BR-TRE-018) with `params.documentType` and `params.documentId`: another live document of the bank account holds the `BANCO` reference as a `TRANSFERENCIA` (compared upper-cased without spaces). No number is taken.
 
-**A4: The form opened with no sale, from the counter or the list** (at Step 1) (BR-SAL-002, V344:R-74; V344 N-113; T-TILL stage 3, web only)
+**A4: The form opened with no sale, from the counter or the list** (at Step 1) (BR-SAL-002, BR-SAL-050, V344:R-74; V344 N-107, N-113; T-TILL stage 3 and T-NOTE stage N1, web only)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | A holder of `sale_note.create` presses "Devoluciones y notas" in the counter's header; with an open ticket the counter asks first (UC-SAL-003 A11 step 6). The form's "Volver a Punto de venta" goes back |
-| 2 | Web | "Cliente" offers every customer but the consumer final (it needs `customer.read`) |
-| 3 | Web | "Factura" offers the chosen customer's certified sales a note may be requested on, newest first: on credit with a balance, and cash of the last 60 days (`GET /api/v1/sales`, `condition` `CONTADO`, `from` today less 60 days) as "{number} · {date} · contado Q {total}". A cash sale leads to the refund forms of A1 and A2 |
-| 4 | Web | Opened by its address on a sale to the consumer final (`?venta=`), it shows why the sale takes no note (with the date and who voids it while it can be, UC-SAL-002 A5), no form, and "Volver" |
+| 1 | User | A holder of `sale_note.create` presses "Devoluciones y notas" in the counter's header (with an open ticket the counter asks first, UC-SAL-003 A11 step 6; the form's "Volver a Punto de venta" goes back), or "Nueva nota de crédito" on the list of notes |
+| 2 | Web | Shows "Buscar factura" (invoice number, the DTE's series and number or authorisation, NIT, name) and, for `customer.read`, an optional "Cliente" without the consumer final |
+| 3 | Web | With a text, sends `GET /api/v1/sales` with `q` (and `customerId` when chosen), newest first, one page of 50 ("Hay más facturas" beyond it). Every match shows its date, receiver, condition and total. One that takes no note shows why and has no "Elegir": voided, rejected, pending certification, a sale of an asset, one that applied or used up an advance, the consumer final's, or nothing left to credit. One dated more than 60 days ago says the note must be dated within its window (E5) and can still be chosen |
+| 4 | Web | With a customer and no text, lists the customer's certified sales a note may be requested on: on credit those of `creditable=true` (paid ones included, A3 of UC-SAL-001), and cash sales dated in the last 60 days |
+| 5 | User | "Elegir" opens the form on the sale; "Cambiar factura" goes back to the search. A cash sale leads to the refund forms of A1 and A2 |
+| 6 | Web | Opened by its address on a sale that takes no note (`?venta=`), it shows why (the consumer final's with the date and who voids it while it can be, UC-SAL-002 A5), no form, and "Volver" |
+
+The debit note's form (UC-SAL-037) finds its sale the same way.
+
+**A5: The whole return and the live figures** (at Step 1) (BR-SAL-044, BR-SAL-050; V344 N-109, T-NOTE stage N1, web only)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Under `DEVOLUCION`, presses "Devolver todo" (every goods line takes all its units left), "Todas" on a line, or "Limpiar cantidades". A service's amount is still typed |
+| 2 | Web | Shows as the user types the lines, the units returned and the credit; no cost (it needs `stock_cost.read`) |
+| 3 | Web | On a credit sale, says before sending how much of the credit lowers the open balance (the lesser of the two) and how much would be owed to the customer (the rest), from the sale's `balance` as of now; the authorisation computes it again (UC-SAL-038) |
 
 #### API Endpoint
 
@@ -92,3 +104,5 @@
 | TC-SAL-036-41 | The ceiling of a paid sale's notes (E4, BR-SAL-050) | A sale of Q1,000.00 with an abono; a withholding agent's sale paid with IVA withheld | Notes above what is left | `422 ABOVE_BALANCE` with `available`; a pending note counts; the withheld IVA is never owed | The note up to the ceiling owes what was paid over | api |
 | TC-SAL-036-50 | On screen: from the counter to the form (A4) | The seeded cashier with a session and a line in the ticket; a cash sale to a named customer | "Devoluciones y notas", "Descartar y salir"; the customer and the sale; "Volver a Punto de venta" | No consumer final among the customers; the sale offered with its total; the cash refund (the cashier holds no `bank.read`); back on the counter | BR-SAL-002, BR-SAL-040 | e2e |
 | TC-SAL-036-51 | On screen: the form on a sale to the consumer final (A4) | A cash sale to the consumer final | Open the form by its address; "Volver a la factura" | The text with `voidableUntil`, no form | BR-SAL-002 | e2e |
+| TC-SAL-036-60 | On screen: find the invoice (A4) | A credit sale and a voided one of the seeded credit customer | "Nueva nota"; the NIT; the series and number; "Elegir"; "Cambiar factura"; the voided one's series and number; the customer alone | The invoice found and chosen; the voided one listed with "está anulada" and no "Elegir", and left out of the customer's list | | e2e |
+| TC-SAL-036-61 | On screen: a paid sale, the whole return (A5, BR-SAL-050) | A credit goods sale of two units, collected in full by a receipt | "Crear nota de crédito"; "Todas", "Limpiar cantidades", "Devolver todo"; send; another person authorises | Lines 1, units 2, the sale's total; lowers Q 0.00, owed the total; the sale's page "Por devolver al cliente" | The note cancelled, the receipt and the sale voided in `finally` | e2e |

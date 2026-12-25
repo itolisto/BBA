@@ -556,6 +556,17 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 
 ---
 
+### V344: finding the invoice and returning it whole (T-NOTE stage N1)
+
+| Prototype element | Use case | Status |
+|---|---|---|
+| One field for invoice, series, authorisation, NIT, code or name (ASTRA344 L42099, L42108) | UC-SAL-001 A1, UC-SAL-036 A4 | same but the customer's code (deliberate: the optional "Cliente" picker covers it) |
+| An invoice that takes no note is listed with its reason (ASTRA344 L42146) | UC-SAL-036 A4 | same in the finder; on the sale's page deferred: N-110 |
+| "Devolver todo", "Todas", "Limpiar cantidades" (ASTRA344 L42173-42200) | UC-SAL-036 A5 | same, for goods; a service's amount is typed |
+| Live lines, units, credit and cost (ASTRA344 L42173-42200) | UC-SAL-036 A5 | same but the cost (deliberate: `stock_cost.read`) |
+| "Quitar" on a line | UC-SAL-036 A5 | deliberate: an empty quantity does the same |
+| Advice on a note past its void term (inferred; no written record) | UC-SAL-041 A1 | provisional (T-NOTE leftover) |
+
 ### V344: what a note leaves owed to a customer (T-REF stage 4)
 
 Lines of V344's ASTRA payload (`ASTRA344`, `scripts/prototype-unpack.py`). Review: `docs/reviews/2026-12-24-prototype-v344.md`, N-102, R-78, R-81, R-83, R-93; `docs/decisions/register.md`, V344:Q3.
@@ -567,7 +578,7 @@ Lines of V344's ASTRA payload (`ASTRA344`, `scripts/prototype-unpack.py`). Revie
 | A refund needs a customer of the master (ASTRA344 L41703-41704) | UC-SAL-036 E3, UC-SAL-038 E5 | same: the consumer final takes no credit note (V344:R-74) |
 | The refund never exceeds what the invoice collected, IVA withheld included (ASTRA344 L41706, L28158) | UC-SAL-038 E8, BR-SAL-050 | deliberate: only money received; IVA withheld is never owed back (R-93; `pending.md`) |
 | No debit note while a refund is pending (ASTRA344 L41702) | UC-SAL-037 | deliberate: a debit note is a receivable document of its own and leaves the sale's balance alone (BR-SAL-041; R-83) |
-| What is owed is kept and shown per note (ASTRA344 L27751-27772, L42123) | UC-SAL-002 (`refundOwed`), UC-SAL-036 | deliberate: kept per sale, over its notes, receipts and returns (BR-SAL-050); on the sale's page deferred: the web step after T-TILL merges |
+| What is owed is kept and shown per note (ASTRA344 L27751-27772, L42123) | UC-SAL-002 (`refundOwed`), UC-SAL-036 | deliberate: kept per sale, over its notes, receipts and returns (BR-SAL-050); on the sale's page since T-NOTE stage N1 |
 | Treasury pays the refund by cheque or transfer, in parts, with its history (ASTRA344 L27751-27772, L28160-28170) | none yet | deferred: T-REF stage 5 (`RCL`, prepared and approved by different people; V344:Q3a, Q3b, Q3e) |
 | Treasury's refund screen also returns customer advances (ASTRA344 L27772, `refundRows115`) | UC-SAL-036 (advances) | deliberate: an advance goes back by a credit note on it, as built (BR-SAL-040) |
 
@@ -1036,9 +1047,11 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 
 **T-TILL stage 2** (built 2026-12-24, web only; `docs/decisions/lists/v344/T-TILL.md` 4.2 and the credit text of 4.3): UC-SAL-003 A4, A11 step 8 and E9, the counter's payment panel: the receiver, the subtotal before a discount, the consumer final's one notice (`finalConsumerNotice` in `sale-rules.ts`: the warning from Q2,500.00 with "Emitir factura" disabled, the hint below it at payment), "Identificar al cliente" (`bba-combobox` `focus()` now selects its text) and, for `customer.create`, the request link; the associate's credit text. The hint states V344:R-74 and R-74a, whose server side is track T-REF's. Unit: `sale-rules.spec.ts`; e2e TC-SAL-003-55 (changed), -100, -101. Also: room above the password field of "Cambiar empresa" (stage 1's warning line touched its label).
 
-**T-REF stage 4** (built 2026-12-24, backend and the note's page; `docs/decisions/lists/v344/T-REF.md`, REF-B): BR-SAL-050. UC-SAL-036 and UC-SAL-038 take a paid or part-paid credit sale (TC-SAL-036-41, TC-SAL-038-35..45), UC-SAL-041, UC-SAL-010, UC-SAL-011, UC-SAL-012 and UC-SAL-033 settle what is owed (TC-SAL-041-10..12, TC-SAL-010-13..15, TC-SAL-011-21, -22, TC-SAL-012-21..23, TC-SAL-033-10), UC-SAL-002 answers `refundOwed` and `creditNoteAvailable` and UC-SAL-001 takes `creditable` (TC-SAL-002-09, -10), UC-SAL-025 shows `REFUND_TRANSFER` (TC-SAL-025-08), UC-CLI-002 `refundsOwed` (TC-CLI-002-07), UC-COA-007 the role `CUSTOMER_REFUNDS_PAYABLE`. In `sales`: `sal.SaleRefundPayables` (the only writer of `customer_refund_movement`), `SaleCollections` (`settled`, `refundFigures`, `noteTaken`); database `V20261224120000`; the demo's account 211020114; plans in `SaleRefundPayablePlanTest` (volume). **Not built:** the refund document and the cheque's confirmation (stage 5), the void of a collected sale (stage 6); the note form and the sale page of the web still offer only open sales and do not show `refundOwed` (after T-TILL merges).
+**T-REF stage 4** (built 2026-12-24, backend and the note's page; `docs/decisions/lists/v344/T-REF.md`, REF-B): BR-SAL-050. UC-SAL-036 and UC-SAL-038 take a paid or part-paid credit sale (TC-SAL-036-41, TC-SAL-038-35..45), UC-SAL-041, UC-SAL-010, UC-SAL-011, UC-SAL-012 and UC-SAL-033 settle what is owed (TC-SAL-041-10..12, TC-SAL-010-13..15, TC-SAL-011-21, -22, TC-SAL-012-21..23, TC-SAL-033-10), UC-SAL-002 answers `refundOwed` and `creditNoteAvailable` and UC-SAL-001 takes `creditable` (TC-SAL-002-09, -10), UC-SAL-025 shows `REFUND_TRANSFER` (TC-SAL-025-08), UC-CLI-002 `refundsOwed` (TC-CLI-002-07), UC-COA-007 the role `CUSTOMER_REFUNDS_PAYABLE`. In `sales`: `sal.SaleRefundPayables` (the only writer of `customer_refund_movement`), `SaleCollections` (`settled`, `refundFigures`, `noteTaken`); database `V20261224120000`; the demo's account 211020114; plans in `SaleRefundPayablePlanTest` (volume). **Not built:** the refund document and the cheque's confirmation (stage 5), the void of a collected sale (stage 6); the web's note form and sale page follow in T-NOTE stage N1.
 
 **T-TILL stage 3** (built 2026-12-24, web only; `docs/decisions/lists/v344/T-TILL.md` 4.3 to 4.5): the sale to the consumer final takes no note (`creditNoteOffered`, `cashNoteOffered`; the sale's page, UC-SAL-002 A5; the note form), the store supervisor's "Anular venta" (`voidOffer` and `coveredByTill` in `sale-rules.ts`, UC-SAL-004 A6), "Devoluciones y notas" at the counter and the picker's cash sales (UC-SAL-036 A4), the menu's search word. The texts of `SAL_VOID_WINDOW_CLOSED` and `SAL_FEL_CANCEL_REFUSED` no longer advise a credit note: they cannot know the customer. Unit: `sale-rules.spec.ts`, `sale-note-rules.spec.ts`; e2e TC-SAL-002-20, 21 (`sales.invoices.spec.ts`), TC-SAL-036-50, 51 (`sales.sale-note-refunds.spec.ts`), `menu.rail.spec.ts`.
+
+**T-NOTE stage N1** (built 2026-12-25, web and the list's search; `docs/decisions/lists/v344/T-NOTE.md`): V344 N-107 (UC-SAL-001 `q` takes the DTE's series, "series-number" and authorisation, TC-SAL-001-07; UC-SAL-036 A4 and UC-SAL-037 find the sale by search, the customer optional, TC-SAL-036-60), N-109 (UC-SAL-036 A5, TC-SAL-036-61), the web of BR-SAL-050 (a paid credit sale takes a note from the screens, the split before sending, "Por devolver al cliente" on the sale's page) and the advice past a note's term (UC-SAL-041 A1, TC-SAL-041-20). **Not built:** the entry's preview (N-108), what happened to the goods (N-103), why an action is unavailable on the sale's page (N-110).
 
 ## Error Codes Used
 
