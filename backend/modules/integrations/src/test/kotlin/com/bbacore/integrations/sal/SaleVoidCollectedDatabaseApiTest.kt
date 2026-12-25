@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.LocalDate
 import java.util.UUID
 
@@ -115,6 +116,206 @@ class SaleVoidCollectedDatabaseApiTest : SaleTestBase() {
         val c = company()
         val one = collected(c, 40_000)
         refused(c, "only when its sale is voided", *forge(c, one.sale, listOf(transfers(c, one).single())))
+    }
+
+    private class Voided(
+        val c: SalesCompany,
+        val r: RefundDesk,
+        val docs: RefundDocDesk,
+    )
+
+    private fun voidedWorld(c: SalesCompany): Voided {
+        val signer = { permissions: Array<out String> -> signedIn(c.tenant, *permissions) }
+        return Voided(c, RefundDesk(c, signer), RefundDocDesk(c, signer))
+    }
+
+    private fun Voided.voided(sale: String) {
+        val version = c.query("SELECT version FROM sale WHERE id = ?::uuid", sale).single()["version"].long()
+        c.void(sale, version = version, by = r.receipts.finance).andExpect(status().isOk)
+    }
+
+    /** [sale], of 100 000, collected 60 000 by a confirmed cheque, voided, that money refunded and the cheque returned: it owes it again. */
+    private fun Voided.owingAgain(
+        sale: String,
+        customer: UUID = c.credit,
+    ) {
+        val cheque = r.returns.cheque(listOf(sale to 60_000L), customer = customer)
+        docs.admin
+            .post("$RECEIPTS/$cheque/confirm-cheque", """{"fundsReleasedOn":"${c.today()}"}""", ifMatch(r.returns.version(cheque)))
+            .andExpect(status().isOk)
+        voided(sale)
+        docs.approved(docs.prepared(sale, 60_000))
+        r.returns.returned(cheque)
+        assertEquals(60_000L, r.books("owing again").single { it.id == UUID.fromString(sale) }.balance)
+    }
+
+    /**
+     * The approval of the pending note [pending] of [table] as the application writes it, everything but the sale's state copied from
+     * [template], a note of the same amount approved on a live sale: its entry, the step, the round and the note's decision.
+     */
+    private fun approval(
+        c: SalesCompany,
+        table: String,
+        template: String,
+        pending: String,
+        decision: String,
+    ): Array<String> {
+        val entry = UUID.randomUUID()
+        val actor = UUID.randomUUID()
+        val year = c.today().year
+        val of = "(SELECT entry_id FROM $table WHERE id = '$template')"
+        val type = c.query("SELECT type FROM journal_entry WHERE id = $of").single()["type"] as String
+        val number = "$type-$year-${"%06d".format(c.counter(type, year)!! + 1)}"
+        return arrayOf(
+            "UPDATE number_sequence SET last_value = last_value + 1 WHERE type = '$type' AND year = $year",
+            "INSERT INTO journal_entry SELECT (jsonb_populate_record(NULL::journal_entry, to_jsonb(e) || jsonb_build_object(" +
+                "'id', '$entry', 'number', '$number', 'document_id', n.id, 'reference', n.number))).* " +
+                "FROM journal_entry e, $table n WHERE e.id = $of AND n.id = '$pending'",
+            "INSERT INTO journal_entry_line SELECT (jsonb_populate_record(NULL::journal_entry_line, to_jsonb(l) || " +
+                "jsonb_build_object('id', gen_random_uuid(), 'entry_id', '$entry'))).* FROM journal_entry_line l " +
+                "WHERE l.entry_id = $of",
+            "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) " +
+                "SELECT tenant_id, current_round_id, 'APPROVE', '$actor', now() FROM $table WHERE id = '$pending'",
+            "UPDATE approval_round SET status = 'APPROVED', closed_at = now() " +
+                "WHERE id = (SELECT current_round_id FROM $table WHERE id = '$pending')",
+            "UPDATE $table p SET $decision, entry_id = '$entry', updated_by = '$actor', updated_at = now(), version = p.version + 1 " +
+                "FROM $table t WHERE t.id = '$template' AND p.id = '$pending'",
+        )
+    }
+
+    private fun abonoApproval(
+        c: SalesCompany,
+        template: String,
+        pending: String,
+    ) = approval(c, "customer_note", template, pending, "status = 'CONTABILIZADA', receivable_account_id = t.receivable_account_id")
+
+    private fun creditNoteApproval(
+        c: SalesCompany,
+        template: String,
+        pending: String,
+    ): Array<String> =
+        approval(
+            c,
+            "sale_note",
+            template,
+            pending,
+            "status = 'AUTORIZADA', fel_status = 'PENDIENTE', returns_account_id = t.returns_account_id, " +
+                "vat_account_id = t.vat_account_id, receivable_account_id = t.receivable_account_id, " +
+                "authorised_by = gen_random_uuid(), authorised_at = now(), fel_next_attempt_at = now()",
+        ).also { statements ->
+            // Whoever authorised is whoever wrote the decision and signed its step.
+            val actor = statements.last().substringAfter("updated_by = '").substringBefore('\'')
+            statements[statements.lastIndex] = statements.last().replace("authorised_by = gen_random_uuid()", "authorised_by = '$actor'")
+        }
+
+    /**
+     * A receipt of [sale] written as the application writes it, copied from [template], a receipt of one application on a live sale of
+     * the same customer: its entry, its credit copying the debit line of [sale]'s entry, the receipt and its application.
+     */
+    private fun receiptOn(
+        c: SalesCompany,
+        template: String,
+        sale: String,
+    ): Array<String> {
+        val receipt = UUID.randomUUID()
+        val entry = UUID.randomUUID()
+        val year = c.today().year
+        val number = c.query("SELECT number FROM receipt WHERE id = ?::uuid", template).single()["number"] as String
+        val next = number.dropLast(6) + "%06d".format(900_000 + (c.query("SELECT count(*) AS n FROM receipt").single()["n"].long()))
+        val entryNumber = "IN-$year-${"%06d".format(c.counter("IN", year)!! + 1)}"
+        val of = "(SELECT entry_id FROM receipt WHERE id = '$template')"
+        return arrayOf(
+            "UPDATE number_sequence SET last_value = last_value + 1 WHERE type = 'IN' AND year = $year",
+            "INSERT INTO journal_entry SELECT (jsonb_populate_record(NULL::journal_entry, to_jsonb(e) || jsonb_build_object(" +
+                "'id', '$entry', 'number', '$entryNumber', 'document_id', '$receipt', 'reference', '$next'))).* " +
+                "FROM journal_entry e WHERE e.id = $of",
+            "INSERT INTO journal_entry_line SELECT (jsonb_populate_record(NULL::journal_entry_line, to_jsonb(l) || " +
+                "jsonb_build_object('id', gen_random_uuid(), 'entry_id', '$entry') || " +
+                "CASE WHEN l.credit > 0 THEN jsonb_build_object('account_id', d.account_id, " +
+                "'branch_id', d.branch_id, 'cost_center_id', d.cost_center_id, 'business_line_id', d.business_line_id, " +
+                "'project_id', d.project_id) ELSE '{}'::jsonb END)).* FROM journal_entry_line l, journal_entry_line d " +
+                "WHERE l.entry_id = $of AND d.line_no = 1 AND d.entry_id = (SELECT entry_id FROM sale WHERE id = '$sale')",
+            "INSERT INTO receipt SELECT (jsonb_populate_record(NULL::receipt, to_jsonb(r) || jsonb_build_object(" +
+                "'id', '$receipt', 'number', '$next', 'entry_id', '$entry'))).* FROM receipt r WHERE r.id = '$template'",
+            "INSERT INTO receipt_application SELECT (jsonb_populate_record(NULL::receipt_application, to_jsonb(a) || " +
+                "jsonb_build_object('id', gen_random_uuid(), 'receipt_id', '$receipt', 'sale_id', '$sale') || " +
+                "CASE WHEN a.vat_withheld > 0 " +
+                "THEN jsonb_build_object('vat_certificate_number', 'CR-$next') ELSE '{}'::jsonb END)).* " +
+                "FROM receipt_application a WHERE a.receipt_id = '$template'",
+        )
+    }
+
+    @Test
+    fun `TC-SAL-004-37 a voided sale that owes again takes no abono, credit note or IVA withheld, however written`() {
+        val c = company()
+        c.role("VAT_WITHHELD_RECEIVED", "112020106")
+        val w = voidedWorld(c)
+        val r = w.r
+        val agent = c.customer()
+        c.owner("UPDATE customer SET vat_withholding_agent = true, version = version + 1 WHERE id = '$agent'")
+
+        fun pendingAbono(sale: String) =
+            r.abonos.requested(
+                r.abonos.body("ABONO", 10_000, date = c.today(), applications = r.abonos.applications(Triple(sale, false, 10_000L))),
+            )
+        // For each forgery: a genuine twin on a live sale, a live sale for the control, and the sale that is voided. The notes are
+        // requested while their sale is live: a pending note does not stop the void.
+        val templateAbono = r.abono(r.sale(), 10_000)
+        val controlAbono = pendingAbono(r.sale())
+        val abonoSale = r.sale()
+        val forgedAbono = pendingAbono(abonoSale)
+        val templateNote = r.noted(r.sale(), 10_000)
+        val controlNote = r.requested(r.sale(), 10_000)
+        val noteSale = r.sale()
+        val forgedNote = r.requested(noteSale, 10_000)
+
+        fun withholding(sale: String): String =
+            r.receipts.recorded(
+                """{"customerId":"$agent","receiptDate":"${c.today()}","form":"EFECTIVO","branchId":"${c.b1}","amount":19500,""" +
+                    """"applications":[{"saleId":"$sale","amount":20000,"vatWithheld":{"amount":500,""" +
+                    """"certificateNumber":"CR-1","certificateDate":"${c.today()}"}}]}""",
+            )
+        val templateReceipt = withholding(r.sale(customer = agent))
+        val controlSale = r.sale(customer = agent)
+        val withheldSale = r.sale(customer = agent)
+        w.owingAgain(abonoSale)
+        w.owingAgain(noteSale)
+        w.owingAgain(withheldSale, agent)
+
+        // The same statements on a live sale commit: nothing else in them is refused.
+        assertNull(c.ownerError(*abonoApproval(c, templateAbono, controlAbono)))
+        assertNull(c.ownerError(*creditNoteApproval(c, templateNote, controlNote)))
+        assertNull(c.ownerError(*receiptOn(c, templateReceipt, controlSale)))
+
+        val doesNotKeep = "does not keep: no credit note, abono or IVA withheld"
+        refused(c, doesNotKeep, *abonoApproval(c, templateAbono, forgedAbono))
+        // The credit note meets the rule that a note is on a certified sale first; the voided sale's own rule stands behind it.
+        refused(c, "an authorised note is on a certified sale", *creditNoteApproval(c, templateNote, forgedNote))
+        refused(c, doesNotKeep, *creditNoteApproval(c, templateNote, forgedNote), "SELECT sale_receipts_hold('${c.tenant}', '$noteSale')")
+        refused(c, doesNotKeep, *receiptOn(c, templateReceipt, withheldSale))
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-SAL-004-37 a receipt on a voided cash sale is refused, however written`() {
+        val c = company()
+        val w = voidedWorld(c)
+        val r = w.r
+        val template = r.paid(r.sale(), 20_000)
+        val controlSale = r.sale()
+        val cash = c.issued(c.cash(listOf(c.line(c.service, 1000, 100_000)), customer = c.credit))
+        w.voided(cash)
+        assertEquals("ANULADO", c.felStatus(cash))
+
+        assertNull(c.ownerError(*receiptOn(c, template, controlSale)))
+        // A receipt collects credit sales only, which it meets first; the voided sale's refund bound stands behind it.
+        refused(c, "each application collects a credit sale", *receiptOn(c, template, cash))
+        refused(
+            c,
+            "takes a receipt only up to what was refunded",
+            *receiptOn(c, template, cash),
+            "SELECT sale_takes_receipt('${c.tenant}', '$cash', false)",
+        )
     }
 
     private fun refused(

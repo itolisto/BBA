@@ -467,6 +467,7 @@
       "returnVoidBarred": "Usted registró esta devolución: debe anularla otra persona.",
       "voidReturned": "El cheque fue devuelto: anule primero la devolución.",
       "returned": "Cheque devuelto el {{date}}: se registró la partida {{entry}} y las facturas volvieron a quedar pendientes de cobro. Registró {{name}}. Motivo: {{reason}}",
+      "returnedVoidedSale": "Cheque devuelto el {{date}}: se registró la partida {{entry}}. Registró {{name}}. Motivo: {{reason}}",
       "returnUnreconciled": "Pendiente de conciliación bancaria",
       "returnReconciled": {
         "CERRADO": "Conciliada en {{period}}",

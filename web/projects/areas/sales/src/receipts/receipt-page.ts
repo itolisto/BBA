@@ -191,7 +191,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           @if (r.status === 'DEVUELTO' && r.return; as live) {
             <bba-banner tone="warning" data-testid="returned-note">
               {{
-                'sales.receiptPage.returned'
+                (coversVoided(r) ? 'sales.receiptPage.returnedVoidedSale' : 'sales.receiptPage.returned')
                   | translate
                     : {
                         date: date(live.returnDate),
@@ -746,7 +746,7 @@ export class ReceiptPage {
         const saved = result.saved;
         if (mode === 'record') {
           // A voided sale among them does not necessarily owe again (BR-SAL-050), so the notice does not say it.
-          const voided = (saved.applications ?? []).some((application) => application.sale?.status === 'ANULADA');
+          const voided = this.coversVoided(saved);
           this.toast.success(voided ? 'sales.return.doneVoidedSale' : 'sales.return.done', {
             number: saved.number,
             entry: saved.return?.entry.number ?? '—'
@@ -788,6 +788,11 @@ export class ReceiptPage {
     }
   }
 
+  /** A voided sale among those it applies to: it does not simply owe again once the receipt is gone (BR-SAL-050). */
+  protected coversVoided(r: ReceiptResponse): boolean {
+    return (r.applications ?? []).some((application) => application.sale?.status === 'ANULADA');
+  }
+
   /**
    * UC-SAL-010: the entry is reversed and the sales' balances restored; the receipt stays as annulled. A customer stopped since will
    * show a balance again (A3), which the confirmation says.
@@ -795,7 +800,7 @@ export class ReceiptPage {
   protected async voidReceipt(r: ReceiptResponse): Promise<void> {
     const stopped = r.customer.status === 'INACTIVO' || r.customer.status === 'BLOQUEADO';
     // A voided sale's balance does not follow its receipts as a live one's does (BR-SAL-050), so the text says so.
-    const voided = (r.applications ?? []).some((application) => application.sale?.status === 'ANULADA');
+    const voided = this.coversVoided(r);
     const answer: { saved: ReceiptResponse | null; refused: ApiError | null } = { saved: null, refused: null };
     this.advice.set(null);
     const done = await firstValueFrom(

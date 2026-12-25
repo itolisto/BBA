@@ -1,9 +1,14 @@
 package com.bbacore.integrations.bil
 
+import com.bbacore.integrations.sal.RECEIPTS
+import com.bbacore.integrations.sal.RefundDocDesk
+import com.bbacore.integrations.sal.Returns
 import com.bbacore.integrations.sal.SaleTestBase
 import com.bbacore.integrations.sal.SalesCompany
 import com.bbacore.integrations.sal.expectError
 import com.bbacore.integrations.sal.fieldErrors
+import com.bbacore.integrations.sal.ifMatch
+import com.bbacore.integrations.sal.long
 import com.bbacore.integrations.sal.read
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -13,7 +18,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 import java.time.LocalDate
 
-/** UC-SAL-003 A16 and E28 (a sale naming a contract) and UC-SAL-046 (a contract's sales), slice 21b, BR-BIL-012. */
+/** UC-SAL-003 A16 and E28 (a sale naming a contract) and UC-SAL-046 (a contract's sales), slice 21b, BR-BIL-012, BR-SAL-050. */
 class ContractSaleApiTest : SaleTestBase() {
     @BeforeEach
     fun pinClock() {
@@ -106,6 +111,58 @@ class ContractSaleApiTest : SaleTestBase() {
         read
             .get("/api/v1/customer-contracts/${f.contract.id}/sales", "to" to "2026-11-16")
             .andExpect(jsonPath("$.items.length()").value(1))
+    }
+
+    @Test
+    fun `TC-SAL-046-05 a voided sale of a contract that owes again`() {
+        val d = emissionDesk()
+        val c = d.c
+        val customer = c.customer()
+        val contract = d.contract(customer, "CT-A")
+        val post = d.post(contract, 1, 11_500)
+        // Two credit sales on the contract: one of 11 500, paid by cheque and then voided, and one of 23 000 (two units) that stays open.
+        val sale = typed(d, contract, post).andExpect(status().isCreated).read<String>("$.id")
+        c.issued(
+            c.body(
+                listOf("{\"productId\":\"${c.service}\",\"quantity\":2000,\"contractLineId\":\"${post.id}\"}"),
+                customer = customer,
+                extra = "\"contractId\":\"${contract.id}\"",
+            ),
+        )
+        assertEquals(
+            listOf("CREDITO" to "CERTIFICADO"),
+            c.query("SELECT condition, fel_status FROM sale WHERE id = ?::uuid", sale).map { it["condition"] to it["fel_status"] },
+        )
+        val signer = { permissions: Array<out String> -> signedIn(c.tenant, *permissions) }
+        val returns = Returns(c, signer)
+        val refunds = RefundDocDesk(c, signer)
+        val read = signedIn(c.tenant, "sale.read")
+
+        /** The voided sale's balance, then `totals.billed` and `totals.balance`. */
+        fun figures(): Triple<Long, Long, Long> {
+            val page = read.get("/api/v1/customer-contracts/${contract.id}/sales").andExpect(status().isOk)
+            return Triple(
+                page.read<List<Number>>("$.items[?(@.id == '$sale')].balance").single().toLong(),
+                page.read<Number>("$.totals.billed").toLong(),
+                page.read<Number>("$.totals.balance").toLong(),
+            )
+        }
+        val cheque = returns.cheque(listOf(sale to 11_500L), customer = customer)
+        refunds.admin
+            .post("$RECEIPTS/$cheque/confirm-cheque", "{\"fundsReleasedOn\":\"${c.today()}\"}", ifMatch(returns.version(cheque)))
+            .andExpect(status().isOk)
+        assertEquals(Triple(0L, 34_500L, 23_000L), figures(), "collected, before the void")
+
+        val version = c.query("SELECT version FROM sale WHERE id = ?::uuid", sale).single()["version"].long()
+        c.void(sale, version = version, by = returns.finance).andExpect(status().isOk)
+        assertEquals(Triple(0L, 23_000L, 23_000L), figures(), "voided: its money is owed to the customer")
+        // Part of it is refunded: 7 000 of the 11 500.
+        refunds.approved(refunds.prepared(sale, 7_000))
+        assertEquals(Triple(0L, 23_000L, 23_000L), figures(), "refunded")
+        returns.returned(cheque)
+        // The cheque's money is gone and 7 000 of it was paid back: the customer owes those again, on top of the open sale.
+        assertEquals(Triple(7_000L, 23_000L, 30_000L), figures(), "the cheque returned")
+        assertEquals("ANULADA", c.query("SELECT status FROM sale WHERE id = ?::uuid", sale).single()["status"])
     }
 
     @Test
