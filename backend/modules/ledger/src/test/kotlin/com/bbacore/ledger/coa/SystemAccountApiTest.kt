@@ -71,6 +71,7 @@ class SystemAccountApiTest : CoaApiTest() {
             "EMPLOYEE_LOANS",
             "ASSOCIATION_FEES_PAYABLE",
             "JUDICIAL_WITHHOLDINGS_PAYABLE",
+            "CUSTOMER_REFUNDS_PAYABLE",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""
@@ -319,7 +320,7 @@ class SystemAccountApiTest : CoaApiTest() {
         val client = signedIn(tenant, read, update)
         val list = client.get(path).andExpect(status().isOk).body()
         val listed = JsonPath.read<List<String>>(list, "$.items[*].role")
-        assertEquals(55, listed.size)
+        assertEquals(56, listed.size)
         assertEquals(
             listOf(
                 "PAYROLL_ADVANCES",
@@ -328,8 +329,10 @@ class SystemAccountApiTest : CoaApiTest() {
                 "ASSOCIATION_FEES_PAYABLE",
                 "JUDICIAL_WITHHOLDINGS_PAYABLE",
             ),
-            listed.takeLast(5),
+            listed.dropLast(1).takeLast(5),
         )
+        // T-REF stage 4 (BR-SAL-050): the refunds' payable closes the list.
+        assertEquals("CUSTOMER_REFUNDS_PAYABLE", listed.last())
         assertEquals(listOf(0), JsonPath.read<List<Int>>(list, "$.items[?(@.role=='PAYROLL_ADVANCES')].version"))
         client.put("$path/PAYROLL_ADVANCES", body(chart.getValue("111020101")), "\"0\"").andExpect(status().isOk)
         listOf("PAYROLL_COMMISSIONS" to "612010102", "EMPLOYEE_LOANS" to "112040101", "ASSOCIATION_FEES_PAYABLE" to "211020301").forEach {

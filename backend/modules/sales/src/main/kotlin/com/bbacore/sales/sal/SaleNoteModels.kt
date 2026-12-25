@@ -104,6 +104,12 @@ internal data class SaleNoteResponse(
     @field:Schema(description = "Cents") val vat: Long,
     @field:Schema(description = "Cents") val total: Long,
     val refundForm: SaleNoteRefund,
+    @field:Schema(
+        description =
+            "Cents: of an authorised credit note's total, what became owed back to the customer instead of lowering the sale's balance " +
+                "(BR-SAL-050); 0 before the authorisation and on a debit note",
+    )
+    val refundPayableAmount: Long,
     @field:Schema(description = "A debit note's due date (BR-SAL-041): its date plus its customer's credit days; null on a credit note")
     val dueDate: LocalDate?,
     @field:Schema(description = "EFECTIVO: the cash session that counts the refund (BR-SAL-040, BR-POS-001)") val cashSessionId: UUID?,

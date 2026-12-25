@@ -264,7 +264,8 @@
         "PAYROLL_COMMISSIONS": "Cuenta del sistema: Comisiones (gasto)",
         "EMPLOYEE_LOANS": "Cuenta del sistema: Préstamos a empleados",
         "ASSOCIATION_FEES_PAYABLE": "Cuenta del sistema: Cuotas de asociación por pagar",
-        "JUDICIAL_WITHHOLDINGS_PAYABLE": "Cuenta del sistema: Retenciones judiciales por pagar"
+        "JUDICIAL_WITHHOLDINGS_PAYABLE": "Cuenta del sistema: Retenciones judiciales por pagar",
+        "CUSTOMER_REFUNDS_PAYABLE": "Cuenta del sistema: Reembolsos a clientes por pagar"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",

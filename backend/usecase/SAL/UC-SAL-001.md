@@ -42,7 +42,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Answers `400 QUERY_PARAM_INVALID` with `params.param` for: an unknown parameter; a `status`, `felStatus` or `condition` outside its values; a `customerId` or `branchId` that is not a UUID; a `from` or `to` that is not a date, or `from` after `to`; `q` over 50 characters; 7b-2: `open` that is not `true` or `false`. A sort field outside the whitelist answers `400 SORT_FIELD_INVALID`, and a `size` above 200 `400 PAGE_SIZE_INVALID` |
+| 1 | System | Answers `400 QUERY_PARAM_INVALID` with `params.param` for: an unknown parameter; a `status`, `felStatus` or `condition` outside its values; a `customerId` or `branchId` that is not a UUID; a `from` or `to` that is not a date, or `from` after `to`; `q` over 50 characters; 7b-2: `open` that is not `true` or `false` (the same for `creditable`). A sort field outside the whitelist answers `400 SORT_FIELD_INVALID`, and a `size` above 200 `400 PAGE_SIZE_INVALID` |
 
 #### Alternative Flows
 
@@ -60,12 +60,20 @@
 | 1 | Web | Sends `open=true` (the chip "Con saldo"), alone or with the other filters |
 | 2 | System | Keeps the `EMITIDA` `CREDITO` sales whose balance is above 0, in any FEL state (a sale pending certification has a balance but cannot be collected yet: the receipt page shows it disabled with its state); `open=false` keeps the others |
 
+**A3: Still creditable** (at Step 2) (BR-SAL-050), T-REF stage 4
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `creditable=true`: the sales a further credit note can name, paid ones included |
+| 2 | System | Keeps the `EMITIDA`, `CERTIFICADO` `CREDITO` sales whose total is above their authorised and pending balance notes, IVA withheld and abonos added together; `creditable=false` keeps the others. It is computed per row under the other filters, as `open` |
+
 #### API Endpoint
 
 `GET /api/v1/sales`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200).
 
-- **Filter whitelist:** `customerId`, `status` (repeatable), `felStatus` (repeatable), `condition`, `branchId`, `from` and `to` (sale date; no default: all dates), `q` (at most 50 characters); 7b-2: `open` (`true` or `false`); revision 15a: `quoteId` (the sales that name a quote, any status; tested in TC-SAL-003-42).
+- **Filter whitelist:** `customerId`, `status` (repeatable), `felStatus` (repeatable), `condition`, `branchId`, `from` and `to` (sale date; no default: all dates), `q` (at most 50 characters); 7b-2: `open` (`true` or `false`); T-REF stage 4: `creditable` (`true` or `false`); revision 15a: `quoteId` (the sales that name a quote, any status; tested in TC-SAL-003-42).
 - **7b-2:** `balance` is computed per row of the page through `receipt_application_sale_idx`; `open` with `customerId` and `sort=dueDate` reads `sale_credit_customer_idx` (with the default sort, `sale_customer_idx`), alone a scan of the tenant's sales by date (plans with the migration `sal_receipt`).
+- **T-REF stage 4** (`SaleRefundPayablePlanTest`, 2026-12-25, 20 000 certified credit sales, all collected, all but 20 credited in full): for one customer, as the forms ask, `open` 3.4 ms and `creditable` 2.8 ms; the whole company is a scan of its sales, `creditable=true` 108 ms (nearly every sale fully credited) and `open=true` 135 ms (every sale paid; about a fifth of its buffers from the movements' subquery, through `customer_refund_movement_sale_idx`).
 - **Sortable fields:** `saleDate`, `number`, `total`, `dueDate`; default `-saleDate` (sale date descending, then number descending, then `id`).
 - **Indexes:** `saleDate` is served by `sale_date_idx`, `number` by `sale_number_key`, `total` by `sale_total_idx`, `dueDate` by `sale_due_idx`. The customer filter uses `sale_customer_idx`, the branch filter `sale_branch_idx`, and `felStatus=PENDIENTE` or `ANULACION_PENDIENTE` alone `sale_fel_open_idx`. `q` scans the tenant's rows (plans with the migration `sal_sale`).
 

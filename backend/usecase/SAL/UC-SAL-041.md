@@ -2,7 +2,7 @@
 
 **Goal:** Someone other than the note's requester and authoriser cancels an authorised note by the end of its own month (a-12), the certifier cancelling the DTE and the entry reversed.
 
-**Description:** Designed with slice 15d, built in stage 2. The cancellation is asked in one transaction (`fel.status` `ANULACION_PENDIENTE`, the reason kept) and answered by the certifier after the commit: cancelled, the note is `ANULADA` and its entry reversed (dated by BR-JRN-019) and the sale's balance given back; refused, the note stands with the certifier's code. A note whose DTE is still pending is cancelled by the certifier's rejection, not here.
+**Description:** Designed with slice 15d, built in stage 2. The cancellation is asked in one transaction (`fel.status` `ANULACION_PENDIENTE`, the reason kept) and answered by the certifier after the commit: cancelled, the note is `ANULADA` and its entry reversed (dated by BR-JRN-019), the sale's balance given back and what the note made owed taken back (BR-SAL-050: the reversal's payable line, then an `AJ` transfer when what the sale's money and credits now call for differs; when the reversal would leave the payable below 0 on its date, because a later transfer had already taken back part of what the note made owed, one transfer first puts that part back on the reversal's date and another moves the rest, dated no earlier than the sale's latest movement); refused, the note stands with the certifier's code. A note whose DTE is still pending is cancelled by the certifier's rejection, not here.
 
 | Field | Value |
 |---|---|
@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The note `ANULADA`, `fel.status` `ANULADO`, its entry voided; audit `sale_note.void_request` and `sale_note.void`.
 
-**Rules:** BR-SAL-043, BR-APR-007, BR-JRN-019, BR-TRE-018
+**Rules:** BR-SAL-043, BR-SAL-050, BR-APR-007, BR-JRN-019, BR-TRE-018
 
 #### Main Success Scenario (Basic Flow)
 
@@ -46,3 +46,6 @@
 | TC-SAL-041-09 | A bank refund's reference follows the note (BR-TRE-018) | `BANCO` notes of one reference, one after the other | A cancellation the certifier refuses, then accepts; a rejection by the certifier at once, and one by the worker | The claim kept after the refusal and while the answer is pending; freed by the cancellation and by each rejection | No drift | api |
 | TC-SAL-004-18 | A sale with a live note is not voided | An authorised note | The sale's void; the note cancelled; the sale's void | `409 SAL_HAS_COLLECTIONS`; `200`; `200` | | api |
 | TC-SAL-004-19 | A note that kept its goods holds the sale (E20) | A credit sale, a return authorised, the goods sold again, the certifier rejecting the note | The sale's void | `409 SAL_HAS_NOTES` with `params.notes` | The sale stays `CERTIFICADO`; the certifier is not asked | api |
+| TC-SAL-041-10 | Cancel the note that owes (BR-SAL-050) | A note on a paid sale | Cancel, also after the receipt's void | The payable is given back and the split settled | Ledger and balances agree | api |
+| TC-SAL-041-11 | Cancel a note that did not owe | A later note owes | Cancel the first | What is owed returns to the balance | A `TRASLADO` movement | api |
+| TC-SAL-041-12 | A note a later transfer had drawn on (BR-SAL-050) | A note, a receipt's void, a second note | Cancel the first note | Two transfers: one puts back, one moves the rest | The payable is never below 0 at any date | api |

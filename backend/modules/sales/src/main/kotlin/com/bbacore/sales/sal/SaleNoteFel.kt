@@ -11,6 +11,7 @@ import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
+import com.bbacore.ledger.api.VoidedEntry
 import com.bbacore.partners.api.Customers
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.persistence.toSqlTimestamp
@@ -66,6 +67,7 @@ internal class SaleNoteFelRecorder(
     private val bankReferences: BankReferences,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val refunds: SaleRefundPayables,
 ) {
     /** The authorised notes with something to send, due and not held by a live claim, oldest first (`sale_note_fel_open_idx`). */
     @Transactional(readOnly = true)
@@ -209,6 +211,8 @@ internal class SaleNoteFelRecorder(
         val felStatus: FelStatus,
         val version: Long,
         val claimedUntil: Instant?,
+        val refundPayableAmount: Long,
+        val refundPayableAccountId: UUID?,
     )
 
     /**
@@ -236,7 +240,8 @@ internal class SaleNoteFelRecorder(
                 .sql(
                     "SELECT number, sale_id, customer_id, entry_id, note_date, authorised_by, void_reason, void_requested_by, " +
                         "fel_status, " +
-                        "version, fel_claimed_until FROM sale_note WHERE tenant_id = :tenant AND id = :id AND status = 'AUTORIZADA' " +
+                        "version, fel_claimed_until, refund_payable_amount, refund_payable_account_id FROM sale_note " +
+                        "WHERE tenant_id = :tenant AND id = :id AND status = 'AUTORIZADA' " +
                         "FOR NO KEY UPDATE",
                 ).param("tenant", tenant)
                 .param("id", claim.id)
@@ -253,6 +258,8 @@ internal class SaleNoteFelRecorder(
                         felStatus = FelStatus.valueOf(rs.getString("fel_status")),
                         version = rs.getLong("version"),
                         claimedUntil = rs.getTimestamp("fel_claimed_until")?.toInstant(),
+                        refundPayableAmount = rs.getLong("refund_payable_amount"),
+                        refundPayableAccountId = rs.getObject("refund_payable_account_id", UUID::class.java),
                     )
                 }.optional()
                 .orElse(null)
@@ -282,7 +289,7 @@ internal class SaleNoteFelRecorder(
         locked: Locked,
         sets: String,
         params: Map<String, Any?>,
-    ) {
+    ): Instant {
         val now = clock.instant()
         val updated =
             jdbc
@@ -298,6 +305,43 @@ internal class SaleNoteFelRecorder(
                     ) + params,
                 ).update()
         check(updated == 1) { "the note was locked, so the conditional update must find it" }
+        return now
+    }
+
+    /**
+     * BR-SAL-050, after the note is `ANULADA` (so that the customer's balance has its total back first): what it had moved to the payable
+     * is given back with the reversal of its entry, and a transfer follows when what the sale's money and credit call for changed since.
+     */
+    private fun settleRefunds(
+        claim: NoteClaim,
+        locked: Locked,
+        reversed: List<VoidedEntry>,
+        at: Instant,
+        actor: UUID,
+        auditActor: AuditActor,
+    ) {
+        val reversal = reversed.single { it.id == locked.entryId }
+        val day = at.atZone(BusinessDate.ZONE).toLocalDate()
+        if (locked.refundPayableAmount > 0) {
+            refunds.noteGivenBack(
+                locked.saleId,
+                locked.customerId,
+                claim.id,
+                locked.refundPayableAmount,
+                checkNotNull(locked.refundPayableAccountId),
+                reversal.reversalId,
+                day,
+                actor,
+            )
+        }
+        refunds.settle(
+            listOf(locked.saleId),
+            DocumentRef(DocumentType.SALE_NOTE, claim.id),
+            day,
+            reversal.reversalDate,
+            actor,
+            auditActor,
+        )
     }
 
     /** UC-SAL-038 step 8: the certifier authorised the DTE; the note is booked on the day its entry's month allows (ADR-0023 amendment 3). */
@@ -366,14 +410,16 @@ internal class SaleNoteFelRecorder(
     ): Boolean {
         val locked = lock(claim, FelStatus.PENDIENTE) ?: return false
         val reason = if (keepGoods) "Rechazo FEL $code; mercadería conservada" else "Rechazo FEL $code"
-        reverseEntries(claim, locked, reason, locked.authorisedBy, keepGoods)
-        update(
-            claim,
-            locked,
-            "status = 'ANULADA', fel_status = 'RECHAZADO', fel_reject_code = :code, void_reason = :reason, voided_at = :now, " +
-                "voided_by = :by, stock_kept = :kept",
-            mapOf("code" to code, "reason" to reason, "by" to locked.authorisedBy, "kept" to keepGoods),
-        )
+        val reversed = reverseEntries(claim, locked, reason, locked.authorisedBy, keepGoods)
+        val at =
+            update(
+                claim,
+                locked,
+                "status = 'ANULADA', fel_status = 'RECHAZADO', fel_reject_code = :code, void_reason = :reason, voided_at = :now, " +
+                    "voided_by = :by, stock_kept = :kept",
+                mapOf("code" to code, "reason" to reason, "by" to locked.authorisedBy, "kept" to keepGoods),
+            )
+        settleRefunds(claim, locked, reversed, at, locked.authorisedBy, AuditActor.System)
         audit.write(
             AuditEvent(
                 actor = AuditActor.System,
@@ -406,15 +452,17 @@ internal class SaleNoteFelRecorder(
         reason: String,
         actor: UUID,
         keepGoods: Boolean,
-    ) {
+    ): List<VoidedEntry> {
         val document = DocumentRef(DocumentType.SALE_NOTE, claim.id)
-        if (keepGoods) {
-            postings.voidPurposes(document, setOf(PostingPurpose.MAIN), reason, actor)
-        } else {
-            takeGoodsOut(claim, locked, actor)
-            postings.voidFor(document, reason, actor)
-        }
+        val reversed =
+            if (keepGoods) {
+                postings.voidPurposes(document, setOf(PostingPurpose.MAIN), reason, actor)
+            } else {
+                takeGoodsOut(claim, locked, actor)
+                postings.voidFor(document, reason, actor)
+            }
         bankReferences.release(document, actor)
+        return reversed
     }
 
     /** UC-SAL-041: the certifier cancelled the DTE, so the note is cancelled: its entry reversed, `ANULADA` / `ANULADO`. */
@@ -438,14 +486,16 @@ internal class SaleNoteFelRecorder(
     ): Boolean {
         val locked = lock(claim, FelStatus.ANULACION_PENDIENTE) ?: return false
         val person = checkNotNull(locked.voidRequestedBy) { "a pending cancellation names who asked it" }
-        reverseEntries(claim, locked, checkNotNull(locked.voidReason), person, keepGoods)
-        update(
-            claim,
-            locked,
-            "status = 'ANULADA', fel_status = 'ANULADO', fel_cancelled_at = :cancelledAt, voided_at = :now, voided_by = :by, " +
-                "stock_kept = :kept",
-            mapOf("cancelledAt" to cancelledAt.toSqlTimestamp(), "by" to person, "kept" to keepGoods),
-        )
+        val reversed = reverseEntries(claim, locked, checkNotNull(locked.voidReason), person, keepGoods)
+        val at =
+            update(
+                claim,
+                locked,
+                "status = 'ANULADA', fel_status = 'ANULADO', fel_cancelled_at = :cancelledAt, voided_at = :now, voided_by = :by, " +
+                    "stock_kept = :kept",
+                mapOf("cancelledAt" to cancelledAt.toSqlTimestamp(), "by" to person, "kept" to keepGoods),
+            )
+        settleRefunds(claim, locked, reversed, at, person, AuditActor.User(person))
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(person),

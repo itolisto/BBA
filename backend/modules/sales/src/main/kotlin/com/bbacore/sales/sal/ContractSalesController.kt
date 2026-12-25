@@ -150,7 +150,7 @@ internal class ContractSalesController(
                     )
                 }.list()
         val page = rows.take(list.size)
-        val collected = collections.collected(page.filter { it.credit }.map { it.id })
+        val settled = collections.settled(page.filter { it.credit }.map { it.id })
         // The totals of every live sale of the range, not of the page (BR-SAL-017's balance for each credit one).
         val live =
             jdbc
@@ -167,7 +167,7 @@ internal class ContractSalesController(
                         rs.getString("condition") == SaleCondition.CREDITO.name,
                     )
                 }.list()
-        val liveCollected = collections.collected(live.filter { it.third }.map { it.first })
+        val liveSettled = collections.settled(live.filter { it.third }.map { it.first })
         return ContractSalesResponse(
             ContractSalesContract(
                 contract.id,
@@ -183,14 +183,14 @@ internal class ContractSalesController(
                     it.status,
                     it.felStatus,
                     it.total,
-                    if (open) it.total - (collected[it.id] ?: 0) else 0,
+                    if (open) it.total - (settled[it.id] ?: 0) else 0,
                     it.bill,
                 )
             },
             PageInfo(list.size, rows.size > list.size),
             ContractSalesTotals(
                 live.sumOf { it.second },
-                live.filter { it.third }.sumOf { it.second - (liveCollected[it.first] ?: 0) },
+                live.filter { it.third }.sumOf { it.second - (liveSettled[it.first] ?: 0) },
             ),
         )
     }

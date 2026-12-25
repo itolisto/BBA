@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The note `ANULADA` with `void_reason`, `voided_at`, `voided_by`; its entry `VOIDED` with a reversal `RV`; the customer's balance restored; audit `customer_note.void` (CRITICAL).
 
-**Rules:** BR-SAL-036, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-JRN-019, BR-CLI-005
+**Rules:** BR-SAL-036, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-JRN-019, BR-CLI-005, BR-SAL-050
 
 **Prototype:** none.
 
@@ -28,6 +28,8 @@
 | 3 | System | Locks the targets and the customer; for a cargo, refuses while a posted receipt or abono applies to it (E7); for an abono, checks each target is still a document the abono can lower back (a target voided since stays voided) |
 | 4 | System | Reverses the entry (E8, E9), sets the note `ANULADA`, moves the customer's balance back, writes the audit |
 | 5 | System | Answers `200` with the note, its reversal and the new `ETag` |
+
+**What is owed to the customer** (BR-SAL-050, T-REF stage 4): voiding an abono applied to a sale that owes the customer takes from the payable first, with an `AJ` transfer per sale in the same transaction, never dated before the sale's latest movement. Each transfer writes the `audit_event` `customer_refund_payable.transfer` (WARNING) on the sale, with its number, the signed amount, the entry and the causing document.
 
 #### Error Flows
 
@@ -65,3 +67,4 @@
 | TC-SAL-033-07 | State, version, body (E3..E5) | A pending note; a voided one | Void each; no reason; 501 characters; `If-Match: "0"`; none | `409` twice; `400`; `412`; `428` | Unchanged | api |
 | TC-SAL-033-08 | Permission, tenancy | A note of company A | A holder without the code; company B | `403`; `404` | | api |
 | TC-SAL-033-09 | The database refuses (owner role) | None | A note `ANULADA` with its entry live; a voided cargo with a live application | Refused at commit | `customer_note_check`, `customer_note_holds` | api |
+| TC-SAL-033-10 | An abono's void and what is owed (BR-SAL-050) | A sale with an abono, a receipt and a note that owes | Void the abono | The payable falls first, the rest reopens the balance | Ledger and balances agree | api |

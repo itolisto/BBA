@@ -158,6 +158,10 @@ internal class SaleService(
             // A2 (7b-2): the balance read per sale through receipt_application_sale_idx.
             conditions += if (it) SaleCollections.OPEN else "NOT ${SaleCollections.OPEN}"
         }
+        filter.creditable?.let {
+            // T-REF stage 4 (BR-SAL-050): a paid sale takes a credit note too, so the note's form asks for this, not for `open`.
+            conditions += if (it) SaleCollections.CREDITABLE else "NOT ${SaleCollections.CREDITABLE}"
+        }
         filter.q?.let { text ->
             // The VTA number, the DTE's number or the receiver's name anywhere, ignoring case and accents; the NIT when the text
             // normalises to one.
@@ -1105,7 +1109,8 @@ internal class SaleService(
         // E6 (BR-SAL-009, 7b-2): no posted receipt applies to it, read under the sale's lock, which every receipt writer takes first.
         val collected = collections.collected(listOf(id))[id] ?: 0
         if (collected > 0) {
-            throw ApiException(SalErrorCode.SAL_HAS_COLLECTIONS, mapOf("balance" to row.balance(collected), "total" to row.total))
+            val balance = row.balance(collections.settled(listOf(id))[id] ?: 0)
+            throw ApiException(SalErrorCode.SAL_HAS_COLLECTIONS, mapOf("balance" to balance, "total" to row.total))
         }
         // E20 (slice 15d, BR-SAL-043): a note that stands on the sale: authorised, or cancelled with its returned goods kept in
         // stock; read under the sale's lock. A refund to the balance is also caught above, by the collections.

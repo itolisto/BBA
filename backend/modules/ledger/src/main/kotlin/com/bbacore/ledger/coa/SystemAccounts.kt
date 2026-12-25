@@ -247,6 +247,12 @@ internal enum class SystemRole {
      * por pagar (provisional)", under 2110201).
      */
     JUDICIAL_WITHHOLDINGS_PAYABLE,
+
+    /**
+     * What the company owes back to a customer on a credit sale already paid, credited by the credit note and the transfers (BR-SAL-050,
+     * V344:Q3; the demo names 211020114 "Reembolsos a clientes por pagar (provisional)", under 2110201).
+     */
+    CUSTOMER_REFUNDS_PAYABLE,
 }
 
 /** The account a role names, as the list shows it. */

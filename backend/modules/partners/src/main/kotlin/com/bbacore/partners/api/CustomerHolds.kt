@@ -32,6 +32,15 @@ interface CustomerHolds {
      */
     fun owed(customerIds: Collection<UUID>): Map<UUID, Long> = customerIds.associateWith { balance(it) }
 
+    /**
+     * What the company owes back to [customerId] (cents; 0 when nothing), for the customer's page (UC-CLI-002, BR-SAL-050), or null when
+     * [permissions] do not show it or the holder owes nothing back by nature (the default).
+     */
+    fun refundsOwed(
+        customerId: UUID,
+        permissions: Set<String>,
+    ): Long? = null
+
     /** What all the company's customers owe it (cents), or null when [permissions] do not show it. */
     fun total(permissions: Set<String>): Long?
 }

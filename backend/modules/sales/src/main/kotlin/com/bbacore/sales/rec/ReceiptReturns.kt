@@ -29,6 +29,7 @@ import com.bbacore.sales.sal.SalErrorCode
 import com.bbacore.sales.sal.SalPermissions
 import com.bbacore.sales.sal.SaleCollections
 import com.bbacore.sales.sal.SaleCondition
+import com.bbacore.sales.sal.SaleRefundPayables
 import com.bbacore.sales.sal.SaleStatus
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.api.BankReconciliations
@@ -77,6 +78,7 @@ internal class ReceiptReturnService(
     private val feeHolds: FeeNoteHolds,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val refunds: SaleRefundPayables,
 ) {
     private class ReceiptRow(
         val id: UUID,
@@ -282,6 +284,9 @@ internal class ReceiptReturnService(
             .param("user", session.userId)
             .update()
         setStatus(receipt, ReceiptStatus.CONTABILIZADO, ReceiptStatus.DEVUELTO, now, session.userId)
+        // BR-SAL-050, after the update that raises the customer's balance: what was owed back and no longer is returns to the sales'
+        // balances, dated like the return's entry (the posting applies the same closed-month fallback).
+        refunds.settle(applications.mapNotNull { it.saleId }, document, date, date, session.userId)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -392,7 +397,6 @@ internal class ReceiptReturnService(
                 )
             }
         }
-        val collected = collections.collected(sales.keys)
         val noteCollected = noteRows.collected(notes.keys)
         applications.forEach { application ->
             val note = application.noteId?.let { notes.getValue(it) } ?: return@forEach
@@ -404,9 +408,22 @@ internal class ReceiptReturnService(
                 )
             }
         }
+        // E7 (BR-SAL-050): a receipt counts again while the money received, the IVA withheld and the abonos stay within the sale's total,
+        // and, when it withheld, while the credit notes, the IVA withheld and the abonos do: a credit note made meanwhile does not refuse
+        // it, since what is above the open balance is owed to the customer again.
+        val collected = collections.collected(sales.keys)
+        val credited = collections.credited(sales.keys)
+        val taken = collections.noteTaken(sales.keys, pending = false)
         applications.forEach { application ->
             val sale = application.saleId?.let { sales[it] } ?: return@forEach
-            val balance = if (sale.condition == SaleCondition.CREDITO) sale.total - (collected[sale.id] ?: 0) else 0
+            val money = sale.total - ((collected[sale.id] ?: 0) - (credited[sale.id] ?: 0))
+            val withheldRoom =
+                if (application.vatWithheld > 0) {
+                    sale.total - (taken[sale.id] ?: 0) + application.amount - application.vatWithheld
+                } else {
+                    money
+                }
+            val balance = if (sale.condition == SaleCondition.CREDITO) maxOf(0, minOf(money, withheldRoom)) else 0
             if (application.amount > balance) {
                 throw ApiException(
                     SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
@@ -456,6 +473,16 @@ internal class ReceiptReturnService(
                 .param("version", live.version)
                 .update()
         check(updated == 1) { "the return was locked, so the conditional update must find it" }
+        // BR-SAL-050, before the receipt counts again: what becomes owed back once more is moved first, since the movement raises the
+        // customer's balance and the receipt then lowers it.
+        refunds.settle(
+            sales.keys,
+            document,
+            now.atZone(BusinessDate.ZONE).toLocalDate(),
+            voided.single().reversalDate,
+            session.userId,
+            arriving = applications.mapNotNull { a -> a.saleId?.let { it to a.amount } }.toMap(),
+        )
         setStatus(receipt, ReceiptStatus.DEVUELTO, ReceiptStatus.CONTABILIZADO, now, session.userId)
         audit.write(
             AuditEvent(

@@ -237,6 +237,13 @@ internal data class CustomerResponse(
                 "sales (`sale.read`)",
     )
     val receivablesBalance: Long?,
+    @field:Schema(
+        description =
+            "UC-CLI-002 only: cents the company owes back to the customer (\"Por devolver al cliente\", BR-SAL-050); absent when the " +
+                "session may not read the sales (`sale.read`)",
+    )
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val refundsOwed: Long? = null,
     @field:Schema(description = "UC-CLI-002 and UC-CLI-015 only: the customer's contracts by reference (BR-CLI-016)")
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val contracts: List<CustomerContractView>? = null,

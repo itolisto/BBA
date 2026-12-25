@@ -312,6 +312,16 @@ V270 slice A2 (BR-SAL-047, BR-SAL-048, BR-SAL-049), as built after slice A3 (202
 
 A document's open balance is its total less the live receipt applications and the posted abono applications; the customer's stored balance (`customer_balance_write`) moves with a receipt, a sale and a note.
 
+**T-REF stage 4 (2026-12-24): what is owed back to a customer** (owner `sales.sal`; BR-SAL-050):
+
+| Table | Scope | Holds |
+|---|---|---|
+| `customer_refund_movement` | tenant, RLS (owner `sales`); written once | One row per ledger effect on the payable: `sale_id`, `customer_id`, `kind` (`NOTA`, `NOTA_ANULADA`, `TRASLADO`; `REEMBOLSO*` from stage 5), `amount` (signed cents), `account_id` (fixed by the sale's first row), the document that caused it, `entry_id`, `event_date` |
+
+`sale_note` gains `refund_payable_amount` and `refund_payable_account_id`, decided at the authorisation. A sale's balance is its total less its credit notes, money received, IVA withheld and abonos, plus what was moved to the payable.
+
+**Lock order:** no new lock of its own. Each event keeps its order (a note: the note, the sale, the customer; a receipt, return or abono: its documents, the sales, the cargos, the customer); the transfer is then decided under the sale's lock, reads the role `CUSTOMER_REFUNDS_PAYABLE` through `SystemAccounts.accountForShare` when the sale has no movement yet, and posts. A movement that raises the balance is inserted before the write that lowers it, so `customer_balance` never dips below 0.
+
 ## Actors
 
 | Actor | Description |
@@ -545,6 +555,21 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 | — | UC-SAL-003 A13 steps 4 and 5 | deliberate (the 15a list's decision 3, with slice 12d's c-41 c and c-66 a): a quoted price that differs from the item's list price at the sale's branch on the sale date, and the quote's discount, ask for the supervisor at conversion as on any sale (BR-SAL-023); a quote carries no authorisation (TC-SAL-003-48..52) |
 
 ---
+
+### V344: what a note leaves owed to a customer (T-REF stage 4)
+
+Lines of V344's ASTRA payload (`ASTRA344`, `scripts/prototype-unpack.py`). Review: `docs/reviews/2026-12-24-prototype-v344.md`, N-102, R-78, R-81, R-83, R-93; `docs/decisions/register.md`, V344:Q3.
+
+| Prototype element | Use case | Status |
+|---|---|---|
+| A credit note takes the open balance first and the rest goes to "Reembolsos por pagar a clientes" (ASTRA344 L41698-41708) | UC-SAL-036, UC-SAL-038; BR-SAL-050 | same |
+| The user picks the liability account on the note, the customer advances' by default (ASTRA344 L41524, L41701, L41705) | UC-SAL-038, UC-COA-007 | deliberate: the system role `CUSTOMER_REFUNDS_PAYABLE`, a provisional account (BR-COA-007; R-81; `pending.md`) |
+| A refund needs a customer of the master (ASTRA344 L41703-41704) | UC-SAL-036 E3, UC-SAL-038 E5 | same: the consumer final takes no credit note (V344:R-74) |
+| The refund never exceeds what the invoice collected, IVA withheld included (ASTRA344 L41706, L28158) | UC-SAL-038 E8, BR-SAL-050 | deliberate: only money received; IVA withheld is never owed back (R-93; `pending.md`) |
+| No debit note while a refund is pending (ASTRA344 L41702) | UC-SAL-037 | deliberate: a debit note is a receivable document of its own and leaves the sale's balance alone (BR-SAL-041; R-83) |
+| What is owed is kept and shown per note (ASTRA344 L27751-27772, L42123) | UC-SAL-002 (`refundOwed`), UC-SAL-036 | deliberate: kept per sale, over its notes, receipts and returns (BR-SAL-050); on the sale's page deferred: the web step after T-TILL merges |
+| Treasury pays the refund by cheque or transfer, in parts, with its history (ASTRA344 L27751-27772, L28160-28170) | none yet | deferred: T-REF stage 5 (`RCL`, prepared and approved by different people; V344:Q3a, Q3b, Q3e) |
+| Treasury's refund screen also returns customer advances (ASTRA344 L27772, `refundRows115`) | UC-SAL-036 (advances) | deliberate: an advance goes back by a credit note on it, as built (BR-SAL-040) |
 
 ## Use Cases by Actor
 
@@ -1010,6 +1035,8 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 **T-TILL stage 1** (built 2026-12-24, web only; `docs/decisions/lists/v344/T-TILL.md` 4.1): UC-SAL-003 A11 steps 6 and 7, leaving the counter with an open ticket. `PageLeave` (`@bba/core`) holds the state of the page on show (free, open, busy) and the browser's prompt; `leaveGuard` (`@bba/ui/leave-guard`) is on the counter's route; the shell's sign-out and company switch read the same state; the router restores the history after a refused Back (`canceledNavigationResolution: 'computed'`, app-wide). No other form uses it yet. Specs: `page-leave.spec.ts`, `leave-guard.spec.ts`; e2e TC-SAL-003-97..99.
 
 **T-TILL stage 2** (built 2026-12-24, web only; `docs/decisions/lists/v344/T-TILL.md` 4.2 and the credit text of 4.3): UC-SAL-003 A4, A11 step 8 and E9, the counter's payment panel: the receiver, the subtotal before a discount, the consumer final's one notice (`finalConsumerNotice` in `sale-rules.ts`: the warning from Q2,500.00 with "Emitir factura" disabled, the hint below it at payment), "Identificar al cliente" (`bba-combobox` `focus()` now selects its text) and, for `customer.create`, the request link; the associate's credit text. The hint states V344:R-74 and R-74a, whose server side is track T-REF's. Unit: `sale-rules.spec.ts`; e2e TC-SAL-003-55 (changed), -100, -101. Also: room above the password field of "Cambiar empresa" (stage 1's warning line touched its label).
+
+**T-REF stage 4** (built 2026-12-24, backend and the note's page; `docs/decisions/lists/v344/T-REF.md`, REF-B): BR-SAL-050. UC-SAL-036 and UC-SAL-038 take a paid or part-paid credit sale (TC-SAL-036-41, TC-SAL-038-35..45), UC-SAL-041, UC-SAL-010, UC-SAL-011, UC-SAL-012 and UC-SAL-033 settle what is owed (TC-SAL-041-10..12, TC-SAL-010-13..15, TC-SAL-011-21, -22, TC-SAL-012-21..23, TC-SAL-033-10), UC-SAL-002 answers `refundOwed` and `creditNoteAvailable` and UC-SAL-001 takes `creditable` (TC-SAL-002-09, -10), UC-SAL-025 shows `REFUND_TRANSFER` (TC-SAL-025-08), UC-CLI-002 `refundsOwed` (TC-CLI-002-07), UC-COA-007 the role `CUSTOMER_REFUNDS_PAYABLE`. In `sales`: `sal.SaleRefundPayables` (the only writer of `customer_refund_movement`), `SaleCollections` (`settled`, `refundFigures`, `noteTaken`); database `V20261224120000`; the demo's account 211020114; plans in `SaleRefundPayablePlanTest` (volume). **Not built:** the refund document and the cheque's confirmation (stage 5), the void of a collected sale (stage 6); the note form and the sale page of the web still offer only open sales and do not show `refundOwed` (after T-TILL merges).
 
 ## Error Codes Used
 

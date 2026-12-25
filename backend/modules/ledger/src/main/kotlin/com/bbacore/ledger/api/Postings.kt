@@ -235,6 +235,14 @@ enum class DocumentType(
     SALE_NOTE(PostingOrigin.SALES, copiesCredits = true),
 
     /**
+     * A transfer between what a credit sale still owes and what the company owes back to its customer (BR-SAL-050, T-REF stage 4): its
+     * entry `AJ` debits one and credits the other for the amount, the receivable line copying the account and dimensions of the sale's
+     * line 1; the document is the `customer_refund_movement` (the proof is the migration `sal_customer_refund_movement`). Never voided:
+     * what moves back is another transfer.
+     */
+    CUSTOMER_REFUND_TRANSFER(PostingOrigin.SALES, copiesDebits = true, copiesCredits = true),
+
+    /**
      * A store-credit batch to RR.HH. (UC-SAL-053, slice A2): posts no entry itself (its receipts post theirs as UC-SAL-009's receipts
      * do, `receipt.store_credit_batch_id`); the document type exists only as the holder of the batch's one bank-reference claim
      * (BR-TRE-018, `bank_reference_document_kind_ck`: `STORE_CREDIT_BATCH` / `TRANSFERENCIA`).

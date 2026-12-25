@@ -64,7 +64,8 @@ import java.util.UUID
 
 /**
  * UC-SAL-034..041 (slice 15d stage 2, BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-SAL-043, BR-SAL-044): a sale's fiscal credit note, a
- * credit (NCV, DTE NCRE) refunded to the sale's open balance (`SALDO`, a credit sale). Requested by one person (`sale_note.create`),
+ * credit (NCV, DTE NCRE) refunded to the sale's balance (`SALDO`, a credit sale: what was already paid over is owed to the customer,
+ * BR-SAL-050). Requested by one person (`sale_note.create`),
  * authorised by another (`sale_note.authorize`), who posts it through `ledger.api.Postings` (type `VE`, origin `SALES`, document
  * `SALE_NOTE`, ADR-0016), and then certified by the certifier ([SaleNoteFel], ADR-0018); rejected, withdrawn by its requester, or
  * cancelled until the end of its month by a holder of `sale.void` who is neither its requester nor its authoriser (BR-APR-007).
@@ -96,6 +97,7 @@ internal class SaleNoteService(
     private val parameters: SalesParameters,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val refunds: SaleRefundPayables,
 ) {
     internal class Row(
         val id: UUID,
@@ -118,6 +120,9 @@ internal class SaleNoteService(
         val vat: Long,
         val total: Long,
         val refundForm: SaleNoteRefund,
+        /** BR-SAL-050: what the authorised note credited to the payable, and the account; 0 and null before, and for a debit note. */
+        val refundPayableAmount: Long,
+        val refundPayableAccountId: UUID?,
         /** Slice 15d stage 5 (BR-SAL-041): a debit note's due date; null on a credit note. */
         val dueDate: LocalDate?,
         val cashSessionId: UUID?,
@@ -423,12 +428,11 @@ internal class SaleNoteService(
         }
         val base = priced.sumOf { it.base }
         val vat = priced.sumOf { it.vat }
-        // E8: the credit lowers the balance: at most what the sale still owes after the receipts, abonos and live notes (BR-SAL-040).
-        val collected = collections.collected(listOf(sale.id))[sale.id] ?: 0
-        val pending = pendingSaldo(sale.id)
-        val open = sale.total - collected - pending
-        if (form == SaleNoteRefund.SALDO && total > open) {
-            throw ApiException(SalErrorCode.SAL_SALE_NOTE_REFUND_NOT_ALLOWED, mapOf("reason" to "ABOVE_BALANCE", "available" to open))
+        // E8 (BR-SAL-050): a paid sale takes a note too, the rest becoming owed to the customer; the cap leaves out what was never money
+        // received: the live and pending notes, the IVA withheld and the abonos stay within the total.
+        if (form == SaleNoteRefund.SALDO) {
+            val available = sale.total - (collections.noteTaken(listOf(sale.id), pending = true)[sale.id] ?: 0)
+            if (total > available) throw aboveBalance(available)
         }
         val now = clock.instant()
         val id = UuidV7.generate(now)
@@ -828,13 +832,14 @@ internal class SaleNoteService(
         if (authorised + applied + row.total > sale.total) {
             throw ApiException(SalErrorCode.SAL_SALE_NOTE_ABOVE_SALE, mapOf("available" to sale.total - authorised - applied))
         }
-        val collected = collections.collected(listOf(sale.id))[sale.id] ?: 0
-        if (row.refundForm == SaleNoteRefund.SALDO && row.total > sale.total - collected) {
-            throw ApiException(
-                SalErrorCode.SAL_SALE_NOTE_REFUND_NOT_ALLOWED,
-                mapOf("reason" to "ABOVE_BALANCE", "available" to sale.total - collected),
-            )
-        }
+        val owed =
+            if (row.refundForm == SaleNoteRefund.SALDO) {
+                val available = sale.total - (collections.noteTaken(listOf(sale.id), pending = false)[sale.id] ?: 0)
+                if (row.total > available) throw aboveBalance(available)
+                movedByNote(sale, row.total)
+            } else {
+                0
+            }
         // Step 5: the accounts, the roles' now (E7), and the receivable account the sale was issued on.
         // A credit on a customer's advance debits the CUSTOMER_ADVANCES role's account, which its invoice credited, in place of the returns'.
         val returnsRole = if (sale.kind == SaleKind.ANTICIPO) ROLE_CUSTOMER_ADVANCES else ROLE_RETURNS
@@ -872,6 +877,9 @@ internal class SaleNoteService(
                 }
             }
 
+        // BR-SAL-050: what the note moves to the payable, on the account the sale's first movement fixed, else the role's.
+        val payable = if (owed > 0) refunds.accountFor(sale.id, sale.debitAccountId) else null
+
         // Step 5b (BR-SAL-039): the goods come back into stock at the cost their exit took, the products locked in id order before
         // anything posts (the lock order of the sale's own exit).
         val now = clock.instant()
@@ -903,7 +911,9 @@ internal class SaleNoteService(
                     "Nota de crédito ${row.number} · ${if (sale.kind == SaleKind.ANTICIPO) "anticipo" else "devolución"}",
                 ),
                 vatAccount?.let { line(it, row.vat, 0, "IVA de la nota ${row.number}") },
-                line(receivable, 0, row.total, "Nota de crédito ${row.number} a factura ${sale.number}${refundText(row)}"),
+                line(receivable, 0, row.total - owed, "Nota de crédito ${row.number} a factura ${sale.number}${refundText(row)}")
+                    .takeIf { row.total > owed },
+                payable?.let { line(it, 0, owed, "Por devolver al cliente, factura ${sale.number}") },
             )
         val entry =
             postings.post(
@@ -938,16 +948,23 @@ internal class SaleNoteService(
                     ),
                 )
             }
+        // Before the note's update: the movement raises the customer's balance, which the update then lowers by the whole total.
+        if (payable != null) {
+            refunds.noteMoved(sale.id, row.customerId, id, owed, payable, entry.id, row.noteDate, session.userId)
+        }
         setStatus(
             row,
             "status = 'AUTORIZADA', fel_status = 'PENDIENTE', entry_id = :entry, cost_entry_id = :cost, returns_account_id = :returns, " +
-                "vat_account_id = :vat, receivable_account_id = :receivable, authorised_by = :user, authorised_at = :now",
+                "vat_account_id = :vat, receivable_account_id = :receivable, authorised_by = :user, authorised_at = :now, " +
+                "refund_payable_amount = :owed, refund_payable_account_id = :payable",
             mapOf(
                 "entry" to entry.id,
                 "cost" to costEntry?.id,
                 "returns" to returns,
                 "vat" to vatAccount,
                 "receivable" to receivable,
+                "owed" to owed,
+                "payable" to payable,
                 "now" to now.toSqlTimestamp(),
             ),
             session,
@@ -968,6 +985,7 @@ internal class SaleNoteService(
                         "total" to row.total,
                         "entry" to entry.number,
                         "refundForm" to row.refundForm.name,
+                        "refundPayable" to owed,
                         "coSignature" to cosignature,
                     ),
                 severity = AuditSeverity.CRITICAL,
@@ -1275,16 +1293,18 @@ internal class SaleNoteService(
         }
     }
 
-    /** What the sale's pending credit notes would take from its balance (their request counts before they are authorised). */
-    private fun pendingSaldo(saleId: UUID): Long =
-        jdbc
-            .sql(
-                "SELECT coalesce(sum(total), 0) FROM sale_note WHERE tenant_id = :tenant AND sale_id = :sale " +
-                    "AND status = 'PENDIENTE' AND type = 'NCV' AND refund_form = 'SALDO'",
-            ).param("tenant", TenantContext.require())
-            .param("sale", saleId)
-            .query(Long::class.java)
-            .single()
+    /** BR-SAL-050: what a credit of [total] moves to the payable of [sale], under its lock: what it takes past the open balance. */
+    private fun movedByNote(
+        sale: SaleRow,
+        total: Long,
+    ): Long {
+        val paid = collections.collected(listOf(sale.id))[sale.id] ?: 0
+        val figures = collections.refundFigures(listOf(sale.id))[sale.id]
+        return maxOf(paid + total - sale.total, figures?.refunded ?: 0, 0) - (figures?.moved ?: 0)
+    }
+
+    private fun aboveBalance(available: Long) =
+        ApiException(SalErrorCode.SAL_SALE_NOTE_REFUND_NOT_ALLOWED, mapOf("reason" to "ABOVE_BALANCE", "available" to maxOf(available, 0)))
 
     private fun cashRefunded(saleId: UUID): Long =
         jdbc
@@ -1504,6 +1524,8 @@ internal class SaleNoteService(
             vat = rs.getLong("vat"),
             total = rs.getLong("total"),
             refundForm = SaleNoteRefund.valueOf(rs.getString("refund_form")),
+            refundPayableAmount = rs.getLong("refund_payable_amount"),
+            refundPayableAccountId = rs.getObject("refund_payable_account_id", UUID::class.java),
             dueDate = rs.getObject("due_date", LocalDate::class.java),
             cashSessionId = rs.getObject("cash_session_id", UUID::class.java),
             bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
@@ -1594,6 +1616,7 @@ internal class SaleNoteService(
                 vat = row.vat,
                 total = row.total,
                 refundForm = row.refundForm,
+                refundPayableAmount = row.refundPayableAmount,
                 dueDate = row.dueDate,
                 cashSessionId = row.cashSessionId,
                 bankAccountId = row.bankAccountId,
@@ -1666,6 +1689,7 @@ internal class SaleNoteService(
         private const val COLUMNS =
             "id, number, type, status, sale_id, customer_id, receiver_nit, receiver_id_kind, receiver_name, reason_kind, reason, " +
                 "note_date, branch_id, cost_center_id, business_line_id, project_id, base, vat, total, refund_form, due_date, " +
+                "refund_payable_amount, refund_payable_account_id, " +
                 "cash_session_id, " +
                 "bank_account_id, reference, co_signature_id, current_round_id, " +
                 "authorised_by, authorised_at, entry_id, fel_status, fel_uuid, fel_series, fel_number, fel_certified_at, book_date, " +

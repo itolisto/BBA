@@ -57,7 +57,7 @@ internal class SaleController(
         ListSpec(
             sortable = setOf("saleDate", "number", "total", "dueDate"),
             defaultSort = listOf(SortKey("saleDate", descending = true)),
-            filters = setOf(CUSTOMER_ID, STATUS, FEL_STATUS, CONDITION, BRANCH_ID, FROM, TO, Q, OPEN, QUOTE_ID),
+            filters = setOf(CUSTOMER_ID, STATUS, FEL_STATUS, CONDITION, BRANCH_ID, FROM, TO, Q, OPEN, CREDITABLE, QUOTE_ID),
         )
 
     @RequiresPermission(SalPermissions.SALE_READ)
@@ -85,6 +85,14 @@ internal class SaleController(
         name = OPEN,
         `in` = ParameterIn.QUERY,
         description = "`true`: the live credit sales with a balance above 0 (\"Con saldo\"); `false`: the others",
+        schema = Schema(type = "boolean"),
+    )
+    @Parameter(
+        name = CREDITABLE,
+        `in` = ParameterIn.QUERY,
+        description =
+            "`true`: the certified credit sales a further credit note can still take from, paid ones included (`creditNoteAvailable` " +
+                "above 0); `false`: the others",
         schema = Schema(type = "boolean"),
     )
     @Parameter(
@@ -133,10 +141,18 @@ internal class SaleController(
                     else -> throw invalid(OPEN)
                 }
             }
+        val creditable =
+            single(list, CREDITABLE)?.let {
+                when (it) {
+                    "true" -> true
+                    "false" -> false
+                    else -> throw invalid(CREDITABLE)
+                }
+            }
         val quote = single(list, QUOTE_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(QUOTE_ID) }
         return sales.list(
             list,
-            SaleFilter(customer, statuses, felStatuses, condition, branch, from, to, q, open, quote),
+            SaleFilter(customer, statuses, felStatuses, condition, branch, from, to, q, open, quote, creditable),
             session.permissions,
         )
     }
@@ -745,6 +761,7 @@ internal class SaleController(
         const val TO = "to"
         const val Q = "q"
         const val OPEN = "open"
+        const val CREDITABLE = "creditable"
         const val QUOTE_ID = "quoteId"
         const val SALE_DATE = "saleDate"
         const val COST_CENTER_ID = "costCenterId"

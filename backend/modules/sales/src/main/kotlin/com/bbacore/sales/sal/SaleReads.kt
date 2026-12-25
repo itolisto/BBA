@@ -95,10 +95,10 @@ internal class SaleRow(
     val contractId: UUID? = null,
 ) {
     /**
-     * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a live credit sale's total less what its posted receipts [collected]
-     * (`SaleCollections`), else 0.
+     * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a live credit sale's total less what counts against it ([settled]: what
+     * was collected less what was moved to what is owed to the customer, BR-SAL-050; `SaleCollections.settled`), else 0.
      */
-    fun balance(collected: Long): Long = if (status == SaleStatus.EMITIDA && condition == SaleCondition.CREDITO) total - collected else 0
+    fun balance(settled: Long): Long = if (status == SaleStatus.EMITIDA && condition == SaleCondition.CREDITO) total - settled else 0
 
     /** BR-SAL-006 as revised (slice 12d): a sale issued before states no kind; its discount was a manual one. */
     val discountKind: String
@@ -275,7 +275,10 @@ internal class SaleReads(
         val values = dimensions.findAll(DIMENSION_COLUMN.keys.associateWith { kind -> rows.mapNotNull { it.dimensions[kind] }.distinct() })
         val banks = if (namesBanks) bankAccounts.find(rows.mapNotNull { it.bankAccountId }.distinct()) else emptyMap()
         val entries = postings.states(rows.map { it.entryId } + rows.mapNotNull { it.costEntryId })
-        val collected = collections.collected(rows.filter { it.condition == SaleCondition.CREDITO }.map { it.id })
+        val credit = rows.filter { it.condition == SaleCondition.CREDITO }.map { it.id }
+        val settled = collections.settled(credit)
+        val refunds = collections.refundFigures(credit)
+        val taken = collections.noteTaken(credit, pending = true)
         val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
         val quotes = quoteNumbers(rows.mapNotNull { it.quoteId }.distinct())
         val used = advances.used(rows.filter { it.kind == SaleKind.ANTICIPO }.map { it.id })
@@ -347,7 +350,14 @@ internal class SaleReads(
                 vat = row.vatTotal,
                 goodsBase = row.goodsBase,
                 servicesBase = row.servicesBase,
-                balance = row.balance(collected[row.id] ?: 0),
+                balance = row.balance(settled[row.id] ?: 0),
+                refundOwed = refunds[row.id]?.owed ?: 0,
+                creditNoteAvailable =
+                    if (row.status == SaleStatus.EMITIDA && row.condition == SaleCondition.CREDITO) {
+                        maxOf(0, row.total - (taken[row.id] ?: 0))
+                    } else {
+                        null
+                    },
                 lineCount = row.lineCount,
                 assetSale = row.assetSale,
                 kind = row.kind,

@@ -30,6 +30,7 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.sales.pos.CashSessions
 import com.bbacore.sales.pos.PosErrorCode
 import com.bbacore.sales.pos.PosPermissions
@@ -39,6 +40,7 @@ import com.bbacore.sales.sal.SalPermissions
 import com.bbacore.sales.sal.SaleCollections
 import com.bbacore.sales.sal.SaleCondition
 import com.bbacore.sales.sal.SaleNoteStatus
+import com.bbacore.sales.sal.SaleRefundPayables
 import com.bbacore.sales.sal.SaleStatus
 import com.bbacore.tax.api.WithholdingParameters
 import com.bbacore.treasury.api.BankAccounts
@@ -91,6 +93,8 @@ internal class ReceiptService(
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
+    /** T-REF stage 4 (BR-SAL-050): what a void takes back from what is owed to a customer. */
+    private val refunds: SaleRefundPayables,
 ) {
     private class Row(
         val id: UUID,
@@ -145,11 +149,11 @@ internal class ReceiptService(
         val entryId: UUID,
         val debitAccountId: UUID,
     ) {
-        fun balance(collected: Long): Long =
+        fun balance(settled: Long): Long =
             if (status == SaleStatus.EMITIDA &&
                 condition == SaleCondition.CREDITO
             ) {
-                total - collected
+                total - settled
             } else {
                 0
             }
@@ -383,7 +387,7 @@ internal class ReceiptService(
         if (withheld > 0) checkWithholdings(command, sales, customer.vatWithholdingAgent, customer.status)
 
         // Step 6, E7 (BR-SAL-017): each application within its sale's balance, read under the sales' locks.
-        val collected = collections.collected(sales.keys)
+        val settled = collections.settled(sales.keys)
         val noteCollected = noteRows.collected(notes.keys)
         val debitCollected = debitRows.collected(debits.keys)
         command.applications.forEachIndexed { index, application ->
@@ -398,7 +402,7 @@ internal class ReceiptService(
                 }
             } else if (application.saleId != null) {
                 val sale = sales.getValue(application.saleId)
-                val balance = sale.balance(collected[sale.id] ?: 0)
+                val balance = sale.balance(settled[sale.id] ?: 0)
                 if (application.amount > balance) {
                     throw ApiException(
                         SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
@@ -671,6 +675,15 @@ internal class ReceiptService(
                 .param("version", row.version)
                 .update()
         check(updated == 1) { "the receipt was locked, so the conditional update must find it" }
+        // BR-SAL-050, after the update that raises the customer's balance: what was owed back and no longer is returns to the sales'
+        // balances, dated like the reversal.
+        refunds.settle(
+            voidApplications.mapNotNull { it.saleId },
+            DocumentRef(DocumentType.RECEIPT, id),
+            now.atZone(BusinessDate.ZONE).toLocalDate(),
+            voided.single().reversalDate,
+            session.userId,
+        )
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -876,7 +889,7 @@ internal class ReceiptService(
     ): ReceiptResponse {
         val stored = applications(row.id)
         val sales = saleRows(stored.mapNotNull { it.saleId }, lock = false)
-        val collected = collections.collected(sales.keys)
+        val settled = collections.settled(sales.keys)
         val notes = noteRows.find(stored.mapNotNull { it.noteId })
         val noteCollected = noteRows.collected(notes.keys)
         val debits = debitRows.find(stored.mapNotNull { it.debitId })
@@ -934,7 +947,7 @@ internal class ReceiptService(
                                 saleDate = sale.saleDate,
                                 dueDate = sale.dueDate,
                                 total = sale.total,
-                                balance = sale.balance(collected[sale.id] ?: 0),
+                                balance = sale.balance(settled[sale.id] ?: 0),
                                 status = sale.status,
                                 felStatus = sale.felStatus,
                             ),

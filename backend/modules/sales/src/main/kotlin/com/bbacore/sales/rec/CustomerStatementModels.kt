@@ -46,6 +46,13 @@ internal enum class CustomerStatementKind {
 
     /** A debit note's cancellation: a credit on the date it is cancelled. */
     DEBIT_NOTE_VOID,
+
+    /**
+     * BR-SAL-050: what moved between a sale's balance and what is owed to the customer: a charge when it becomes owed (the credit that
+     * paid it no longer lowers the balance), a credit when it no longer is. Its document is the sale; its reference, the document that
+     * caused it.
+     */
+    REFUND_TRANSFER,
 }
 
 /** The document a movement belongs to: a sale, a receipt (a return is shown on its receipt), or (15c) a customer note, or (15d) a sale's fiscal note. */

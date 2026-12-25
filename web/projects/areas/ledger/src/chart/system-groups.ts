@@ -11,6 +11,7 @@ export const SYSTEM_GROUPS: readonly { readonly key: string; readonly roles: rea
       'SALES_RETURNS',
       'RECEIVABLES',
       'CUSTOMER_ADVANCES',
+      'CUSTOMER_REFUNDS_PAYABLE',
       'CARD_RECEIVABLES',
       'CARD_FEES',
       'VAT_DEBIT',

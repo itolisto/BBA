@@ -43,6 +43,9 @@ internal object Codes {
     const val SALES_SIBLING = "411010202"
     const val VAT_DEBIT = "211020201"
     const val SALES_RETURNS = "411010501"
+
+    /** BR-SAL-050: the account these tests name for CUSTOMER_REFUNDS_PAYABLE (V41's last of 2110201; the demo adds 211020114). */
+    const val REFUNDS_PAYABLE = "211020110"
     const val VAT_OTHER = "211020206"
     const val COST = "511010101"
     const val INVENTORY = "113010201"
@@ -99,6 +102,7 @@ internal class SalesCompany(
             role("SALES", Codes.SALES)
             role("VAT_DEBIT", Codes.VAT_DEBIT)
             role("SALES_RETURNS", Codes.SALES_RETURNS)
+            role("CUSTOMER_REFUNDS_PAYABLE", Codes.REFUNDS_PAYABLE)
             role("COST_OF_SALES", Codes.COST)
             role("INVENTORY", Codes.INVENTORY)
         }

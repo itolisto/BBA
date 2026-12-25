@@ -73,7 +73,8 @@
       "CASH_OVERAGE": "Sobrantes de caja",
       "CASH_IN_TRANSIT": "Depósitos en tránsito",
       "CUSTOMER_ADVANCES": "Anticipos de clientes",
-      "VAT_WITHHELD_RECEIVED": "IVA retenido por clientes"
+      "VAT_WITHHELD_RECEIVED": "IVA retenido por clientes",
+      "CUSTOMER_REFUNDS_PAYABLE": "Reembolsos a clientes por pagar"
     },
     "list": {
       "title": "Facturas de venta",
@@ -1176,7 +1177,7 @@
       "note": "Se reversará la partida de la devolución y el cobro volverá a aplicarse a sus facturas. La devolución seguirá visible como anulada, con su reversión. La anulación no se puede deshacer.",
       "reason": "Motivo de la anulación",
       "confirm": "Anular devolución",
-      "aboveBalance": "La factura {{sale}} se cobró de nuevo después de la devolución (saldo Q {{balance}}, el cobro le aplica Q {{amount}}): anule primero ese otro cobro, o deje la devolución.",
+      "aboveBalance": "La factura {{sale}} ya no admite este cobro completo, porque se cobró de nuevo o sus notas y retenciones lo impiden (disponible Q {{balance}}, el cobro le aplica Q {{amount}}): anule primero ese otro documento, o deje la devolución.",
       "notCollectable": "La factura {{sale}} se anuló (o su anulación está en curso) después de la devolución: la devolución queda.",
       "periodClosed": "El período {{period}} está cerrado: la devolución no se puede anular mientras no se reabra.",
       "done": "Se anuló la devolución del cobro {{number}}; el cobro vuelve a aplicarse a sus facturas."
@@ -1252,7 +1253,8 @@
         "SALE_NOTE": "Nota de crédito",
         "SALE_NOTE_VOID": "Anulación de nota de crédito",
         "DEBIT_NOTE": "Nota de débito",
-        "DEBIT_NOTE_VOID": "Anulación de nota de débito"
+        "DEBIT_NOTE_VOID": "Anulación de nota de débito",
+        "REFUND_TRANSFER": "Traslado por devolver al cliente"
       },
       "csv": "Descargar CSV",
       "from": "Desde",
@@ -2149,7 +2151,7 @@
       "ABOVE_CASH": "supera el efectivo que la venta recibió",
       "FORM_FIELDS": "faltan o sobran datos de la forma de reintegro",
       "CASH_AT_THE_TILL": "el reintegro en efectivo se autoriza al solicitarlo",
-      "ABOVE_BALANCE": "supera el saldo abierto",
+      "ABOVE_BALANCE": "supera lo que la factura todavía admite acreditar",
       "VOIDED": "el movimiento bancario fue anulado",
       "RETURN_VOIDED": "la devolución del cheque fue anulada",
       "CHANGED": "el monto del movimiento bancario cambió"
@@ -2356,6 +2358,8 @@
       "sale": "Factura",
       "reasonKind": "Motivo",
       "total": "Total",
+      "lowersBalance": "Baja el saldo de la factura",
+      "refundPayable": "Por devolver al cliente",
       "status": "Estado",
       "entry": "Partida",
       "loading": "Cargando la nota",
@@ -2409,7 +2413,7 @@
       "authorisedTrail": "Autorizada el {{at}}.",
       "confirmAuthorize": {
         "title": "¿Autorizar la nota {{number}}?",
-        "message": "La nota de Q {{total}} sobre la factura {{sale}} se contabiliza hoy, baja su saldo y se pide su DTE al certificador.",
+        "message": "La nota de Q {{total}} sobre la factura {{sale}} se contabiliza hoy, baja su saldo (lo que ya esté pagado queda por devolver al cliente) y se pide su DTE al certificador.",
         "warning": "Solo se deshace anulándola dentro del plazo.",
         "confirm": "Autorizar"
       },
@@ -2523,7 +2527,7 @@
       "invalid": "Revise los datos marcados.",
       "noLines": "Escriba la cantidad o el monto de al menos una línea.",
       "failure": {
-        "aboveBalance": "La nota supera el saldo abierto de la factura (Q {{available}})."
+        "aboveBalance": "La nota supera lo que la factura todavía admite acreditar (Q {{available}})."
       },
       "noSession": "Para reintegrar en efectivo abra su caja en la sucursal de la factura.",
       "tip": {

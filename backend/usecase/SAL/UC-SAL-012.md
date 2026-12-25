@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The return `ANULADA` with `void_reason`, `voided_at`, `voided_by`; its entry `VOIDED` with a reversal `RV`; the receipt `CONTABILIZADO`, its `version` one higher; each sale's balance lower by its application; `customer_balance` lower by the amount; a claimed line released; an `audit_event` `receipt.return_void` (INFO) with the receipt's number, the reason and the reversal's number; the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-022, BR-SAL-037, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005
+**Rules:** BR-SAL-022, BR-SAL-037, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005, BR-SAL-050
 
 **Prototype:** none (UC-SAL-011).
 
@@ -26,10 +26,12 @@
 | 1 | User | On a returned receipt's page, clicks "Anular devolución" (for `receipt.void`, disabled for the return's author with the reason). The dialog names the return, its entry and the sales it pays again with their balances after the void, and asks for the reason (required, up to 500). Confirms |
 | 2 | Web | Sends `POST /api/v1/receipts/{id}/return/void` with `{ "reason": "…" }` and `If-Match: "<the receipt's version>"` |
 | 3 | System | Validates the body (`reason` 1 to 500 after trimming) |
-| 4 | System | In one transaction: locks the receipt `FOR NO KEY UPDATE`; checks it is `DEVUELTO` (E4), then its version (E5); locks its live return `FOR NO KEY UPDATE` and checks the caller did not record it (E6, `ledger.api.refuseVoidByAuthor`); locks its sales in id order and checks each is `EMITIDA` / `CERTIFICADO` (E8) with a balance, read under its lock, not below its application (E7); locks the customer |
+| 4 | System | In one transaction: locks the receipt `FOR NO KEY UPDATE`; checks it is `DEVUELTO` (E4), then its version (E5); locks its live return `FOR NO KEY UPDATE` and checks the caller did not record it (E6, `ledger.api.refuseVoidByAuthor`); locks its sales in id order and checks each is `EMITIDA` / `CERTIFICADO` (E8) with room, read under its lock, for its application (E7); locks the customer |
 | 5 | System | Reverses the return's entry through `Postings.voidFor(RECEIPT_RETURN, returnId, reason)` (the period shared and open, E9; the next `RV` number; `EntryVoidHolds`, E10); releases the line's claim when it has one; sets the return `ANULADA` with the reason, who and when, and the receipt `CONTABILIZADO`, raising its version (the balance trigger lowers `customer_balance`; the sales' receipts hold checks the applications at commit); inserts the `audit_event` `receipt.return_void` |
 | 6 | System | Answers `200` with the receipt and the new `ETag` |
 | 7 | Web | Shows "Se anuló la devolución del cobro {REC}; el cobro vuelve a aplicarse a sus facturas." and the page |
+
+**What is owed to the customer** (BR-SAL-050, BR-SAL-022 as revised, T-REF stage 4): the receipt counts again, and what is then above the sale's total less its credits is owed again, moved by an `AJ` transfer in the same transaction. A credit note made since the return therefore no longer refuses the void (E7); it is refused only when the money received, the IVA withheld and the abonos would exceed the total (or, for a receipt that withheld, when the credit notes, the IVA withheld and the abonos would), or when something would be owed and there is no payable account (`SAL_SYSTEM_ACCOUNT_MISSING`, 422, `params.role`). Each transfer writes the `audit_event` `customer_refund_payable.transfer` (WARNING) on the sale, with its number, the signed amount, the entry and the causing document.
 
 #### Error Flows
 
@@ -72,7 +74,7 @@ Every refusal changes nothing and takes no number.
 | 1 | System | The caller recorded the return (`created_by`), the administrator included. Answers `422` with `params.document` `RECEIPT_RETURN`. The database refuses it too (the return's guard) |
 | 2 | Web | "Anular devolución" disabled with "Usted registró esta devolución: debe anularla otra persona." |
 
-**E7: A sale collected again since** (at Step 4) `SAL_RECEIPT_ABOVE_BALANCE` (BR-SAL-017, BR-SAL-022)
+**E7: No room for the receipt again** (at Step 4) `SAL_RECEIPT_ABOVE_BALANCE` (BR-SAL-017, BR-SAL-022, BR-SAL-050: a sale collected again, or credited so that the money, the IVA withheld and the abonos would exceed its total)
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -111,6 +113,12 @@ Every refusal changes nothing and takes no number.
 | 1 | System | A live customer note (the returned cheque's fee, `PENDIENTE` or `CONTABILIZADA`) names the return, read under the return's lock: `409` with `params.note` and `params.status`; nothing changes. The database refuses it too (`receipt_return_fee_hold_tg`). The choice is to refuse, not to withdraw the note's round: the person withdraws or voids the note first |
 | 2 | Web | Names the note, with a link to it |
 
+**E14: No payable account** (at Step 4) `SAL_SYSTEM_ACCOUNT_MISSING` (BR-SAL-050, BR-COA-007), T-REF stage 4
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The void would make something owed on a sale that has no movement yet, and the role `CUSTOMER_REFUNDS_PAYABLE` names no account, or the sale's receivable account. Answers `422` with `params.role`; nothing is saved |
+
 **E11: Waited too long for a lock** (at Steps 4 and 5) [api] `SERVICE_UNAVAILABLE`
 
 | Step | Actor/System | Action |
@@ -145,7 +153,7 @@ Every refusal changes nothing and takes no number.
 
 **Sample Response** `200`, `ETag: "3"`: the receipt `CONTABILIZADO`, `return` `null`, and in `returns` the voided one `{ "status": "ANULADA", "voidReason": "…", "voidedBy": { … }, "entry": { "status": "VOIDED" }, "reversal": { "number": "RV-2026-000044" } }`; its `applications` with each sale's `balance` lowered again.
 
-**Error codes:** `SAL_RECEIPT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `SAL_RECEIPT_ABOVE_BALANCE` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `SAL_CUSTOMER_NOTE_FEE_HELD` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `SAL_RECEIPT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `SAL_RECEIPT_ABOVE_BALANCE` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `SAL_CUSTOMER_NOTE_FEE_HELD` (409), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -165,3 +173,6 @@ Every refusal changes nothing and takes no number.
 | TC-SAL-012-13 | A newer withholding refuses the return's void (E12; slice 14f) | An agent's sale of 600 000; a cheque receipt applying 300 000 withholding 4000, returned; a cash receipt of 100 000 withholding 3000 | Void the return; void the cash receipt; void the return | `409 SAL_VAT_WITHHOLDING_TAKEN` with `receiptId` the cash receipt; `200`; `200` | The receipt `DEVUELTO` after the refusal, `CONTABILIZADO` at the end; no drift | api |
 | TC-SAL-012-14 | A fee note names the return (E13; slice 15c) | A returned receipt whose return a pending fee note names; then the note posted; then voided | The return's void each time; as the owner role, its `UPDATE` to `ANULADA` | `409 SAL_CUSTOMER_NOTE_FEE_HELD` twice, then `200`; refused at commit with "a live customer note" | The return `REGISTRADA` until the note is voided | api |
 | TC-SAL-012-12 | Returned again (A2) | A return voided | A second return (UC-SAL-011); `GET /receipts/{id}` | `200`; `200` | `returns` two, newest first, the first `ANULADA` with its reversal; one live return at a time (as the owner role a second live one is refused) | api |
+| TC-SAL-012-21 | A return void after a note (BR-SAL-050) | A returned cheque's sale credited since | Void the return | `200`, the difference owed | The sale's first movement | api |
+| TC-SAL-012-22 | No payable account | The same with the role empty | Void the return | `422 SAL_SYSTEM_ACCOUNT_MISSING` | Nothing saved | api |
+| TC-SAL-012-23 | The withholding no longer fits (E7) | A withheld receipt returned, then credited | Void the return | `422 SAL_RECEIPT_ABOVE_BALANCE` | The return stays | api |

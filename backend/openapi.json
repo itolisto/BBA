@@ -13966,6 +13966,11 @@
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
+          "refundsOwed" : {
+            "description" : "UC-CLI-002 only: cents the company owes back to the customer (\"Por devolver al cliente\", BR-SAL-050); absent when the session may not read the sales (`sale.read`)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "round" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/CustomerRound"
@@ -14109,7 +14114,7 @@
             "type" : [ "string", "null" ]
           },
           "kind" : {
-            "enum" : [ "SALE", "SALE_VOID", "RECEIPT", "RECEIPT_VOID", "CHEQUE_RETURN", "CHEQUE_RETURN_VOID", "NOTE_CARGO", "NOTE_CARGO_VOID", "NOTE_ABONO", "NOTE_ABONO_VOID", "SALE_NOTE", "SALE_NOTE_VOID", "DEBIT_NOTE", "DEBIT_NOTE_VOID" ],
+            "enum" : [ "SALE", "SALE_VOID", "RECEIPT", "RECEIPT_VOID", "CHEQUE_RETURN", "CHEQUE_RETURN_VOID", "NOTE_CARGO", "NOTE_CARGO_VOID", "NOTE_ABONO", "NOTE_ABONO_VOID", "SALE_NOTE", "SALE_NOTE_VOID", "DEBIT_NOTE", "DEBIT_NOTE_VOID", "REFUND_TRANSFER" ],
             "type" : "string"
           },
           "number" : {
@@ -17107,7 +17112,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "PAYROLL_BENEFIT_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE", "ASSOCIATION_DISBURSEMENT", "ASSOCIATION_SAVING", "ASSOCIATION_PAYMENT", "ASSOCIATION_LOT" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "PAYROLL_BENEFIT_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE", "ASSOCIATION_DISBURSEMENT", "ASSOCIATION_SAVING", "ASSOCIATION_PAYMENT", "ASSOCIATION_LOT", "CUSTOMER_REFUND_TRANSFER" ],
             "type" : "string"
           }
         },
@@ -38426,6 +38431,11 @@
             "enum" : [ "SALDO", "EFECTIVO", "BANCO", "NINGUNO" ],
             "type" : "string"
           },
+          "refundPayableAmount" : {
+            "description" : "Cents: of an authorised credit note's total, what became owed back to the customer instead of lowering the sale's balance (BR-SAL-050); 0 before the authorisation and on a debit note",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "rejectionReason" : {
             "type" : [ "string", "null" ]
           },
@@ -38491,7 +38501,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "base", "branchId", "createdAt", "createdBy", "customerId", "fel", "id", "lines", "noteDate", "number", "reason", "reasonKind", "receiverIdKind", "receiverName", "receiverNit", "refundForm", "saleId", "saleNumber", "status", "stockKept", "total", "type", "updatedAt", "vat", "version" ],
+        "required" : [ "base", "branchId", "createdAt", "createdBy", "customerId", "fel", "id", "lines", "noteDate", "number", "reason", "reasonKind", "receiverIdKind", "receiverName", "receiverNit", "refundForm", "refundPayableAmount", "saleId", "saleNumber", "status", "stockKept", "total", "type", "updatedAt", "vat", "version" ],
         "type" : "object"
       },
       "SalePerson" : {
@@ -39019,6 +39029,11 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "creditNoteAvailable" : {
+            "description" : "Cents: what a further credit note on this live credit sale can still take, its total less its authorised and pending credit notes, the IVA withheld and the abonos (BR-SAL-050), whatever was collected; null for another sale",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "currency" : {
             "type" : "string"
           },
@@ -39133,6 +39148,11 @@
           "receiver" : {
             "$ref" : "#/components/schemas/SaleReceiver"
           },
+          "refundOwed" : {
+            "description" : "Cents: what the company owes back to the customer on this sale (BR-SAL-050, \"Por devolver al cliente\"); 0 when nothing",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "reversal" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/SaleReversalRef"
@@ -39228,7 +39248,7 @@
             } ]
           }
         },
-        "required" : [ "advanceApplied", "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "kind", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
+        "required" : [ "advanceApplied", "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "kind", "lineCount", "number", "receiver", "refundOwed", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
         "type" : "object"
       },
       "SaleReversalRef" : {
@@ -45677,7 +45697,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE", "CUSTOMER_REFUNDS_PAYABLE" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -73509,6 +73529,13 @@
             "type" : "boolean"
           }
         }, {
+          "description" : "`true`: the certified credit sales a further credit note can still take from, paid ones included (`creditNoteAvailable` above 0); `false`: the others",
+          "in" : "query",
+          "name" : "creditable",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
           "description" : "15a: the sales that name this quote",
           "in" : "query",
           "name" : "quoteId",
@@ -77664,7 +77691,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE", "CUSTOMER_REFUNDS_PAYABLE" ],
             "type" : "string"
           }
         } ],

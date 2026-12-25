@@ -279,6 +279,17 @@ type Load =
                 <dt>{{ 'sales.saleNote.total' | translate }}</dt>
                 <dd data-testid="note-total">Q {{ money(n.total) }}</dd>
               </div>
+              <!-- BR-SAL-050: what of an authorised note did not lower the invoice, because it was already paid. -->
+              @if (n.refundPayableAmount > 0) {
+                <div>
+                  <dt>{{ 'sales.saleNote.lowersBalance' | translate }}</dt>
+                  <dd data-testid="note-lowers">Q {{ money(n.total - n.refundPayableAmount) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'sales.saleNote.refundPayable' | translate }}</dt>
+                  <dd data-testid="note-refund-payable">Q {{ money(n.refundPayableAmount) }}</dd>
+                </div>
+              }
             </dl>
           </div>
 

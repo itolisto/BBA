@@ -253,7 +253,7 @@ internal class StoreCreditPlanService(
                         rs.getLong("version"),
                     )
                 }.list()
-        val collected = collections.collected(rows.map { it.id })
+        val settled = collections.settled(rows.map { it.id })
         return rows.map { row ->
             val schedule =
                 StoreCreditPlanMath.schedule(row.groceries, row.souvenirs, row.instalments, YearMonth.from(row.firstMonth))
@@ -267,7 +267,7 @@ internal class StoreCreditPlanService(
                 instalments = row.instalments,
                 firstMonth = YearMonth.from(row.firstMonth).toString(),
                 matrix = row.matrixId?.let { StoreCreditPlanMatrix(it, checkNotNull(row.matrixNumber)) },
-                balance = row.total - (collected[row.id] ?: 0),
+                balance = row.total - (settled[row.id] ?: 0),
                 dueInMonth = schedule.filter { it.month == month }.sumOf { it.amount },
                 state =
                     if (row.souvenirs > 0 && row.instalments == null) {
