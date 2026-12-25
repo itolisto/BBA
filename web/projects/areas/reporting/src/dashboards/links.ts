@@ -205,6 +205,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
     // Slice 15c: "Notas de cargo y abono", its tray "Por aprobar".
     case 'CUSTOMER_NOTE':
       return link('/ventas/notas-de-cargo-y-abono', { estado: 'PENDIENTE' });
+    // T-REF 5b: "Reembolsos a clientes", the pending ones.
+    case 'CUSTOMER_REFUND':
+      return link('/ventas/reembolsos', { estado: 'PENDIENTE' });
     case 'IMPORT_CLOSE':
       // Slice 16d: the files whose close waits for another person.
       return link('/compras/importaciones', { estado: 'CIERRE_SOLICITADO' });

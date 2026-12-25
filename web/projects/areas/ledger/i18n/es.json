@@ -748,6 +748,7 @@
       "FIXED_ASSET_MOVEMENT": "Baja de activo fijo",
       "STOCK_ADJUSTMENT": "Ajuste de inventario",
       "CUSTOMER_NOTE": "Nota de regularización de cliente",
+      "CUSTOMER_REFUND": "Reembolso a cliente",
       "CUSTOMER_REFUND_TRANSFER": "Traslado por devolver al cliente"
     },
     "partnerKind": {

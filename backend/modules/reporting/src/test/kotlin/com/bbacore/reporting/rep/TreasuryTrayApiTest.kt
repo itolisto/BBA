@@ -278,6 +278,64 @@ class TreasuryTrayApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-REP-025-10 a customer refund, by its own read code (T-REF part 5b)`() {
+        val c = company()
+        for ((role, code) in listOf("SALES_RETURNS" to Dash.DISCOUNT, "CUSTOMER_REFUNDS_PAYABLE" to "211020110")) {
+            c.owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${c.tenant}', '$role', '${c.id(code)}')")
+        }
+        val sale = c.sale(11_200)
+        c.receipt(sale, 11_200)
+        val note =
+            JsonPath.read<String>(
+                c
+                    .client("sale.read", "sale_note.create")
+                    .post(
+                        "/api/v1/sale-notes/credit",
+                        """{"saleId":"$sale","reasonKind":"DESCUENTO","reason":"Descuento pactado","noteDate":"${today()}",""" +
+                            """"refundForm":"SALDO","lines":[{"saleLineNo":1,"amount":3000}]}""",
+                        key(),
+                    ).andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString,
+                "$.id",
+            )
+        val supervisor = c.client("sale.read", "sale_note.authorize")
+        val noteVersion = c.query("SELECT version FROM sale_note WHERE id = ?::uuid", note).single()["version"].toString()
+        supervisor.post("/api/v1/sale-notes/$note/authorize", "{}", ifMatch(noteVersion)).andExpect(status().isOk)
+        val refund =
+            JsonPath.read<String>(
+                c
+                    .client("customer_refund.read", "customer_refund.prepare", "bank.read")
+                    .post(
+                        "/api/v1/customer-refunds",
+                        """{"saleId":"$sale","amount":3000,"refundDate":"${today()}","method":"TRANSFERENCIA",""" +
+                            """"bankAccountId":"${c.bank}","reference":"TRF-RCL"}""",
+                        key(),
+                    ).andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString,
+                "$.id",
+            )
+        val reader = c.client("customer_refund.read")
+
+        fun row() = reader.get(PATH, "kind" to "CUSTOMER_REFUND").json()
+        assertEquals(listOf(refund), JsonPath.read<List<String>>(row(), "$.items[*].linkId"))
+        assertEquals("SALIDA", JsonPath.read(row(), "$.items[0].direction"))
+        assertEquals("PENDIENTE", JsonPath.read(row(), "$.items[0].status"))
+        assertEquals(3_000L, JsonPath.read<Number>(row(), "$.items[0].amount").toLong())
+        val version = c.query("SELECT version FROM customer_refund WHERE id = ?::uuid", refund).single()["version"].toString()
+        c
+            .client("customer_refund.read", "customer_refund.approve")
+            .post("/api/v1/customer-refunds/$refund/approve", null, ifMatch(version))
+            .andExpect(status().isOk)
+        assertEquals("CONTABILIZADO", JsonPath.read(row(), "$.items[0].status"))
+        assertEquals(c.bank.toString(), JsonPath.read(row(), "$.items[0].bankAccount.id"))
+        // Not without customer_refund.read, whatever else the session reads.
+        val none = c.client("sale.read", "bank.read").get(PATH, "kind" to "CUSTOMER_REFUND").json()
+        assertEquals(0, JsonPath.read<List<Any>>(none, "$.items").size)
+    }
+
+    @Test
     fun `TC-REP-025-03 the filters, and each bad parameter named`() {
         val c = company()
         val receipt = c.receipt(c.sale(11_200), 11_200)

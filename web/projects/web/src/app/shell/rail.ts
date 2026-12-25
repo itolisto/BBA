@@ -232,6 +232,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
       'cash-sessions',
       'cash-shortages',
       'price-changes',
+      // T-REF 5b: V344's "Reembolsos a clientes".
+      'customer-refunds',
       'batch-billing'
     ]
   },

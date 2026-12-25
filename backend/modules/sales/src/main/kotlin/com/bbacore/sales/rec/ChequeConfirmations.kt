@@ -14,6 +14,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.sales.sal.CustomerRefundHolds
 import com.bbacore.sales.sal.SalErrorCode
 import com.bbacore.sales.sal.SalPermissions
 import io.swagger.v3.oas.annotations.media.Schema
@@ -95,6 +96,7 @@ internal class ChequeConfirmationService(
     private val reads: ChequeConfirmationReads,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val refundHolds: CustomerRefundHolds,
 ) {
     private class Row(
         val id: UUID,
@@ -132,7 +134,7 @@ internal class ChequeConfirmationService(
                     ),
             )
         }
-        val sales = lockSales(receipt.id)
+        val sales = lockSales(receipt.id).map { it.second }
         val now = clock.instant()
         write(receipt, fundsReleasedOn, now, session.userId)
         audit.write(
@@ -164,7 +166,8 @@ internal class ChequeConfirmationService(
     ): ReceiptResponse {
         val receipt = open(receiptId, expectedVersion, confirmed = true, session)
         val removed = checkNotNull(reads.of(listOf(receipt.id))[receipt.id]) { "a confirmed receipt, locked" }
-        lockSales(receipt.id)
+        // BR-SAL-052: no confirmation is removed while a live refund stands on a sale of the receipt, read under the sales' locks.
+        refundHolds.requireNone(lockSales(receipt.id).map { it.first })
         write(receipt, null, clock.instant(), session.userId)
         audit.write(
             AuditEvent(
@@ -238,15 +241,15 @@ internal class ChequeConfirmationService(
             }.optional()
             .orElse(null)
 
-    /** The sales the receipt applies to, locked in id order; their numbers in that order. */
-    private fun lockSales(receiptId: UUID): List<String> =
+    /** The sales the receipt applies to, locked in id order; their ids and numbers in that order. */
+    private fun lockSales(receiptId: UUID): List<Pair<UUID, String>> =
         jdbc
             .sql(
-                "SELECT number FROM sale WHERE tenant_id = :tenant AND id IN (SELECT sale_id FROM receipt_application " +
+                "SELECT id, number FROM sale WHERE tenant_id = :tenant AND id IN (SELECT sale_id FROM receipt_application " +
                     "WHERE tenant_id = :tenant AND receipt_id = :receipt AND sale_id IS NOT NULL) ORDER BY id FOR NO KEY UPDATE",
             ).param("tenant", TenantContext.require())
             .param("receipt", receiptId)
-            .query { rs, _ -> rs.getString("number") }
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("number") }
             .list()
 
     /** Sets the confirmation of the day [day], or removes it when null; the version one higher, under the lock held. */

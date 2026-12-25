@@ -725,7 +725,7 @@ class SaleRefundPayableApiTest : SaleTestBase() {
         }
         refused("a transfer's entry debits and credits", insert("TRASLADO", 1_000))
         refused("a transfer is caused by a document of its sale", insert("TRASLADO", 1_000, documentId = UUID.randomUUID()))
-        refused("there is no refund document yet", insert("REEMBOLSO", -1_000, document = "CUSTOMER_REFUND"))
+        refused("a refund's movement is what its entry", insert("REEMBOLSO", -1_000, document = "CUSTOMER_REFUND"))
         refused("on the payable account its first movement fixed", insert("TRASLADO", 1_000, account = c.account(Codes.RECEIVABLES)))
         refused("a movement is of a credit sale", insert("TRASLADO", 1_000, of = c.issued(c.cash())))
         refused("a movement is written once", c.ownerError("UPDATE customer_refund_movement SET amount = 1 WHERE id = '${movement["id"]}'"))

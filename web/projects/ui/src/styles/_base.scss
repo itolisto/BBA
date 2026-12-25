@@ -549,3 +549,14 @@ bba-tabs.wrap .mat-mdc-tab-nav-bar {
 .required-mark {
   margin-inline-start: var(--space-1);
 }
+
+// Inside a navy band (a page header's or a card's, ADR-0024) the text tokens are white, so a neutral status tag drops its pale
+// fill, which would hide its words, and keeps an outline.
+@media screen {
+  .navy-workspace bba-page-header:not(.framed) bba-status-tag.tone-neutral,
+  .navy-workspace bba-card header bba-status-tag.tone-neutral,
+  .navy-dialog bba-card header bba-status-tag.tone-neutral {
+    background: transparent;
+    border-color: var(--ws-header-control);
+  }
+}

@@ -68,3 +68,4 @@
 | TC-SAL-033-08 | Permission, tenancy | A note of company A | A holder without the code; company B | `403`; `404` | | api |
 | TC-SAL-033-09 | The database refuses (owner role) | None | A note `ANULADA` with its entry live; a voided cargo with a live application | Refused at commit | `customer_note_check`, `customer_note_holds` | api |
 | TC-SAL-033-10 | An abono's void and what is owed (BR-SAL-050) | A sale with an abono, a receipt and a note that owes | Void the abono | The payable falls first, the rest reopens the balance | Ledger and balances agree | api |
+| TC-SAL-033-20 | A live refund holds the abono (BR-SAL-052) | A sale with an abono, a receipt and a refund pending | Void the abono; reject the refund; void it | `409 SAL_HAS_REFUNDS`; `200` |  | api |

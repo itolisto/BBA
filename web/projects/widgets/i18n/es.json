@@ -223,6 +223,13 @@
           "withdraw": "Nota de regularización de cliente retirada",
           "void": "Nota de regularización de cliente anulada"
         },
+        "customer_refund": {
+          "prepare": "Reembolso a cliente preparado",
+          "approve": "Reembolso a cliente aprobado y contabilizado",
+          "reject": "Reembolso a cliente rechazado",
+          "withdraw": "Reembolso a cliente retirado",
+          "void": "Reembolso a cliente anulado"
+        },
         "sale_note": {
           "request": "Nota de crédito de venta solicitada",
           "authorize": "Nota de crédito de venta autorizada y contabilizada",
@@ -1151,7 +1158,11 @@
           "VIGENTE": "Vigente",
           "RECHAZADO": "Rechazado",
           "DESCARTADO": "Descartado",
-          "PAGADO": "Pagado"
+          "PAGADO": "Pagado",
+          "PENDIENTE": "Pendiente",
+          "CONTABILIZADO": "Contabilizado",
+          "RETIRADO": "Retirado",
+          "ANULADO": "Anulado"
         },
         "route": {
           "GERENCIA": "Gerencia",
@@ -1208,6 +1219,10 @@
         "method": {
           "TYPED": "Precio escrito",
           "MARGIN": "Margen sobre el costo"
+        },
+        "paymentMethod": {
+          "CHEQUE": "Cheque",
+          "TRANSFERENCIA": "Transferencia"
         }
       },
       "contextField": {

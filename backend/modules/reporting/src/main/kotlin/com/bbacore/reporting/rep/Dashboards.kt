@@ -36,6 +36,7 @@ internal object RepCodes {
     const val SALE_READ = "sale.read"
     const val SALE_CREATE = "sale.create"
     const val SALE_VOID = "sale.void"
+    const val CUSTOMER_REFUND_READ = "customer_refund.read"
     const val SUPPLIER_INVOICE_READ = "supplier_invoice.read"
     const val SUPPLIER_INVOICE_APPROVE = "supplier_invoice.approve"
     const val PAYMENT_READ = "payment.read"

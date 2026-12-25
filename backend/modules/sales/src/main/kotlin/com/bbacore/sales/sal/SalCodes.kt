@@ -14,6 +14,10 @@ import org.springframework.stereotype.Component
 internal enum class SalPermission(
     override val code: String,
 ) : PermissionCode {
+    CUSTOMER_REFUND_APPROVE(SalPermissions.CUSTOMER_REFUND_APPROVE),
+    CUSTOMER_REFUND_PREPARE(SalPermissions.CUSTOMER_REFUND_PREPARE),
+    CUSTOMER_REFUND_READ(SalPermissions.CUSTOMER_REFUND_READ),
+    CUSTOMER_REFUND_VOID(SalPermissions.CUSTOMER_REFUND_VOID),
     RECEIPT_CONFIRM_CHEQUE(SalPermissions.RECEIPT_CONFIRM_CHEQUE),
     RECEIPT_CREATE(SalPermissions.RECEIPT_CREATE),
     RECEIPT_READ(SalPermissions.RECEIPT_READ),
@@ -36,6 +40,12 @@ internal enum class SalPermission(
 }
 
 internal object SalPermissions {
+    /** V344 T-REF (BR-SAL-051): who sees the refunds to customers and what is owed, prepares and withdraws one, approves or rejects, voids. */
+    const val CUSTOMER_REFUND_READ = "customer_refund.read"
+    const val CUSTOMER_REFUND_PREPARE = "customer_refund.prepare"
+    const val CUSTOMER_REFUND_APPROVE = "customer_refund.approve"
+    const val CUSTOMER_REFUND_VOID = "customer_refund.void"
+
     /** V344:Q3f (BR-SAL-053): who confirms by hand that the bank released a cheque's funds, and removes the confirmation. */
     const val RECEIPT_CONFIRM_CHEQUE = "receipt.confirm_cheque"
     const val RECEIPT_CREATE = "receipt.create"
@@ -310,6 +320,27 @@ internal enum class SalErrorCode(
 
     /** BR-SAL-002: not allowed in the note's state (UC-SAL-038..041); `params.status`. */
     SAL_SALE_NOTE_STATUS_INVALID(409),
+
+    /**
+     * BR-SAL-052 (T-REF stage 5): a live refund, pending or posted, stands on the sale, so its receipt or abono is not voided, its
+     * cheque's confirmation not removed and its credit note not cancelled; `params.refunds` (the refunds' numbers).
+     */
+    SAL_HAS_REFUNDS(409),
+
+    /** BR-SAL-051: not allowed in the refund's state (UC-SAL-064..067); `params.status`. */
+    SAL_REFUND_STATUS_INVALID(409),
+
+    /** BR-SAL-051: the amount is above what can be refunded on the sale (UC-SAL-063, UC-SAL-064); `params.available` (cents). */
+    SAL_REFUND_ABOVE_PAYABLE(422),
+
+    /** BR-SAL-051: a credit note of the sale waits for the certifier (UC-SAL-063, UC-SAL-064); `params.notes` (their numbers). */
+    SAL_REFUND_NOTE_PENDING(409),
+
+    /**
+     * BR-SAL-053: the amount counts a cheque whose funds treasury has not confirmed (UC-SAL-063, UC-SAL-064); `params.receipts` (the
+     * waiting receipts' numbers), `params.available` (cents).
+     */
+    SAL_REFUND_CHEQUE_UNCONFIRMED(409),
 
     /** Retired 2026-12-15 (V270 slice A3, the batch switch): kept so the code is never reused; nothing raises it. */
     @Deprecated("Retired: slice 20f was removed (V270 slice A3)")

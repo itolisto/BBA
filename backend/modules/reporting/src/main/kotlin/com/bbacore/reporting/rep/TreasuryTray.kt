@@ -37,6 +37,9 @@ internal enum class TrayKind(
 
     /** V344 T-REF: the money a credit note on a sale gave back, in cash at the till or to a bank account (BR-SAL-040). */
     SALE_NOTE_REFUND(RepCodes.SALE_READ, opens = false),
+
+    /** V344 T-REF: a refund to a customer of what is owed on a credit sale, by cheque or transfer (BR-SAL-051). */
+    CUSTOMER_REFUND(RepCodes.CUSTOMER_REFUND_READ),
 }
 
 /** The cash's way: in, out, or between the company's own cash and banks. */
@@ -267,6 +270,14 @@ internal class TreasuryTrayService(
                         "WHEN 'ANULADA' THEN 'ANULADO' ELSE 'RECHAZADO' END, n.status, n.id FROM sale_note n " +
                         "WHERE n.tenant_id = :tenant AND n.note_date BETWEEN :from AND :to " +
                         "AND n.type = 'NCV' AND n.refund_form IN ('EFECTIVO', 'BANCO')",
+                ),
+                // V344 T-REF: a withdrawn request, never posted, is listed as rejected.
+                branch(
+                    TrayKind.CUSTOMER_REFUND,
+                    "'CUSTOMER_REFUND', f.id, f.number COLLATE \"C\", f.refund_date, 'SALIDA', f.amount, f.bank_account_id, NULL::uuid, " +
+                        "f.payee_name, CASE f.status WHEN 'PENDIENTE' THEN 'PENDIENTE' WHEN 'CONTABILIZADO' THEN 'CONTABILIZADO' " +
+                        "WHEN 'ANULADO' THEN 'ANULADO' ELSE 'RECHAZADO' END, f.status, f.id FROM customer_refund f " +
+                        "WHERE f.tenant_id = :tenant AND f.refund_date BETWEEN :from AND :to",
                 ),
             )
     }

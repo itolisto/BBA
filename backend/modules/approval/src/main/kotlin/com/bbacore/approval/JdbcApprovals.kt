@@ -379,6 +379,7 @@ internal class JdbcApprovals(
                 SubjectType.CUSTOMER_NOTE,
                 SubjectType.SALE_NOTE,
                 SubjectType.PAYROLL,
+                SubjectType.CUSTOMER_REFUND,
             )
     }
 }

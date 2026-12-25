@@ -681,6 +681,7 @@ export class ReceiptPage {
         tone: 'warn',
         confirmLabel: 'sales.chequeFunds.remove.confirm',
         icon: 'undo',
+        errorParams: (error) => this.refusalParams(error),
         action: async () => {
           answer.saved = await firstValueFrom(
             this.api.unconfirmReceiptCheque({ path: { id: r.id }, header: { 'If-Match': `"${r.version}"` } })
@@ -832,10 +833,11 @@ export class ReceiptPage {
     if (!done) await this.reload();
   }
 
-  /** A refusal's params as its text shows them: a status in words, a period as MM/YYYY. */
+  /** A refusal's params as its text shows them: a status in words, a period as MM/YYYY, the refunds that hold it (BR-SAL-052). */
   private refusalParams(error: ApiError): Record<string, unknown> {
     const params = { ...error.params } as Record<string, unknown>;
     if (typeof params['status'] === 'string') params['status'] = this.label(`receiptStatus.${params['status']}`, params['status']);
+    if (Array.isArray(params['refunds'])) params['refunds'] = (params['refunds'] as unknown[]).join(', ');
     if (typeof params['month'] === 'number') {
       params['period'] = `${String(params['month']).padStart(2, '0')}/${String(params['year'] ?? '')}`;
     }

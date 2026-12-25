@@ -43,6 +43,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.sales.sal.CustomerRefundHolds
 import com.bbacore.sales.sal.FelStatus
 import com.bbacore.sales.sal.SalErrorCode
 import com.bbacore.sales.sal.SalPermissions
@@ -95,6 +96,7 @@ internal class CustomerNoteService(
     private val audit: AuditWriter,
     private val clock: Clock,
     private val refunds: SaleRefundPayables,
+    private val refundHolds: CustomerRefundHolds,
 ) {
     private class Row(
         val id: UUID,
@@ -568,6 +570,7 @@ internal class CustomerNoteService(
         // Step 4: the targets, then the customer; a cargo with a live receipt or abono is not voided (E5).
         val stored = applicationsOf(id)
         lockSales(stored.mapNotNull { it.saleId })
+        refundHolds.requireNone(stored.mapNotNull { it.saleId }) // BR-SAL-052, under the sales' locks
         noteRows.lock(stored.mapNotNull { it.noteId })
         checkNotNull(customers.lock(row.customerId)) { "a note's customer exists (a foreign key)" }
         if (row.kind == CustomerNoteKind.CARGO) {
@@ -677,12 +680,15 @@ internal class CustomerNoteService(
             }
         }
         val settled = collections.settled(sales.keys)
+        // BR-SAL-050: what an abono applies to a sale, with its credit notes and the IVA withheld, never passes its total. Its balance
+        // alone can, once a refund was posted and the cheque it came from returned: that part is paid with money.
+        val noteTaken = collections.noteTaken(sales.keys, pending = false)
         val noteCollected = noteRows.collected(notes.keys)
         targets.forEachIndexed { index, target ->
             val (number, balance) =
                 if (target.saleId != null) {
                     val sale = sales.getValue(target.saleId)
-                    sale.number to sale.total - (settled[sale.id] ?: 0)
+                    sale.number to minOf(sale.total - (settled[sale.id] ?: 0), sale.total - (noteTaken[sale.id] ?: 0))
                 } else {
                     val note = notes.getValue(checkNotNull(target.noteId))
                     note.number to note.amount - (noteCollected[note.id] ?: 0)

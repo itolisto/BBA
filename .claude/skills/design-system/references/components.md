@@ -201,6 +201,10 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Sale note (nota de crédito o débito) | `AUTORIZADA` (authorised, its entry posted, its DTE certified after the commit) | success | Autorizada (UC-SAL-034, UC-SAL-038); its DTE tag reuses the sale's FEL tones (`FEL_TONE`) |
 | Sale note (nota de crédito o débito) | `RECHAZADA` (terminal, its number kept) | danger | Rechazada (UC-SAL-034, UC-SAL-039) |
 | Sale note (nota de crédito o débito) | `RETIRADA` (withdrawn by its requester) or `ANULADA` (cancelled, or rejected by the certifier) | neutral | Retirada, Anulada (UC-SAL-034, UC-SAL-040, UC-SAL-041) |
+| Customer refund (reembolso) | `PENDIENTE` (prepared, waits for another person's approval, BR-SAL-051) | warning | Pendiente de aprobación (UC-SAL-060, UC-SAL-064) |
+| Customer refund (reembolso) | `CONTABILIZADO` (approved, its entry posted) | success | Contabilizado (UC-SAL-060, UC-SAL-064) |
+| Customer refund (reembolso) | `RECHAZADO` (terminal, its number kept) | danger | Rechazado (UC-SAL-060, UC-SAL-065) |
+| Customer refund (reembolso) | `RETIRADO` (withdrawn by its preparer) or `ANULADO` (its entry reversed) | neutral | Retirado, Anulado (UC-SAL-060, UC-SAL-066, UC-SAL-067) |
 | Receipt (cobro) | `CONTABILIZADO` (its entry `IN` posted at once, BR-SAL-019) | success | Contabilizado (UC-SAL-007, UC-SAL-008) |
 | Receipt (cobro) | `ANULADO` (its entry reversed, the sales' balances restored, BR-SAL-020) | neutral | Anulado (UC-SAL-010) |
 | Receipt (cobro) | `DEVUELTO` (its cheque returned by the bank, the sales owed again, BR-SAL-022; 10a-2) | warning | Devuelto (UC-SAL-011) |

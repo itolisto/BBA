@@ -23,6 +23,9 @@ import { QuotesPage } from './quotes/quotes-page';
 import { ReceiptFormPage } from './receipts/receipt-form-page';
 import { ReceiptPage } from './receipts/receipt-page';
 import { ReceiptsPage } from './receipts/receipts-page';
+import { RefundFormPage } from './refunds/refund-form-page';
+import { RefundPage } from './refunds/refund-page';
+import { RefundsPage } from './refunds/refunds-page';
 import { PayrollDeductionsPage } from './store-credit/payroll-deductions-page';
 import { ReceivablesPage } from './receivables/receivables-page';
 import { CustomerStatementPage } from './receivables/statement-page';
@@ -39,7 +42,7 @@ const canReadStatement = [requirePermission('sale.read'), requirePermission('rec
 const canReadSessions = [requireAnyPermission('cash.read', 'cash.operate')];
 
 // The fixed paths (`nueva`, `activos-fijos`, `cotizaciones`, `cotizaciones/nueva`, `cuentas-por-cobrar`, `estado-de-cuenta`, `cobros`, `cobros/nuevo`,
-// `caja`, `caja/sesiones`, `caja/terminales`, `caja/faltantes`, `punto-de-venta`, `cambios-de-precio`, `facturacion-masiva`, `descuentos-por-planilla`, `notas-de-cargo-y-abono`, `notas-de-cargo-y-abono/nueva`, `notas-de-credito-y-debito`, `notas-de-credito-y-debito/nueva`, `notas-de-credito-y-debito/nueva-debito`) before `:id`, `cotizaciones/:id`, `cobros/:id`, `caja/:id`, `notas-de-cargo-y-abono/:id` and `notas-de-credito-y-debito/:id`, so none
+// `reembolsos`, `reembolsos/nuevo`, `caja`, `caja/sesiones`, `caja/terminales`, `caja/faltantes`, `punto-de-venta`, `cambios-de-precio`, `facturacion-masiva`, `descuentos-por-planilla`, `notas-de-cargo-y-abono`, `notas-de-cargo-y-abono/nueva`, `notas-de-credito-y-debito`, `notas-de-credito-y-debito/nueva`, `notas-de-credito-y-debito/nueva-debito`) before `:id`, `cotizaciones/:id`, `cobros/:id`, `reembolsos/:id`, `caja/:id`, `notas-de-cargo-y-abono/:id` and `notas-de-credito-y-debito/:id`, so none
 // is read as an id.
 // The sales book (UC-SAL-005) is a book: it lives with the others in the reporting area (`/reportes/libro-de-ventas`).
 export const SALES_ROUTES: Routes = [
@@ -60,6 +63,14 @@ export const SALES_ROUTES: Routes = [
   { path: 'cobros', component: ReceiptsPage, canActivate: canReadReceipts },
   { path: 'cobros/nuevo', component: ReceiptFormPage, canActivate: [requirePermission('receipt.create')] },
   { path: 'cobros/:id', component: ReceiptPage, canActivate: canReadReceipts },
+  // T-REF 5b (UC-SAL-060..067): the refunds to customers, with "Por reembolsar" in `?vista=`, the preparation and a refund's page.
+  { path: 'reembolsos', component: RefundsPage, canActivate: [requirePermission('customer_refund.read')] },
+  {
+    path: 'reembolsos/nuevo',
+    component: RefundFormPage,
+    canActivate: [requirePermission('customer_refund.read'), requirePermission('customer_refund.prepare')]
+  },
+  { path: 'reembolsos/:id', component: RefundPage, canActivate: [requirePermission('customer_refund.read')] },
   { path: 'caja', component: CashDeskPage, canActivate: [requirePermission('cash.operate')] },
   { path: 'caja/sesiones', component: CashSessionsPage, canActivate: canReadSessions },
   // Slice 15b (D8, UC-POS-012..014): the cash terminals, for the administrator.

@@ -49,3 +49,4 @@
 | TC-SAL-041-10 | Cancel the note that owes (BR-SAL-050) | A note on a paid sale | Cancel, also after the receipt's void | The payable is given back and the split settled | Ledger and balances agree | api |
 | TC-SAL-041-11 | Cancel a note that did not owe | A later note owes | Cancel the first | What is owed returns to the balance | A `TRASLADO` movement | api |
 | TC-SAL-041-12 | A note a later transfer had drawn on (BR-SAL-050) | A note, a receipt's void, a second note | Cancel the first note | Two transfers: one puts back, one moves the rest | The payable is never below 0 at any date | api |
+| TC-SAL-041-30 | A live refund holds the note (BR-SAL-052) | A note on a paid sale with a refund pending | Cancel the note | `409 SAL_HAS_REFUNDS` | Disabled until `SaleNoteService.requestVoid` asks; the database refuses it meanwhile (TC-SAL-067-24) | api |

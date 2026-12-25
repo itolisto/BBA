@@ -604,7 +604,12 @@
       "SAL_CONTRACT_NOT_IN_FORCE": "El contrato no está vigente en la fecha de la venta.",
       "SAL_MIXED_SUM_MISMATCH": "La suma de efectivo (Q {{cashAmount}}) y tarjeta (Q {{cardAmount}}) debe ser igual al total (Q {{total}}).",
       "SAL_PAYROLL_PLAN_INVALID": "El plan de descuento por planilla no es válido.",
-      "SAL_SALE_HAS_PAYROLL_DEDUCTION": "La venta ya tiene descuentos por planilla aplicados."
+      "SAL_SALE_HAS_PAYROLL_DEDUCTION": "La venta ya tiene descuentos por planilla aplicados.",
+      "SAL_HAS_REFUNDS": "La venta tiene un reembolso pendiente o contabilizado ({{refunds}}): rechácelo, retírelo o anúlelo primero.",
+      "SAL_REFUND_ABOVE_PAYABLE": "El monto supera lo que se puede reembolsar en la venta: Q {{available}}.",
+      "SAL_REFUND_CHEQUE_UNCONFIRMED": "El monto cuenta un cheque sin fondos confirmados ({{receipts}}). Hoy se puede reembolsar Q {{available}}.",
+      "SAL_REFUND_NOTE_PENDING": "La nota de crédito {{notes}} de la venta espera la certificación.",
+      "SAL_REFUND_STATUS_INVALID": "El reembolso está en un estado que no permite esta acción ({{status}})."
     },
     "fieldErrors": {
       "INVALID_FORMAT": "El formato no es válido.",

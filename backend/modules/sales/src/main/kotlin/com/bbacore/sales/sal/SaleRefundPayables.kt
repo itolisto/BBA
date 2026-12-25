@@ -97,6 +97,85 @@ internal class SaleRefundPayables(
         actor,
     )
 
+    /** A posted refund's debit of the payable (BR-SAL-051): [amount] of the refund [refundId] on its entry [entryId], dated [refundDate]. */
+    fun refundPaid(
+        saleId: UUID,
+        customerId: UUID,
+        refundId: UUID,
+        amount: Long,
+        accountId: UUID,
+        entryId: UUID,
+        refundDate: LocalDate,
+        actor: UUID,
+    ) = insert(
+        saleId,
+        customerId,
+        KIND_REFUND,
+        -amount,
+        accountId,
+        DocumentRef(DocumentType.CUSTOMER_REFUND, refundId),
+        entryId,
+        refundDate,
+        actor,
+    )
+
+    /** The reversal of [refundPaid] once the refund's entry is reversed by [reversalId]: the payable holds [amount] again. */
+    fun refundGivenBack(
+        saleId: UUID,
+        customerId: UUID,
+        refundId: UUID,
+        amount: Long,
+        accountId: UUID,
+        reversalId: UUID,
+        eventDate: LocalDate,
+        actor: UUID,
+    ) = insert(
+        saleId,
+        customerId,
+        KIND_REFUND_VOID,
+        amount,
+        accountId,
+        DocumentRef(DocumentType.CUSTOMER_REFUND, refundId),
+        reversalId,
+        eventDate,
+        actor,
+    )
+
+    /**
+     * BR-SAL-051, "a refund is never dated before the payable": for each sale of [amounts], the first day from which what is owed on it
+     * holds the amount at every later date, by the movements' event dates and by their entries' dates (a note booked late in a closed
+     * month has its entry after its date). A sale whose payable never holds its amount is missing.
+     */
+    fun heldFrom(amounts: Map<UUID, Long>): Map<UUID, PayableHeld> {
+        if (amounts.isEmpty()) return emptyMap()
+        val history = history(amounts.keys.sorted())
+        val entryDates = postings.states(history.values.flatten().map { it.entryId })
+        return amounts.entries
+            .mapNotNull { (saleId, amount) ->
+                val movements = history[saleId].orEmpty()
+                val byEvent = firstDayHolding(movements.map { it.eventDate to it.amount }, amount)
+                val byEntry = firstDayHolding(movements.map { entryDates.getValue(it.entryId).date to it.amount }, amount)
+                if (byEvent == null || byEntry == null) null else saleId to PayableHeld(byEvent, byEntry)
+            }.toMap()
+    }
+
+    private fun firstDayHolding(
+        lines: List<Pair<LocalDate, Long>>,
+        amount: Long,
+    ): LocalDate? {
+        var running = 0L
+        var from: LocalDate? = null
+        lines.groupBy({ it.first }, { it.second }).toSortedMap().forEach { (day, amounts) ->
+            running += amounts.sum()
+            if (running < amount) {
+                from = null
+            } else if (from == null) {
+                from = day
+            }
+        }
+        return from
+    }
+
     /**
      * Moves to the payable, or back from it, what [source] changed on each of [saleIds]: one transfer entry per sale whose figure moved,
      * dated [entryDate] (the date of the event's entry; a closed month posts today, BR-JRN-018) and shown by the receivables reports on
@@ -316,5 +395,13 @@ internal class SaleRefundPayables(
         const val KIND_NOTE = "NOTA"
         const val KIND_NOTE_VOID = "NOTA_ANULADA"
         const val KIND_TRANSFER = "TRASLADO"
+        const val KIND_REFUND = "REEMBOLSO"
+        const val KIND_REFUND_VOID = "REEMBOLSO_ANULADO"
     }
 }
+
+/** The first day from which a sale's payable holds an amount, by the movements' dates ([byEvent]) and by their entries' ([byEntry]). */
+internal class PayableHeld(
+    val byEvent: LocalDate,
+    val byEntry: LocalDate,
+)

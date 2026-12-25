@@ -365,7 +365,8 @@
       "CASH_SESSION": "Cierre de caja",
       "CASH_DEPOSIT_CORRECTION": "Corrección de depósito de caja",
       "CASH_DEPOSIT_CONFIRMATION": "Confirmación de depósito de caja",
-      "RECEIPT_RETURN": "Cheque devuelto"
+      "RECEIPT_RETURN": "Cheque devuelto",
+      "CUSTOMER_REFUND": "Reembolso a cliente"
     },
     "roles": {
       "CARD_RECEIVABLES": "Clientes tarjetas de crédito",
@@ -1019,7 +1020,8 @@
       "CASH_SHORTAGE_REPAYMENT": "Reposición de faltante",
       "CARD_SETTLEMENT": "Liquidación de tarjetas",
       "BANK_MOVEMENT": "Movimiento bancario",
-      "SALE_NOTE_REFUND": "Reintegro por nota de crédito"
+      "SALE_NOTE_REFUND": "Reintegro por nota de crédito",
+      "CUSTOMER_REFUND": "Reembolso a cliente"
     },
     "trayStatus": {
       "PENDIENTE": "Pendiente",
