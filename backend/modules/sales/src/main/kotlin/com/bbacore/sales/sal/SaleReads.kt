@@ -316,7 +316,12 @@ internal class SaleReads(
                                 SaleReceivedIn(RECEIVED_BANK, SaleBankAccountRef(it.id, it.name, it.bankName))
                             }
                     },
-                cashSession = row.cashSessionId?.let { sessions.getValue(it).let { s -> SaleCashSessionRef(s.id, s.number) } },
+                cashSession =
+                    row.cashSessionId?.let {
+                        sessions.getValue(it).let { s ->
+                            SaleCashSessionRef(s.id, s.number, s.status.name)
+                        }
+                    },
                 quote = row.quoteId?.let { SaleQuoteRef(it, quotes.getValue(it)) },
                 cashTendered = row.cashTendered,
                 change = row.cashTendered?.let { it - row.total },

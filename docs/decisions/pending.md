@@ -340,7 +340,7 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 ### V344: credit notes and voids of a CF sale
 - **Question.** The user decided on 2026-12-24 that a CF sale takes no credit note (V344:R-74). (1) Until when can a CF invoice be cancelled: the end of its month, or its day and the next? (2) How is a return by a CF customer documented after that?
 - **Options.** (1) (a) As V344: its day and the next. (b) As built. (2) No option recorded.
-- **Provisional, as built.** Voided until the end of its month. The refusal of the credit note is built with 0.344.0; until then the system still accepts one. To check also against the certifier (G-51).
+- **Provisional, as built.** Voided until the end of its month. The refusal of the credit note is built (V344 T-REF stage 1, 2026-12-24), ahead of 0.344.0. To check also against the certifier (G-51).
 - **Blocks / if answered otherwise.** BR-SAL-001, BR-SAL-002, UC-SAL-004, UC-SAL-036; the till's returns.
 - **Links.** Conflict #68; review V344 R-74, R-75; `docs/domain/guatemala.md` "Pending" (§3.22.6).
 

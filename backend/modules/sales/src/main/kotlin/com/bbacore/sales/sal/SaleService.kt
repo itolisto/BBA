@@ -209,19 +209,49 @@ internal class SaleService(
     ): SaleResponse = reads.detail(reads.find(id, lock = false) ?: throw notFound(), permissions)
 
     /**
-     * The FEL state of [id] (null when it is not a sale of the tenant), read before a void's transaction (UC-SAL-004 A3). [voider]'s
-     * void is refused first when they issued the sale (E15, BR-APR-007), so the issuer's attempt asks no certifier; `created_by`
-     * never changes after the insert (sale_guard), so this read needs no lock. `requestVoid` checks it again under the lock.
+     * The FEL state of [id] (null when it is not a sale of the tenant), read before a void's transaction (UC-SAL-004 A3). The void is
+     * refused first when `sale.void_till` alone does not cover the sale (E1, V344:R-74a) and when the voider issued it (E15,
+     * BR-APR-007), so neither attempt asks a certifier. What the sale is never changes after the insert (sale_guard), so this read
+     * needs no lock; the cash session's state is read only while the sale is pending, the one case the certifier is asked before
+     * `requestVoid` (a replay of a void already asked is never pending, so its stored answer is given whatever the session is now).
+     * `requestVoid` checks it all again under the lock.
      */
     @Transactional(readOnly = true)
     fun felStatusForVoid(
         id: UUID,
-        voider: UUID,
+        session: CurrentSession,
     ): FelStatus? =
         reads.find(id, lock = false)?.let {
-            refuseVoidByAuthor(DocumentType.SALE, it.createdBy, voider)
+            if (voidsAtTillOnly(session)) requireTillVoid(it, sessionMustBeOpen = it.felStatus == FelStatus.PENDIENTE, share = false)
+            refuseVoidByAuthor(DocumentType.SALE, it.createdBy, session.userId)
             it.felStatus
         }
+
+    /** UC-SAL-004 E1: the controller let them in without `sale.void`, so by `sale.void_till` and `sale.read`. */
+    private fun voidsAtTillOnly(session: CurrentSession) = SalPermissions.SALE_VOID !in session.permissions
+
+    /**
+     * V344:R-74a (BR-POS-005): `sale.void_till` covers a `CONTADO` sale to the consumer final paid whole in cash and counted in a cash
+     * session, while that session is `ABIERTA`. Any other sale answers as to a person who may not void: 403 `sale.void`. With [share]
+     * the session stays locked to the end of the transaction (lock order: the sale, then its session); once the void is asked the
+     * close is refused by the pending cancellation (BR-POS-006) until the sale is reversed or certified again.
+     */
+    private fun requireTillVoid(
+        row: SaleRow,
+        sessionMustBeOpen: Boolean,
+        share: Boolean,
+    ) {
+        val countedIn =
+            row.cashSessionId?.takeIf {
+                row.condition == SaleCondition.CONTADO &&
+                    row.bankAccountId == null &&
+                    (row.receivedIn ?: SaleReads.RECEIVED_CASH) == SaleReads.RECEIVED_CASH &&
+                    customers.find(listOf(row.customerId)).getValue(row.customerId).finalConsumer
+            }
+        if (countedIn == null || (sessionMustBeOpen && !cashSessions.isOpen(countedIn, share))) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to SalPermissions.SALE_VOID))
+        }
+    }
 
     // ---- UC-SAL-003 ---------------------------------------------------------------------------------------------------------------
 
@@ -1046,6 +1076,12 @@ internal class SaleService(
         session: CurrentSession,
     ): SaleResponse {
         val row = reads.find(id, lock = true) ?: throw notFound() // E2
+        // E1 (V344:R-74a), under the sale's lock: a sale already voided or being voided is answered by its state below (E3), whatever
+        // its session is now.
+        if (voidsAtTillOnly(session)) {
+            val live = row.status == SaleStatus.EMITIDA && row.felStatus != FelStatus.ANULACION_PENDIENTE
+            requireTillVoid(row, sessionMustBeOpen = live, share = live)
+        }
         refuseVoidByAuthor(DocumentType.SALE, row.createdBy, session.userId) // E15, BR-APR-007: the issuer (also before A3, below)
         if (row.felStatus == FelStatus.PENDIENTE) throw ApiException(SalErrorCode.SAL_FEL_PENDING) // E4
         if (row.status != SaleStatus.EMITIDA || row.felStatus != FelStatus.CERTIFICADO) {

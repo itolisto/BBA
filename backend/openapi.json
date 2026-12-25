@@ -37866,9 +37866,14 @@
           "number" : {
             "description" : "CAJ-YYYY-NNNNNN",
             "type" : "string"
+          },
+          "status" : {
+            "description" : "The session's state now; `sale.void_till` voids only while it is `ABIERTA` (UC-SAL-004)",
+            "enum" : [ "ABIERTA", "EN_REVISION", "CERRADA" ],
+            "type" : "string"
           }
         },
-        "required" : [ "id", "number" ],
+        "required" : [ "id", "number", "status" ],
         "type" : "object"
       },
       "SaleContractLineRef" : {

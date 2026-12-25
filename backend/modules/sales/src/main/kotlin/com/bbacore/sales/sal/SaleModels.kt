@@ -195,6 +195,11 @@ internal data class SaleQuoteRef(
 internal data class SaleCashSessionRef(
     val id: UUID,
     @field:Schema(description = "CAJ-YYYY-NNNNNN") val number: String,
+    @field:Schema(
+        description = "The session's state now; `sale.void_till` voids only while it is `ABIERTA` (UC-SAL-004)",
+        allowableValues = ["ABIERTA", "EN_REVISION", "CERRADA"],
+    )
+    val status: String,
 )
 
 internal data class SaleReversalRef(

@@ -1,6 +1,7 @@
 package com.bbacore.sales.sal
 
 import com.bbacore.kernel.SortKey
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -12,6 +13,7 @@ import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.ListSpec
 import com.bbacore.platform.api.request.JsonBody
+import com.bbacore.platform.api.security.AuthenticatedOnly
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
@@ -198,7 +200,8 @@ internal class SaleController(
             .body(now)
     }
 
-    @RequiresPermission(SalPermissions.SALE_VOID)
+    // `sale.void`, or `sale.void_till` for the sales the till covers: two codes, so checked here and in the service (UC-SAL-004 E1).
+    @AuthenticatedOnly
     @PostMapping("$PATH/{id}/void")
     @Operation(
         operationId = "voidSale",
@@ -222,6 +225,7 @@ internal class SaleController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<Any> {
+        requireVoidPermission(session) // E1, first: without it nothing else is answered
         if (!fel.configured()) throw ApiException(SalErrorCode.SAL_CERTIFIER_NOT_CONFIGURED) // E13
         val saleId = uuid(id)
         val version = IfMatch.parse(ifMatch) // E10
@@ -229,10 +233,10 @@ internal class SaleController(
         val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
         fields.validate() // E8
         val tenant = TenantContext.require()
-        // E15 (BR-APR-007) first: the issuer cannot void it. A3: a sale still pending is resolved with find before the void's
+        // E1 (the till's reach) and E15 (BR-APR-007: the issuer cannot void it) first. A3: a sale still pending is resolved with find before the void's
         // transaction (ADR-0018 amendment 1(c)).
         val certifiedFrom =
-            if (sales.felStatusForVoid(saleId, session.userId) ==
+            if (sales.felStatusForVoid(saleId, session) ==
                 FelStatus.PENDIENTE
             ) {
                 fel.resolvePending(tenant, saleId, session.userId)
@@ -254,6 +258,18 @@ internal class SaleController(
         if (outcome is CancelOutcome.Refused) throw ApiException(SalErrorCode.SAL_FEL_CANCEL_REFUSED, mapOf("felCode" to outcome.code))
         val now = sales.get(saleId, session.permissions)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(now.version)).body(now)
+    }
+
+    /** UC-SAL-004 E1: `sale.void`; else `sale.void_till` with `sale.read`, whose reach the service checks per sale (V344:R-74a). */
+    private fun requireVoidPermission(session: CurrentSession) {
+        if (SalPermissions.SALE_VOID in session.permissions) return
+        val missing =
+            when {
+                SalPermissions.SALE_VOID_TILL !in session.permissions -> SalPermissions.SALE_VOID
+                SalPermissions.SALE_READ !in session.permissions -> SalPermissions.SALE_READ
+                else -> return
+            }
+        throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to missing))
     }
 
     /** UC-SAL-003 step 3, E2: every fault of the body in one answer (BR-SAL-006, BR-SAL-008). */

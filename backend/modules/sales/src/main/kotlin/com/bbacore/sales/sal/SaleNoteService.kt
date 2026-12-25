@@ -270,6 +270,9 @@ internal class SaleNoteService(
                     fieldErrors = listOf(FieldError(SALE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
                 )
         notAllowed(sale)?.let { throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to it)) } // E4
+        // E3 (V344:R-74, BR-SAL-002): no note to the consumer final. Read unlocked: the flag never changes (the customer's guard), and
+        // the till's refund takes the customer's lock below, which a shared lock here would have to be upgraded to.
+        if (customers.find(listOf(sale.customerId)).getValue(sale.customerId).finalConsumer) throw finalConsumerRefused()
         // UC-SAL-036 A3 (BR-SAL-033): a customer's advance takes a credit for an error or a discount, in cash or to a bank account; it has
         // no goods to return and an unapplied advance is voided whole, so no devolution and no annulment.
         val advance = sale.kind == SaleKind.ANTICIPO
@@ -548,9 +551,7 @@ internal class SaleNoteService(
                 )
         notAllowed(sale, debit = true)?.let { throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to it)) } // E3
         val customer = checkNotNull(customers.share(sale.customerId)) { "a sale's customer exists (a foreign key)" }
-        if (customer.finalConsumer) { // E3 (BR-CLI-007): never the consumer final's
-            throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to "FINAL_CONSUMER"))
-        }
+        if (customer.finalConsumer) throw finalConsumerRefused() // E3 (BR-CLI-007): never the consumer final's
         if (command.noteDate.isBefore(sale.saleDate)) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
@@ -803,6 +804,8 @@ internal class SaleNoteService(
         approvals.approve(row.roundId, session.userId)
         val debit = row.type == SaleNoteType.NDV
         notAllowed(sale, debit)?.let { throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to it)) } // E5
+        // E5 (V344:R-74): a note to the consumer final left pending from before can only be rejected or withdrawn.
+        if (customer.finalConsumer) throw finalConsumerRefused()
         if (row.type == SaleNoteType.NDV) return decideDebit(row, sale, customer, session)
         // E6: what the authorised notes and the receipts left, read again under the sale's lock (BR-SAL-040, BR-SAL-044).
         val authorised = authorisedTotal(sale.id)
@@ -1213,6 +1216,9 @@ internal class SaleNoteService(
             .param("advance", advanceId)
             .query { rs, _ -> rs.getLong("amount") }
             .single()
+
+    /** No note, credit or debit, on a sale to the consumer final (BR-SAL-002, BR-CLI-007). */
+    private fun finalConsumerRefused() = ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to "FINAL_CONSUMER"))
 
     /** Why no note may be made on [sale] (BR-SAL-002, BR-SAL-044), or null. */
     private fun notAllowed(
