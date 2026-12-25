@@ -230,6 +230,9 @@ internal class SaleService(
     /** UC-SAL-004 E1: the controller let them in without `sale.void`, so by `sale.void_till` and `sale.read`. */
     private fun voidsAtTillOnly(session: CurrentSession) = SalPermissions.SALE_VOID !in session.permissions
 
+    /** Whether [row] was sold to the consumer final, by its customer (V344:R-74, R-76b): a CF sale's receiver derives from that flag. */
+    private fun finalConsumer(row: SaleRow): Boolean = customers.find(listOf(row.customerId)).getValue(row.customerId).finalConsumer
+
     /**
      * V344:R-74a (BR-POS-005): `sale.void_till` covers a `CONTADO` sale to the consumer final paid whole in cash and counted in a cash
      * session, while that session is `ABIERTA`. Any other sale answers as to a person who may not void: 403 `sale.void`. With [share]
@@ -246,7 +249,7 @@ internal class SaleService(
                 row.condition == SaleCondition.CONTADO &&
                     row.bankAccountId == null &&
                     (row.receivedIn ?: SaleReads.RECEIVED_CASH) == SaleReads.RECEIVED_CASH &&
-                    customers.find(listOf(row.customerId)).getValue(row.customerId).finalConsumer
+                    finalConsumer(row)
             }
         if (countedIn == null || (sessionMustBeOpen && !cashSessions.isOpen(countedIn, share))) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to SalPermissions.SALE_VOID))
@@ -1093,7 +1096,7 @@ internal class SaleService(
                 (certifiedFrom != null && expectedVersion == certifiedFrom && row.version == certifiedFrom + 1)
         if (!accepted) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
         val now = clock.instant()
-        val until = parameters.dteCancellationDeadline(row.saleDate)
+        val until = parameters.dteCancellationDeadline(row.saleDate, finalConsumer(row)) // BR-SAL-001
         if (now.atZone(BusinessDate.ZONE).toLocalDate().isAfter(until)) {
             throw ApiException(SalErrorCode.SAL_VOID_WINDOW_CLOSED, mapOf("until" to until.toString())) // E5
         }

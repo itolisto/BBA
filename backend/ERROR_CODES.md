@@ -692,7 +692,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_VAT_WITHHOLDING_ABOVE_RATE` | 422 | The IVA a customer withholds from a sale is above the IVA agents' rate in force on the receipt's date times that sale's IVA, rounded half up (slice 14f; the security review of 2026-12-11) | `line` (1-based), `sale` (its number), `vat` (cents), `rateBp` (basis points), `max` (cents) | BR-SAL-035 | UC-SAL-009 (E16) |
 | `SAL_VAT_WITHHOLDING_NOT_AGENT` | 422 | A receipt withholds IVA for a customer not marked a withholding agent, or marked but not `ACTIVO` (its mark waiting for approval, or stopped or rejected; slice 14f, the security review of 2026-12-11) | none; `status` (the customer's) when it is marked but not `ACTIVO` | BR-SAL-035, BR-CLI-017 | UC-SAL-009 (E14) |
 | `SAL_VAT_WITHHOLDING_TAKEN` | 409 | Another live receipt already withholds the sale's IVA: at most one does while it is live (slice 14f); also a returned cheque's withholding that would come back at its return's void beside a newer one | `line` (1-based), `sale` (its number), `receiptId`, `receipt` (its number) | BR-SAL-035 | UC-SAL-009 (E15), UC-SAL-012 (E12) |
-| `SAL_VOID_WINDOW_CLOSED` | 422 | Today is after the sale's DTE cancellation deadline, so it cannot be voided (a credit note is the route) | `until` (ISO date) | BR-SAL-001 | UC-SAL-004 |
+| `SAL_VOID_WINDOW_CLOSED` | 422 | Today is after the sale's DTE cancellation deadline (the end of the following month; for the consumer final, of the sale's own), so it cannot be voided (for a named customer a credit note is the route) | `until` (ISO date) | BR-SAL-001 | UC-SAL-004 |
 
 ### SUP
 

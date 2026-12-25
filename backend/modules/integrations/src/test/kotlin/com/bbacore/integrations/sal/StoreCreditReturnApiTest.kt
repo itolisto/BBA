@@ -64,16 +64,11 @@ class StoreCreditReturnApiTest : StoreCreditBatchFixture() {
     fun `TC-SAL-055-04 an invoice voided, or held again, since the batch was sent refuses the return`() {
         // A sale voided after the emission, though the return does not allocate to it.
         val voided = twoYears()
-        val sold = clock.instant()
         val f = Fixture(voided)
-        val moved = clock.instant()
         val batch = voided.emit()
         voided.load(batch, rows(Triple("DEMO-T001", 100_000, 10_000))).andExpect(status().isOk)
-        // A sale is voided only within the month of its date (SAL_VOID_WINDOW_CLOSED): the clock goes back for the void.
-        clock.setTo(sold)
         val version = voided.query("SELECT version FROM sale WHERE id = ?::uuid", f.saleTwo).single()["version"].long()
         voided.void(f.saleTwo, version = version, by = signedIn(voided.tenant, SALE_READ, SALE_VOID)).andExpect(status().isOk)
-        clock.setTo(moved)
         val number = voided.query("SELECT number FROM sale WHERE id = ?::uuid", f.saleTwo).single()["number"]
         voided
             .load(batch, rows(Triple("DEMO-T001", 1, 0)))

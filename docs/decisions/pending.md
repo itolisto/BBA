@@ -347,7 +347,7 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 ### V344: the void of a sale in the following month
 - **Question.** The user moved the limit to the end of the next month while the sale's month is open (V344:R-76, R-76b). (1) Is that within SAT's term for cancelling a DTE, and must a void be refused once the sale was in a filed IVA return (V344 asks the user, N-104)? (2) A void in the next month returns the goods on its own day while the cost reverses in the sale's month, so stock and ledger differ at that month's end; and an aging at that date still shows the sale as open. Is that acceptable?
 - **Options.** (1) (a) As decided. (b) As decided, plus the question "was it declared?", a yes refusing the void. (c) An earlier date. (2) (a) Accept both, as a purchase's month-end difference already is (BR-INV-011). (b) Another date for the cost or the stock.
-- **Provisional, as built.** The end of the sale's own month until 0.344.0 is built.
+- **Provisional, as built.** As decided (V344 T-REF stage 3, 2026-12-24), ahead of 0.344.0: the end of the following month while the sale's month is open, a consumer-final sale until the end of its own.
 - **Blocks / if answered otherwise.** BR-SAL-001, `dteCancellationDeadline`, UC-SAL-004.
 - **Links.** Conflict #65; a-12; review V344 R-76, N-104.
 
