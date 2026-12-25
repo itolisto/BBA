@@ -1100,6 +1100,8 @@ internal class SaleService(
         if (now.atZone(BusinessDate.ZONE).toLocalDate().isAfter(until)) {
             throw ApiException(SalErrorCode.SAL_VOID_WINDOW_CLOSED, mapOf("until" to until.toString())) // E5
         }
+        // E21 (BR-SAL-048): a sale in a batch still EMITIDA is not voided: RR.HH.'s return could then be neither loaded nor applied.
+        refuseSentInBatch(id)
         // E6 (BR-SAL-009, 7b-2): no posted receipt applies to it, read under the sale's lock, which every receipt writer takes first.
         val collected = collections.collected(listOf(id))[id] ?: 0
         if (collected > 0) {
@@ -1155,6 +1157,24 @@ internal class SaleService(
             ),
         )
         return reads.detail(checkNotNull(reads.find(id, lock = false)), session.permissions)
+    }
+
+    /**
+     * UC-SAL-004 E21. Read under the sale's lock, which an emission takes `FOR SHARE` before it writes its lines; the batch is not
+     * locked, since its application locks the batch and then the sales.
+     */
+    private fun refuseSentInBatch(saleId: UUID) {
+        // At most one batch is EMITIDA (store_credit_batch_open_uq).
+        jdbc
+            .sql(
+                "SELECT to_char(b.month, 'YYYY-MM') FROM store_credit_batch b WHERE b.tenant_id = :tenant AND b.status = 'EMITIDA' " +
+                    "AND EXISTS (SELECT 1 FROM store_credit_batch_line l " +
+                    "WHERE l.tenant_id = b.tenant_id AND l.batch_id = b.id AND l.sale_id = :id)",
+            ).param("tenant", TenantContext.require())
+            .param("id", saleId)
+            .query(String::class.java)
+            .optional()
+            .ifPresent { throw ApiException(SalErrorCode.SAL_IN_STORE_CREDIT_BATCH, mapOf("month" to it)) }
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------

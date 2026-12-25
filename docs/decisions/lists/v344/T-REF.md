@@ -223,7 +223,7 @@ One registration migration, `reg_v344_codes`, restates the closed lists of V2026
 | Function | Current text | Change | Stage |
 |---|---|---|---|
 | `sale_note_insert_check` | V20261213960000:206 | No credit note on a CF sale | 1 |
-| `approval_step_guard`, `approval_round_withdrawn_check` | V20261219060700:710, :780 | The new subject | 4 |
+| `approval_step_guard`, `approval_round_withdrawn_check` | V20261219060700:710, :780 | The new subject | 5 |
 | `journal_entry_line_account_guard` | V20261214570000:263 | The copied lines of the transfer and the refund | 4 |
 | `customer_balance_write`, `customer_balance_drift` | V20261214570000:108, :224 | The movements | 4 |
 | `sale_receipts_hold` | V20261214570000:55 | Net of the movements. Its status clause lets a voided sale hold receipts up to what was moved to the payable (stage 6) | 4, 6 |
@@ -257,7 +257,7 @@ Each ends green on `scripts/verify.sh`.
 Stages 4 and 5 are released together: stage 4 alone creates payables nobody can pay.
 
 ## Touches the serial core and other tracks
-- **Serial:** the journal's constraints and line guard, `DocumentType`, system roles, approval checks, bank reference kinds, numbering. One track at a time holds `reg_v344_codes`; the till and notes tracks add their codes to it.
+- **Serial:** the journal's constraints and line guard, `DocumentType`, system roles, approval checks, bank reference kinds, numbering. One track at a time holds `reg_v344_codes`.
 - **The till track (parallel):** shares the note form, the CF text and `SaleFixture`. It owns the CF screens; T-REF its server refusal.
 - **The notes slice (N-103, N-107 to N-110)** rebases on `SaleNoteService.requestCredit` and `decide`, `sale_note_insert_check`, `sale_note_caps`, `sale_note_entry_agrees`, and the sale page and note form. Its preview (N-108) must show the split; its annulment change (N-103) must respect the new cap.
 
@@ -299,6 +299,8 @@ Stages 4 and 5 are released together: stage 4 alone creates payables nobody can 
 14. Cheques recorded before 0.344.0 start unconfirmed; they matter only when a refund depends on them.
 15. A confirmation is removed only while no live refund depends on it.
 16. `sale.void_till` covers only cash paid whole in cash; card, mixed and bank-received sales stay with finance.
+17. A sale in a store-credit batch sent to RR.HH. is not voided until the batch's return is applied (stage 3's wider window reached it; UC-SAL-004 E21).
+18. `sale.read` alone does not open the treasury tray: the note refunds show to whoever already opens it.
 
 ## What the user decided (2026-12-24)
 
