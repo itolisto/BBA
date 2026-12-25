@@ -276,7 +276,9 @@ class ReceiptChequeConfirmationApiTest : SaleTestBase() {
             by: String = "'$person'",
             writer: String = "'$person'",
             extra: String = "",
-        ) = "funds_released_on = $day, funds_confirmed_at = $time, funds_confirmed_by = $by, updated_by = $writer$extra"
+            written: String = time,
+        ) = "funds_released_on = $day, funds_confirmed_at = $time, funds_confirmed_by = $by, updated_by = $writer, " +
+            "updated_at = coalesce($written, updated_at)$extra"
 
         fun refused(
             receipt: String,
@@ -296,6 +298,8 @@ class ReceiptChequeConfirmationApiTest : SaleTestBase() {
         // 05:00 UTC of the 27th is still the 26th in Guatemala.
         refused(posted, confirmation(day = "'2026-11-27'", time = "'2026-11-27T05:00:00Z'"), "receipt_funds_released_on_ck")
         refused(posted, confirmation(writer = "'${UUID.randomUUID()}'"), "made by the person who writes it")
+        // A time that is not the update's: a confirmation cannot be dated ahead by hand.
+        refused(posted, confirmation(time = "'2099-01-01T18:00:00Z'", written = at), "when it is written")
         refused(posted, confirmation(extra = ", amount = amount + 1"), "changes only its own columns")
         refused(confirmed, confirmation(), "never changed")
         refused(voided, confirmation(), "is not a change of BR-SAL-020")
