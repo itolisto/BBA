@@ -84,7 +84,17 @@ internal class SaleCashFlowItems(
                 .param("id", id)
                 .query(Long::class.java)
                 .single()
-        return CashFlowOpenItem(sale.number, sale.dueDate, (sale.total - paid - abonos - credits).coerceAtLeast(0))
+        // BR-SAL-050: less what was moved to what is owed to the customer.
+        val moved =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(amount), 0) FROM customer_refund_movement WHERE tenant_id = :tenant AND sale_id = :id " +
+                        "AND kind IN ('NOTA', 'NOTA_ANULADA', 'TRASLADO')",
+                ).param("tenant", tenant)
+                .param("id", id)
+                .query(Long::class.java)
+                .single()
+        return CashFlowOpenItem(sale.number, sale.dueDate, (sale.total - paid - abonos - credits + moved).coerceAtLeast(0))
     }
 
     override fun live(

@@ -15,6 +15,16 @@ import java.time.Duration
 class SaleNoteApiTest : SaleTestBase() {
     private fun notes(c: SalesCompany): SaleNoteDesk = SaleNoteDesk(c) { permissions -> signedIn(c.tenant, *permissions) }
 
+    /** An abono of [amount] on [sale], approved: what lowers a sale and is no money of the customer's (BR-SAL-050). */
+    private fun abono(
+        c: SalesCompany,
+        sale: String,
+        amount: Long,
+    ) {
+        val d = NoteDesk(c) { permissions -> signedIn(c.tenant, *permissions) }
+        d.approved(d.requested(d.body("ABONO", amount, applications = d.applications(Triple(sale, false, amount)))))
+    }
+
     @Test
     fun `TC-SAL-036-01 a credit note requested on a credit sale posts nothing`() {
         val c = company()
@@ -123,9 +133,10 @@ class SaleNoteApiTest : SaleTestBase() {
         n.requested(n.body(sale, lines = n.lines(1 to 30_000L)))
         // A line of another sale.
         n.request(n.body(sale, lines = n.lines(2 to 1_000L))).expectError(400, "VALIDATION_FAILED")
-        // E8: the credit lowers the balance, so a collected sale takes only what it still owes.
+        // E8 (BR-SAL-040 as revised, BR-SAL-050): the notes, the abonos and the IVA withheld never exceed the total; money received
+        // bars no note, an abono is no money.
         val paid = n.sale(60_000)
-        n.desk.record(n.desk.body(listOf(paid to 40_000L))).andExpect(status().isCreated)
+        abono(c, paid, 40_000)
         n.request(n.body(paid, lines = n.lines(1 to 30_000L))).expectError(422, "SAL_SALE_NOTE_REFUND_NOT_ALLOWED").also {
             assertEquals("ABOVE_BALANCE", it.read<String>("$.params.reason"))
             assertEquals(20_000L, it.read<Number>("$.params.available").toLong())
@@ -150,13 +161,13 @@ class SaleNoteApiTest : SaleTestBase() {
         n.request(n.body(sale)).expectError(422, "SAL_SALE_NOTE_ABOVE_SALE")
         // A sale of goods: its annulment takes back every unit (stage 3, BR-SAL-039).
         val goods = c.issued(c.body(listOf(c.line(c.goods, 1000, 5_000)), customer = c.credit))
-        n.request(n.body(goods, lines = null, reasonKind = "ANULACION")).andExpect(status().isCreated).also {
+        n.request(n.body(goods, lines = null, reasonKind = "ANULACION", goods = n.goods())).andExpect(status().isCreated).also {
             assertEquals(5_000L, it.read<Number>("$.total").toLong())
             assertEquals(1000L, it.read<Number>("$.lines[0].quantityReturned").toLong())
         }
-        // A collected sale cannot be annulled whole by a credit to its balance (E8).
+        // A sale with an abono cannot be annulled whole: the note and the abono would exceed its total (E8).
         val paid = n.sale(60_000)
-        n.desk.record(n.desk.body(listOf(paid to 10_000L))).andExpect(status().isCreated)
+        abono(c, paid, 10_000)
         n.request(n.body(paid, lines = null, reasonKind = "ANULACION")).expectError(422, "SAL_SALE_NOTE_REFUND_NOT_ALLOWED")
     }
 
@@ -252,8 +263,8 @@ class SaleNoteApiTest : SaleTestBase() {
         val n = notes(c)
         val sale = n.sale(100_000)
         val id = n.requested(n.body(sale, lines = n.lines(1 to 80_000L)))
-        // A receipt took 40 000 after the request: the credit of 80 000 is above what the sale now owes (E6).
-        n.desk.record(n.desk.body(listOf(sale to 40_000L))).andExpect(status().isCreated)
+        // An abono took 40 000 after the request: the credit of 80 000 and the abono would exceed the total (E8).
+        abono(c, sale, 40_000)
         n.authorize(id).expectError(422, "SAL_SALE_NOTE_REFUND_NOT_ALLOWED").also {
             assertEquals("ABOVE_BALANCE", it.read<String>("$.params.reason"))
             assertEquals(60_000L, it.read<Number>("$.params.available").toLong())

@@ -361,9 +361,9 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 ### V344: the refund owed to a customer
 - **Question.** (1) Which account holds what a note or a void leaves owed to a customer (role `CUSTOMER_REFUNDS_PAYABLE`)? (2) If the customer withheld IVA on the invoice, is that part refunded in money?
 - **Options.** (1) A new sub-account under 2110201 / V344's default 211020101 / another. (2) No, only money received / yes.
-- **Provisional.** Not built; the plan is a new provisional sub-account and only money received.
-- **Blocks / if answered otherwise.** The role's account; the refund's cap (BR-SAL-040).
-- **Links.** Conflict #36; V344:Q3; review V344 R-81, R-93; a-39, a-63.
+- **Provisional, as built (T-REF stage 4, 2026-12-24).** The demo names 211020114 "Reembolsos a clientes por pagar (provisional)", under 2110201, for the role; the association's chart names none. Only money received is owed back, never the IVA withheld. A sale keeps the account of its first movement: a later change of the role's account moves nothing already owed.
+- **Blocks / if answered otherwise.** The role's account (a new account takes new sales; balances already on 211020114 would need a manual entry); the refund's cap (BR-SAL-040, BR-SAL-050).
+- **Links.** Conflict #36; V344:Q3; review V344 R-81, R-93; a-39, a-63; BR-SAL-050.
 
 ### V344: notes on an IVA-exempt sale
 - **Question.** May a credit or debit note be issued on a sale exempt from IVA? V344 refuses every one until the exemption certificate is reviewed.
@@ -371,6 +371,20 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 - **Provisional, as built.** (a).
 - **Blocks / if answered otherwise.** BR-SAL-002, BR-SAL-007, UC-SAL-036, UC-SAL-037.
 - **Links.** Review V344 R-84.
+
+### V344: who confirms a cheque, and what a voided return leaves
+- **Question.** (1) May the person who recorded a cheque receipt confirm its funds? (2) After a cheque's return is voided, is the earlier confirmation still good?
+- **Options.** (1) (a) Yes. (b) No, another person. (2) (a) No: it is confirmed again. (b) Yes: it stays.
+- **Provisional, as built** (V344 T-REF part 5a, 2026-12-25). (1) (a), with `receipt.confirm_cheque` for `ADMIN` and `TESORERIA`. (2) (a).
+- **Blocks / if answered otherwise.** BR-SAL-053, UC-SAL-068, UC-SAL-012 A3; `receipt_guard`; the profiles' seed.
+- **Links.** V344:Q3f, Q3g, Q3h; `docs/decisions/lists/v344/T-REF.md`, "Taken provisionally".
+
+### V344: the void of a collected credit sale, when it owes again or a month was forced closed
+- **Question.** For the user: a sale is voided, its money refunded, and then the customer's cheque bounces, so the voided sale owes again (V344:Q3g). (1) May a nota de abono write that debt off? (2) For an associate's sale, does the payroll batch collect it? Also two departures from the approved T-REF list, told to the user on 2026-12-25: (3) the date of the transfer to the payable, (4) the two customer-balance functions.
+- **Options.** (1) (a) No, only a money receipt; a bad debt goes by a manual entry. (b) An abono too. (2) (a) No, by hand. (b) Back into the monthly batch. (3) (a) The later of the sale's reversal and the receipt's entry date. (b) The later of the sale's and the receipt's dates, as the list says. (4) (a) Unchanged. (b) Restated, as the list says.
+- **Recommendation.** (a) in all four. (3) equals (b) unless a month was closed by force or the receipt was posted late, where (b) would put the payable before the money. (4) both functions already give the right figure for a voided sale.
+- **Provisional, to build so** (V344 T-REF stage 6): (a) in all four. Technical choices with them: a transfer's event date is the day of the void; a receipt on a voided sale is dated no earlier than the void and the cheque's return; if the payable's role loses its account after the DTE was cancelled, the sale stays `ANULACION_PENDIENTE` and the worker finishes once it is named.
+- **Links.** V344:R-79, R-79a, R-86, Q3g; BR-SAL-009, BR-SAL-050; `docs/decisions/lists/v344/T-REF.md` "REF-C".
 
 ### Accountant's recommended-option cards
 Cards whose recommended or chosen option is already built and which the page did not answer, or answered only in part; each waits for the accountant's confirmation. Any other answer is a rule revision plus the code named.

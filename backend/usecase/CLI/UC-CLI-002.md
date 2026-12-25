@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-CLI-005, BR-CLI-007, BR-APR-002, BR-APR-005
+**Rules:** BR-CLI-005, BR-CLI-007, BR-APR-002, BR-APR-005, BR-SAL-050
 
 **Prototype:** `bba29ClientDetail` L6995. Deliberate differences: rows of "Prototype parity".
 
@@ -28,6 +28,8 @@
 | 3 | System | Reads the customer under RLS, its rounds and steps (`approval.api.Approvals.history`) and the names of the steps' actors |
 | 4 | System | Answers `200` with the customer's shape plus `rounds`, and `ETag` |
 | 5 | Web | Shows the page |
+
+**What is owed back** (BR-SAL-050, T-REF stage 4): the answer carries `refundsOwed`, the cents the company owes the customer on its sales, when the session holds `sale.read`; it is absent otherwise, and it is never netted against `receivablesBalance`.
 
 #### Error Flows
 
@@ -82,3 +84,4 @@
 | TC-CLI-002-04 | No permission | A user without `customer.read` | `GET /customers/{id}` | `403 AUTH_FORBIDDEN` | | api |
 | TC-CLI-002-05 | Read only for a reader | The auditor (`customer.read` only), a customer under review | Open it | Its data and history | No "Editar", "Validar", "Aprobar", "Rechazar", "Inactivar o bloquear" or "Reactivar"; no "Nuevo cliente" on the list | e2e |
 | TC-CLI-002-06 | The consumer final | A new company | `GET` its consumer final | `200`, `finalConsumer` true, `nit` `CF`, `customerType` `CONSUMIDOR_FINAL`, `status` `ACTIVO`, credit off, not exempt, `rounds` `[]`, `round` `null` | No account or dimension of its own | api |
+| TC-CLI-002-07 | What is owed back (BR-SAL-050) | A customer owed Q300.00 on a paid sale | `GET` with and without `sale.read` | `refundsOwed` 30000, then absent | `receivablesBalance` not netted | api |

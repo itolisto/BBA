@@ -151,6 +151,7 @@ internal class CustomerStatementService(
                 CustomerStatementKind.SALE_NOTE_VOID to "Anulación de nota de crédito",
                 CustomerStatementKind.DEBIT_NOTE to "Nota de débito",
                 CustomerStatementKind.DEBIT_NOTE_VOID to "Anulación de nota de débito",
+                CustomerStatementKind.REFUND_TRANSFER to "Traslado por devolver al cliente",
             )
 
         private const val GT = "AT TIME ZONE 'America/Guatemala')::date"
@@ -174,6 +175,8 @@ internal class CustomerStatementService(
          */
         val MOVEMENTS =
             "SELECT day, at, kind, document_type, document_id, number, reference, due_date, charge, credit FROM (" +
+                // The last sort key is unique: only a sale's transfers can tie on the rest, and they carry their movement's id.
+                "SELECT o.*, NULL::uuid AS movement_id FROM (" +
                 "SELECT s.sale_date AS day, s.created_at AS at, 'SALE' AS kind, 'SALE' AS document_type, s.id AS document_id, " +
                 "s.number, NULL::text AS reference, s.due_date, s.total AS charge, 0::bigint AS credit FROM sale s " +
                 "WHERE s.tenant_id = :tenant AND s.customer_id = :customer AND s.condition = 'CREDITO' AND s.fel_status <> 'RECHAZADO' " +
@@ -242,6 +245,20 @@ internal class CustomerStatementService(
                 "WHERE t.tenant_id = r.tenant_id AND t.receipt_id = r.id AND t.status = 'ANULADA'" +
                 ") e WHERE e.day BETWEEN :from AND :to GROUP BY e.day" +
                 ") x WHERE r.tenant_id = :tenant AND r.customer_id = :customer AND x.now_returned <> x.was_returned" +
-                ") m ORDER BY day, at, document_id, kind"
+                ") o " +
+                "UNION ALL " +
+                // BR-SAL-050: each movement between a sale's balance and what is owed to the customer, on the sale, referencing the
+                // document that caused it; the refunds' own kinds (T-REF stage 5) do not move the balance.
+                "SELECT m.event_date, m.created_at, 'REFUND_TRANSFER', 'SALE', s.id, s.number, CASE m.document_type " +
+                "WHEN 'SALE_NOTE' THEN (SELECT t.number FROM sale_note t WHERE t.tenant_id = m.tenant_id AND t.id = m.document_id) " +
+                "WHEN 'RECEIPT' THEN (SELECT r.number FROM receipt r WHERE r.tenant_id = m.tenant_id AND r.id = m.document_id) " +
+                "WHEN 'RECEIPT_RETURN' THEN (SELECT r.number FROM receipt_return u JOIN receipt r ON r.tenant_id = u.tenant_id " +
+                "AND r.id = u.receipt_id WHERE u.tenant_id = m.tenant_id AND u.id = m.document_id) " +
+                "ELSE (SELECT n.number FROM customer_note n WHERE n.tenant_id = m.tenant_id AND n.id = m.document_id) END, " +
+                "s.due_date, greatest(m.amount, 0), greatest(-m.amount, 0), m.id " +
+                "FROM customer_refund_movement m JOIN sale s ON s.tenant_id = m.tenant_id AND s.id = m.sale_id " +
+                "WHERE m.tenant_id = :tenant AND m.customer_id = :customer AND m.kind IN ('NOTA', 'NOTA_ANULADA', 'TRASLADO') " +
+                "AND m.event_date BETWEEN :from AND :to " +
+                ") m ORDER BY day, at, document_id, kind, movement_id"
     }
 }

@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The receipt `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `RV` (UC-JRN-004's postconditions); each sale's balance higher by its application; `customer_balance` higher by the amount; an `audit_event` `receipt.void` (INFO) with the number, the reason and the reversal's number, and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-020, BR-SAL-022, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-SAL-048
+**Rules:** BR-SAL-020, BR-SAL-022, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-SAL-048, BR-SAL-050, BR-SAL-053
 
 **Prototype:** none: the prototype voids no receipt (the parity table "Registrar cobro").
 
@@ -35,6 +35,8 @@
 | 4 | System | In one transaction: locks the receipt `FOR NO KEY UPDATE` by its id; checks the user did not record it (E9), that it is `CONTABILIZADO`, then the version; locks its sales in id order and the customer (`Customers.lock`); reverses the entry through `Postings.voidFor(RECEIPT, id, reason)` (the period shared and open, the next `RV` number, the reversal on the entry's date, UC-JRN-004 step 5); sets the receipt `ANULADO` with the reason, who and when, raising its version (the balance trigger raises `customer_balance`); inserts the `audit_event` `receipt.void` |
 | 5 | System | Answers `200` with the receipt and the new `ETag` |
 | 6 | Web | Shows "Se anuló el cobro {REC}." and the page in its new state |
+
+**What is owed to the customer** (BR-SAL-050, T-REF stage 4): when a sale the receipt applies to owes the customer (a credit note on what was already paid), the void first takes it from the payable and only the rest reopens the sale's balance: one `AJ` transfer per sale from the payable to its receivable, in the same transaction, dated as the reversal (today once that month is closed; never before the sale's latest movement or its entry, so the payable is never below 0 at any date). Each transfer writes the `audit_event` `customer_refund_payable.transfer` (WARNING) on the sale, with its number, the signed amount, the entry and the causing document.
 
 #### Error Flows
 
@@ -134,6 +136,12 @@
 | 2 | System | The receipt is `ANULADO`; the batch stays `APLICADA` with its `received`, `reference` and applications as they were; the lines the receipt collected are due again as arrears, oldest first, in the next batch. Voiding every receipt of a batch does not reopen it: there is no undo (BR-SAL-048) |
 | 3 | Web | The batch's page (UC-SAL-052) lists the receipt as `ANULADO`; the receipt's page says it belongs to the batch of its month |
 
+**A5: A confirmed cheque's receipt** (at Step 4; V344 T-REF part 5a, BR-SAL-053)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The void runs as always; the `ANULADO` receipt keeps its `chequeConfirmation` as history and its money counts nowhere. A live refund will refuse the void (V344:Q3c, part 5b) |
+
 #### API Endpoint
 
 `POST /api/v1/receipts/{id}/void`: synchronous. **`If-Match` required.** `Idempotency-Key` not used: the version guards it (a repeat finds the receipt `ANULADO` and answers `409 SAL_RECEIPT_STATUS_INVALID`), as the supplier payment's void (UC-PAY-010). Body `{ "reason": "…" }` (1 to 500 characters).
@@ -166,3 +174,8 @@
 | TC-SAL-010-08 | The journal does not void it alone (UC-JRN-004) | A posted receipt | `POST /journal-entries/{its entry}/void` with `journal.void` | `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` with `documentType` `RECEIPT` and `documentId` | The entry and the receipt unchanged | api |
 | TC-SAL-010-12 | A void frees the withholding (BR-SAL-035; slice 14f) | An agent's receipt of 100 000 withholding 4000 | Void it; then a receipt of 300 000 withholding 3000 | `200`; `201` | `customer_balance` 100000 higher (the applications' sum); the reversal mirrors the three lines; no drift | api |
 | TC-SAL-010-11 | At once: the last balance, a receipt's void and a new receipt, a receipt and the sale's void (security review, 2026-11-25) | Three rounds of: a sale of 100 000 collected 60 000; a sale of 80 000 collected in full by R1; a certified sale of 50 000 | Two receipts of 40 000 on the first at once (two people); R1's void and a new receipt of 80 000 at once; a receipt of the third and its void (UC-SAL-004) at once | One `201` and one `422 SAL_RECEIPT_ABOVE_BALANCE` with `balance` 0; the void `200` always and the new receipt `201` or `422 SAL_RECEIPT_ABOVE_BALANCE`; exactly one of the receipt `201` and the void `200` | After each pair: no sale's posted receipts above its total, no posted receipt on a sale that is not `EMITIDA`/`CERTIFICADO`, `customer_balance_drift()` empty | api |
+| TC-SAL-010-13 | A void and what is owed (BR-SAL-050) | A note on a paid sale | Void the receipt | What is owed falls first, the rest reopens the balance | An `AJ` transfer and its `customer_refund_payable.transfer` audit event; none when nothing was owed | api |
+| TC-SAL-010-14 | The month closed between | A note and a receipt of November | Void in December with November closed | The transfer is dated today | No entry in the closed month | api |
+| TC-SAL-010-15 | A note booked late in a closed month (BR-SAL-050) | A November note authorised on 10 December with November closed, a receipt of 2 December | Void the receipt | The transfer takes the note's entry date, 10 December | The payable is never below 0 at any date | api |
+| TC-SAL-010-16 | A confirmed cheque's receipt voided (A5) | A confirmed cheque receipt | Void it | `200`; `chequeConfirmation` kept | The receipt is not listed by `awaitingConfirmation=true`; the sale's money counts nothing of it | api |
+| TC-SAL-010-30 | A live refund holds the receipt (BR-SAL-052) | A sale with something owed; a refund of it pending, then posted, then voided | Void the receipt each time | `409 SAL_HAS_REFUNDS` with `refunds`, twice; then `200` | The invariants of BR-SAL-050 hold | api |

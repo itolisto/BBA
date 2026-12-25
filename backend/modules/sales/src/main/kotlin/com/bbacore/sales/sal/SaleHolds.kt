@@ -55,6 +55,20 @@ internal class SaleCustomerHolds(
         return customerIds.associateWith { stored[it] ?: 0L }
     }
 
+    /** Every movement of the customer's sales, the refunds posted against them included (`customer_refund_movement_customer_idx`). */
+    override fun refundsOwed(
+        customerId: UUID,
+        permissions: Set<String>,
+    ): Long? {
+        if (SalPermissions.SALE_READ !in permissions) return null
+        return jdbc
+            .sql("SELECT coalesce(sum(amount), 0) FROM customer_refund_movement WHERE tenant_id = :tenant AND customer_id = :customer")
+            .param("tenant", TenantContext.require())
+            .param("customer", customerId)
+            .query(Long::class.java)
+            .single()
+    }
+
     override fun total(permissions: Set<String>): Long? {
         if (SalPermissions.SALE_READ !in permissions) return null
         return jdbc

@@ -28,9 +28,10 @@ import {
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { NOTE_REASON_LENGTH, SALE_NOTE_TONE, noteOffers } from '../sale-note-rules';
+import { NOTE_REASON_LENGTH, SALE_NOTE_TONE, noteOffers, voidTermAdvice } from '../sale-note-rules';
 import { FEL_TONE } from '../sale-rules';
 import { noteRefusalParams } from './note-errors';
+import { NotePosting } from './sale-note-posting';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; note: SaleNoteResponse; sale: SaleResponse | null };
@@ -39,7 +40,9 @@ type Load =
  * A fiscal note's page (UC-SAL-035, slice 15d): its status and DTE (state, series and number, authorisation, certification date,
  * the certifier's refusals), the sale and the receiver, the reason, the lines with the sale's line they credit, the quantity
  * returned, the amount, base and IVA, the totals, its entry (a link for `journal.read`) and the last day it can be cancelled
- * (`voidableUntil`). The people are only ids in the API's answer, so the page says when and not who.
+ * (`voidableUntil`). The people are only ids in the API's answer, so the page says when and not who. A pending note also shows what
+ * it would post if authorised now (`posting`, V344 N-108, `bba-note-posting`). A note that took units back says what happened to
+ * them and the warehouse's receipt (V344 N-103), on screen and in print.
  *
  * Actions, each only for the permission and the state it applies to (the server decides): "Autorizar" (UC-SAL-038) and "Rechazar" with
  * a reason (UC-SAL-039) for `sale_note.authorize`, disabled for the requester (BR-APR-002); "Retirar" (UC-SAL-040), the requester's;
@@ -64,6 +67,7 @@ type Load =
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    NotePosting,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -164,6 +168,12 @@ type Load =
               [params]="{ date: date(n.voidableUntil) }"
             />
           }
+          <!-- UC-SAL-041: past its term the note stays; a named customer's is corrected by the opposite note while the sale's days run. -->
+          @if (offers().void && offers().voidWindowClosed && lateAdvice(); as late) {
+            <bba-banner tone="info" class="no-print" data-testid="void-late-advice">{{
+              'sales.noteLate.' + late.other | translate: { date: date(late.deadline) }
+            }}</bba-banner>
+          }
           @if (advice(); as advised) {
             <bba-banner tone="warning" class="no-print" data-testid="refusal-advice">{{
               advised.key | translate: advised.params
@@ -232,6 +242,14 @@ type Load =
             </bba-card>
           </div>
 
+          <!-- V344 N-108: the authoriser sees what the note would post before deciding (UC-SAL-035, UC-SAL-038). -->
+          @if (n.posting; as posting) {
+            <bba-card class="no-print" [heading]="'sales.notePosting.pending' | translate" data-testid="note-posting">
+              <bba-note-posting [posting]="posting" [refundForm]="n.refundForm" />
+              <p class="text-secondary note as-of">{{ 'sales.notePosting.asOfNow' | translate }}</p>
+            </bba-card>
+          }
+
           <bba-table data-testid="note-lines" [label]="'sales.saleNote.lines' | translate">
             <thead>
               <tr>
@@ -279,6 +297,17 @@ type Load =
                 <dt>{{ 'sales.saleNote.total' | translate }}</dt>
                 <dd data-testid="note-total">Q {{ money(n.total) }}</dd>
               </div>
+              <!-- BR-SAL-050: what of an authorised note did not lower the invoice, because it was already paid. -->
+              @if (n.refundPayableAmount > 0) {
+                <div>
+                  <dt>{{ 'sales.saleNote.lowersBalance' | translate }}</dt>
+                  <dd data-testid="note-lowers">Q {{ money(n.total - n.refundPayableAmount) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'sales.saleNote.refundPayable' | translate }}</dt>
+                  <dd data-testid="note-refund-payable">Q {{ money(n.refundPayableAmount) }}</dd>
+                </div>
+              }
             </dl>
           </div>
 
@@ -366,6 +395,9 @@ type Load =
       @include bp.down(sm) {
         grid-template-columns: minmax(0, 1fr);
       }
+    }
+    .as-of {
+      margin-top: var(--space-3);
     }
     .facts {
       display: grid;
@@ -455,6 +487,11 @@ export class SaleNotePage {
     const load = this.load();
     return load.state === 'ready' ? load.sale : null;
   });
+  protected readonly lateAdvice = computed(() => {
+    const note = this.note();
+    const sale = this.sale();
+    return note && sale ? voidTermAdvice(note, sale, todayInGuatemala()) : null;
+  });
   protected readonly tone = computed(() => {
     const n = this.note();
     return n ? (SALE_NOTE_TONE[n.status] ?? 'neutral') : 'neutral';
@@ -519,6 +556,11 @@ export class SaleNotePage {
         ? [{ label: this.t('saleNote.dueDate'), value: formatDate(n.dueDate) }]
         : [{ label: this.t('saleNote.refundForm'), value: this.label(`refundForm.${n.refundForm}`, n.refundForm) }]),
       ...(n.reference ? [{ label: this.t('saleNote.reference'), value: n.reference, mono: true }] : []),
+      // V344 N-103: shown on screen and in print; a note that took nothing back, or from before it was asked, says nothing.
+      ...(n.goodsOutcome
+        ? [{ label: this.t('saleNote.goodsOutcome'), value: this.label(`goodsOutcome.${n.goodsOutcome}`, n.goodsOutcome) }]
+        : []),
+      ...(n.goodsReference ? [{ label: this.t('saleNote.goodsReference'), value: n.goodsReference, mono: true }] : []),
       ...(n.stockKept ? [{ label: this.t('saleNote.stockKept'), value: this.t('saleNote.stockKeptValue') }] : [])
     ];
   });

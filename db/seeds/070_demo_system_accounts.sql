@@ -157,6 +157,13 @@ BEGIN
     WHERE parent.tenant_id = t AND parent.code = '2110201'
     ON CONFLICT (tenant_id, code) DO NOTHING;
 
+    -- Since T-REF stage 4 (V344:Q3, BR-SAL-050): what is owed back to a customer is its own payable.
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '211020114', 'Reembolsos a clientes por pagar (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '2110201'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
     INSERT INTO system_account (tenant_id, role, account_id)
     SELECT t, v.role, a.id
     FROM (VALUES
@@ -184,7 +191,8 @@ BEGIN
       ('PROVISION_VACATION', '231010204'),
       ('YEAR_RESULT', '311040101'),
       ('PAYROLL_ADVANCES', '112040113'), ('PAYROLL_COMMISSIONS', '612010102'), ('EMPLOYEE_LOANS', '112040101'),
-      ('ASSOCIATION_FEES_PAYABLE', '211020301'), ('JUDICIAL_WITHHOLDINGS_PAYABLE', '211020113')
+      ('ASSOCIATION_FEES_PAYABLE', '211020301'), ('JUDICIAL_WITHHOLDINGS_PAYABLE', '211020113'),
+      ('CUSTOMER_REFUNDS_PAYABLE', '211020114')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

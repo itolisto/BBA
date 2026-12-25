@@ -113,6 +113,7 @@
         "creditDebitNotes": "notas de crédito, notas de débito, devoluciones, ajustes de facturas, fiscales, FEL",
         "customerApprovals": "aprobación de clientes, aprobar clientes, solicitudes de cliente",
         "customerNotes": "notas de cargo, notas de abono, cheque rechazado, regularización de clientes",
+        "customerRefunds": "reembolsos, devolución de dinero, devolver al cliente, por reembolsar, saldo a favor",
         "customers": "clientes, deudores, asociados, NIT",
         "depreciation": "depreciación, amortización, cálculo mensual",
         "dimensions": "dimensiones, sucursales, centros de costo, líneas de negocio, proyectos, regiones",

@@ -22,6 +22,7 @@ import {
   SortHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
+  SwitchComponent,
   TableComponent,
   formatDate,
   formatMoney
@@ -38,7 +39,8 @@ import {
   receiptSearchOf,
   receiptSortOf,
   receiptStatusFilterOf,
-  receivedInOf
+  receivedInOf,
+  waitingFilterOf
 } from '../receipt-rules';
 import { dateFilterOf, idFilterOf, pageOf } from '../sale-rules';
 import { loadCustomers } from '../sales/sale-choices';
@@ -54,7 +56,8 @@ const BANK_PAGE = 200;
  * amount; all in the URL (`?cliente=&estado=&forma=&cuenta=&desde=&hasta=&q=&orden=&pagina=`). No total: pages say only whether
  * there is a next one. "Cuenta" is Caja, the bank account's name, or "Banco" when the API names no account (a session without
  * `bank.read`, 2026-11-25). A row opens the receipt; the entry's number opens the entry for who holds `journal.read`. "Registrar
- * cobro" for who holds `receipt.create` (UC-SAL-009).
+ * cobro" for who holds `receipt.create` (UC-SAL-009). "Solo cheques por confirmar" (`?porConfirmar=si`) lists the posted cheques
+ * whose funds treasury has not confirmed (UC-SAL-007 A2).
  */
 @Component({
   selector: 'bba-receipts-page',
@@ -73,6 +76,7 @@ const BANK_PAGE = 200;
     ErrorStateComponent,
     EmptyStateComponent,
     StatusTagComponent,
+    SwitchComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -139,6 +143,7 @@ const BANK_PAGE = 200;
       }
       <bba-date-input class="date" [label]="'sales.list.from' | translate" [control]="from" name="desde" />
       <bba-date-input class="date" [label]="'sales.list.to' | translate" [control]="to" name="hasta" />
+      <bba-switch data-testid="waiting-filter" [label]="'sales.receipts.waiting' | translate" [control]="waiting" />
     </bba-filters-bar>
 
     @switch (load().state) {
@@ -306,6 +311,7 @@ export class ReceiptsPage implements OnInit {
   readonly desde = input<string | undefined>();
   readonly hasta = input<string | undefined>();
   readonly q = input<string | undefined>();
+  readonly porConfirmar = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
 
@@ -329,6 +335,7 @@ export class ReceiptsPage implements OnInit {
   protected readonly status = new FormControl<string | null>(null);
   protected readonly form = new FormControl<string | null>(null);
   protected readonly bank = new FormControl<string | null>(null);
+  protected readonly waiting = new FormControl(false, { nonNullable: true });
   protected readonly from = new FormControl('', { nonNullable: true });
   protected readonly to = new FormControl('', { nonNullable: true });
   protected readonly searchKey = signal(0);
@@ -349,6 +356,7 @@ export class ReceiptsPage implements OnInit {
   protected readonly fromFilter = computed(() => dateFilterOf(this.desde()));
   protected readonly toFilter = computed(() => dateFilterOf(this.hasta()));
   protected readonly qFilter = computed(() => receiptSearchOf(this.q()));
+  protected readonly waitingFilter = computed(() => waitingFilterOf(this.porConfirmar()));
   protected readonly sort = computed(() => receiptSortOf(this.orden()));
   protected readonly page = computed(() => pageOf(this.pagina()));
   protected readonly filtered = computed(
@@ -360,7 +368,8 @@ export class ReceiptsPage implements OnInit {
         this.bankFilter() ||
         this.fromFilter() ||
         this.toFilter() ||
-        this.qFilter()
+        this.qFilter() ||
+        this.waitingFilter()
       )
   );
 
@@ -373,6 +382,7 @@ export class ReceiptsPage implements OnInit {
       this.fromFilter();
       this.toFilter();
       this.qFilter();
+      this.waitingFilter();
       this.sort();
       this.page();
       untracked(() => void this.reload());
@@ -384,12 +394,16 @@ export class ReceiptsPage implements OnInit {
     this.status.setValue(this.statusFilter(), { emitEvent: false });
     this.form.setValue(this.formFilter(), { emitEvent: false });
     this.bank.setValue(this.bankFilter(), { emitEvent: false });
+    this.waiting.setValue(this.waitingFilter(), { emitEvent: false });
     this.from.setValue(this.fromFilter() ?? '', { emitEvent: false });
     this.to.setValue(this.toFilter() ?? '', { emitEvent: false });
     this.customer.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ cliente: value, pagina: null }));
     this.status.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ estado: value, pagina: null }));
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ forma: value, pagina: null }));
     this.bank.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ cuenta: value, pagina: null }));
+    this.waiting.valueChanges
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe((value) => this.navigate({ porConfirmar: value ? 'si' : null, pagina: null }));
     this.from.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('desde', value));
     this.to.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('hasta', value));
     if (this.canCustomers) void this.loadCustomerChoices();
@@ -444,8 +458,19 @@ export class ReceiptsPage implements OnInit {
     for (const control of [this.customer, this.status, this.form, this.bank]) control.setValue(null, { emitEvent: false });
     this.from.setValue('', { emitEvent: false });
     this.to.setValue('', { emitEvent: false });
+    this.waiting.setValue(false, { emitEvent: false });
     this.searchKey.update((key) => key + 1);
-    this.navigate({ cliente: null, estado: null, forma: null, cuenta: null, desde: null, hasta: null, q: null, pagina: null });
+    this.navigate({
+      cliente: null,
+      estado: null,
+      forma: null,
+      cuenta: null,
+      desde: null,
+      hasta: null,
+      q: null,
+      porConfirmar: null,
+      pagina: null
+    });
   }
 
   protected create(): void {
@@ -495,6 +520,7 @@ export class ReceiptsPage implements OnInit {
           desde: this.desde(),
           hasta: this.hasta(),
           q: this.q(),
+          porConfirmar: this.porConfirmar(),
           orden: this.orden(),
           pagina: this.pagina()
         },

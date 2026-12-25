@@ -164,7 +164,12 @@ internal class CustomerService(
         val row = find(id, lock = false) ?: throw notFound()
         val history = if (row.roundId == null) emptyList() else approvals.history(Subject(SubjectType.CUSTOMER, row.id))
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
-        return responses(listOf(row), session).single().copy(rounds = roundViews(history, names), contracts = contracts.of(row.id))
+        val owed = holds.mapNotNull { it.refundsOwed(row.id, session.permissions) }
+        return responses(listOf(row), session).single().copy(
+            rounds = roundViews(history, names),
+            contracts = contracts.of(row.id),
+            refundsOwed = if (owed.isEmpty()) null else owed.sum(),
+        )
     }
 
     /**

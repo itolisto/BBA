@@ -764,6 +764,9 @@ export class ReceiptFormPage implements OnInit {
       if (typeof min === 'string') return serverError('sales.collect.dateBeforeSale', { date: formatDate(min) });
       if (typeof params?.['max'] === 'string') return serverError('sales.collect.dateAfterToday', {});
     }
+    if (field.endsWith('.vatWithheld.amount') && code === 'OUT_OF_RANGE' && typeof params?.['max'] === 'number') {
+      return serverError('sales.collect.withheldUpTo', { max: formatMoney(params['max']) });
+    }
     return serverError(fieldErrorKey(code), this.fieldParams(params));
   }
 

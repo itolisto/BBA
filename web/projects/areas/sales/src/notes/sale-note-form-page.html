@@ -17,26 +17,7 @@
       <form class="form-stack" [formGroup]="group" (ngSubmit)="save()" novalidate>
         <section class="header" [attr.aria-label]="'sales.noteForm.header' | translate">
           @if (!fixedSale()) {
-            <div class="form-row">
-              @if (canCustomers) {
-                <bba-combobox
-                  class="customer"
-                  data-testid="note-customer"
-                  [label]="'sales.noteForm.customer' | translate"
-                  [control]="customerId"
-                  [options]="customerOptions()"
-                  [required]="true"
-                />
-              }
-              <bba-select
-                class="sale"
-                data-testid="note-sale"
-                [label]="'sales.noteForm.sale' | translate"
-                [control]="saleId"
-                [options]="saleOptions()"
-                [hint]="canCustomers && !customerId.value ? ('sales.noteForm.chooseCustomer' | translate) : saleHint()"
-              />
-            </div>
+            <bba-note-sale-finder type="NCV" [saleId]="saleId" [customers]="customers()" [canCustomers]="canCustomers" />
           }
           @if (sale(); as s) {
             <p class="sale-info text-secondary" data-testid="sale-info">
@@ -107,7 +88,7 @@
                       >{{ 'sales.noteForm.refundForm' | translate
                       }}<bba-info-tip text="sales.noteForm.tip.refundForm" [topic]="'sales.noteForm.refundForm' | translate"
                     /></span>
-                    <span>{{ 'sales.noteForm.refundSaldo' | translate }}</span>
+                    <span data-testid="note-refund-saldo">{{ 'sales.noteForm.refundSaldo.' + saldoRefund() | translate }}</span>
                   </div>
                 }
               </div>
@@ -166,6 +147,24 @@
                   }}</bba-banner>
                 }
               }
+              @if (canReturnAll()) {
+                <div class="tools">
+                  <bba-button size="sm" data-testid="return-all" [label]="'sales.noteReturn.all' | translate" (clicked)="returnAll()" />
+                  <bba-button
+                    size="sm"
+                    variant="text"
+                    data-testid="clear-quantities"
+                    [label]="'sales.noteReturn.clear' | translate"
+                    (clicked)="clearQuantities()"
+                  />
+                </div>
+              }
+              <p class="note tally" data-testid="note-tally" aria-live="polite">
+                {{
+                  'sales.noteReturn.tally'
+                    | translate: { lines: tally().lines, units: quantity(tally().units), total: formatMoney(tally().total) }
+                }}
+              </p>
               <div class="table-wrap">
                 <table class="data-table lines" data-testid="note-lines">
                   <caption class="sr-only">
@@ -176,8 +175,8 @@
                   <thead>
                     <tr>
                       <th scope="col" class="col-line">{{ 'sales.noteForm.saleLine' | translate }}</th>
-                      <th scope="col" class="num col-figure">{{ 'sales.noteForm.sold' | translate }}</th>
-                      <th scope="col" class="num col-figure">{{ 'sales.noteForm.net' | translate }}</th>
+                      <th scope="col" class="num col-figure hide-xs">{{ 'sales.noteForm.sold' | translate }}</th>
+                      <th scope="col" class="num col-figure hide-xs">{{ 'sales.noteForm.net' | translate }}</th>
                       <th scope="col" class="num col-figure hide-sm">{{ 'sales.noteForm.taken' | translate }}</th>
                       <th scope="col" class="num col-figure">
                         {{ 'sales.noteForm.available' | translate
@@ -200,8 +199,10 @@
                             <span class="mono strong">{{ room.lineNo }}</span> {{ lineName(room.lineNo) }}
                             <span class="caption text-secondary">{{ kindLabel(room.kind) }}</span>
                           </th>
-                          <td class="num figure" data-testid="line-sold">{{ room.kind === 'PRODUCTO' ? quantity(room.quantity) : '—' }}</td>
-                          <td class="num figure" data-testid="line-net">{{ formatMoney(room.net) }}</td>
+                          <td class="num figure hide-xs" data-testid="line-sold">
+                            {{ room.kind === 'PRODUCTO' ? quantity(room.quantity) : '—' }}
+                          </td>
+                          <td class="num figure hide-xs" data-testid="line-net">{{ formatMoney(room.net) }}</td>
                           <td class="num figure hide-sm" data-testid="line-taken">{{ formatMoney(room.takenAmount) }}</td>
                           <td class="num figure" data-testid="line-available">
                             {{ formatMoney(room.availableAmount) }}
@@ -224,6 +225,14 @@
                                 [hint]="estimateHint(i)"
                                 [inputMode]="'decimal'"
                               />
+                              <bba-button
+                                size="sm"
+                                variant="text"
+                                data-testid="line-all"
+                                [label]="'sales.noteReturn.allLine' | translate"
+                                [ariaLabel]="'sales.noteReturn.allLineOf' | translate: { line: room.lineNo }"
+                                (clicked)="returnLine(i)"
+                              />
                             } @else {
                               <bba-money-input
                                 data-testid="line-amount"
@@ -239,20 +248,64 @@
                   </tbody>
                   <tfoot>
                     <tr class="totals">
-                      <th scope="row" colspan="5">{{ 'sales.noteForm.creditTotal' | translate }}</th>
+                      <th scope="row" [attr.colspan]="totalSpan()">{{ 'sales.noteForm.creditTotal' | translate }}</th>
                       <td class="num cell-nowrap" data-testid="credit-total">Q {{ formatMoney(total()) }}</td>
                     </tr>
                     <tr class="totals">
-                      <th scope="row" colspan="5">{{ 'sales.noteForm.openBalance' | translate }}</th>
+                      <th scope="row" [attr.colspan]="totalSpan()">{{ 'sales.noteForm.openBalance' | translate }}</th>
                       <td class="num cell-nowrap" data-testid="open-balance">Q {{ formatMoney(open()) }}</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
+              @if (split(); as parts) {
+                <!-- BR-SAL-050, as of now: a receipt or a note recorded before the authorisation changes the split. -->
+                <dl class="split" data-testid="note-split">
+                  <div>
+                    <dt>{{ 'sales.noteReturn.lowers' | translate }}</dt>
+                    <dd data-testid="note-lowers">Q {{ formatMoney(parts.lowers) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'sales.noteReturn.owed' | translate }}</dt>
+                    <dd data-testid="note-owed">Q {{ formatMoney(parts.owed) }}</dd>
+                  </div>
+                </dl>
+                <p class="text-secondary note">{{ 'sales.noteReturn.asOfNow' | translate }}</p>
+              }
               @if (hasEstimate()) {
                 <p class="text-secondary note" data-testid="estimate-note">{{ 'sales.noteForm.estimateNote' | translate }}</p>
               }
             </section>
+
+            @if (takesBack()) {
+              <!-- V344 N-103: asked only while units come back; "con el cliente" stops the form and is never sent. -->
+              <section class="header" data-testid="note-goods" [attr.aria-label]="'sales.noteForm.goods.section' | translate">
+                <div class="form-row">
+                  <bba-radio-group
+                    class="goods-question"
+                    data-testid="goods-outcome"
+                    [label]="'sales.noteForm.goods.question' | translate"
+                    [control]="goodsOutcome"
+                    [options]="goodsOptions()"
+                  />
+                  @if (withCustomer()) {
+                    <bba-banner class="goods-question" tone="warning" data-testid="goods-with-customer">{{
+                      'sales.noteForm.goods.withCustomerAdvice' | translate
+                    }}</bba-banner>
+                  } @else {
+                    <bba-field
+                      class="goods-reference"
+                      data-testid="goods-reference"
+                      [label]="'sales.noteForm.goods.reference' | translate"
+                      [control]="goodsReference"
+                      [required]="referenceRequired()"
+                      infoTip="sales.noteForm.tip.goodsReference"
+                      name="goodsReference"
+                    />
+                  }
+                </div>
+              </section>
+            }
 
             @if (failure(); as failed) {
               <div class="form-error" role="alert" data-testid="form-error">

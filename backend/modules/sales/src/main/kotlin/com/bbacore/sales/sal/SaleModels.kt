@@ -40,6 +40,8 @@ internal class SaleFilter(
     val open: Boolean? = null,
     /** 15a (UC-SAL-001 A-revision): the sales that name this quote. */
     val quoteId: UUID? = null,
+    /** T-REF stage 4 (UC-SAL-001 A2): `true` keeps the sales a further credit note can take from, `false` the others; null both. */
+    val creditable: Boolean? = null,
 )
 
 /**
@@ -363,6 +365,17 @@ internal data class SaleResponse(
         description = "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 for cash or annulled",
     )
     val balance: Long,
+    @field:Schema(
+        description =
+            "Cents: what the company owes back to the customer on this sale (BR-SAL-050, \"Por devolver al cliente\"); 0 when nothing",
+    )
+    val refundOwed: Long,
+    @field:Schema(
+        description =
+            "Cents: what a further credit note on this live credit sale can still take, its total less its authorised and pending " +
+                "credit notes, the IVA withheld and the abonos (BR-SAL-050), whatever was collected; null for another sale",
+    )
+    val creditNoteAvailable: Long?,
     val lineCount: Int,
     @field:Schema(
         description =

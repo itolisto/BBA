@@ -42,11 +42,14 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.sales.sal.CustomerRefundHolds
 import com.bbacore.sales.sal.FelStatus
 import com.bbacore.sales.sal.SalErrorCode
 import com.bbacore.sales.sal.SalPermissions
 import com.bbacore.sales.sal.SaleCollections
 import com.bbacore.sales.sal.SaleCondition
+import com.bbacore.sales.sal.SaleRefundPayables
 import com.bbacore.sales.sal.SaleStatus
 import com.bbacore.treasury.api.BankMovements
 import org.springframework.dao.DuplicateKeyException
@@ -92,6 +95,8 @@ internal class CustomerNoteService(
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val refunds: SaleRefundPayables,
+    private val refundHolds: CustomerRefundHolds,
 ) {
     private class Row(
         val id: UUID,
@@ -565,6 +570,7 @@ internal class CustomerNoteService(
         // Step 4: the targets, then the customer; a cargo with a live receipt or abono is not voided (E5).
         val stored = applicationsOf(id)
         lockSales(stored.mapNotNull { it.saleId })
+        refundHolds.requireNone(stored.mapNotNull { it.saleId }) // BR-SAL-052, under the sales' locks
         noteRows.lock(stored.mapNotNull { it.noteId })
         checkNotNull(customers.lock(row.customerId)) { "a note's customer exists (a foreign key)" }
         if (row.kind == CustomerNoteKind.CARGO) {
@@ -580,6 +586,15 @@ internal class CustomerNoteService(
             "status = 'ANULADA', void_reason = :reason, voided_at = :now, voided_by = :user",
             mapOf("reason" to reason),
             session,
+        )
+        // BR-SAL-050, after the update that raises the customer's balance: what an abono's void takes back from what is owed to the
+        // customer returns to the sales' balances, dated like the reversal. A cargo applies to no sale.
+        refunds.settle(
+            stored.mapNotNull { it.saleId },
+            DocumentRef(DocumentType.CUSTOMER_NOTE, id),
+            clock.instant().atZone(BusinessDate.ZONE).toLocalDate(),
+            voided.single().reversalDate,
+            session.userId,
         )
         audit.write(
             AuditEvent(
@@ -664,13 +679,16 @@ internal class CustomerNoteService(
                 }
             }
         }
-        val collected = collections.collected(sales.keys)
+        val settled = collections.settled(sales.keys)
+        // BR-SAL-050: what an abono applies to a sale, with its credit notes and the IVA withheld, never passes its total. Its balance
+        // alone can, once a refund was posted and the cheque it came from returned: that part is paid with money.
+        val noteTaken = collections.noteTaken(sales.keys, pending = false)
         val noteCollected = noteRows.collected(notes.keys)
         targets.forEachIndexed { index, target ->
             val (number, balance) =
                 if (target.saleId != null) {
                     val sale = sales.getValue(target.saleId)
-                    sale.number to sale.total - (collected[sale.id] ?: 0)
+                    sale.number to minOf(sale.total - (settled[sale.id] ?: 0), sale.total - (noteTaken[sale.id] ?: 0))
                 } else {
                     val note = notes.getValue(checkNotNull(target.noteId))
                     note.number to note.amount - (noteCollected[note.id] ?: 0)
@@ -1004,7 +1022,7 @@ internal class CustomerNoteService(
     ): CustomerNoteResponse {
         val stored = applicationsOf(row.id)
         val sales = if (stored.any { it.saleId != null }) readSales(stored.mapNotNull { it.saleId }) else emptyMap()
-        val collected = collections.collected(sales.keys)
+        val settled = collections.settled(sales.keys)
         val notes = noteRows.find(stored.mapNotNull { it.noteId })
         val noteCollected = noteRows.collected(notes.keys + row.id)
         return responses(listOf(row), session).single().copy(
@@ -1020,7 +1038,7 @@ internal class CustomerNoteService(
                             documentDate = sale.saleDate,
                             dueDate = sale.dueDate,
                             total = sale.total,
-                            balance = sale.total - (collected[sale.id] ?: 0),
+                            balance = sale.total - (settled[sale.id] ?: 0),
                             amount = application.amount,
                         )
                     } else {

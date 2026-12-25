@@ -85,4 +85,10 @@ interface Customers {
      * company's consumer-final and cash sales never queue on one row); a stop still waits for it.
      */
     fun share(id: UUID): CustomerTerms?
+
+    /**
+     * [lock]'s answer read without a lock, so it may run in a read-only transaction (V344 N-108: what a pending debit note would
+     * post is shown from it). A writer uses [lock] or [share].
+     */
+    fun terms(id: UUID): CustomerTerms?
 }

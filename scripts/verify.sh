@@ -9,7 +9,7 @@
 #                                   tests (query plans at three years of data, about a million rows)
 #   scripts/verify.sh --e2e         also the web e2e specs THAT THE CHANGE CAN AFFECT (scripts/e2e.sh --affected: the spec files whose
 #                                   inputs changed since they last passed, scripts/e2e-affected.mjs), not the whole suite; the
-#                                   summary says so and prints the selector's line (`N of 140 spec files selected ...`). With none
+#                                   summary says so and prints the selector's line (`N of 141 spec files selected ...`). With none
 #                                   selected the stack is not started and the step passes.
 #   scripts/verify.sh --e2e-all     also every e2e spec (scripts/e2e.sh --all), which also fills the ledger and the footprints; the
 #                                   run before a push of a wave's end and before a parity release.

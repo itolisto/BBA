@@ -20,7 +20,7 @@ const featureModules = () => [...new Set(specs.flatMap((spec) => [...analyse(spe
 describe('the map', () => {
   it('is complete: nothing unmapped, no unknown migration prefix', () => {
     assert.deepEqual(lib.check(), []);
-    assert.equal(specs.length, 140);
+    assert.equal(specs.length, 141);
   });
 
   it('reads the module table like ModuleDependencyTest does', () => {

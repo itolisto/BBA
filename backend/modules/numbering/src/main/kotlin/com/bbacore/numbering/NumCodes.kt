@@ -75,6 +75,7 @@ internal val SERIES_TYPES: List<String> =
         "PRV",
         "PSA",
         "RAN",
+        "RCL",
         "REC",
         "REG",
         "RF",

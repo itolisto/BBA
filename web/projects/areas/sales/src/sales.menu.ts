@@ -106,6 +106,15 @@ export const SALES_MENU: MenuGroup = {
       group: 'sales'
     },
     {
+      id: 'customer-refunds',
+      label: 'sales.menu.customerRefunds',
+      icon: 'payments',
+      route: '/ventas/reembolsos',
+      // T-REF 5b (UC-SAL-060..067): V344's "Reembolsos a clientes", under Ventas.
+      permission: 'customer_refund.read',
+      keywords: 'web.menu.keywords.customerRefunds'
+    },
+    {
       id: 'batch-billing',
       label: 'sales.menu.batchBilling',
       icon: 'receipt',

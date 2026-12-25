@@ -12,8 +12,21 @@ import { monthText } from './store-credit-rules';
 export type BatchStatus = StoreCreditBatchResponse['status'];
 export const BATCH_STATUSES: readonly BatchStatus[] = ['EMITIDA', 'APLICADA'];
 
-/** A batch waiting for its return is a warning; an applied one is done. */
-export const BATCH_TONE: Readonly<Record<BatchStatus, StatusTone>> = { EMITIDA: 'warning', APLICADA: 'success' };
+/** What a batch shows as its state: its status, or closed without deductions (`APLICADA` with nothing received, UC-SAL-056 A6). */
+export type ShownBatchStatus = BatchStatus | 'SIN_DESCUENTOS';
+
+export const shownStatusOf = (batch: { status: BatchStatus; received?: number | null }): ShownBatchStatus =>
+  batch.status === 'APLICADA' && batch.received === 0 ? 'SIN_DESCUENTOS' : batch.status;
+
+/** A batch waiting for its return is a warning; an applied one is done; one closed without deductions collected nothing. */
+export const BATCH_TONE: Readonly<Record<ShownBatchStatus, StatusTone>> = {
+  EMITIDA: 'warning',
+  APLICADA: 'success',
+  SIN_DESCUENTOS: 'neutral'
+};
+
+/** The body that closes a batch without deductions: the server takes a 0 only with its confirmation (UC-SAL-056 A6). */
+export const CLOSE_AT_ZERO = { received: 0, closeWithoutDeductions: true } as const;
 
 /** The batch statuses the URL's comma list names, in the API's order; an unknown value is dropped. */
 export function batchStatusesOf(estado: string | undefined): BatchStatus[] {
@@ -252,8 +265,9 @@ export type ApplyState = 'hidden' | 'enabled' | 'no-return' | 'emitter';
 
 /**
  * "Aplicar pago": hidden to whoever lacks `store_credit.post` or when the batch is not `EMITIDA`; barred to whoever emitted it (an
- * administrator included: the server answers `SAL_STORE_CREDIT_EMITTER_NOT_APPLY` whatever the page shows); open otherwise. A batch
- * whose return is not loaded may still be applied (the file's total is then 0, UC-SAL-056 E4), so it is not barred, only said.
+ * administrator included: the server answers `SAL_STORE_CREDIT_EMITTER_NOT_APPLY` whatever the page shows); open otherwise. With no
+ * return that deducts anything (none loaded, or one of zeros, which the server keeps as no row) there is nothing to apply: the page
+ * offers to close the batch without deductions instead (`no-return`, A6).
  */
 export function applyState(
   batch: Pick<StoreCreditBatchResponse, 'status' | 'emittedBy' | 'returnTotal'>,

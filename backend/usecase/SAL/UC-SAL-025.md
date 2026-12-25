@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** Nothing changes (the CSV writes `report.export`, A2).
 
-**Rules:** BR-SAL-032, BR-SAL-021, BR-CLI-005, BR-APR-005
+**Rules:** BR-SAL-032, BR-SAL-021, BR-SAL-050, BR-CLI-005, BR-APR-005
 
 **Prototype:** none: V136 has a supplier's statement only (parity table in `UseCase-PAY.md`, UC-PAY-030).
 
@@ -29,7 +29,7 @@
 | 2 | System | Checks `receipt.read` besides `sale.read` (E1), before looking the customer up; validates the range (E3); in one read-only transaction at repeatable read: |
 | 3 | System | Finds the customer of the tenant (E2) |
 | 4 | System | Reads the opening, the aging's total of the customer at `from - 1`, and the closing, its total at `to` (BR-SAL-021, as UC-SAL-006 A2 computes them) |
-| 5 | System | Reads the movements dated `from`..`to` (BR-SAL-032): a credit sale (`SALE`, a charge of its total on its sale date) and its annulment (`SALE_VOID`, a credit on the Guatemala date of the void); a receipt (`RECEIPT`, a credit of its amount on its receipt date) and its void (`RECEIPT_VOID`, a charge); a cheque's return (`CHEQUE_RETURN`, a charge) and the return's void (`CHEQUE_RETURN_VOID`, a credit), on the days the receipt's returned state changes (BR-SAL-021's clause the day before and on each day a return of it is dated or voided: a return dated from a bank line inside an earlier return's days, UC-SAL-011 A1, moves nothing). A rejected sale and a cash sale never appear. Ordered by date, then the time of the event, then the document's id and the kind; each with the running balance from the opening |
+| 5 | System | Reads the movements dated `from`..`to` (BR-SAL-032): a credit sale (`SALE`, a charge of its total on its sale date) and its annulment (`SALE_VOID`, a credit on the Guatemala date of the void); a receipt (`RECEIPT`, a credit of its amount on its receipt date) and its void (`RECEIPT_VOID`, a charge); a cheque's return (`CHEQUE_RETURN`, a charge) and the return's void (`CHEQUE_RETURN_VOID`, a credit), on the days the receipt's returned state changes (BR-SAL-021's clause the day before and on each day a return of it is dated or voided: a return dated from a bank line inside an earlier return's days, UC-SAL-011 A1, moves nothing). A movement between a sale's balance and what is owed to the customer (`REFUND_TRANSFER`, BR-SAL-050, T-REF stage 4: a charge when it becomes owed, a credit when it stops being; the document is the sale, the reference the document that caused it). A rejected sale and a cash sale never appear. Ordered by date, then the time of the event, then the document's id and the kind; each with the running balance from the opening |
 | 6 | System | Reads the open documents: the customer's credit sales with a balance at `to`, by due date, then number and id, each with its total, balance and the days past due at `to` (0 when not yet due) |
 | 7 | System | Answers `200` with the customer, `from`, `to`, `openingBalance`, `movements`, `totals` (`charges`, `credits`), `closingBalance` and `openDocuments` |
 
@@ -104,3 +104,4 @@
 | TC-SAL-025-06 | A second return inside the first one's days (BR-SAL-032) | A cheque receipt of the 20th returned the 21st, the return voided the 24th, then returned again from a bank line dated the 23rd | The statement to each day from the 20th to the 26th; from the 22nd | `200` each | Each closing equals the aging; the movements `SALE`, `RECEIPT`, one `CHEQUE_RETURN` the 21st; from the 22nd no movement | api |
 | TC-SAL-025-05 | The plans at volume | 6 000 credit sales and receipts of 40 customers, 600 returns | The movements over a year; the open documents | Under 12 ms each | `sale_credit_customer_idx` and `receipt_customer_idx` | api (volume) |
 | TC-SAL-025-07 | On screen (A2, A4) | A fresh credit sale to the seeded credit customer, part of it collected by transfer | "Estado de cuenta" on the customer's aging row; "Descargar CSV" | The statement of the customer | The four tiles and the closing row equal the API's answer; the sale a charge of its total, the receipt a credit with its running balance; the sale open for the rest with 0 days past due; the receipt's number opens its page; the file `estado-de-cuenta-cliente-{from}-{to}.csv` | e2e |
+| TC-SAL-025-08 | The transfers on the statement and the aging (BR-SAL-050) | A paid sale credited, then its receipt voided two days later | The statement and the aging at both dates | `REFUND_TRANSFER` charge and credit; the closing is the aging's total | What is owed is never netted | api |

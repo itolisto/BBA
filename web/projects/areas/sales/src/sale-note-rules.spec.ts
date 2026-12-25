@@ -15,19 +15,29 @@ import {
   debitTotal,
   debitableLines,
   estimatedCredit,
+  groupEntry,
   lineInputOf,
   linePath,
   lineProblem,
   lineRooms,
+  noteBlockOf,
+  goodsReferenceProblem,
+  goodsReferenceRequired,
   noteBody,
   noteDateMax,
   noteDeadline,
   noteOffers,
   noteReasonsFor,
   noteSearchOf,
-  openBalance,
+  noteSplit,
+  noteTally,
+  postingMoney,
+  returnable,
   rowOfRefusal,
+  saldoRefundOf,
   saleNoteListQuery,
+  takesGoodsBack,
+  voidTermAdvice,
   windowClosed
 } from './sale-note-rules';
 
@@ -148,26 +158,113 @@ describe('creditNoteOffered (UC-SAL-036 E3, E4)', () => {
     condition: 'CREDITO',
     kind: 'VENTA',
     assetSale: false,
-    balance: 1000,
+    advanceApplied: 0,
+    advanceBalance: null,
+    creditNoteAvailable: 1000,
     receiver: { idKind: 'NIT' }
   } as const;
 
-  it('offers a certified credit sale with a balance to a holder of sale_note.create', () => {
+  it('offers a certified credit sale with something left to credit to a holder of sale_note.create', () => {
     expect(creditNoteOffered(sale, true)).toBe(true);
     expect(creditNoteOffered(sale, false)).toBe(false);
   });
 
-  it('does not offer a cash sale, an advance, an asset sale, a voided or an uncertified one, or a paid one', () => {
+  it('offers a paid sale too: what counts is what can still be credited, never the balance (BR-SAL-050)', () => {
+    expect(creditNoteOffered({ ...sale, balance: 0 } as never, true)).toBe(true);
+  });
+
+  it('does not offer a cash sale, an advance, an asset sale, a voided or an uncertified one, or a fully credited one', () => {
     expect(creditNoteOffered({ ...sale, condition: 'CONTADO' }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, kind: 'ANTICIPO' }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, assetSale: true }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, status: 'ANULADA' }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, felStatus: 'PENDIENTE' }, true)).toBe(false);
-    expect(creditNoteOffered({ ...sale, balance: 0 }, true)).toBe(false);
+    expect(creditNoteOffered({ ...sale, creditNoteAvailable: 0 }, true)).toBe(false);
+    expect(creditNoteOffered({ ...sale, creditNoteAvailable: null }, true)).toBe(false);
   });
 
   it('offers none on a sale to the consumer final (V344:R-74)', () => {
     expect(creditNoteOffered({ ...sale, receiver: { idKind: 'CF' } }, true)).toBe(false);
+  });
+});
+
+describe('noteBlockOf (UC-SAL-036 E3, V344 N-107)', () => {
+  const sale = {
+    status: 'EMITIDA',
+    felStatus: 'CERTIFICADO',
+    condition: 'CREDITO',
+    kind: 'VENTA',
+    assetSale: false,
+    advanceApplied: 0,
+    advanceBalance: null,
+    creditNoteAvailable: 1000,
+    receiver: { idKind: 'NIT' }
+  } as const;
+
+  it('says why a sale takes no note, or nothing', () => {
+    expect(noteBlockOf(sale, 'NCV')).toBeNull();
+    expect(noteBlockOf(sale, 'NDV')).toBeNull();
+    expect(noteBlockOf({ ...sale, assetSale: true }, 'NCV')).toBe('ASSET_SALE');
+    expect(noteBlockOf({ ...sale, advanceApplied: 1 }, 'NCV')).toBe('ADVANCE');
+    expect(noteBlockOf({ ...sale, kind: 'ANTICIPO', condition: 'CONTADO', advanceBalance: 10 }, 'NCV')).toBeNull();
+    expect(noteBlockOf({ ...sale, kind: 'ANTICIPO', condition: 'CONTADO', advanceBalance: 0 }, 'NCV')).toBe('NOTHING_LEFT');
+    expect(noteBlockOf({ ...sale, kind: 'ANTICIPO' }, 'NDV')).toBe('ADVANCE');
+    expect(noteBlockOf({ ...sale, felStatus: 'RECHAZADO', status: 'ANULADA' }, 'NCV')).toBe('REJECTED');
+    expect(noteBlockOf({ ...sale, status: 'ANULADA', felStatus: 'ANULADO' }, 'NCV')).toBe('ANNULLED');
+    expect(noteBlockOf({ ...sale, felStatus: 'PENDIENTE' }, 'NDV')).toBe('NOT_CERTIFIED');
+    expect(noteBlockOf({ ...sale, receiver: { idKind: 'CF' } }, 'NCV')).toBe('FINAL_CONSUMER');
+    expect(noteBlockOf({ ...sale, creditNoteAvailable: 0 }, 'NCV')).toBe('NOTHING_LEFT');
+    expect(noteBlockOf({ ...sale, creditNoteAvailable: 0 }, 'NDV')).toBeNull();
+  });
+});
+
+describe('the whole return and the live figures (V344 N-109)', () => {
+  const rooms = lineRooms([GOODS, SERVICE], [{ status: 'PENDIENTE', lines: [{ saleLineNo: 1, amount: 25_000, quantityReturned: 1000 }] }]);
+
+  it('fills the goods with units and money still to take back, never a service', () => {
+    expect(rooms.map(returnable)).toEqual([true, false]);
+    expect(returnable({ ...rooms[0], availableQuantity: 0 })).toBe(false);
+    expect(returnable({ ...rooms[0], availableAmount: 0 })).toBe(false);
+  });
+
+  it('counts the lines, the units of goods and the credit of what is typed', () => {
+    const drafts: DraftNoteLine[] = [
+      { saleLineNo: 1, kind: 'PRODUCTO', quantity: 2500, amount: null },
+      { saleLineNo: 2, kind: 'SERVICIO', quantity: null, amount: 10_000 }
+    ];
+    expect(noteTally(rooms, 'DEVOLUCION', drafts)).toEqual({ lines: 2, units: 2500, total: 62_500 + 10_000 });
+    expect(noteTally(rooms, 'DESCUENTO', drafts)).toEqual({ lines: 1, units: 0, total: 10_000 });
+    expect(noteTally(rooms, 'ANULACION', [])).toEqual({ lines: 2, units: 3000, total: 125_000 });
+    expect(noteTally(rooms, 'DEVOLUCION', [])).toEqual({ lines: 0, units: 0, total: 0 });
+  });
+});
+
+describe('a note past its void term (UC-SAL-041)', () => {
+  const sale = {
+    saleDate: '2026-12-01',
+    status: 'EMITIDA',
+    felStatus: 'CERTIFICADO',
+    condition: 'CREDITO',
+    kind: 'VENTA',
+    assetSale: false,
+    advanceApplied: 0,
+    advanceBalance: null,
+    creditNoteAvailable: 1000,
+    receiver: { idKind: 'NIT' }
+  } as const;
+
+  it('advises the opposite note while the 60 days of the sale run', () => {
+    expect(voidTermAdvice({ type: 'NCV' }, sale, '2027-01-30')).toEqual({ other: 'NDV', deadline: '2027-01-30' });
+    expect(voidTermAdvice({ type: 'NDV' }, sale, '2027-01-02')).toEqual({ other: 'NCV', deadline: '2027-01-30' });
+    expect(voidTermAdvice({ type: 'NDV' }, { ...sale, condition: 'CONTADO' }, '2027-01-02')?.other).toBe('NCV');
+  });
+
+  it('gives no advice past the 60 days, to the consumer final or where the other note is not taken', () => {
+    expect(voidTermAdvice({ type: 'NCV' }, sale, '2027-01-31')).toBeNull();
+    expect(voidTermAdvice({ type: 'NCV' }, { ...sale, receiver: { idKind: 'CF' } }, '2027-01-02')).toBeNull();
+    expect(voidTermAdvice({ type: 'NDV' }, { ...sale, receiver: { idKind: 'CF' } }, '2027-01-02')).toBeNull();
+    expect(voidTermAdvice({ type: 'NCV' }, { ...sale, kind: 'ANTICIPO' }, '2027-01-02')).toBeNull();
+    expect(voidTermAdvice({ type: 'NDV' }, { ...sale, creditNoteAvailable: 0 }, '2027-01-02')).toBeNull();
   });
 });
 
@@ -207,16 +304,11 @@ describe('lineRooms (BR-SAL-044, BR-SAL-039)', () => {
   });
 });
 
-describe('openBalance (BR-SAL-040)', () => {
-  it('is the balance less the pending credit notes only', () => {
-    expect(
-      openBalance({ balance: 90_000 }, [
-        { status: 'PENDIENTE', type: 'NCV', total: 30_000 },
-        { status: 'AUTORIZADA', type: 'NCV', total: 20_000 },
-        { status: 'RECHAZADA', type: 'NCV', total: 40_000 }
-      ])
-    ).toBe(60_000);
-    expect(openBalance({ balance: 10_000 }, [{ status: 'PENDIENTE', type: 'NCV', total: 30_000 }])).toBe(0);
+describe('noteSplit (BR-SAL-050)', () => {
+  it('lowers the balance first and owes the customer what was already paid', () => {
+    expect(noteSplit(30_000, 90_000)).toEqual({ lowers: 30_000, owed: 0 });
+    expect(noteSplit(30_000, 10_000)).toEqual({ lowers: 10_000, owed: 20_000 });
+    expect(noteSplit(30_000, 0)).toEqual({ lowers: 0, owed: 30_000 });
   });
 });
 
@@ -242,6 +334,50 @@ describe('estimatedCredit (UC-SAL-036)', () => {
     expect(
       estimatedCredit({ net: 1_000_000_000_000, quantity: 999_999_999_999, availableAmount: 1_000_000_000_000 }, 999_999_999_999)
     ).toBe(1_000_000_000_000);
+  });
+});
+
+describe('what happened to the goods (UC-SAL-036 E11, BR-SAL-039)', () => {
+  const rooms = lineRooms([GOODS, SERVICE], []);
+  const typed = (quantity: number | null, amount: number | null): DraftNoteLine[] => [
+    { saleLineNo: 1, kind: 'PRODUCTO', quantity, amount: null },
+    { saleLineNo: 2, kind: 'SERVICIO', quantity: null, amount }
+  ];
+
+  it('asks when a return types a quantity, never for a service, a discount or an error', () => {
+    expect(takesGoodsBack(rooms, 'DEVOLUCION', typed(1000, null))).toBe(true);
+    expect(takesGoodsBack(rooms, 'DEVOLUCION', typed(null, 5000))).toBe(false);
+    expect(takesGoodsBack(rooms, 'DEVOLUCION', typed(0, null))).toBe(false);
+    expect(takesGoodsBack(rooms, 'DESCUENTO', typed(1000, 5000))).toBe(false);
+    expect(takesGoodsBack(rooms, 'ERROR', typed(1000, 5000))).toBe(false);
+  });
+
+  it('asks on an annulment only while goods are still to return', () => {
+    expect(takesGoodsBack(rooms, 'ANULACION', [])).toBe(true);
+    const returned = lineRooms(
+      [GOODS, SERVICE],
+      [{ status: 'AUTORIZADA', lines: [{ saleLineNo: 1, amount: 100_000, quantityReturned: 4000 }] }]
+    );
+    expect(takesGoodsBack(returned, 'ANULACION', [])).toBe(false);
+    expect(takesGoodsBack(lineRooms([SERVICE], []), 'ANULACION', [])).toBe(false);
+  });
+
+  it('requires the receipt only for units the warehouse received, never on a cash refund at the till', () => {
+    expect(goodsReferenceRequired('SALDO', 'RECIBIDA')).toBe(true);
+    expect(goodsReferenceRequired('BANCO', 'RECIBIDA')).toBe(true);
+    expect(goodsReferenceRequired('EFECTIVO', 'RECIBIDA')).toBe(false);
+    for (const form of ['SALDO', 'BANCO', 'EFECTIVO'] as const) {
+      expect(goodsReferenceRequired(form, 'NO_SALIO')).toBe(false);
+      expect(goodsReferenceRequired(form, null)).toBe(false);
+    }
+  });
+
+  it('takes a receipt of 3 to 80 characters, trimmed', () => {
+    expect(goodsReferenceProblem('  ')).toBeNull();
+    expect(goodsReferenceProblem(' AB ')).toBe('minlength');
+    expect(goodsReferenceProblem(' ABC ')).toBeNull();
+    expect(goodsReferenceProblem('x'.repeat(80))).toBeNull();
+    expect(goodsReferenceProblem('x'.repeat(81))).toBe('maxlength');
   });
 });
 
@@ -298,6 +434,22 @@ describe('noteBody (UC-SAL-036)', () => {
     expect(bank.coSignatureId).toBeUndefined();
   });
 
+  it('sends what happened to the goods with the trimmed receipt, and neither when the note takes none back (UC-SAL-036 E11)', () => {
+    const returned = { ...header, reasonKind: 'DEVOLUCION' as const };
+    const { body } = noteBody({ ...returned, goods: { outcome: 'RECIBIDA', reference: '  RB-001 ' } }, [drafts[0]]);
+    expect(body.goodsOutcome).toBe('RECIBIDA');
+    expect(body.goodsReference).toBe('RB-001');
+    const annulled = noteBody({ ...header, reasonKind: 'ANULACION', goods: { outcome: 'NO_SALIO', reference: 'ACTA-7' } }, drafts).body;
+    expect([annulled.goodsOutcome, annulled.goodsReference]).toEqual(['NO_SALIO', 'ACTA-7']);
+    const stayed = noteBody({ ...header, reasonKind: 'ANULACION', goods: { outcome: 'NO_SALIO', reference: '' } }, drafts).body;
+    expect([stayed.goodsOutcome, 'goodsReference' in stayed]).toEqual(['NO_SALIO', false]);
+    const till = noteBody({ ...returned, refund: { form: 'EFECTIVO' }, goods: { outcome: 'RECIBIDA', reference: '  ' } }, [drafts[0]]).body;
+    expect(till.goodsOutcome).toBe('RECIBIDA');
+    expect('goodsReference' in till).toBe(false);
+    const none = noteBody(header, [drafts[1]]).body;
+    expect('goodsOutcome' in none || 'goodsReference' in none).toBe(false);
+  });
+
   it('offers a note on a live certified cash sale of goods or services (UC-SAL-036 A1, A2)', () => {
     const cashSale = {
       status: 'EMITIDA',
@@ -305,6 +457,9 @@ describe('noteBody (UC-SAL-036)', () => {
       condition: 'CONTADO',
       kind: 'VENTA',
       assetSale: false,
+      advanceApplied: 0,
+      advanceBalance: null,
+      creditNoteAvailable: null,
       receiver: { idKind: 'NIT' }
     } as const;
     expect(cashNoteOffered(cashSale, true)).toBe(true);
@@ -323,6 +478,9 @@ describe('noteBody (UC-SAL-036)', () => {
       condition: 'CONTADO',
       kind: 'ANTICIPO',
       assetSale: false,
+      advanceApplied: 0,
+      advanceBalance: 5_000,
+      creditNoteAvailable: null,
       receiver: { idKind: 'NIT' }
     } as const;
     expect(cashNoteOffered(advance, true)).toBe(true);
@@ -398,9 +556,12 @@ describe('the debit note (UC-SAL-037, BR-SAL-041)', () => {
   const sale = {
     status: 'EMITIDA',
     felStatus: 'CERTIFICADO',
+    condition: 'CREDITO',
     kind: 'VENTA',
     assetSale: false,
     advanceApplied: 0,
+    advanceBalance: null,
+    creditNoteAvailable: 1000,
     receiver: { idKind: 'NIT' }
   } as const;
 
@@ -446,5 +607,67 @@ describe('the debit note (UC-SAL-037, BR-SAL-041)', () => {
   it('is due on its date plus the customer credit days', () => {
     expect(debitDueDate('2026-12-01', 30)).toBe('2026-12-31');
     expect(debitDueDate('2026-12-01', 0)).toBe('2026-12-01');
+  });
+});
+
+describe('what a note would post (V344 N-108)', () => {
+  const line = (accountId: string, debit: number, credit: number) => ({
+    accountId,
+    accountCode: `4${accountId}`,
+    accountName: `Cuenta ${accountId}`,
+    debit,
+    credit
+  });
+
+  it('sums the lines of one account and side, in the order each first appears', () => {
+    const rows = groupEntry([line('a', 100, 0), line('b', 0, 30), line('a', 50, 0), line('a', 0, 20), line('b', 0, 100)]);
+    expect(rows.map((row) => [row.accountId, row.debit, row.credit])).toEqual([
+      ['a', 150, 0],
+      ['b', 0, 130],
+      ['a', 0, 20]
+    ]);
+    expect(groupEntry([])).toEqual([]);
+  });
+
+  it('shows the split of a refund to the balance, zero included', () => {
+    expect(postingMoney({ balanceLowered: 0, refundOwed: 500, total: 500 }, 'SALDO')).toEqual({ kind: 'SPLIT', lowers: 0, owed: 500 });
+  });
+
+  it('shows what is paid back for a cash or bank refund, not two zeros', () => {
+    expect(postingMoney({ balanceLowered: 0, refundOwed: 0, total: 500 }, 'EFECTIVO')).toEqual({
+      kind: 'REFUND',
+      form: 'EFECTIVO',
+      amount: 500
+    });
+    expect(postingMoney({ balanceLowered: 0, refundOwed: 0, total: 500 }, 'BANCO')).toEqual({ kind: 'REFUND', form: 'BANCO', amount: 500 });
+  });
+
+  it('shows no split for a debit note nor when the refusal came before it', () => {
+    expect(postingMoney({ total: 500 }, 'NINGUNO')).toEqual({ kind: 'NONE' });
+    expect(postingMoney({ balanceLowered: null, refundOwed: null, total: 500 }, 'SALDO')).toEqual({ kind: 'NONE' });
+  });
+
+  it('names the refund of a credit sale by the split (BR-SAL-050)', () => {
+    expect(saldoRefundOf(0, 1_000)).toBe('saldo');
+    expect(saldoRefundOf(0, 0)).toBe('owed');
+    expect(saldoRefundOf(500, 1_000)).toBe('saldo');
+    expect(saldoRefundOf(1_000, 1_000)).toBe('saldo');
+    expect(saldoRefundOf(1_500, 1_000)).toBe('both');
+    expect(saldoRefundOf(500, 0)).toBe('owed');
+  });
+
+  it('sends the till refund without a co-signature to the preview', () => {
+    const { body } = noteBody(
+      {
+        saleId: ID,
+        reasonKind: 'ANULACION',
+        reason: 'Devolvió todo',
+        noteDate: '2026-12-01',
+        refund: { form: 'EFECTIVO' }
+      },
+      []
+    );
+    expect(body.refundForm).toBe('EFECTIVO');
+    expect('coSignatureId' in body).toBe(false);
   });
 });

@@ -139,7 +139,10 @@ class SaleNoteStockApiTest : SaleTestBase() {
         n.authorized(line3)
         assertEquals(exits[1], n.movements(line3).single()["source_movement_id"].toString())
         // The annulment takes what is left of each line: line 1 and line 2 whole, the cost entry a pair per line.
-        val annulment = n.requested(n.body(sale, lines = null, reasonKind = "ANULACION", reason = "Factura emitida por error"))
+        val annulment =
+            n.requested(
+                n.body(sale, lines = null, reasonKind = "ANULACION", reason = "Factura emitida por error", goods = n.goods()),
+            )
         assertEquals(
             listOf(1000L, 2000L),
             n.note(annulment).read<List<Number>>("$.lines[*].quantityReturned").map { it.toLong() },

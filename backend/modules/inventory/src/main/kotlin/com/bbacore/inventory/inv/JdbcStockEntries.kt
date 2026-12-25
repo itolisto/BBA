@@ -593,8 +593,6 @@ internal class JdbcStockEntries(
 
     private class Sold(
         val id: UUID,
-        val quantity: Long,
-        val value: Long,
     )
 
     override fun saleNoteReturn(
@@ -609,25 +607,7 @@ internal class JdbcStockEntries(
         if (lines.isEmpty()) return emptyList()
         val codes = lock(lines.map { it.productId })
         val tenant = TenantContext.require()
-        // The sale's VENTAs at the branch, by product in the order its goods lines were written: the line's ordinal picks its own.
-        val sold =
-            jdbc
-                .sql(
-                    "SELECT m.id, m.product_id, m.quantity_out, m.value_out FROM stock_movement m WHERE m.tenant_id = :tenant " +
-                        "AND m.document_type = '$SALE' AND m.document_id = :sale AND m.branch_id = :branch AND m.kind = '$SALE_OUT' " +
-                        "ORDER BY m.product_id, m.sequence",
-                ).param("tenant", tenant)
-                .param("sale", sale.id)
-                .param("branch", branchId)
-                .query { rs, _ ->
-                    rs.getObject("product_id", UUID::class.java) to
-                        Sold(rs.getObject("id", UUID::class.java), rs.getLong("quantity_out"), rs.getLong("value_out"))
-                }.list()
-                .groupBy({ it.first }, { it.second })
-        val picked =
-            lines.map { line ->
-                checkNotNull(sold[line.productId]?.getOrNull(line.ordinal)) { "the credited sale has no such goods line" }
-            }
+        val picked = soldBy(sale, branchId, lines)
         // BR-INV-009 under the products' locks, in product id order.
         lines
             .map { it.productId }
@@ -660,6 +640,66 @@ internal class JdbcStockEntries(
                     .single()
         }
         return written.toList()
+    }
+
+    // No rollback mark: the caller of a preview answers the refusal inside its own 200 (UC-SAL-035, UC-SAL-070).
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = [ApiException::class])
+    override fun saleNoteReturnValues(
+        sale: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockReturnLine>,
+    ): List<Long> {
+        check(sale.type == StockDocumentType.SALE)
+        if (lines.isEmpty()) return emptyList()
+        val tenant = TenantContext.require()
+        val picked = soldBy(sale, branchId, lines)
+        val codes =
+            jdbc
+                .sql("SELECT id, code FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+                .param("tenant", tenant)
+                .param("ids", SqlArrayValue("uuid", *lines.map { it.productId }.distinct().toTypedArray()))
+                .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("code") }
+                .list()
+                .toMap()
+        lines
+            .map { it.productId }
+            .distinct()
+            .sorted()
+            .forEach { requireNotBefore(it, codes.getValue(it), branchId, date) }
+        return lines.mapIndexed { index, line ->
+            jdbc
+                .sql("SELECT value FROM stock_sale_return_value(:tenant, :venta, :quantity)")
+                .param("tenant", tenant)
+                .param("venta", picked[index].id)
+                .param("quantity", line.quantity)
+                .query(Long::class.java)
+                .single()
+        }
+    }
+
+    /** The VENTA each of [lines] returns: the sale's exits at the branch, by product in the order its goods lines were written. */
+    private fun soldBy(
+        sale: StockDocument,
+        branchId: UUID,
+        lines: List<StockReturnLine>,
+    ): List<Sold> {
+        val sold =
+            jdbc
+                .sql(
+                    "SELECT m.id, m.product_id FROM stock_movement m WHERE m.tenant_id = :tenant " +
+                        "AND m.document_type = '$SALE' AND m.document_id = :sale AND m.branch_id = :branch AND m.kind = '$SALE_OUT' " +
+                        "ORDER BY m.product_id, m.sequence",
+                ).param("tenant", TenantContext.require())
+                .param("sale", sale.id)
+                .param("branch", branchId)
+                .query { rs, _ ->
+                    rs.getObject("product_id", UUID::class.java) to Sold(rs.getObject("id", UUID::class.java))
+                }.list()
+                .groupBy({ it.first }, { it.second })
+        return lines.map { line ->
+            checkNotNull(sold[line.productId]?.getOrNull(line.ordinal)) { "the credited sale has no such goods line" }
+        }
     }
 
     private class NoteReturn(

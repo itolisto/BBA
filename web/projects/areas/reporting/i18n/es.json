@@ -572,6 +572,7 @@
         "BUDGET_SEGMENT": "Segmentos de presupuesto en aprobación",
         "STOCK_ADJUSTMENT": "Ajustes de inventario por autorizar",
         "CUSTOMER_NOTE": "Notas de cliente por aprobar",
+        "CUSTOMER_REFUND": "Reembolsos a clientes por aprobar",
         "SALE_NOTE": "Notas de crédito de venta por aprobar",
         "IMPORT_CLOSE": "Cierres de importación por aprobar",
         "STORE_CREDIT_MATRIX": "Matrices de cuotas por aprobar",

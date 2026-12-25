@@ -582,6 +582,10 @@
           "name": "DUCA por pagar",
           "use": "DAI e IVA de la DUCA de una importación hasta pagarlos a SAT"
         },
+        "CUSTOMER_REFUNDS_PAYABLE": {
+          "name": "Reembolsos a clientes por pagar",
+          "use": "Lo que se debe devolver a un cliente por una nota de crédito sobre una factura ya pagada"
+        },
         "CUSTOMER_ADVANCES": {
           "name": "Anticipos de clientes",
           "use": "Anticipo que el cliente paga con su factura de anticipo, hasta que una venta posterior lo aplica"
@@ -743,7 +747,9 @@
       "STOCK_OPENING": "Carga inicial de inventario",
       "FIXED_ASSET_MOVEMENT": "Baja de activo fijo",
       "STOCK_ADJUSTMENT": "Ajuste de inventario",
-      "CUSTOMER_NOTE": "Nota de regularización de cliente"
+      "CUSTOMER_NOTE": "Nota de regularización de cliente",
+      "CUSTOMER_REFUND": "Reembolso a cliente",
+      "CUSTOMER_REFUND_TRANSFER": "Traslado por devolver al cliente"
     },
     "partnerKind": {
       "CUSTOMER": "Cliente",

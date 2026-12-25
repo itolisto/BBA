@@ -1,7 +1,9 @@
 import type {
   SaleDebitLineRequest,
   SaleDebitNoteRequest,
+  SaleNoteEntryLine,
   SaleNoteLineRequest,
+  SaleNotePostingResponse,
   SaleNoteRequest,
   SaleNoteResponse,
   SaleResponse
@@ -182,27 +184,41 @@ export function windowClosed(saleDate: string, today: string): boolean {
   return today > noteDeadline(saleDate);
 }
 
+// ---- Why a sale takes no note -------------------------------------------------------------------------------------------------------
+
+/** Why a sale takes no further note of a type: the server's refusals (UC-SAL-036 E3), the consumer final, and nothing left to credit. */
+export type NoteBlock = 'ASSET_SALE' | 'ADVANCE' | 'REJECTED' | 'ANNULLED' | 'NOT_CERTIFIED' | 'FINAL_CONSUMER' | 'NOTHING_LEFT';
+
+/** What of a sale says whether a note may be requested on it. */
+export type NoteSale = Pick<
+  SaleResponse,
+  'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale' | 'advanceApplied' | 'advanceBalance' | 'creditNoteAvailable'
+> & { receiver: Pick<SaleResponse['receiver'], 'idKind'> };
+
 /**
- * Whether the sale's page offers "Crear nota de crédito" (UC-SAL-036 E3, E4, BR-SAL-040): a live, certified credit sale of goods or
- * services (not a fixed-asset sale, not an advance) that still owes something, to a holder of `sale_note.create`. A sale to the
- * consumer final takes no note (V344:R-74). The API decides.
+ * Why [sale] takes no further note of [type], or null when it takes one; the API decides. In the server's order: a fixed-asset sale, a
+ * sale that applied advances (or, for a debit note, an advance), not certified or annulled, the consumer final (V344:R-74), and for a
+ * credit note nothing left to credit (a credit sale's ceiling of BR-SAL-050, an advance's balance). The 60 days (BR-TAX-003) are not
+ * here: a note dated within them is still taken afterwards.
  */
-export function creditNoteOffered(
-  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale' | 'balance'> & {
-    receiver: Pick<SaleResponse['receiver'], 'idKind'>;
-  },
-  canCreate: boolean
-): boolean {
-  return (
-    canCreate &&
-    sale.receiver.idKind !== 'CF' &&
-    sale.status === 'EMITIDA' &&
-    sale.felStatus === 'CERTIFICADO' &&
-    sale.condition === 'CREDITO' &&
-    sale.kind === 'VENTA' &&
-    !sale.assetSale &&
-    sale.balance > 0
-  );
+export function noteBlockOf(sale: NoteSale, type: SaleNoteType): NoteBlock | null {
+  if (sale.assetSale) return 'ASSET_SALE';
+  if ((type === 'NDV' && sale.kind === 'ANTICIPO') || sale.advanceApplied > 0) return 'ADVANCE';
+  if (sale.felStatus === 'RECHAZADO') return 'REJECTED';
+  if (sale.status === 'ANULADA') return 'ANNULLED';
+  if (sale.felStatus !== 'CERTIFICADO') return 'NOT_CERTIFIED';
+  if (sale.receiver.idKind === 'CF') return 'FINAL_CONSUMER';
+  if (type === 'NDV') return null;
+  if (sale.condition === 'CREDITO') return (sale.creditNoteAvailable ?? 0) > 0 ? null : 'NOTHING_LEFT';
+  return sale.kind === 'ANTICIPO' && sale.advanceBalance === 0 ? 'NOTHING_LEFT' : null;
+}
+
+/**
+ * Whether the sale's page offers "Crear nota de crédito" (UC-SAL-036 E3, E4, BR-SAL-040, BR-SAL-050): a credit sale of goods or
+ * services that takes one, paid or not while something can still be credited, to a holder of `sale_note.create`.
+ */
+export function creditNoteOffered(sale: NoteSale, canCreate: boolean): boolean {
+  return canCreate && sale.condition === 'CREDITO' && sale.kind === 'VENTA' && noteBlockOf(sale, 'NCV') === null;
 }
 
 /** The sale's line as the room arithmetic reads it. */
@@ -279,17 +295,27 @@ export function lineRooms(lines: readonly RoomSaleLine[], notes: readonly RoomNo
   });
 }
 
-/** What the live credit notes' totals already take from the sale's balance (the server's `pendingSaldo`: the pending ones). */
-export function pendingTotal(notes: readonly Pick<SaleNoteResponse, 'status' | 'type' | 'total'>[]): number {
-  return notes.filter((note) => note.status === 'PENDIENTE' && note.type === 'NCV').reduce((sum, note) => sum + note.total, 0);
+/**
+ * How a credit note of [total] on a credit sale splits, as of now (BR-SAL-050): it lowers the open balance first and the rest, already
+ * paid, is owed to the customer. A note or a receipt recorded before the authorisation changes it.
+ */
+export function noteSplit(total: number, balance: number): { lowers: number; owed: number } {
+  const lowers = Math.max(0, Math.min(total, balance));
+  return { lowers, owed: total - lowers };
 }
 
-/** BR-SAL-040: the most a new note may credit to the sale's balance: what it owes less the pending notes. */
-export function openBalance(
-  sale: Pick<SaleResponse, 'balance'>,
-  notes: readonly Pick<SaleNoteResponse, 'status' | 'type' | 'total'>[]
-): number {
-  return Math.max(0, sale.balance - pendingTotal(notes));
+/** Where a credit on a credit sale goes: to the invoice's balance, owed back to the customer, or both (BR-SAL-050). */
+export type SaldoRefund = 'saldo' | 'owed' | 'both';
+
+/**
+ * How the form names a credit sale's refund: by the split of what is typed, and, with nothing typed, by whether the invoice still
+ * has a balance to lower.
+ */
+export function saldoRefundOf(total: number, balance: number): SaldoRefund {
+  if (total <= 0) return balance > 0 ? 'saldo' : 'owed';
+  const { lowers, owed } = noteSplit(total, balance);
+  if (lowers === 0) return 'owed';
+  return owed === 0 ? 'saldo' : 'both';
 }
 
 /**
@@ -330,35 +356,67 @@ export interface NoteHeader {
   readonly noteDate: string;
   /** Slice 15d stage 4 (UC-SAL-036 A1, A2): how a cash sale's note is refunded; none is `SALDO`, a credit sale's. */
   readonly refund?: NoteRefund;
+  /** What became of the units taken back (UC-SAL-036 E11); absent when the note takes none back. */
+  readonly goods?: NoteGoods;
 }
 
-/** The refund of a note on a cash sale: in cash at the till (the supervisor's co-signature) or to a bank account with its reference. */
+// ---- What happened to the goods (V344 N-103, BR-SAL-039) ----------------------------------------------------------------------------
+
+export type GoodsOutcome = NonNullable<SaleNoteRequest['goodsOutcome']>;
+export const GOODS_OUTCOMES: readonly GoodsOutcome[] = ['RECIBIDA', 'NO_SALIO'];
+/** A choice of the form only, never sent: the customer still has units, so the note cannot be requested (BR-SAL-044). */
+export const GOODS_WITH_CUSTOMER = 'CON_CLIENTE';
+export const GOODS_REFERENCE_MIN = 3;
+export const GOODS_REFERENCE_MAX = 80;
+
+export interface NoteGoods {
+  readonly outcome: GoodsOutcome;
+  /** The warehouse's receipt; blank is absent (`goodsReferenceRequired` says when it may be). */
+  readonly reference: string;
+}
+
+/**
+ * Whether the note takes units back, which is when it says what happened to them: a goods line with a quantity typed under
+ * `DEVOLUCION`, or an `ANULACION` of a sale with goods still to return.
+ */
+export function takesGoodsBack(rooms: readonly LineRoom[], reasonKind: SaleNoteReasonKind, drafts: readonly DraftNoteLine[]): boolean {
+  if (reasonKind === 'ANULACION') return annulmentReturnsStock(rooms);
+  return drafts.some((draft) => lineInputOf(draft.kind, reasonKind) === 'QUANTITY' && (draft.quantity ?? 0) > 0);
+}
+
+/**
+ * The receipt's number is required only when the warehouse received the units, and never on a cash refund at the till
+ * (V344:N-103a, N-103c): goods that never left need none. [outcome] is the form's choice, null before it.
+ */
+export function goodsReferenceRequired(refundForm: SaleNoteResponse['refundForm'], outcome: string | null): boolean {
+  return outcome === ('RECIBIDA' satisfies GoodsOutcome) && refundForm !== 'EFECTIVO';
+}
+
+/** What is wrong with a typed receipt number's length, counted trimmed and in characters as the database counts them. */
+export function goodsReferenceProblem(text: string): 'minlength' | 'maxlength' | null {
+  const length = [...text.trim()].length;
+  if (length === 0) return null;
+  if (length < GOODS_REFERENCE_MIN) return 'minlength';
+  return length > GOODS_REFERENCE_MAX ? 'maxlength' : null;
+}
+
+/**
+ * The refund of a note on a cash sale: in cash at the till (the supervisor's co-signature, absent for the preview of UC-SAL-070,
+ * which asks none) or to a bank account with its reference.
+ */
 export type NoteRefund =
-  | { readonly form: 'EFECTIVO'; readonly coSignatureId: string }
+  | { readonly form: 'EFECTIVO'; readonly coSignatureId?: string }
   | { readonly form: 'BANCO'; readonly bankAccountId: string; readonly reference: string };
 
 /** The bank reference's shape (the server's `^[A-Za-z0-9/ -]{1,30}$`). */
 export const REFERENCE_PATTERN = /^[A-Za-z0-9/ -]{1,30}$/;
 
 /**
- * Whether the sale's page offers "Crear nota de crédito" for a cash sale (UC-SAL-036 A1, A2, A3): a live, certified cash sale of goods or
- * services or a customer's advance, not a fixed-asset sale and not to the consumer final (V344:R-74), to a holder of
- * `sale_note.create`. The API decides.
+ * Whether the sale's page offers "Crear nota de crédito" for a cash sale (UC-SAL-036 A1, A2, A3): a cash sale of goods or services or
+ * a customer's advance that takes one, to a holder of `sale_note.create`. The API decides.
  */
-export function cashNoteOffered(
-  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale'> & {
-    receiver: Pick<SaleResponse['receiver'], 'idKind'>;
-  },
-  canCreate: boolean
-): boolean {
-  return (
-    canCreate &&
-    sale.receiver.idKind !== 'CF' &&
-    sale.status === 'EMITIDA' &&
-    sale.felStatus === 'CERTIFICADO' &&
-    sale.condition === 'CONTADO' &&
-    !sale.assetSale
-  );
+export function cashNoteOffered(sale: NoteSale, canCreate: boolean): boolean {
+  return canCreate && sale.condition === 'CONTADO' && noteBlockOf(sale, 'NCV') === null;
 }
 
 /** The reasons a credit note on [kind] of sale takes (UC-SAL-036 A3): a customer's advance has no goods and is not annulled by a note. */
@@ -370,7 +428,8 @@ export function noteReasonsFor(kind: SaleResponse['kind'] | undefined): readonly
  * The body of `POST /sale-notes/credit` (UC-SAL-036): the refund form is `SALDO` unless the header names a cash or bank refund. Under
  * `DEVOLUCION` a goods line sends the quantity returned and no amount (the server derives the credit), a service line its amount;
  * under `DESCUENTO` and `ERROR` every line sends its amount; `ANULACION` sends no lines (the whole open total, UC-SAL-036 E7).
- * Lines with nothing typed are left out. `rows` maps each sent line to the draft's index (the API's `lines[n]`).
+ * Lines with nothing typed are left out. `rows` maps each sent line to the draft's index (the API's `lines[n]`). `goods` adds what
+ * happened to the units taken back and the receipt's number, left out when blank (the server refuses both on a note that takes none).
  */
 export function noteBody(header: NoteHeader, lines: readonly DraftNoteLine[]): { body: SaleNoteRequest; rows: number[] } {
   const base = {
@@ -379,8 +438,10 @@ export function noteBody(header: NoteHeader, lines: readonly DraftNoteLine[]): {
     reason: header.reason.trim(),
     noteDate: header.noteDate,
     refundForm: header.refund?.form ?? ('SALDO' as 'SALDO' | 'EFECTIVO' | 'BANCO'),
-    ...(header.refund?.form === 'EFECTIVO' ? { coSignatureId: header.refund.coSignatureId } : {}),
-    ...(header.refund?.form === 'BANCO' ? { bankAccountId: header.refund.bankAccountId, reference: header.refund.reference } : {})
+    ...(header.refund?.form === 'EFECTIVO' && header.refund.coSignatureId ? { coSignatureId: header.refund.coSignatureId } : {}),
+    ...(header.refund?.form === 'BANCO' ? { bankAccountId: header.refund.bankAccountId, reference: header.refund.reference } : {}),
+    ...(header.goods ? { goodsOutcome: header.goods.outcome } : {}),
+    ...(header.goods?.reference.trim() ? { goodsReference: header.goods.reference.trim() } : {})
   };
   if (header.reasonKind === 'ANULACION') return { body: base, rows: [] };
   const sent: SaleNoteLineRequest[] = [];
@@ -479,21 +540,8 @@ export const DEBIT_NOTE_REASONS: readonly SaleNoteReasonKind[] = ['ERROR', 'AJUS
  * or services, that is no asset sale, no advance, applied no advance and is not the consumer final's, to a holder of `sale_note.create`.
  * The API decides.
  */
-export function debitNoteOffered(
-  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'kind' | 'assetSale' | 'advanceApplied'> & {
-    receiver: Pick<SaleResponse['receiver'], 'idKind'>;
-  },
-  canCreate: boolean
-): boolean {
-  return (
-    canCreate &&
-    sale.status === 'EMITIDA' &&
-    sale.felStatus === 'CERTIFICADO' &&
-    sale.kind === 'VENTA' &&
-    !sale.assetSale &&
-    sale.advanceApplied === 0 &&
-    sale.receiver.idKind !== 'CF'
-  );
+export function debitNoteOffered(sale: NoteSale, canCreate: boolean): boolean {
+  return canCreate && sale.kind === 'VENTA' && noteBlockOf(sale, 'NDV') === null;
 }
 
 /** A line the user typed: the amount charged on a sale line, IVA included, in cents. */
@@ -536,4 +584,93 @@ export function debitTotal(lines: readonly DraftDebitLine[]): number {
 /** A debit note's due date: its date plus the customer's credit days (UC-SAL-037), shown on the note's page. */
 export function debitDueDate(noteDate: string, creditDays: number): string {
   return addDays(noteDate, Math.max(0, creditDays));
+}
+
+// ---- The whole return and the live figures (V344 N-109) ----------------------------------------------------------------------------
+
+/** Whether "Devolver todo" and "Todas" fill the line: goods with units and money still to take back. */
+export function returnable(room: LineRoom): boolean {
+  return room.kind === 'PRODUCTO' && room.availableQuantity > 0 && room.availableAmount > 0;
+}
+
+/** What the note takes as typed: how many lines, how many units of goods (thousandths) and the credit (cents, IVA included). */
+export function noteTally(
+  rooms: readonly LineRoom[],
+  reasonKind: SaleNoteReasonKind,
+  drafts: readonly DraftNoteLine[]
+): { lines: number; units: number; total: number } {
+  const total = creditTotal(rooms, reasonKind, drafts);
+  if (reasonKind === 'ANULACION') {
+    const taken = rooms.filter((room) => room.availableAmount > 0);
+    const units = taken.reduce((sum, room) => sum + (room.kind === 'PRODUCTO' ? room.availableQuantity : 0), 0);
+    return { lines: taken.length, units, total };
+  }
+  let lines = 0;
+  let units = 0;
+  for (const draft of drafts) {
+    const byQuantity = lineInputOf(draft.kind, reasonKind) === 'QUANTITY';
+    const typed = (byQuantity ? draft.quantity : draft.amount) ?? 0;
+    if (typed <= 0) continue;
+    lines++;
+    if (byQuantity) units += typed;
+  }
+  return { lines, units, total };
+}
+
+// ---- A note past its void term (UC-SAL-041) ----------------------------------------------------------------------------------------
+
+/**
+ * How a note that can no longer be cancelled is corrected: by the opposite note on its sale, while the sale's 60 days run and the sale
+ * takes that note (never the consumer final's). Null when there is no advice.
+ */
+export function voidTermAdvice(
+  note: { readonly type: SaleNoteType },
+  sale: NoteSale & Pick<SaleResponse, 'saleDate'>,
+  today: string
+): { other: SaleNoteType; deadline: string } | null {
+  if (windowClosed(sale.saleDate, today)) return null;
+  const other: SaleNoteType = note.type === 'NCV' ? 'NDV' : 'NCV';
+  const offered = other === 'NDV' ? debitNoteOffered(sale, true) : creditNoteOffered(sale, true) || cashNoteOffered(sale, true);
+  return offered ? { other, deadline: noteDeadline(sale.saleDate) } : null;
+}
+
+// ---- What a note would post (V344 N-108, UC-SAL-035, UC-SAL-070) -------------------------------------------------------------------
+
+/** One row of an entry as shown: the lines of one account and side summed (R-88: stored per line, shown grouped). */
+export interface PostingRow {
+  readonly accountId: string;
+  readonly accountCode: string;
+  readonly accountName: string;
+  readonly debit: number;
+  readonly credit: number;
+}
+
+/** The entry's lines summed by account and side, in the order each group first appears. */
+export function groupEntry(lines: readonly SaleNoteEntryLine[]): PostingRow[] {
+  const groups = new Map<string, PostingRow>();
+  for (const line of lines) {
+    const key = `${line.accountId}|${line.debit > 0 ? 'D' : 'C'}`;
+    const row = groups.get(key);
+    groups.set(key, row ? { ...row, debit: row.debit + line.debit, credit: row.credit + line.credit } : { ...line });
+  }
+  return [...groups.values()];
+}
+
+/** What of the figures shows where the money goes: the balance's split (BR-SAL-050) or the refund paid in cash or by the bank. */
+export type PostingMoney =
+  | { readonly kind: 'SPLIT'; readonly lowers: number; readonly owed: number }
+  | { readonly kind: 'REFUND'; readonly form: 'EFECTIVO' | 'BANCO'; readonly amount: number }
+  | { readonly kind: 'NONE' };
+
+/**
+ * A cash or bank refund lowers nothing and owes nothing (both figures answer 0, UC-SAL-070), so it shows what is paid back instead;
+ * a debit note and a refusal before the split carry no figure.
+ */
+export function postingMoney(
+  posting: Pick<SaleNotePostingResponse, 'balanceLowered' | 'refundOwed' | 'total'>,
+  refundForm: SaleNoteResponse['refundForm']
+): PostingMoney {
+  if (refundForm === 'EFECTIVO' || refundForm === 'BANCO') return { kind: 'REFUND', form: refundForm, amount: posting.total };
+  const { balanceLowered: lowers, refundOwed: owed } = posting;
+  return lowers != null && owed != null ? { kind: 'SPLIT', lowers, owed } : { kind: 'NONE' };
 }

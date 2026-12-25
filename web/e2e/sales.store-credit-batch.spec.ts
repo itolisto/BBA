@@ -212,6 +212,44 @@ test('TC-SAL-056-02 the emitter cannot apply the payment', async ({ browser }) =
   }
 });
 
+test('TC-SAL-056-25 a return that deducts nothing offers to close the batch, after a confirmation', async ({ browser }) => {
+  // The month takes one batch and a closed one is final, so the close is confirmed by no spec (TC-SAL-056-19, api layer, does): the
+  // dialog is cancelled here and TC-SAL-056-01 replaces this return with the real one.
+  const commercial = await personPage(browser, USERS.commercial);
+  const treasury = await personPage(browser, USERS.treasury);
+  try {
+    const batch = await monthBatch(commercial);
+    await openBatchTab(commercial);
+    await commercial
+      .getByTestId('return-upload')
+      .locator('input[type=file]')
+      .setInputFiles({
+        name: 'devuelta.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        buffer: returnedWorkbook(batch, [{ sap: SAP, groceries: 0, souvenirs: 0 }])
+      });
+    await commercial.getByTestId('send-return').getByRole('button').click();
+    await expect(commercial.getByTestId('return-preview')).toHaveCount(0);
+    expect((await monthBatch(commercial)).returnTotal).toBeNull();
+    // The emitter holds no `store_credit.post`: it cannot close either.
+    await expect(commercial.getByTestId('close-zero')).toHaveCount(0);
+
+    await openBatchTab(treasury);
+    await expect(treasury.getByTestId('apply-payment').getByRole('button')).toBeDisabled();
+    await expect(treasury.getByTestId('apply-needs-return')).toContainText('cierre la planilla sin descuentos');
+    await treasury.getByTestId('close-zero').getByRole('button').click();
+    const dialog = treasury.getByRole('dialog');
+    await expect(dialog).toContainText('sin descuentos?');
+    await expect(dialog).toContainText(money(batch.total));
+    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect((await monthBatch(treasury)).status).toBe('EMITIDA');
+  } finally {
+    await commercial.context().close();
+    await treasury.context().close();
+  }
+});
+
 test("TC-SAL-056-01 RR.HH.'s return is loaded and another user applies the payment", async ({ browser }) => {
   // `tesoreria@` holds `store_credit.post` but not `.prepare`, and loading the return needs `.prepare`: `comercial@` (who emitted the
   // batch and may load its return) reads the file, and `tesoreria@` applies it. The returned workbook is built here with Node's zlib.

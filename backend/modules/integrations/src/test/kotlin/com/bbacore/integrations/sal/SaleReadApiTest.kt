@@ -173,6 +173,30 @@ class SaleReadApiTest : SaleTestBase() {
     }
 
     @Test
+    fun `TC-SAL-001-07 the DTE's series, series-number and authorisation, never another company's`() {
+        val a = company()
+        val id = a.issued(a.body())
+        a.issued(a.body())
+        val sale = a.sale(id)
+        val series = sale.read<String>("$.fel.series")
+        val serial = "$series-${sale.read<String>("$.fel.number")}"
+        val authorisation = sale.read<String>("$.fel.uuid")
+
+        fun SalesCompany.ids(q: String) = auditor.get(SALES, "q" to q).andExpect(status().isOk).read<List<String>>("$.items[*].id")
+        assertTrue(id in a.ids(series.lowercase()))
+        assertEquals(listOf(id), a.ids(serial))
+        assertEquals(listOf(id), a.ids(serial.lowercase()))
+        assertEquals(listOf(id), a.ids(authorisation))
+        assertEquals(listOf(id), a.ids(authorisation.uppercase()))
+        // Another company finds nothing with the same texts, and an authorisation of no sale finds nothing.
+        val b = company()
+        b.issued(b.body())
+        assertEquals(emptyList<String>(), b.ids(serial))
+        assertEquals(emptyList<String>(), b.ids(authorisation))
+        assertEquals(emptyList<String>(), a.ids(UUID.randomUUID().toString()))
+    }
+
+    @Test
     fun `TC-SAL-002-02 body with lines and entries`() {
         val c = company()
         val id =

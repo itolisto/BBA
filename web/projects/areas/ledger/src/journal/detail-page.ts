@@ -231,6 +231,8 @@ export class EntryDetailPage implements OnInit {
     if (document.type === 'SAT_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos-sat', document.id] : null;
     if (document.type === 'SALE') return this.session.can('sale.read') ? ['/ventas', document.id] : null;
     if (document.type === 'RECEIPT') return this.session.can('receipt.read') ? ['/ventas/cobros', document.id] : null;
+    // T-REF 5b: a refund's entry names the refund (UC-SAL-061, `customer_refund.read`).
+    if (document.type === 'CUSTOMER_REFUND') return this.session.can('customer_refund.read') ? ['/ventas/reembolsos', document.id] : null;
     // Slice 12f: an opening load's entry names the load (UC-INV-020, `stock_cost.read`).
     if (document.type === 'STOCK_OPENING') return this.session.can('stock_cost.read') ? ['/inventario/carga-inicial', document.id] : null;
     // Slice 17-adj: an approved stock adjustment's entry names the adjustment (UC-INV-031, `stock_adjustment.read`).

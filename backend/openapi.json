@@ -1495,7 +1495,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE", "ASOC_CREDIT", "ASOC_RELEASE", "ASOC_LOT_CANCEL" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE", "ASOC_CREDIT", "ASOC_RELEASE", "ASOC_LOT_CANCEL", "CUSTOMER_REFUND" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1526,7 +1526,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE", "ASOC_CREDIT", "ASOC_RELEASE", "ASOC_LOT_CANCEL" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE", "ASOC_CREDIT", "ASOC_RELEASE", "ASOC_LOT_CANCEL", "CUSTOMER_REFUND" ],
             "type" : "string"
           }
         },
@@ -4712,7 +4712,7 @@
         "description" : "BR-APR-008: the role BR-APR-002 bars the session's user as on this row's open round",
         "properties" : {
           "role" : {
-            "enum" : [ "SUBMITTER", "EDITOR", "VALIDATOR" ],
+            "enum" : [ "SUBMITTER", "EDITOR", "VALIDATOR", "CONFIRMER" ],
             "type" : "string"
           }
         },
@@ -10987,6 +10987,25 @@
         "required" : [ "blocking", "warnings" ],
         "type" : "object"
       },
+      "ChequeConfirmationView" : {
+        "description" : "BR-SAL-053: treasury's confirmation that the bank released a cheque's funds",
+        "properties" : {
+          "confirmedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "confirmedBy" : {
+            "$ref" : "#/components/schemas/ReceiptPerson"
+          },
+          "fundsReleasedOn" : {
+            "description" : "The day the bank released the funds: from the receipt's date to the day of the confirmation",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "confirmedAt", "confirmedBy", "fundsReleasedOn" ],
+        "type" : "object"
+      },
       "CleanupCandidate" : {
         "properties" : {
           "balance" : {
@@ -11557,6 +11576,17 @@
           }
         },
         "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "ConfirmChequeRequest" : {
+        "properties" : {
+          "fundsReleasedOn" : {
+            "description" : "The day the bank released the funds: from the receipt's date to today (Guatemala)",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fundsReleasedOn" ],
         "type" : "object"
       },
       "ConfirmRequest" : {
@@ -13726,6 +13756,152 @@
         "required" : [ "amount", "applicationCount", "branch", "counterAccount", "createdAt", "createdBy", "customer", "id", "kind", "noteDate", "number", "reason", "round", "status", "updatedAt", "version" ],
         "type" : "object"
       },
+      "CustomerRefundRequest" : {
+        "description" : "UC-SAL-063: a refund to a customer of what is owed on one credit sale",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, up to what can be refunded on the sale",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccountId" : {
+            "description" : "An active bank account in GTQ",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "CHEQUE", "TRANSFERENCIA" ],
+            "type" : "string"
+          },
+          "reference" : {
+            "description" : "The cheque's number (digits) or the transfer's reference, unique per bank account",
+            "type" : "string"
+          },
+          "refundDate" : {
+            "description" : "Today or earlier, not before the payable it pays",
+            "format" : "date",
+            "type" : "string"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "bankAccountId", "method", "reference", "refundDate", "saleId" ],
+        "type" : "object"
+      },
+      "CustomerRefundResponse" : {
+        "description" : "A refund to a customer. `bankAccount` is present only for a holder of bank.read",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RefundBankAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "barred" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Barred"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/RefundCustomerRef"
+          },
+          "entry" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RefundEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "CHEQUE", "TRANSFERENCIA" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "payableAccount" : {
+            "$ref" : "#/components/schemas/RefundAccountRef",
+            "description" : "The account the refund debits"
+          },
+          "payeeName" : {
+            "description" : "The customer's legal name as issued",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "refundDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RefundEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "round" : {
+            "$ref" : "#/components/schemas/RefundRoundRef"
+          },
+          "sale" : {
+            "$ref" : "#/components/schemas/RefundSaleRef"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "CONTABILIZADO", "RECHAZADO", "RETIRADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RefundPerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "amount", "createdAt", "createdBy", "customer", "id", "method", "number", "payableAccount", "payeeName", "reference", "refundDate", "round", "sale", "status", "updatedAt", "updatedBy", "version" ],
+        "type" : "object"
+      },
       "CustomerRequest" : {
         "properties" : {
           "address" : {
@@ -13966,6 +14142,11 @@
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
+          "refundsOwed" : {
+            "description" : "UC-CLI-002 only: cents the company owes back to the customer (\"Por devolver al cliente\", BR-SAL-050); absent when the session may not read the sales (`sale.read`)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "round" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/CustomerRound"
@@ -14109,7 +14290,7 @@
             "type" : [ "string", "null" ]
           },
           "kind" : {
-            "enum" : [ "SALE", "SALE_VOID", "RECEIPT", "RECEIPT_VOID", "CHEQUE_RETURN", "CHEQUE_RETURN_VOID", "NOTE_CARGO", "NOTE_CARGO_VOID", "NOTE_ABONO", "NOTE_ABONO_VOID", "SALE_NOTE", "SALE_NOTE_VOID", "DEBIT_NOTE", "DEBIT_NOTE_VOID" ],
+            "enum" : [ "SALE", "SALE_VOID", "RECEIPT", "RECEIPT_VOID", "CHEQUE_RETURN", "CHEQUE_RETURN_VOID", "NOTE_CARGO", "NOTE_CARGO_VOID", "NOTE_ABONO", "NOTE_ABONO_VOID", "SALE_NOTE", "SALE_NOTE_VOID", "DEBIT_NOTE", "DEBIT_NOTE_VOID", "REFUND_TRANSFER" ],
             "type" : "string"
           },
           "number" : {
@@ -17107,7 +17288,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "PAYROLL_BENEFIT_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE", "ASSOCIATION_DISBURSEMENT", "ASSOCIATION_SAVING", "ASSOCIATION_PAYMENT", "ASSOCIATION_LOT" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "PAYROLL_BENEFIT_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE", "ASSOCIATION_DISBURSEMENT", "ASSOCIATION_SAVING", "ASSOCIATION_PAYMENT", "ASSOCIATION_LOT", "CUSTOMER_REFUND_TRANSFER", "CUSTOMER_REFUND" ],
             "type" : "string"
           }
         },
@@ -23820,6 +24001,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseCustomerRefundResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerRefundResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseDimensionLookupResponse" : {
         "properties" : {
           "items" : {
@@ -24260,6 +24456,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/ReceiptResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseRefundPayableResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RefundPayableResponse"
             },
             "type" : "array"
           },
@@ -35483,6 +35694,13 @@
               "type" : "null"
             } ]
           },
+          "chequeConfirmation" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ChequeConfirmationView"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -36103,6 +36321,22 @@
         "required" : [ "amount", "cashierId", "sessionId" ],
         "type" : "object"
       },
+      "RefundAccountRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
       "RefundAdvanceRef" : {
         "description" : "The advance a refund returns money of (UC-PAY-032)",
         "properties" : {
@@ -36127,6 +36361,109 @@
         "required" : [ "balance", "id", "kind", "number" ],
         "type" : "object"
       },
+      "RefundBankAccountRef" : {
+        "properties" : {
+          "bankName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankName", "id", "name" ],
+        "type" : "object"
+      },
+      "RefundCustomerRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "nit" ],
+        "type" : "object"
+      },
+      "RefundEntryRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
+      "RefundPayableResponse" : {
+        "description" : "UC-SAL-062: a credit sale on which something is owed to its customer",
+        "properties" : {
+          "available" : {
+            "description" : "What a new refund may pay now, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/RefundCustomerRef"
+          },
+          "customerBalance" : {
+            "description" : "What the customer owes on all its invoices, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "earliestRefundDate" : {
+            "description" : "The first day a refund of `available` may be dated; absent when nothing is available",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "owed" : {
+            "description" : "What is owed to the customer on the sale, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pending" : {
+            "description" : "Of it, held by refunds waiting for approval, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pendingNotes" : {
+            "description" : "Credit notes waiting for the certifier; no refund is prepared while there is one",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "sale" : {
+            "$ref" : "#/components/schemas/RefundSaleRef"
+          },
+          "waitingReceipts" : {
+            "description" : "Cheque receipts whose funds treasury has not confirmed; their money cannot be refunded yet",
+            "items" : {
+              "$ref" : "#/components/schemas/RefundWaitingReceipt"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "available", "customer", "customerBalance", "owed", "pending", "pendingNotes", "sale", "waitingReceipts" ],
+        "type" : "object"
+      },
       "RefundPaymentRef" : {
         "description" : "The supplier payment that paid the advance when the refund was recorded (no reconciliation chain: matched alone with it only with bank.approve)",
         "properties" : {
@@ -36136,6 +36473,99 @@
           },
           "number" : {
             "description" : "`PAG-YYYY-NNNNNN`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "RefundPerson" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "RefundReasonRequest" : {
+        "description" : "A reason, 1 to 500 characters",
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "RefundRoundRef" : {
+        "properties" : {
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RefundPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "requestedBy" : {
+            "$ref" : "#/components/schemas/RefundPerson"
+          }
+        },
+        "required" : [ "id", "requestedBy" ],
+        "type" : "object"
+      },
+      "RefundSaleRef" : {
+        "properties" : {
+          "balance" : {
+            "description" : "What the customer still owes on the invoice, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "id", "number", "saleDate", "status", "total" ],
+        "type" : "object"
+      },
+      "RefundWaitingReceipt" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
             "type" : "string"
           }
         },
@@ -38170,6 +38600,33 @@
         "required" : [ "advanceShare", "amount", "base", "discount", "lineNo", "listPrice", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
+      "SaleNoteEntryLine" : {
+        "description" : "A line of the entry a note would post, in the order it would be posted",
+        "properties" : {
+          "accountCode" : {
+            "type" : "string"
+          },
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "credit" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accountCode", "accountId", "accountName", "credit", "debit" ],
+        "type" : "object"
+      },
       "SaleNoteFelResponse" : {
         "description" : "The DTE of a note (ADR-0018), as a sale's: absent until the note is authorised",
         "properties" : {
@@ -38262,6 +38719,121 @@
         "required" : [ "amount", "base", "lineNo", "quantityReturned", "saleLineNo", "vat" ],
         "type" : "object"
       },
+      "SaleNotePostingResponse" : {
+        "description" : "V344 N-108: what a note would post, before it posts (UC-SAL-035, UC-SAL-070). The figures are as of this moment. A figure that does not apply, or that the session may not see, is absent, never zero.",
+        "properties" : {
+          "balanceLowered" : {
+            "description" : "Cents: what lowers the sale's balance (BR-SAL-050); 0 on a cash or bank refund; absent on a debit note and when the refusal came before the split",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "base" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "costEntry" : {
+            "description" : "The COST entry, empty when no goods of any value come back; absent when hidden or refused",
+            "items" : {
+              "$ref" : "#/components/schemas/SaleNoteEntryLine"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "costEntryHidden" : {
+            "description" : "Goods come back and the session may not see their cost's entry (`journal.read` and `stock_cost.read`): `costEntry` is absent",
+            "type" : "boolean"
+          },
+          "entry" : {
+            "description" : "The MAIN entry; absent when hidden or refused",
+            "items" : {
+              "$ref" : "#/components/schemas/SaleNoteEntryLine"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "entryHidden" : {
+            "description" : "The session may not see the accounts (`journal.read`): `entry` is absent",
+            "type" : "boolean"
+          },
+          "refundOwed" : {
+            "description" : "Cents: what becomes owed back to the customer (BR-SAL-050); absent as balanceLowered",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "refusal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SaleNoteRefusal"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "total" : {
+            "description" : "Cents, IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vat" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "base", "costEntryHidden", "entryHidden", "total", "vat" ],
+        "type" : "object"
+      },
+      "SaleNotePreviewRequest" : {
+        "description" : "UC-SAL-070: a credit note's request without the co-signature, to see what it would post",
+        "properties" : {
+          "bankAccountId" : {
+            "description" : "BANCO: the bank account the refund leaves from",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "goodsOutcome" : {
+            "description" : "Required when the note takes units back, refused otherwise (BR-SAL-039)",
+            "enum" : [ "RECIBIDA", "NO_SALIO" ],
+            "type" : [ "string", "null" ]
+          },
+          "goodsReference" : {
+            "description" : "The warehouse's receipt for the units taken back, trimmed: required with `RECIBIDA` except on an `EFECTIVO` refund, optional with `NO_SALIO`, refused when none come back",
+            "maxLength" : 80,
+            "minLength" : 3,
+            "type" : [ "string", "null" ]
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SaleNoteLineRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "noteDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          },
+          "reasonKind" : {
+            "enum" : [ "DEVOLUCION", "DESCUENTO", "ERROR", "ANULACION", "AJUSTE" ],
+            "type" : "string"
+          },
+          "reference" : {
+            "description" : "BANCO: the bank's reference, 1 to 30 characters",
+            "maxLength" : 30,
+            "type" : [ "string", "null" ]
+          },
+          "refundForm" : {
+            "enum" : [ "SALDO", "EFECTIVO", "BANCO", "NINGUNO" ],
+            "type" : "string"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "noteDate", "reason", "reasonKind", "refundForm", "saleId" ],
+        "type" : "object"
+      },
       "SaleNoteReasonRequest" : {
         "description" : "A reason of 1 to 500 characters",
         "properties" : {
@@ -38271,6 +38843,26 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "SaleNoteRefusal" : {
+        "description" : "Why the note's entry could not be posted now: the code the authorisation would answer",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "fieldErrors" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            },
+            "type" : "array"
+          },
+          "params" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          }
+        },
+        "required" : [ "code", "fieldErrors", "params" ],
         "type" : "object"
       },
       "SaleNoteRequest" : {
@@ -38284,6 +38876,17 @@
           "coSignatureId" : {
             "description" : "EFECTIVO: the supervisor's co-signature (purpose CREDIT_NOTE, BR-SAL-042); the note is authorised at once",
             "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "goodsOutcome" : {
+            "description" : "Required when the note takes units back, refused otherwise (BR-SAL-039)",
+            "enum" : [ "RECIBIDA", "NO_SALIO" ],
+            "type" : [ "string", "null" ]
+          },
+          "goodsReference" : {
+            "description" : "The warehouse's receipt for the units taken back, trimmed: required with `RECIBIDA` except on an `EFECTIVO` refund, optional with `NO_SALIO`, refused when none come back",
+            "maxLength" : 80,
+            "minLength" : 3,
             "type" : [ "string", "null" ]
           },
           "lines" : {
@@ -38385,6 +38988,15 @@
           "fel" : {
             "$ref" : "#/components/schemas/SaleNoteFelResponse"
           },
+          "goodsOutcome" : {
+            "description" : "A credit note that takes units back: what happened to them (BR-SAL-039); null otherwise, and on a note from before it was asked",
+            "enum" : [ "RECIBIDA", "NO_SALIO" ],
+            "type" : [ "string", "null" ]
+          },
+          "goodsReference" : {
+            "description" : "The warehouse's receipt for those units; null when none was named",
+            "type" : [ "string", "null" ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -38401,6 +39013,13 @@
           },
           "number" : {
             "type" : "string"
+          },
+          "posting" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SaleNotePostingResponse"
+            }, {
+              "type" : "null"
+            } ]
           },
           "reason" : {
             "type" : "string"
@@ -38425,6 +39044,11 @@
           "refundForm" : {
             "enum" : [ "SALDO", "EFECTIVO", "BANCO", "NINGUNO" ],
             "type" : "string"
+          },
+          "refundPayableAmount" : {
+            "description" : "Cents: of an authorised credit note's total, what became owed back to the customer instead of lowering the sale's balance (BR-SAL-050); 0 before the authorisation and on a debit note",
+            "format" : "int64",
+            "type" : "integer"
           },
           "rejectionReason" : {
             "type" : [ "string", "null" ]
@@ -38491,7 +39115,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "base", "branchId", "createdAt", "createdBy", "customerId", "fel", "id", "lines", "noteDate", "number", "reason", "reasonKind", "receiverIdKind", "receiverName", "receiverNit", "refundForm", "saleId", "saleNumber", "status", "stockKept", "total", "type", "updatedAt", "vat", "version" ],
+        "required" : [ "base", "branchId", "createdAt", "createdBy", "customerId", "fel", "id", "lines", "noteDate", "number", "reason", "reasonKind", "receiverIdKind", "receiverName", "receiverNit", "refundForm", "refundPayableAmount", "saleId", "saleNumber", "status", "stockKept", "total", "type", "updatedAt", "vat", "version" ],
         "type" : "object"
       },
       "SalePerson" : {
@@ -39019,6 +39643,11 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "creditNoteAvailable" : {
+            "description" : "Cents: what a further credit note on this live credit sale can still take, its total less its authorised and pending credit notes, the IVA withheld and the abonos (BR-SAL-050), whatever was collected; null for another sale",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "currency" : {
             "type" : "string"
           },
@@ -39133,6 +39762,11 @@
           "receiver" : {
             "$ref" : "#/components/schemas/SaleReceiver"
           },
+          "refundOwed" : {
+            "description" : "Cents: what the company owes back to the customer on this sale (BR-SAL-050, \"Por devolver al cliente\"); 0 when nothing",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "reversal" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/SaleReversalRef"
@@ -39228,7 +39862,7 @@
             } ]
           }
         },
-        "required" : [ "advanceApplied", "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "kind", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
+        "required" : [ "advanceApplied", "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "kind", "lineCount", "number", "receiver", "refundOwed", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
         "type" : "object"
       },
       "SaleReversalRef" : {
@@ -42334,24 +42968,30 @@
       "StoreCreditApplyRequest" : {
         "properties" : {
           "bankAccountId" : {
+            "description" : "Required with money received; absent when `received` is 0",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
+          },
+          "closeWithoutDeductions" : {
+            "description" : "`true`, and only then, to close the batch without deductions (`received` 0)",
+            "type" : [ "boolean", "null" ]
           },
           "payDate" : {
+            "description" : "Required with money received; absent when `received` is 0",
             "format" : "date",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "received" : {
-            "description" : "Cents received; equal to the return's total",
+            "description" : "Cents received; equal to the return's total, 0 when RR.HH. deducted nothing",
             "format" : "int64",
             "type" : "integer"
           },
           "reference" : {
-            "description" : "RR.HH.'s one bank reference, claimed once by the batch",
-            "type" : "string"
+            "description" : "RR.HH.'s one bank reference, claimed once by the batch; absent when `received` is 0",
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "bankAccountId", "payDate", "received", "reference" ],
+        "required" : [ "received" ],
         "type" : "object"
       },
       "StoreCreditBatchAssociate" : {
@@ -42740,7 +43380,7 @@
             "type" : [ "string", "null" ]
           },
           "returnTotal" : {
-            "description" : "The sum of the return rows loaded, null while none is",
+            "description" : "The sum of the return rows loaded, null while none is; 0 for a batch closed without deductions",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
@@ -45677,7 +46317,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE", "CUSTOMER_REFUNDS_PAYABLE" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -46094,7 +46734,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CONFIRMATION", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT", "SALE_NOTE_REFUND" ],
+            "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CONFIRMATION", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT", "SALE_NOTE_REFUND", "CUSTOMER_REFUND" ],
             "type" : "string"
           },
           "linkId" : {
@@ -57130,6 +57770,406 @@
           }
         },
         "summary" : "UC-SAL-032: Withdraw one's own pending customer note",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-refund-payables" : {
+      "get" : {
+        "operationId" : "listCustomerRefundPayables",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "saleId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the sale's number, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`saleDate`, `number`, `owed`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseRefundPayableResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-062: List the credit sales on which something is owed to the customer",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-refunds" : {
+      "get" : {
+        "operationId" : "listCustomerRefunds",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "CONTABILIZADO", "RECHAZADO", "RETIRADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "saleId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Refund date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Refund date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the RCL number or of the reference, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`refundDate`, `number`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCustomerRefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-060: List the refunds to customers",
+        "tags" : [ "SAL" ]
+      },
+      "post" : {
+        "operationId" : "prepareCustomerRefund",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomerRefundRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerRefundResponse"
+                }
+              }
+            },
+            "description" : "The prepared refund",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SAL-063: Prepare a refund to a customer for another person to approve",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-refunds/{id}" : {
+      "get" : {
+        "operationId" : "getCustomerRefund",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerRefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-061: See a refund to a customer",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-refunds/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveCustomerRefund",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerRefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-064: Approve a refund to a customer, which posts its entry",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-refunds/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectCustomerRefund",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefundReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerRefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-065: Reject a pending refund with a reason",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-refunds/{id}/void" : {
+      "post" : {
+        "operationId" : "voidCustomerRefund",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefundReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerRefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-067: Void a posted refund, which reverses its entry",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-refunds/{id}/withdraw" : {
+      "post" : {
+        "operationId" : "withdrawCustomerRefund",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerRefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-066: Withdraw one's own pending refund",
         "tags" : [ "SAL" ]
       }
     },
@@ -70709,6 +71749,13 @@
             "type" : "string"
           }
         }, {
+          "description" : "`true`: the posted cheques whose funds are not confirmed (BR-SAL-053); `false`: every other receipt",
+          "in" : "query",
+          "name" : "awaitingConfirmation",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
           "in" : "query",
           "name" : "page",
           "schema" : {
@@ -70827,6 +71874,52 @@
         "tags" : [ "SAL" ]
       }
     },
+    "/api/v1/receipts/{id}/confirm-cheque" : {
+      "post" : {
+        "operationId" : "confirmReceiptCheque",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The receipt's version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConfirmChequeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-068: Confirm that the bank released a cheque receipt's funds (bank.read too); posts no entry",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/receipts/{id}/return" : {
       "post" : {
         "operationId" : "returnReceipt",
@@ -70932,6 +72025,42 @@
           }
         },
         "summary" : "UC-SAL-012: Void a returned cheque's record, which reverses its entry and applies the receipt again (never its author)",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/receipts/{id}/unconfirm-cheque" : {
+      "post" : {
+        "operationId" : "unconfirmReceiptCheque",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The receipt's version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-069: Remove the confirmation of a cheque receipt's funds (bank.read too); posts no entry",
         "tags" : [ "SAL" ]
       }
     },
@@ -72627,7 +73756,7 @@
           "name" : "kind",
           "schema" : {
             "items" : {
-              "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CONFIRMATION", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT", "SALE_NOTE_REFUND" ],
+              "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CONFIRMATION", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT", "SALE_NOTE_REFUND", "CUSTOMER_REFUND" ],
               "type" : "string"
             },
             "type" : "array"
@@ -73044,6 +74173,35 @@
           }
         },
         "summary" : "UC-SAL-036: Request a credit note on a sale (partial by line, or a total annulment) for another person to authorise",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/sale-notes/credit/preview" : {
+      "post" : {
+        "operationId" : "previewSaleCreditNote",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaleNotePreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SaleNotePostingResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-070: See what a credit note would post, before it is requested; nothing is written",
         "tags" : [ "SAL" ]
       }
     },
@@ -73494,7 +74652,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Part of the VTA number, the DTE's number, the receiver's name (any case and accents) or NIT",
+          "description" : "Part of the VTA number, the DTE's series or number (\"series-number\" too), the receiver's name (any case and accents) or NIT; or the DTE's whole authorisation number (a UUID)",
           "in" : "query",
           "name" : "q",
           "schema" : {
@@ -73505,6 +74663,13 @@
           "description" : "`true`: the live credit sales with a balance above 0 (\"Con saldo\"); `false`: the others",
           "in" : "query",
           "name" : "open",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "`true`: the certified credit sales a further credit note can still take from, paid ones included (`creditNoteAvailable` above 0); `false`: the others",
+          "in" : "query",
+          "name" : "creditable",
           "schema" : {
             "type" : "boolean"
           }
@@ -77664,7 +78829,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE", "JUDICIAL_WITHHOLDINGS_PAYABLE", "CUSTOMER_REFUNDS_PAYABLE" ],
             "type" : "string"
           }
         } ],

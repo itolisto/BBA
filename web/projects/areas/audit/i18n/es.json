@@ -69,6 +69,7 @@
       "advance": "Anticipo",
       "advance_refund": "Reintegro de anticipo",
       "customer_note": "Nota de regularización de cliente",
+      "customer_refund": "Reembolso a cliente",
       "sale_note": "Nota de crédito de venta",
       "accounting_period": "Período contable",
       "app_user": "Usuario",
@@ -264,7 +265,8 @@
         "PAYROLL_COMMISSIONS": "Cuenta del sistema: Comisiones (gasto)",
         "EMPLOYEE_LOANS": "Cuenta del sistema: Préstamos a empleados",
         "ASSOCIATION_FEES_PAYABLE": "Cuenta del sistema: Cuotas de asociación por pagar",
-        "JUDICIAL_WITHHOLDINGS_PAYABLE": "Cuenta del sistema: Retenciones judiciales por pagar"
+        "JUDICIAL_WITHHOLDINGS_PAYABLE": "Cuenta del sistema: Retenciones judiciales por pagar",
+        "CUSTOMER_REFUNDS_PAYABLE": "Cuenta del sistema: Reembolsos a clientes por pagar"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
@@ -286,6 +288,7 @@
       "advanceNumber": "Anticipo {{number}}",
       "advanceRefundNumber": "Reintegro de anticipo {{number}}",
       "customerNoteNumber": "Nota de regularización {{number}}",
+      "customerRefundNumber": "Reembolso {{number}}",
       "saleNoteNumber": "Nota de crédito {{number}}",
       "importFileNumber": "Expediente {{number}}",
       "importDucaNumber": "DUCA {{number}}",

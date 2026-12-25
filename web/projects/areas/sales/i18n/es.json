@@ -3,7 +3,8 @@
     "barred": {
       "SUBMITTER": "Usted lo registró: debe decidirlo otra persona",
       "EDITOR": "Usted lo modificó: debe decidirlo otra persona",
-      "VALIDATOR": "Usted lo revisó: debe decidirlo otra persona"
+      "VALIDATOR": "Usted lo revisó: debe decidirlo otra persona",
+      "CONFIRMER": "Usted confirmó los fondos de un cheque que este reembolso cuenta: debe aprobarlo otra persona"
     },
     "felSimulated": {
       "banner": "Certificador de prueba: las facturas que emita aquí no se envían a la SAT y no tienen validez fiscal."
@@ -21,6 +22,7 @@
       "quotes": "Cotizaciones",
       "batchBilling": "Facturación masiva",
       "customerNotes": "Notas de cargo y abono",
+      "customerRefunds": "Reembolsos a clientes",
       "creditDebitNotes": "Notas de crédito y débito",
       "payrollDeductions": "Descuentos por planilla"
     },
@@ -73,7 +75,8 @@
       "CASH_OVERAGE": "Sobrantes de caja",
       "CASH_IN_TRANSIT": "Depósitos en tránsito",
       "CUSTOMER_ADVANCES": "Anticipos de clientes",
-      "VAT_WITHHELD_RECEIVED": "IVA retenido por clientes"
+      "VAT_WITHHELD_RECEIVED": "IVA retenido por clientes",
+      "CUSTOMER_REFUNDS_PAYABLE": "Reembolsos a clientes por pagar"
     },
     "list": {
       "title": "Facturas de venta",
@@ -108,6 +111,7 @@
       "receivedIn": "Recibido en",
       "total": "Total",
       "balance": "Saldo",
+      "refundOwed": "Por devolver al cliente",
       "dueDate": "Vence",
       "stockDate": "Fecha del inventario",
       "felStatus": "Estado",
@@ -237,7 +241,10 @@
       "applicationVat": "IVA",
       "creditNote": "Crear nota de crédito",
       "debitNote": "Crear nota de débito",
-      "notes": "Notas de la factura"
+      "notes": "Notas de la factura",
+      "refundOwed": "Por devolver al cliente",
+      "prepareRefund": "Preparar reembolso",
+      "saleRefunds": "Ver los reembolsos de la factura"
     },
     "form": {
       "title": "Nueva factura",
@@ -388,7 +395,8 @@
       "notes": "Observaciones",
       "currency": "Moneda",
       "reversal": "Reversión",
-      "cashSession": "Caja"
+      "cashSession": "Caja",
+      "funds": "Fondos del cheque"
     },
     "receipts": {
       "title": "Cobros",
@@ -400,7 +408,24 @@
       "bankAccount": "Cuenta bancaria",
       "loading": "Cargando los cobros…",
       "emptyTitle": "Sin cobros",
-      "emptyBody": "Aún no hay cobros registrados."
+      "emptyBody": "Aún no hay cobros registrados.",
+      "waiting": "Solo cheques por confirmar"
+    },
+    "chequeFunds": {
+      "title": "Confirmar fondos del cheque · {{number}}",
+      "note": "Una línea del estado de cuenta no basta: confirme con el banco que el dinero ya está disponible.",
+      "date": "Fondos liberados el",
+      "before": "No puede ser anterior al {{date}}, la fecha del cobro.",
+      "after": "No puede ser posterior a hoy.",
+      "confirm": "Confirmar fondos",
+      "done": "Se confirmaron los fondos del cheque de {{number}}.",
+      "changed": "El cobro cambió mientras tanto: la página muestra lo guardado ahora; revíselo antes de seguir.",
+      "remove": {
+        "title": "¿Quitar la confirmación de {{number}}?",
+        "message": "El cheque volverá a quedar sin confirmar.",
+        "confirm": "Quitar confirmación",
+        "done": "Se quitó la confirmación del cheque de {{number}}."
+      }
     },
     "receiptPage": {
       "lineWithheld": "Incluye IVA retenido Q {{amount}} · constancia {{certificate}} del {{date}}",
@@ -449,7 +474,11 @@
       "returnVoided": "Anulada por {{name}} el {{when}}. Motivo: {{reason}}",
       "returnLine": "Registrada desde el estado de cuenta de {{month}} {{year}}",
       "returnChanged": "El cobro cambió mientras tanto (otra persona lo anuló, lo devolvió o anuló su devolución): la página muestra lo guardado ahora; revíselo antes de seguir.",
-      "feeAction": "Cargar comisión al cliente"
+      "feeAction": "Cargar comisión al cliente",
+      "confirmCheque": "Confirmar fondos del cheque",
+      "unconfirmCheque": "Quitar confirmación",
+      "fundsUnconfirmed": "Sin confirmar",
+      "fundsReleased": "Liberados el {{date}}. Confirmó {{name}} el {{when}}."
     },
     "collect": {
       "title": "Registrar cobro",
@@ -542,7 +571,8 @@
       "certificateDateRequired": "Escriba la fecha de la constancia.",
       "certificateBeforeSale": "No puede ser anterior a la factura ({{date}}).",
       "certificateAfterReceipt": "No puede ser posterior al cobro ({{date}}).",
-      "openCustomer": "Abrir el cliente"
+      "openCustomer": "Abrir el cliente",
+      "withheldUpTo": "En esta factura puede retener hasta Q {{max}}."
     },
     "receivables": {
       "title": "Saldos por cobrar",
@@ -1182,10 +1212,11 @@
       "note": "Se reversará la partida de la devolución y el cobro volverá a aplicarse a sus facturas. La devolución seguirá visible como anulada, con su reversión. La anulación no se puede deshacer.",
       "reason": "Motivo de la anulación",
       "confirm": "Anular devolución",
-      "aboveBalance": "La factura {{sale}} se cobró de nuevo después de la devolución (saldo Q {{balance}}, el cobro le aplica Q {{amount}}): anule primero ese otro cobro, o deje la devolución.",
+      "aboveBalance": "La factura {{sale}} ya no admite este cobro completo, porque se cobró de nuevo o sus notas y retenciones lo impiden (disponible Q {{balance}}, el cobro le aplica Q {{amount}}): anule primero ese otro documento, o deje la devolución.",
       "notCollectable": "La factura {{sale}} se anuló (o su anulación está en curso) después de la devolución: la devolución queda.",
       "periodClosed": "El período {{period}} está cerrado: la devolución no se puede anular mientras no se reabra.",
-      "done": "Se anuló la devolución del cobro {{number}}; el cobro vuelve a aplicarse a sus facturas."
+      "done": "Se anuló la devolución del cobro {{number}}; el cobro vuelve a aplicarse a sus facturas.",
+      "unconfirms": "Se quitará la confirmación de fondos: habrá que confirmar el cheque otra vez."
     },
     "cosign": {
       "title": "Autorización del supervisor",
@@ -1258,7 +1289,8 @@
         "SALE_NOTE": "Nota de crédito",
         "SALE_NOTE_VOID": "Anulación de nota de crédito",
         "DEBIT_NOTE": "Nota de débito",
-        "DEBIT_NOTE_VOID": "Anulación de nota de débito"
+        "DEBIT_NOTE_VOID": "Anulación de nota de débito",
+        "REFUND_TRANSFER": "Traslado por devolver al cliente"
       },
       "csv": "Descargar CSV",
       "from": "Desde",
@@ -1861,7 +1893,8 @@
       "cancel": "Cancelar",
       "batchStatus": {
         "EMITIDA": "Emitida",
-        "APLICADA": "Aplicada"
+        "APLICADA": "Aplicada",
+        "SIN_DESCUENTOS": "Cerrada sin descuentos"
       },
       "holdReason": {
         "OTHER": "Se cobra con cobros ordinarios",
@@ -1902,7 +1935,16 @@
         "download": "Descargar planilla emitida",
         "apply": "Aplicar pago",
         "applyBarred": "Quien emitió la planilla no puede aplicarla",
-        "applyNeedsReturn": "Cargue primero el retorno de RR. HH. para poder aplicar el pago.",
+        "applyNeedsReturn": "Para aplicar el pago, cargue primero el retorno de RR. HH. Si RR. HH. no descontó nada, cierre la planilla sin descuentos.",
+        "closeZero": {
+          "button": "Cerrar sin descuentos",
+          "title": "¿Cerrar la planilla de {{month}} sin descuentos?",
+          "message": "Confirme que Recursos Humanos no descontó nada de los Q {{total}} enviados. No se registra ningún cobro ni partida: todo sigue pendiente y entra como mora en la siguiente planilla.",
+          "warning": "Una planilla cerrada no se puede reabrir ni aplicar después.",
+          "confirm": "Cerrar sin descuentos"
+        },
+        "closedZero": "Cerrada sin descuentos el {{at}}: no hubo cobro ni partida. Lo enviado sigue pendiente y entra como mora en la siguiente planilla.",
+        "closedZeroTotal": "Devuelto por RR. HH.: Q {{total}}",
         "loadReturn": "Cargar retorno de RR. HH.",
         "loadReturnHint": "El archivo .xlsx devuelto por RR. HH. (hoja PLANILLA). Se lee en este navegador; no se sube.",
         "returnPreview": "Retorno por revisar",
@@ -1957,6 +1999,8 @@
         "done": {
           "emitted": "Se emitió la planilla de {{month}} por Q {{total}}.",
           "returnLoaded": "Se cargó el retorno por Q {{total}}.",
+          "returnLoadedZero": "El retorno no descuenta nada: la planilla se puede cerrar sin descuentos.",
+          "closedZero": "Se cerró la planilla de {{month}} sin descuentos.",
           "applied": "Se aplicó el pago: {{count}} cobros por Q {{total}}.",
           "reconciled": "Se concilió la factura {{sale}}."
         },
@@ -2155,7 +2199,7 @@
       "ABOVE_CASH": "supera el efectivo que la venta recibió",
       "FORM_FIELDS": "faltan o sobran datos de la forma de reintegro",
       "CASH_AT_THE_TILL": "el reintegro en efectivo se autoriza al solicitarlo",
-      "ABOVE_BALANCE": "supera el saldo abierto",
+      "ABOVE_BALANCE": "supera lo que la factura todavía admite acreditar",
       "VOIDED": "el movimiento bancario fue anulado",
       "RETURN_VOIDED": "la devolución del cheque fue anulada",
       "CHANGED": "el monto del movimiento bancario cambió"
@@ -2355,6 +2399,10 @@
       "emptyTitle": "Aún no hay notas",
       "emptyBody": "Las notas de crédito que se soliciten aparecerán aquí."
     },
+    "goodsOutcome": {
+      "RECIBIDA": "Bodega recibió las unidades",
+      "NO_SALIO": "La mercadería nunca salió"
+    },
     "saleNote": {
       "number": "Número",
       "date": "Fecha",
@@ -2362,6 +2410,10 @@
       "sale": "Factura",
       "reasonKind": "Motivo",
       "total": "Total",
+      "goodsOutcome": "Mercadería",
+      "goodsReference": "Recepción o acta",
+      "lowersBalance": "Baja el saldo de la factura",
+      "refundPayable": "Por devolver al cliente",
       "status": "Estado",
       "entry": "Partida",
       "loading": "Cargando la nota",
@@ -2415,7 +2467,7 @@
       "authorisedTrail": "Autorizada el {{at}}.",
       "confirmAuthorize": {
         "title": "¿Autorizar la nota {{number}}?",
-        "message": "La nota de Q {{total}} sobre la factura {{sale}} se contabiliza hoy, baja su saldo y se pide su DTE al certificador.",
+        "message": "La nota de Q {{total}} sobre la factura {{sale}} se contabiliza hoy, baja su saldo (lo que ya esté pagado queda por devolver al cliente) y se pide su DTE al certificador.",
         "warning": "Solo se deshace anulándola dentro del plazo.",
         "confirm": "Autorizar"
       },
@@ -2448,6 +2500,68 @@
         "voidRefused": "El certificador no aceptó anular la nota {{number}} (código {{code}})."
       }
     },
+    "noteFinder": {
+      "search": "Factura, serie, autorización, NIT o nombre",
+      "loading": "Buscando facturas",
+      "results": "Facturas encontradas",
+      "pick": "Elegir",
+      "pickOf": "Elegir la factura {{number}}",
+      "change": "Cambiar factura",
+      "cash": "Contado",
+      "noMatch": "Ninguna factura coincide.",
+      "more": "Hay más facturas: escriba más para afinar la búsqueda.",
+      "late": "Pasó el plazo de 60 días para una nota.",
+      "block": {
+        "ASSET_SALE": "Sin nota: es una venta de activos fijos.",
+        "ADVANCE": "Sin nota: es un anticipo o aplica anticipos.",
+        "REJECTED": "Sin nota: el certificador la rechazó.",
+        "ANNULLED": "Sin nota: está anulada.",
+        "NOT_CERTIFIED": "Sin nota: aún no está certificada.",
+        "FINAL_CONSUMER": "Sin nota: es de consumidor final.",
+        "NOTHING_LEFT": "Sin nota: no queda nada por acreditar."
+      }
+    },
+    "noteReturn": {
+      "all": "Devolver todo",
+      "clear": "Limpiar cantidades",
+      "allLine": "Todas",
+      "allLineOf": "Devolver todas las unidades de la línea {{line}}",
+      "tally": "Líneas: {{lines}} · Unidades: {{units}} · Crédito: Q {{total}}",
+      "lowers": "Baja el saldo",
+      "owed": "Por devolver al cliente",
+      "asOfNow": "Reparto a hoy: lo que se cobre o acredite antes de autorizar lo cambia."
+    },
+    "notePosting": {
+      "base": "Base",
+      "vat": "IVA",
+      "total": "Total",
+      "lowers": "Baja el saldo",
+      "owed": "Por devolver al cliente",
+      "refund": {
+        "EFECTIVO": "Reintegro en efectivo",
+        "BANCO": "Reintegro por el banco"
+      },
+      "refused": "Hoy no se podría autorizar:",
+      "entryHidden": "Para ver las cuentas de la partida se necesita otro permiso.",
+      "costHidden": "Para ver las cuentas del costo se necesita otro permiso.",
+      "main": "Partida de la nota",
+      "cost": "Partida del costo",
+      "account": "Cuenta",
+      "debit": "Debe",
+      "credit": "Haber",
+      "sum": "Sumas",
+      "asOfNow": "Cifras a hoy: lo que se cobre, acredite o mueva en existencia antes de autorizar las cambia.",
+      "pending": "Lo que se contabilizaría al autorizar",
+      "review": {
+        "title": "Revise la nota de crédito",
+        "message": "Nota de crédito para {{customer}}: factura {{sale}}, motivo «{{reason}}».",
+        "back": "Volver"
+      }
+    },
+    "noteLate": {
+      "NDV": "Para corregirla, solicite una nota de débito sobre la factura (hasta el {{date}}).",
+      "NCV": "Para corregirla, solicite una nota de crédito sobre la factura (hasta el {{date}})."
+    },
     "noteForm": {
       "title": "Nueva nota de crédito",
       "subtitleCash": "Baja lo que cobra una factura certificada y genera un DTE ante la SAT. Un supervisor la autoriza al enviarla.",
@@ -2458,14 +2572,11 @@
       "header": "Factura",
       "customer": "Cliente",
       "sale": "Factura",
-      "chooseCustomer": "Elija el cliente para ver sus facturas al crédito con saldo y al contado de los últimos 60 días.",
       "finalConsumer": "Consumidor Final: no admite notas de crédito ni de débito.",
-      "noSales": "El cliente no tiene facturas certificadas al crédito con saldo ni al contado de los últimos 60 días.",
-      "saleOption": "{{number}} · {{date}} · saldo Q {{balance}}",
-      "saleOptionCash": "{{number}} · {{date}} · contado Q {{total}}",
+      "noSales": "El cliente no tiene facturas al crédito por acreditar ni al contado de los últimos 60 días.",
       "saleInfo": "Factura {{number}} de {{receiver}} del {{date}}: total Q {{total}}, saldo Q {{balance}}.",
       "chooseSale": "Elija la factura sobre la que se emite la nota.",
-      "saleNotOffered": "Esta factura no admite una nota de crédito: debe estar certificada y ser una venta a un cliente identificado, al crédito con saldo o al contado.",
+      "saleNotOffered": "Esta factura no admite una nota de crédito.",
       "bankAccount": "Cuenta bancaria del reintegro",
       "reference": "Referencia del reintegro",
       "cashRefundNote": "El reintegro sale de su sesión de caja abierta: un supervisor lo autoriza al enviar la nota y queda autorizada de inmediato.",
@@ -2477,11 +2588,14 @@
       "reasonKind": "Motivo de la nota",
       "date": "Fecha de la nota",
       "refundForm": "Forma de reintegro",
-      "refundSaldo": "Al saldo de la factura",
+      "refundSaldo": {
+        "saldo": "Al saldo de la factura",
+        "owed": "Por devolver al cliente",
+        "both": "Al saldo de la factura y por devolver al cliente"
+      },
       "reason": "Explicación",
       "debitTitle": "Nueva nota de débito",
       "debitSubtitle": "Sube lo que cobra una factura certificada cuando quedó corta y genera un DTE ante la SAT. Se solicita aquí y otra persona la autoriza.",
-      "debitSaleOption": "{{number}} · {{date}} · total Q {{total}}",
       "noDebitSales": "El cliente no tiene facturas certificadas que admitan una nota de débito.",
       "debitSaleInfo": "Factura {{number}} de {{receiver}} del {{date}}: total Q {{total}}.",
       "debitNotOffered": "Esta factura no admite una nota de débito: debe estar certificada, y no ser de consumidor final, de activos fijos ni un anticipo.",
@@ -2502,7 +2616,7 @@
         "DESCUENTO": "Escriba el monto que se descuenta de cada línea, con IVA.",
         "ERROR": "Escriba el monto que se corrige en cada línea, con IVA.",
         "AJUSTE": "Escriba el monto que se ajusta en cada línea, con IVA.",
-        "ANULACION": "Acredita todo el saldo de la factura; los bienes vuelven a la existencia."
+        "ANULACION": "Acredita todo lo que queda de la factura; los bienes vuelven a la existencia."
       },
       "lines": "Líneas de la factura",
       "saleLine": "Línea",
@@ -2520,10 +2634,10 @@
       "estimateNote": "El monto de una devolución es una estimación: el sistema lo calcula al precio neto de la línea.",
       "fullyCredited": "Ya acreditada por completo",
       "creditTotal": "Total de la nota",
-      "openBalance": "Saldo abierto de la factura",
-      "annulmentNote": "La nota acredita todo el saldo abierto de la factura y no lleva líneas.",
+      "openBalance": "Se puede acreditar hasta",
+      "annulmentNote": "La nota acredita todo lo que queda de la factura y no lleva líneas.",
       "annulmentStock": "Los bienes vendidos vuelven a la existencia.",
-      "annulmentBlocked": "Una anulación acredita toda la factura, pero ya hay notas o cobros: el saldo abierto es Q {{open}}.",
+      "annulmentBlocked": "La factura ya no se puede anular completa (hay abonos, retención de IVA o notas sobre sus bienes). Acredite una parte: hasta Q {{open}}.",
       "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales.",
       "quantityAbove": "Solo se puede devolver {{available}}.",
       "amountAbove": "La línea solo permite acreditar Q {{available}}.",
@@ -2531,26 +2645,191 @@
       "invalid": "Revise los datos marcados.",
       "noLines": "Escriba la cantidad o el monto de al menos una línea.",
       "failure": {
-        "aboveBalance": "La nota supera el saldo abierto de la factura (Q {{available}})."
+        "aboveBalance": "La nota supera lo que la factura todavía admite acreditar (Q {{available}})."
       },
       "noSession": "Para reintegrar en efectivo abra su caja en la sucursal de la factura.",
       "tip": {
-        "refundForm": "Cómo se devuelve el valor al cliente: restándolo de lo que debe (factura al crédito), en efectivo de su caja o por transferencia del banco (factura al contado).",
+        "refundForm": "Cómo se devuelve el valor al cliente: restándolo de lo que debe y quedando por devolver lo ya pagado (factura al crédito), en efectivo de su caja o por transferencia del banco (factura al contado).",
         "available": "Lo que aún se puede acreditar de la línea: su neto con IVA menos lo que ya acreditaron otras notas, autorizadas o pendientes.",
         "toCredit": "Lo que esta nota acredita de la línea. De un bien se escribe la cantidad devuelta y el sistema calcula el monto al precio neto de la línea; de un servicio, el monto con IVA.",
-        "debitToCharge": "El monto que se cobra de más en la línea, con IVA. Una nota de débito no tiene tope contra la factura."
+        "debitToCharge": "El monto que se cobra de más en la línea, con IVA. Una nota de débito no tiene tope contra la factura.",
+        "goodsReference": "La constancia de bodega: el número del recibo o acta con que la bodega confirma que recibió las unidades o que nunca salieron. De 3 a 80 caracteres. Puede dejarse vacío si la mercadería nunca salió, o en un reintegro en efectivo en caja."
       },
       "send": "Solicitar nota",
+      "goods": {
+        "section": "Mercadería devuelta",
+        "question": "¿Qué pasó con la mercadería?",
+        "withCustomer": "Quedan unidades con el cliente",
+        "withCustomerAdvice": "La nota no puede acreditar unidades que el cliente todavía tiene. Haga una devolución parcial: elija «Devolución de mercadería» y escriba solo las cantidades que sí regresaron.",
+        "withCustomerBlock": "No se puede solicitar la nota por unidades que siguen con el cliente.",
+        "reference": "Número de recepción o acta"
+      },
       "confirm": {
-        "title": "¿Solicitar la nota de crédito?",
-        "message": "Se solicita una nota de crédito de Q {{total}} para {{customer}}: factura {{sale}}, motivo «{{reason}}».",
-        "messageGoods": "Se solicita una nota de crédito{{approximate}} de Q {{total}} para {{customer}}: factura {{sale}}, motivo «{{reason}}».",
-        "approximate": " (aproximada)",
         "warning": "No baja el saldo de la factura hasta que otra persona la autorice.",
         "warningCash": "Queda autorizada cuando el supervisor firma el reintegro, que sale de su sesión de caja.",
         "confirm": "Solicitar"
       },
       "done": "La nota {{number}} por Q {{total}} se solicitó: queda por autorizar."
+    },
+    "customerRefundStatus": {
+      "PENDIENTE": "Pendiente de aprobación",
+      "CONTABILIZADO": "Contabilizado",
+      "RECHAZADO": "Rechazado",
+      "RETIRADO": "Retirado",
+      "ANULADO": "Anulado"
+    },
+    "customerRefundMethod": {
+      "TRANSFERENCIA": "Transferencia",
+      "CHEQUE": "Cheque"
+    },
+    "customerRefunds": {
+      "title": "Reembolsos a clientes",
+      "subtitle": "Dinero que se devuelve al cliente de lo cobrado de más en sus ventas al crédito",
+      "tabs": {
+        "lista": "Reembolsos",
+        "porReembolsar": "Por reembolsar"
+      },
+      "search": "Número o referencia",
+      "searchSale": "Buscar por número de venta",
+      "customer": "Cliente",
+      "status": "Estado",
+      "anyStatus": "Todos",
+      "date": "Fecha",
+      "number": "Número",
+      "sale": "Venta",
+      "method": "Forma de pago",
+      "amount": "Monto (Q)",
+      "loading": "Cargando los reembolsos…",
+      "emptyTitle": "Sin reembolsos",
+      "emptyBody": "Aún no se ha preparado ningún reembolso. Se preparan desde «Por reembolsar».",
+      "payables": {
+        "balance": "Saldo del cliente en la venta (Q)",
+        "owed": "Por devolver (Q)",
+        "available": "Disponible (Q)",
+        "action": "Acción",
+        "waiting": "Cheque sin fondos confirmados",
+        "pendingNote": "Nota {{notes}} por certificar",
+        "reserved": "Reservado por reembolsos pendientes: Q {{amount}}",
+        "prepare": "Preparar reembolso",
+        "prepareShort": "Preparar",
+        "emptyTitle": "Nada por reembolsar",
+        "emptyBody": "Ninguna venta tiene dinero por devolver al cliente."
+      },
+      "seePayables": "Ver por reembolsar"
+    },
+    "customerRefund": {
+      "loading": "Cargando el reembolso…",
+      "pageTitle": "Reembolso {{number}}",
+      "pageTitleLoading": "Reembolso",
+      "printTitle": "Reembolso a cliente {{number}}",
+      "printCut": "Con fecha {{date}} · {{status}}",
+      "data": "Datos del reembolso",
+      "round": "Aprobación",
+      "accounting": "Contabilidad",
+      "customer": "Cliente",
+      "nit": "NIT",
+      "sale": "Venta",
+      "saleTotal": "Total de la venta",
+      "saleBalance": "Saldo que el cliente debe en la venta",
+      "amount": "Monto",
+      "date": "Fecha del reembolso",
+      "method": "Forma de pago",
+      "account": "Cuenta bancaria",
+      "chequeNumber": "Número de cheque",
+      "transferReference": "Referencia de la transferencia",
+      "payee": "A nombre de",
+      "payableAccount": "Cuenta que se carga",
+      "entry": "Partida",
+      "reversal": "Partida de reversión",
+      "noEntry": "Sin partida: se contabiliza al aprobarlo.",
+      "openSale": "Abrir la venta {{number}}",
+      "requestedBy": "Preparado por",
+      "requestedAt": "Preparado el",
+      "decidedBy": "Decidido por",
+      "decidedAt": "Decidido el",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "withdraw": "Retirar",
+      "void": "Anular reembolso",
+      "pendingNote": "El monto queda reservado mientras se aprueba. No sale dinero ni se contabiliza antes.",
+      "rejectedNote": "Rechazado por {{by}} el {{at}}: {{reason}}",
+      "withdrawnNote": "Retirado por quien lo preparó el {{at}}.",
+      "voidedNote": "Anulado por {{by}} el {{at}}: {{reason}}",
+      "voidBarred": "Usted preparó o aprobó este reembolso: debe anularlo otra persona",
+      "signPrepared": "Preparado por",
+      "signApproved": "Aprobado por",
+      "signReceived": "Recibí conforme",
+      "confirmApprove": {
+        "title": "¿Aprobar el reembolso {{number}}?",
+        "message": "Se contabilizará el pago de Q {{amount}} a {{customer}}.",
+        "warning": "Sale dinero del banco: verifique el cheque o la transferencia antes de aprobar.",
+        "confirm": "Aprobar"
+      },
+      "confirmReject": {
+        "title": "¿Rechazar el reembolso {{number}}?",
+        "message": "No se pagará ni se contabilizará. El monto queda libre para otro reembolso.",
+        "confirm": "Rechazar",
+        "reason": "Motivo del rechazo"
+      },
+      "confirmWithdraw": {
+        "title": "¿Retirar el reembolso {{number}}?",
+        "message": "No se pagará ni se contabilizará. El monto queda libre para otro reembolso.",
+        "confirm": "Retirar"
+      },
+      "confirmVoid": {
+        "title": "¿Anular el reembolso {{number}}?",
+        "message": "Se revertirá su partida y el dinero vuelve a quedar por devolver al cliente.",
+        "warning": "La referencia de la transferencia queda libre. Anule solo si el dinero no salió.",
+        "warningCheque": "El número del cheque queda usado. Anule solo si el cheque no se cobró.",
+        "confirm": "Anular reembolso",
+        "reason": "Motivo de la anulación"
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó el reembolso {{number}}.",
+        "rejected": "Se rechazó el reembolso {{number}}.",
+        "withdrawn": "Se retiró el reembolso {{number}}.",
+        "voided": "Se anuló el reembolso {{number}}."
+      },
+      "adviceDate": "La fecha del reembolso quedó antes del {{min}}, el primer día que ahora se puede usar: quien lo preparó debe retirarlo y preparar otro.",
+      "adviceBank": "La cuenta bancaria del reembolso ya no se puede usar: quien lo preparó debe retirarlo y preparar otro."
+    },
+    "customerRefundForm": {
+      "title": "Preparar reembolso",
+      "subtitle": "Se paga con cheque o transferencia cuando otra persona lo aprueba",
+      "loading": "Cargando la venta…",
+      "noneTitle": "Nada por reembolsar",
+      "noneBody": "Esta venta no tiene dinero por devolver al cliente.",
+      "seePayables": "Ver las ventas por reembolsar",
+      "sale": "Venta que se reembolsa",
+      "owed": "Por devolver",
+      "pending": "Reservado por reembolsos pendientes",
+      "available": "Disponible para este reembolso",
+      "pendingNotes": "La nota {{notes}} espera la certificación: prepare el reembolso cuando termine.",
+      "waiting": "Hay cheques sin fondos confirmados ({{receipts}}): ese dinero todavía no se puede reembolsar.",
+      "openReceipt": "Abrir el cobro",
+      "reserved": "Todo lo disponible ya está reservado por otro reembolso pendiente.",
+      "customerOwes": "El cliente todavía debe Q {{amount}} en sus facturas.",
+      "amount": "Monto",
+      "date": "Fecha del reembolso",
+      "dateHint": "Para reembolsar todo lo disponible, la fecha puede ser desde el {{date}}.",
+      "method": "Forma de pago",
+      "bankAccount": "Cuenta bancaria",
+      "noBank": "No hay una cuenta bancaria activa en quetzales.",
+      "bankRead": "Su perfil no puede ver las cuentas bancarias: no puede preparar reembolsos.",
+      "send": "Preparar reembolso",
+      "invalid": "Revise los campos marcados.",
+      "amountPositive": "Escriba un monto mayor que cero.",
+      "amountAbove": "No puede ser mayor que Q {{available}}.",
+      "chequeInvalid": "Solo dígitos, hasta 20.",
+      "transferInvalid": "Letras, números, espacios, guiones y diagonales, hasta 40.",
+      "dateBefore": "No puede ser anterior al {{min}}.",
+      "dateAfter": "No puede ser posterior al {{max}}.",
+      "confirm": {
+        "title": "¿Preparar el reembolso?",
+        "message": "Se preparará un reembolso de Q {{amount}} a {{customer}} por {{method}}. No sale dinero ni se contabiliza hasta que otra persona lo apruebe.",
+        "confirm": "Preparar"
+      },
+      "done": "Reembolso {{number}} preparado: queda pendiente de aprobación."
     }
   }
 }

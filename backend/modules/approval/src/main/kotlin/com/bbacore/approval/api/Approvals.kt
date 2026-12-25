@@ -172,6 +172,13 @@ enum class SubjectType(
      * (BR-ASO-027, ADR-0017 amendment 27, T-ASOC S5; registered by `reg_v338_codes`). One round per request, never withdrawn.
      */
     ASOC_LOT_CANCEL(setOf(1)),
+
+    /**
+     * A refund to a customer of what is owed on a credit sale: prepared by a holder of `customer_refund.prepare`, approved or rejected in
+     * one step by another holder of `customer_refund.approve`, withdrawn by its preparer while pending; who confirmed a cheque counted
+     * in it never approves it, which is the module's own check (BR-SAL-051, BR-SAL-053, ADR-0017 amendment 28, T-REF stage 5).
+     */
+    CUSTOMER_REFUND(setOf(1)),
 }
 
 /** One object under approval. */
@@ -332,7 +339,7 @@ interface Approvals {
 
     /**
      * Closes the open round [roundId] as WITHDRAWN (ADR-0017, amendment 5 as extended 2026-12-07): the subject ends without a decision.
-     * Only `SUPPLIER_INVOICE`, `PURCHASE_ORDER_REVISION`, `CUSTOMER_NOTE`, `SALE_NOTE` and `PAYROLL` (an advance's recall, amendment 23) rounds; segregation does not apply, the subject module decides who.
+     * Only `SUPPLIER_INVOICE`, `PURCHASE_ORDER_REVISION`, `CUSTOMER_NOTE`, `SALE_NOTE`, `CUSTOMER_REFUND` and `PAYROLL` (an advance's recall, amendment 23) rounds; segregation does not apply, the subject module decides who.
      */
     fun withdraw(
         roundId: UUID,
@@ -366,8 +373,11 @@ interface Approvals {
     ): Map<UUID, OpenRound>
 }
 
-/** Who a person is in a round, the reason segregation bars them (`params.role` of `APR_SEGREGATION_OF_DUTIES`). */
-enum class RoundRole { SUBMITTER, EDITOR, VALIDATOR }
+/**
+ * Who a person is in a round, the reason segregation bars them (`params.role` of `APR_SEGREGATION_OF_DUTIES`). [CONFIRMER] is a bar only a
+ * subject module applies, never the engine: who confirmed a cheque counted in a customer refund never approves it (V344:Q3h).
+ */
+enum class RoundRole { SUBMITTER, EDITOR, VALIDATOR, CONFIRMER }
 
 /**
  * The refusal of BR-APR-002, for a subject module that bars someone the engine does not (a purchase order's validator may not

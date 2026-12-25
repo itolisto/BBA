@@ -12,6 +12,8 @@ import {
   minimumReceiptDate,
   receiptBody,
   receiptListQuery,
+  chequeActionOf,
+  fundsDateError,
   receivablesQuery,
   receivedInOf,
   referenceValid,
@@ -359,5 +361,32 @@ describe('the IVA a withholding agent withholds (UC-SAL-009 A6, E16; BR-SAL-035;
     expect(withholdingProblem({ ...ok, certificateDate: '' }, sale, 300_000, '2026-12-11')?.key).toBe('certificateDateRequired');
     expect(withholdingProblem({ ...ok, certificateDate: '2026-11-30' }, sale, 300_000, '2026-12-11')?.key).toBe('certificateBeforeSale');
     expect(withholdingProblem({ ...ok, certificateDate: '2026-12-12' }, sale, 300_000, '2026-12-11')?.key).toBe('certificateAfterReceipt');
+  });
+});
+
+describe("a cheque's confirmation (UC-SAL-068, UC-SAL-069)", () => {
+  const cheque = { form: 'CHEQUE', status: 'CONTABILIZADO', chequeConfirmation: null } as const;
+  const confirmation = { fundsReleasedOn: '2026-11-26', confirmedAt: '2026-11-26T18:00:00Z', confirmedBy: { id: ID } };
+
+  it('offers to confirm or to remove, only on a posted cheque and only with the permissions', () => {
+    expect(chequeActionOf(cheque, true)).toBe('confirm');
+    expect(chequeActionOf({ ...cheque, chequeConfirmation: confirmation }, true)).toBe('unconfirm');
+    expect(chequeActionOf(cheque, false)).toBeNull();
+    expect(chequeActionOf({ ...cheque, form: 'TRANSFERENCIA' }, true)).toBeNull();
+    expect(chequeActionOf({ ...cheque, status: 'DEVUELTO' }, true)).toBeNull();
+    expect(chequeActionOf({ ...cheque, status: 'ANULADO' }, true)).toBeNull();
+  });
+
+  it("takes a date from the receipt's to today", () => {
+    expect(fundsDateError('', '2026-11-24', '2026-11-26')).toBe('required');
+    expect(fundsDateError('2026-11-23', '2026-11-24', '2026-11-26')).toBe('before');
+    expect(fundsDateError('2026-11-27', '2026-11-24', '2026-11-26')).toBe('after');
+    expect(fundsDateError('2026-11-24', '2026-11-24', '2026-11-26')).toBeNull();
+    expect(fundsDateError('2026-11-26', '2026-11-24', '2026-11-26')).toBeNull();
+  });
+
+  it('asks the list for the cheques waiting only with porConfirmar=si', () => {
+    expect(receiptListQuery({ porConfirmar: 'si' }, 50).awaitingConfirmation).toBe(true);
+    expect(receiptListQuery({ porConfirmar: 'no' }, 50).awaitingConfirmation).toBeUndefined();
   });
 });

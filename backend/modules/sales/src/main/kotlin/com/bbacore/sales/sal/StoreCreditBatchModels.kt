@@ -131,7 +131,8 @@ internal data class StoreCreditBatchResponse(
     val appliedBy: UUID?,
     val appliedAt: Instant?,
     val version: Long,
-    @field:Schema(description = "The sum of the return rows loaded, null while none is") val returnTotal: Long?,
+    @field:Schema(description = "The sum of the return rows loaded, null while none is; 0 for a batch closed without deductions")
+    val returnTotal: Long?,
     val associates: List<StoreCreditBatchAssociateDetail>,
     val receipts: List<StoreCreditBatchReceiptView>,
 )
@@ -150,11 +151,17 @@ internal class ReturnCommand(
     val rows: List<ReturnRowCommand>,
 )
 
+/** UC-SAL-056: what is applied. [deposit] is null only for a confirmed close without deductions, with [received] 0 (A6). */
 internal class ApplyCommand(
+    val received: Long,
+    val deposit: ApplyDeposit?,
+)
+
+/** RR.HH.'s transfer: its reference, the day it was paid and the company's account it went into. */
+internal class ApplyDeposit(
     val reference: String,
     val payDate: LocalDate,
     val bankAccountId: UUID,
-    val received: Long,
 )
 
 internal class ReconcileCommand(

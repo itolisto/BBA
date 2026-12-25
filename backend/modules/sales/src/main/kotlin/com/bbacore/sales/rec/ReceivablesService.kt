@@ -211,6 +211,7 @@ internal class ReceivablesService(
             .replace("RECEIPT_FILTER", if (customerId != null) "AND r.customer_id = :customer " else "")
             .replace("SALE_NOTE_FILTER", if (customerId != null) "AND t.customer_id = :customer " else "")
             .replace("DEBIT_FILTER", if (customerId != null) "AND d.customer_id = :customer " else "")
+            .replace("REFUND_FILTER", if (customerId != null) "AND m.customer_id = :customer " else "")
             .replace("NOTE_FILTER", if (customerId != null) "AND n.customer_id = :customer " else "")
 
     private fun item(rs: ResultSet) =
@@ -270,6 +271,12 @@ internal class ReceivablesService(
                 "WHERE t.tenant_id = :tenant AND t.note_date <= :asOf SALE_NOTE_FILTER" +
                 "AND t.type = 'NCV' AND t.refund_form = 'SALDO' AND (t.status = 'AUTORIZADA' " +
                 "OR (t.status = 'ANULADA' AND (t.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                "UNION ALL " +
+                // BR-SAL-050, BR-SAL-021 as revised: what was moved to the payable is owed again on the sale, from the day of the event
+                // that moved it, so it is taken back from what was applied.
+                "SELECT m.sale_id, -m.amount FROM customer_refund_movement m " +
+                "WHERE m.tenant_id = :tenant AND m.event_date <= :asOf REFUND_FILTER" +
+                "AND m.kind IN ('NOTA', 'NOTA_ANULADA', 'TRASLADO') " +
                 ") y GROUP BY doc_id" +
                 "), open AS (" +
                 "SELECT s.customer_id, s.id, s.number, s.sale_date AS doc_date, s.due_date, s.total, " +

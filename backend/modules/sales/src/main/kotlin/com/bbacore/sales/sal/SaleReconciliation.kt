@@ -42,6 +42,12 @@ internal class SalesBookItems(
                 found[DocumentRef(DocumentType.SALE_NOTE, id)] = BookItemDetail(reference, name)
             }
         }
+        // V344 T-REF: a refund to a customer shows its cheque or transfer reference and the payee it was issued to.
+        ids(documents, DocumentType.CUSTOMER_REFUND).takeIf { it.isNotEmpty() }?.let { ids ->
+            rows("SELECT id, reference AS a, payee_name AS b FROM customer_refund", ids).forEach { (id, reference, payee) ->
+                found[DocumentRef(DocumentType.CUSTOMER_REFUND, id)] = BookItemDetail(reference, payee)
+            }
+        }
         ids(documents, DocumentType.RECEIPT).takeIf { it.isNotEmpty() }?.let { ids ->
             val receipts = rows("SELECT id, reference AS a, customer_id::text AS b FROM receipt", ids)
             val names = customers.find(receipts.mapNotNull { it.third?.let(UUID::fromString) }.distinct()).mapValues { it.value.legalName }

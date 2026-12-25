@@ -29,6 +29,8 @@
 | 6 | System | Answers `200` with the role as UC-COA-006 shows it and the new `ETag` |
 | 7 | Web | Refreshes the row and shows the saved notice |
 
+**Since T-REF stage 4** (BR-SAL-050): the role `CUSTOMER_REFUNDS_PAYABLE`, what the company owes back to its customers (the demo's provisional 211020114); a sale keeps the account its first movement took.
+
 #### Error Flows
 
 **E1: Not a posting account** (at Step 4) `COA_ACCOUNT_NOT_POSTING` (BR-COA-007)

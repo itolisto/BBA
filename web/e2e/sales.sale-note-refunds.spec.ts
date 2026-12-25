@@ -91,8 +91,10 @@ test.describe('UC-SAL-036 A credit note from the counter', () => {
       await page.keyboard.press('Escape');
 
       await pick(page, page.getByTestId('note-customer'), 'Cliente', CONSUMER_PAGE_CUSTOMER);
-      await page.getByTestId('note-sale').getByRole('combobox').click();
-      await page.getByRole('option', { name: new RegExp(`${sale.number} · .* · contado Q 10\\.00`) }).click();
+      const found = page.getByTestId('note-sale').locator(`tr[data-number="${sale.number}"]`);
+      await expect(found).toContainText('10.00');
+      await expect(found).toContainText('Contado');
+      await found.getByTestId('pick-sale').click();
       // The cash sale's refund: the cashier holds no `bank.read`, so the till's cash is the one form offered.
       await expect(page.getByTestId('note-refund')).toHaveCount(0);
       await expect(page.getByTestId('note-refund-form')).toContainText('En efectivo');

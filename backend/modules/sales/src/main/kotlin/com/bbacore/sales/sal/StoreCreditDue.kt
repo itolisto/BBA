@@ -254,7 +254,8 @@ internal class StoreCreditDue(
                         )
                 }.list()
                 .toMap()
-        val collected = collections.collected(ids)
+        // What counts against each invoice (BR-SAL-050: less what is owed back to its associate).
+        val collected = collections.settled(ids)
         val matrix = matrices.inForce()
         val sales =
             candidates.map { c ->
