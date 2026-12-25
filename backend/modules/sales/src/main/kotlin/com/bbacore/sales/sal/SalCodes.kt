@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component
 internal enum class SalPermission(
     override val code: String,
 ) : PermissionCode {
+    RECEIPT_CONFIRM_CHEQUE(SalPermissions.RECEIPT_CONFIRM_CHEQUE),
     RECEIPT_CREATE(SalPermissions.RECEIPT_CREATE),
     RECEIPT_READ(SalPermissions.RECEIPT_READ),
     RECEIPT_RETURN(SalPermissions.RECEIPT_RETURN),
@@ -35,6 +36,8 @@ internal enum class SalPermission(
 }
 
 internal object SalPermissions {
+    /** V344:Q3f (BR-SAL-053): who confirms by hand that the bank released a cheque's funds, and removes the confirmation. */
+    const val RECEIPT_CONFIRM_CHEQUE = "receipt.confirm_cheque"
     const val RECEIPT_CREATE = "receipt.create"
     const val RECEIPT_READ = "receipt.read"
     const val RECEIPT_RETURN = "receipt.return"
@@ -230,6 +233,15 @@ internal enum class SalErrorCode(
 
     /** BR-SAL-018, BR-SAL-022: only a receipt received by cheque is returned by the bank (UC-SAL-011 E4); `params.form`. */
     SAL_RETURN_NOT_CHEQUE(422),
+
+    /** BR-SAL-053: only a `CHEQUE` receipt's funds are confirmed (UC-SAL-068, UC-SAL-069); `params.form`. */
+    SAL_RECEIPT_NOT_CHEQUE(422),
+
+    /** BR-SAL-053: the cheque's funds are confirmed already (UC-SAL-068 E5). */
+    SAL_CHEQUE_ALREADY_CONFIRMED(409),
+
+    /** BR-SAL-053: there is no confirmation to remove (UC-SAL-069 E5). */
+    SAL_CHEQUE_NOT_CONFIRMED(409),
 
     /** BR-SAL-031: a sale converts a quote for another customer (UC-SAL-003 E25); `params.customer` (the quote's customer code). */
     SAL_QUOTE_CUSTOMER_MISMATCH(422),

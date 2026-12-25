@@ -15,7 +15,7 @@
 
 **Revision 14f stage 1** (2026-12-11, BR-SAL-035): the receipt carries `vatWithheld` (cents, 0 when none) beside `amount`, and each application its `vatWithheld` `{ amount, certificateNumber, certificateDate }` or `null`; the page shows "IVA retenido" on the header and on each line that withholds (slice 14f stage 4).
 
-**Rules:** BR-SAL-017, BR-SAL-022, BR-SAL-035, BR-APR-005
+**Rules:** BR-SAL-017, BR-SAL-022, BR-SAL-035, BR-APR-005, BR-SAL-053
 
 **Prototype:** none: the prototype keeps the receipt (`S.cobros`, L1080-1085) and shows it nowhere. Deliberate differences: the parity table "Registrar cobro".
 
@@ -53,6 +53,8 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Shows "Anulado" with the reason, who and when, and the reversal's number as a link; no action is offered; each sale's "Saldo" is its balance now, which no longer counts this receipt |
+
+**Revision V344 T-REF part 5a** (2026-12-25, BR-SAL-053): a `CHEQUE` receipt answers `chequeConfirmation` (`fundsReleasedOn`, `confirmedAt`, `confirmedBy` `{id, name}`), or `null`; every other form `null`. The page shows "Fondos del cheque": "Sin confirmar", or the date the bank released them with who confirmed and when; on an `ANULADO` or `DEVUELTO` receipt what was confirmed stays as history, and one never confirmed shows nothing. On a posted cheque receipt a holder of `receipt.confirm_cheque` and `bank.read` sees "Confirmar fondos del cheque" (UC-SAL-068) or "Quitar confirmación" (UC-SAL-069). The test cases are UC-SAL-068's (TC-SAL-068-01, TC-SAL-068-02).
 
 #### API Endpoint
 

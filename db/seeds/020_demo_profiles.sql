@@ -41,6 +41,8 @@
 -- item_account.update, which names the accounts steering the postings, for ADMIN only (as the system accounts, 2026-11-20).
 -- The returned-cheque code (the user's approved 10a-2 list, 2026-11-27, built with stage 2): receipt.return for ADMIN, TESORERIA and
 -- FIN_GER (UC-SAL-011); its void is receipt.void (UC-SAL-012).
+-- The cheque's confirmation (V344:Q3f, 2026-12-24; V344 T-REF part 5a; provisional): receipt.confirm_cheque for ADMIN and
+-- TESORERIA (UC-SAL-068, UC-SAL-069), who also hold bank.read.
 -- The received-DTE codes (the user's approved 10b list, 2026-11-27, built with stage 1): dte_import.read for ADMIN, CONTADOR and
 -- AUDITOR; dte_import.create for ADMIN and CONTADOR (UC-INT-001..006). The prototype's sat.* codes stay as they were.
 -- The company profile's code (the user's approved 23a list, 2026-12-07, built with stage 1): company.update for ADMIN only.
@@ -177,6 +179,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'purchase_order.create'),
   ('ADMIN', 'purchase_order.read'),
   ('ADMIN', 'purchase_order.review'),
+  ('ADMIN', 'receipt.confirm_cheque'),
   ('ADMIN', 'receipt.create'),
   ('ADMIN', 'receipt.read'),
   ('ADMIN', 'receipt.return'),
@@ -315,6 +318,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'payment.read'),
   ('TESORERIA', 'employee.read'),
   ('TESORERIA', 'payment_reference.update'),
+  ('TESORERIA', 'receipt.confirm_cheque'),
   ('TESORERIA', 'receipt.create'),
   ('TESORERIA', 'receipt.read'),
   ('TESORERIA', 'receipt.return'),

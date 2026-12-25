@@ -607,3 +607,94 @@ test.describe("UC-SAL-012 Void a returned cheque's record", () => {
     }
   });
 });
+
+test.describe("UC-SAL-068 Confirm a receipt's cheque", () => {
+  test('TC-SAL-068-01 confirm and remove on screen', async ({ page, browser }) => {
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let sale: SaleJson | null = null;
+    let receipt: ReceiptJson | null = null;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      sale = await creditSale(seller, customer.id, 4);
+      await signIn(page, USERS.treasury);
+      const cheque = freshCheque();
+      receipt = await recordReceipt(page, {
+        customerId: customer.id,
+        form: 'CHEQUE',
+        reference: cheque,
+        applications: [{ saleId: sale.id, amount: 6_000 }]
+      });
+
+      await page.goto(`/ventas/cobros/${receipt.id}`);
+      const data = page.getByTestId('receipt-data');
+      await expect(data).toContainText('Sin confirmar');
+      await page.getByTestId('confirm-cheque').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('cheque-receipt')).toContainText(cheque);
+      // The date proposed is today, the receipt's date too.
+      await expect(dialog.getByTestId('funds-date').getByRole('textbox')).toHaveValue(shown(today()));
+      await dialog.getByTestId('confirm-funds').getByRole('button').click();
+      await expect(page.getByText(`Se confirmaron los fondos del cheque de ${receipt.number}.`)).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(data).toContainText(`Liberados el ${shown(today())}. Confirmó`);
+      await expect(page.getByTestId('confirm-cheque')).toHaveCount(0);
+
+      // The finance manager reads what was confirmed and has neither button.
+      await finance.goto(`/ventas/cobros/${receipt.id}`);
+      await expect(finance.getByTestId('receipt-data')).toContainText(`Liberados el ${shown(today())}`);
+      await expect(finance.getByTestId('unconfirm-cheque')).toHaveCount(0);
+      await expect(finance.getByTestId('confirm-cheque')).toHaveCount(0);
+
+      await page.getByTestId('unconfirm-cheque').getByRole('button').click();
+      await confirmDialog(page, 'Quitar confirmación');
+      await expect(page.getByText(`Se quitó la confirmación del cheque de ${receipt.number}.`)).toBeVisible();
+      await expect(data).toContainText('Sin confirmar');
+    } finally {
+      await voidReceipts(finance, [receipt?.id ?? null]);
+      await voidSales(finance, [sale?.id ?? null]);
+    }
+  });
+
+  test('TC-SAL-007-09 the cheques waiting for confirmation', async ({ page, browser }) => {
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let sale: SaleJson | null = null;
+    let receipt: ReceiptJson | null = null;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      sale = await creditSale(seller, customer.id, 4);
+      await signIn(page, USERS.treasury);
+      const cheque = freshCheque();
+      receipt = await recordReceipt(page, {
+        customerId: customer.id,
+        form: 'CHEQUE',
+        reference: cheque,
+        applications: [{ saleId: sale.id, amount: 6_000 }]
+      });
+
+      await page.goto(`/ventas/cobros?q=${cheque}`);
+      const rows = page.getByTestId('receipts').locator(`tbody tr[data-number="${receipt.number}"]`);
+      await expect(rows).toHaveCount(1);
+      await page.getByTestId('waiting-filter').getByRole('switch').click();
+      await expect(page).toHaveURL(/porConfirmar=si/);
+      await expect(rows).toHaveCount(1);
+
+      await rows.getByTestId('receipt-link').click();
+      await page.getByTestId('confirm-cheque').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByTestId('confirm-funds').getByRole('button').click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByTestId('receipt-data')).toContainText('Liberados el');
+
+      await page.goto(`/ventas/cobros?q=${cheque}&porConfirmar=si`);
+      await expect(page.getByTestId('waiting-filter').getByRole('switch')).toBeChecked();
+      await expect(page.getByTestId('receipts')).toHaveCount(0);
+      await page.getByTestId('waiting-filter').getByRole('switch').click();
+      await expect(rows).toHaveCount(1);
+    } finally {
+      await voidReceipts(finance, [receipt?.id ?? null]);
+      await voidSales(finance, [sale?.id ?? null]);
+    }
+  });
+});

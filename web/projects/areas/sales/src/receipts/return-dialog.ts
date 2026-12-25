@@ -30,7 +30,7 @@ export type ReturnDialogResult = { readonly saved: ReceiptResponse } | { readonl
  *   to "Bloquear cliente" for who holds `customer.block`; asks for the reason. Sends the receipt's version on screen as `If-Match`
  *   and one `Idempotency-Key` for the dialog.
  * - "Anular devolución" (UC-SAL-012 step 1): names the return and its entry, lists the sales the receipt pays again with their
- *   balance after the void, and asks for the reason; `If-Match` the receipt's version, no key (the version guards it).
+ *   balance after the void, says that a confirmation of the cheque's funds is removed (A3), and asks for the reason; `If-Match` the receipt's version, no key (the version guards it).
  *
  * A refusal is said under the form with what to do; a change of state elsewhere (E5 of either, a `412`) closes the dialog so the page
  * reads the receipt again.
@@ -136,6 +136,9 @@ export type ReturnDialogResult = { readonly saved: ReceiptResponse } | { readonl
             }
           } @else {
             <p class="note">{{ 'sales.returnVoid.note' | translate }}</p>
+            @if (receipt.chequeConfirmation) {
+              <bba-banner tone="info" data-testid="return-unconfirms">{{ 'sales.returnVoid.unconfirms' | translate }}</bba-banner>
+            }
           }
           <bba-field
             data-testid="return-reason"

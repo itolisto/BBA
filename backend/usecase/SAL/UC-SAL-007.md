@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-SAL-022, BR-APR-005
+**Rules:** BR-SAL-022, BR-APR-005, BR-SAL-053
 
 **Prototype:** none: the prototype has no receipts list (the parity table "Registrar cobro").
 
@@ -40,7 +40,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An unknown parameter, a `status` or `form` outside its values (`status` `CONTABILIZADO`, `ANULADO`, and `DEVUELTO` since 10a-2), a `customerId` or `bankAccountId` that is not a UUID, a `from` or `to` that is not a date, `from` after `to`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+| 1 | System | An unknown parameter, a `status` or `form` outside its values (`status` `CONTABILIZADO`, `ANULADO`, and `DEVUELTO` since 10a-2), a `customerId` or `bankAccountId` that is not a UUID, a `from` or `to` that is not a date, `from` after `to`, `q` over 50 characters, an `awaitingConfirmation` that is neither `true` nor `false`: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
 
 **E3: The bank account filter without `bank.read`** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005; security review M1, 2026-11-25)
 
@@ -58,13 +58,23 @@
 | 1 | Web | Sends any of `customerId`, `status` (repeated), `form` (repeated), `bankAccountId`, `from` and `to` (the receipt date, inclusive), `q`; they are kept in the URL |
 | 2 | System | Keeps the receipts matching all of them; `q` matches the REC number or the reference anywhere, ignoring case; an id of another tenant matches nothing |
 
+**A2: The cheques waiting for confirmation** (at Step 1; V344 T-REF part 5a, BR-SAL-053)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Turns on the filter "Solo cheques por confirmar" |
+| 2 | Web | Sends `awaitingConfirmation=true` and keeps it in the address |
+| 3 | System | Lists the `CHEQUE` receipts that are `CONTABILIZADO` and not confirmed, under the other filters and the sort; `false` lists every other receipt; any other value is `400`. The index `receipt_cheque_waiting_idx` serves it |
+
+Every receipt also answers `chequeConfirmation` (UC-SAL-008), `null` when it has none.
+
 #### API Endpoint
 
 `GET /api/v1/receipts`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200).
 
-- **Filter whitelist:** `customerId`, `status` (repeatable), `form` (repeatable), `bankAccountId` (with `bank.read` only, E3), `from` and `to` (receipt date, no default: all dates), `q` (at most 50 characters).
+- **Filter whitelist:** `customerId`, `status` (repeatable), `form` (repeatable), `bankAccountId` (with `bank.read` only, E3), `from` and `to` (receipt date, no default: all dates), `q` (at most 50 characters), `awaitingConfirmation` (`true` or `false`, A2).
 - **Sortable fields:** `receiptDate`, `number`, `amount`; default `-receiptDate` (receipt date descending, then number descending, then `id`).
-- **Indexes:** `receiptDate` is served by `receipt_date_idx`, `number` by `receipt_number_key`, `amount` by `receipt_amount_idx`; the customer filter by `receipt_customer_idx`, the bank account filter by `receipt_bank_account_idx`; the status and form filters and `q` read the tenant's receipts (a few thousand a year; plans with the migration `sal_receipt`).
+- **Indexes:** `receiptDate` is served by `receipt_date_idx`, `number` by `receipt_number_key`, `amount` by `receipt_amount_idx`; the customer filter by `receipt_customer_idx`, the bank account filter by `receipt_bank_account_idx`; the status and form filters and `q` read the tenant's receipts (a few thousand a year; plans with the migration `sal_receipt`); `awaitingConfirmation=true` by the partial index `receipt_cheque_waiting_idx` (migration `sal_receipt_cheque_confirmation`).
 - Items carry the receipt's shape (no `applications`); `bankAccount` only for `bank.read` (the shape, above).
 
 **Counts:** none (`hasNext`): the list grows with the company and its filters are free (`backend/CLAUDE.md`, "Counts").
@@ -78,7 +88,7 @@
                "bankAccount": { "id": "…", "name": "BI Monetaria principal", "bankName": "Banco Industrial", "accountNumber": "000-123456-7", "active": true },
                "debitAccount": { "id": "…", "code": "111020101", "name": "Banco Industrial, S.A." },
                "reference": "TRF-551203", "amount": 1400000, "applicationCount": 2, "notes": null,
-               "entry": { "id": "…", "number": "IN-2026-000004", "status": "POSTED" }, "reversal": null,
+               "entry": { "id": "…", "number": "IN-2026-000004", "status": "POSTED" }, "reversal": null, "chequeConfirmation": null,
                "recordedBy": { "id": "…", "name": "Tesorería Demo" }, "voidReason": null, "voidedAt": null, "voidedBy": null,
                "version": 1, "…": "the standard fields" } ],
   "page": { "size": 50, "hasNext": false } }
@@ -97,3 +107,5 @@
 | TC-SAL-007-05 | Invalid parameters | none | `status=APLICADO`; `form=TARJETA`; `customerId=abc`; `bankAccountId=abc`; `from=2026-13-01`; `from` after `to`; `q` of 51 characters; `size=201`; `foo=1` | `400` with the code of E2 | `params.param` names the parameter | api |
 | TC-SAL-007-06 | Tenant isolation and no permission | Receipts in tenants A and B; the seller (`sale.read`, no `receipt.read`) | `GET` as a user of B; with A's customer as `customerId`; as the seller | Only B's; no rows; `403 AUTH_FORBIDDEN` with `params.permission` `receipt.read` | A's numbers do not show | api |
 | TC-SAL-007-07 | The bank account filter only for `bank.read` (E3, M1) | A deposit into a bank account; the accountant (`receipt.read` without `bank.read`) and the treasurer | `GET /receipts?bankAccountId=` as each | `403 AUTH_FORBIDDEN` with `params.permission` `bank.read`; `200` with the deposit | The refusal changes nothing | api |
+| TC-SAL-007-08 | The cheques waiting (A2) | An unconfirmed cheque, a confirmed one, a voided unconfirmed one and a bank receipt | `awaitingConfirmation=true`; `false`; `yes` | Only the unconfirmed posted cheque; the other three; `400` | Each row's `chequeConfirmation`; the filter keeps the sort and the other filters | api |
+| TC-SAL-007-09 | The filter on screen (A2) | A cheque receipt the spec records | The treasurer turns on "Solo cheques por confirmar", confirms the cheque, returns to the list | The receipt is listed, then it is not | The address keeps the filter | e2e |

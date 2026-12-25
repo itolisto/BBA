@@ -389,7 +389,8 @@
       "notes": "Observaciones",
       "currency": "Moneda",
       "reversal": "Reversión",
-      "cashSession": "Caja"
+      "cashSession": "Caja",
+      "funds": "Fondos del cheque"
     },
     "receipts": {
       "title": "Cobros",
@@ -401,7 +402,24 @@
       "bankAccount": "Cuenta bancaria",
       "loading": "Cargando los cobros…",
       "emptyTitle": "Sin cobros",
-      "emptyBody": "Aún no hay cobros registrados."
+      "emptyBody": "Aún no hay cobros registrados.",
+      "waiting": "Solo cheques por confirmar"
+    },
+    "chequeFunds": {
+      "title": "Confirmar fondos del cheque · {{number}}",
+      "note": "Una línea del estado de cuenta no basta: confirme con el banco que el dinero ya está disponible.",
+      "date": "Fondos liberados el",
+      "before": "No puede ser anterior al {{date}}, la fecha del cobro.",
+      "after": "No puede ser posterior a hoy.",
+      "confirm": "Confirmar fondos",
+      "done": "Se confirmaron los fondos del cheque de {{number}}.",
+      "changed": "El cobro cambió mientras tanto: la página muestra lo guardado ahora; revíselo antes de seguir.",
+      "remove": {
+        "title": "¿Quitar la confirmación de {{number}}?",
+        "message": "El cheque volverá a quedar sin confirmar.",
+        "confirm": "Quitar confirmación",
+        "done": "Se quitó la confirmación del cheque de {{number}}."
+      }
     },
     "receiptPage": {
       "lineWithheld": "Incluye IVA retenido Q {{amount}} · constancia {{certificate}} del {{date}}",
@@ -450,7 +468,11 @@
       "returnVoided": "Anulada por {{name}} el {{when}}. Motivo: {{reason}}",
       "returnLine": "Registrada desde el estado de cuenta de {{month}} {{year}}",
       "returnChanged": "El cobro cambió mientras tanto (otra persona lo anuló, lo devolvió o anuló su devolución): la página muestra lo guardado ahora; revíselo antes de seguir.",
-      "feeAction": "Cargar comisión al cliente"
+      "feeAction": "Cargar comisión al cliente",
+      "confirmCheque": "Confirmar fondos del cheque",
+      "unconfirmCheque": "Quitar confirmación",
+      "fundsUnconfirmed": "Sin confirmar",
+      "fundsReleased": "Liberados el {{date}}. Confirmó {{name}} el {{when}}."
     },
     "collect": {
       "title": "Registrar cobro",
@@ -1186,7 +1208,8 @@
       "aboveBalance": "La factura {{sale}} ya no admite este cobro completo, porque se cobró de nuevo o sus notas y retenciones lo impiden (disponible Q {{balance}}, el cobro le aplica Q {{amount}}): anule primero ese otro documento, o deje la devolución.",
       "notCollectable": "La factura {{sale}} se anuló (o su anulación está en curso) después de la devolución: la devolución queda.",
       "periodClosed": "El período {{period}} está cerrado: la devolución no se puede anular mientras no se reabra.",
-      "done": "Se anuló la devolución del cobro {{number}}; el cobro vuelve a aplicarse a sus facturas."
+      "done": "Se anuló la devolución del cobro {{number}}; el cobro vuelve a aplicarse a sus facturas.",
+      "unconfirms": "Se quitará la confirmación de fondos: habrá que confirmar el cheque otra vez."
     },
     "cosign": {
       "title": "Autorización del supervisor",

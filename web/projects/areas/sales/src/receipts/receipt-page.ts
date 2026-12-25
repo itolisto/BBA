@@ -31,6 +31,7 @@ import {
   RECEIPT_TONE,
   RETURN_TONE,
   type ReturnStatus,
+  chequeActionOf,
   isBankForm,
   isStopped,
   returnOffered,
@@ -38,6 +39,7 @@ import {
 } from '../receipt-rules';
 import { FeeDialog, type FeeDialogData, type FeeDialogResult } from '../notes/fee-dialog';
 import { ReturnDialog, type ReturnDialogData, type ReturnDialogResult } from './return-dialog';
+import { ConfirmChequeDialog, type ConfirmChequeDialogData, type ConfirmChequeDialogResult } from './confirm-cheque-dialog';
 import { FEL_TONE } from '../sale-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; receipt: ReceiptResponse };
@@ -53,6 +55,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * receipt shows its live return (date, reason, entry, who, its reconciliation's month, the statement line for `bank.read`), the
  * history of its returns, "Anular devolución" (UC-SAL-012) for `receipt.void` (disabled for the return's author), "Anular cobro"
  * disabled with "El cheque fue devuelto: anule primero la devolución." and, for `customer.block`, a link to stop the customer.
+ * V344 T-REF part 5a: a cheque's "Fondos del cheque" (sin confirmar, or the day the bank released them with who confirmed), and on a
+ * posted one, for `receipt.confirm_cheque` with `bank.read`, "Confirmar fondos del cheque" (UC-SAL-068) or "Quitar confirmación"
+ * (UC-SAL-069).
  */
 @Component({
   selector: 'bba-receipt-page',
@@ -92,6 +97,26 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <bba-status-tag data-testid="receipt-status" [tone]="tone()" [label]="label('receiptStatus.' + r.status, r.status)" />
             </div>
             <div actions class="header-actions">
+              @if (chequeAction(r) === 'confirm') {
+                <bba-button
+                  variant="filled"
+                  icon="task_alt"
+                  data-testid="confirm-cheque"
+                  [label]="'sales.receiptPage.confirmCheque' | translate"
+                  [disabled]="dialogLock.running()"
+                  (clicked)="confirmCheque(r)"
+                />
+              }
+              @if (chequeAction(r) === 'unconfirm') {
+                <bba-button
+                  variant="outlined"
+                  icon="undo"
+                  data-testid="unconfirm-cheque"
+                  [label]="'sales.receiptPage.unconfirmCheque' | translate"
+                  [disabled]="dialogLock.running()"
+                  (clicked)="unconfirmCheque(r)"
+                />
+              }
               @if (returnOffered(r)) {
                 <bba-button
                   variant="outlined"
@@ -526,6 +551,7 @@ export class ReceiptPage {
   private readonly canFee = this.session.can('customer_note.create') && this.session.can('bank.read');
   protected readonly canBlock = this.session.can('customer.block');
   protected readonly canBank = this.session.can('bank.read');
+  private readonly canConfirmCheque = this.session.can('receipt.confirm_cheque') && this.session.can('bank.read');
   private readonly dialog = inject(MatDialog);
   protected readonly load = signal<Load>({ state: 'loading' });
   /** The advice of the last refused void (UC-SAL-010 E4), said once under the header. */
@@ -586,6 +612,7 @@ export class ReceiptPage {
           ]
         : []),
       { label: this.t('receipt.reference'), value: r.reference ?? null, mono: true },
+      ...this.chequeFunds(r),
       { label: this.t('receipt.currency'), value: r.currency },
       { label: this.t('receipt.notes'), value: r.notes ?? null }
     ];
@@ -599,6 +626,72 @@ export class ReceiptPage {
       this.id();
       untracked(() => void this.reload());
     });
+  }
+
+  /** BR-SAL-053: a cheque's funds; a voided or returned one shows only what was confirmed, as history. */
+  private chequeFunds(r: ReceiptResponse): KeyValueItem[] {
+    const confirmation = r.chequeConfirmation;
+    if (r.form !== 'CHEQUE' || (!confirmation && r.status !== 'CONTABILIZADO')) return [];
+    const value = confirmation
+      ? this.t('receiptPage.fundsReleased', {
+          date: formatDate(confirmation.fundsReleasedOn),
+          name: confirmation.confirmedBy.name ?? '—',
+          when: formatInstant(confirmation.confirmedAt)
+        })
+      : this.t('receiptPage.fundsUnconfirmed');
+    return [{ label: this.t('receipt.funds'), value }];
+  }
+
+  protected chequeAction(r: ReceiptResponse) {
+    return chequeActionOf(r, this.canConfirmCheque);
+  }
+
+  /** UC-SAL-068: the dialog answers the receipt confirmed, or asks the page to read it again. */
+  protected async confirmCheque(r: ReceiptResponse): Promise<void> {
+    await runFromTrigger(this.dialogLock, async () => {
+      this.advice.set(null);
+      const result = await firstValueFrom(
+        this.dialog
+          .open<ConfirmChequeDialog, ConfirmChequeDialogData, ConfirmChequeDialogResult>(ConfirmChequeDialog, {
+            ...dialogSize('sm', { look: 'navy' }),
+            data: { receipt: r }
+          })
+          .afterClosed()
+      );
+      if (!result) return;
+      if ('saved' in result) {
+        this.toast.success('sales.chequeFunds.done', { number: result.saved.number });
+        this.load.set({ state: 'ready', receipt: result.saved });
+        return;
+      }
+      this.advice.set({ key: 'sales.chequeFunds.changed', params: {} });
+      await this.reload();
+    });
+  }
+
+  /** UC-SAL-069: the cheque counts as unconfirmed again. */
+  protected async unconfirmCheque(r: ReceiptResponse): Promise<void> {
+    const answer: { saved: ReceiptResponse | null } = { saved: null };
+    this.advice.set(null);
+    const done = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'sales.chequeFunds.remove.title',
+        message: 'sales.chequeFunds.remove.message',
+        params: { number: r.number },
+        tone: 'warn',
+        confirmLabel: 'sales.chequeFunds.remove.confirm',
+        icon: 'undo',
+        action: async () => {
+          answer.saved = await firstValueFrom(
+            this.api.unconfirmReceiptCheque({ path: { id: r.id }, header: { 'If-Match': `"${r.version}"` } })
+          );
+        },
+        refresh: () => this.reload()
+      })
+    );
+    if (done && answer.saved) this.toast.success('sales.chequeFunds.remove.done', { number: answer.saved.number });
+    // After a 412 or a 409 the receipt changed elsewhere: the page shows what is stored now.
+    if (!done) await this.reload();
   }
 
   protected returnOffered(r: ReceiptResponse): boolean {

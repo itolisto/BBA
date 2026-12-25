@@ -194,6 +194,8 @@ What they read and write in other modules, through their `api` only. Nothing her
 - **The bank account** (BR-TRE-008): a receipt's bank account has `has_movements` and still names `debit_account_id` as its ledger account.
 - **The customer's balance** (C-005): `customer_balance_write()` gains the receipt's branch: `AFTER INSERT` on `receipt` − amount, `AFTER UPDATE OF status` to `ANULADO` + amount, by delta under the customer's lock that every writer takes first. `customer_balance_drift()` is replaced to compare the stored balance with the live credit sales less the posted receipts. **Design note for the build:** no new `SECURITY DEFINER` function (the same `customer_balance_write()` follows one more table, as `supplier_balance_write()` did for the supplier payments); `db/CLAUDE.md`'s list of definers and `db/COUNTERS.md`'s row C-005 were updated with the migration (`V20261125120100__sal_receipt`).
 
+**The cheque's confirmation** (V344 T-REF part 5a, BR-SAL-053; migration `sal_receipt_cheque_confirmation`): `receipt.funds_released_on`, `funds_confirmed_at`, `funds_confirmed_by`, all null or all set, only on a `CHEQUE`; `receipt_guard` lets a posted receipt go from unconfirmed to confirmed and back, and a voided return clears it. Index `receipt_cheque_waiting_idx` (UC-SAL-007 A2).
+
 **Lock order** (the same for every writer of a receipt; it extends the sales' order above):
 
 - Record (UC-SAL-009):
@@ -204,6 +206,7 @@ What they read and write in other modules, through their `api` only. Nothing her
   4. The `REC` counter.
   5. `Postings.post`: the accounts and dimensions shared, the period shared, the `IN` counter.
   6. The inserts of the receipt and its applications (the balance trigger writes `customer_balance` under the customer's lock).
+- A cheque's confirmation and its removal (UC-SAL-068, UC-SAL-069, V344 T-REF part 5a): the receipt `FOR NO KEY UPDATE` → its sales in id order `FOR NO KEY UPDATE`. Nothing else: no entry, no balance, so no customer. Under a sale's lock the confirmed money of that sale cannot move (BR-SAL-053).
 - Void (UC-SAL-010): the receipt `FOR NO KEY UPDATE` → its sales in id order → the customer → (7d, an `EFECTIVO` receipt) its cash session `FOR SHARE` → `Postings.voidFor` (the period shared, the `RV` counter, the entry).
 - **Why the sales come before the customer** (not the customer first): a sale's reversal (its void after the certifier's cancellation, or a rejection) already locks the sale and then the customer. A receipt that locked the customer first and then a sale whose reversal was running would deadlock with it. Sales first, then the customer, is that order, and the supplier payments' (invoices, then the supplier). It keeps the partners' rule: the customer is locked before the receipt, which references it, is inserted; locking a sale row inserts nothing that references the customer.
 - A sale's void, first transaction (UC-SAL-004 step 4), reads the sale's receipts under the sale's lock, which every receipt writer takes first, so a receipt and a void of one sale serialise. An issue locks the customer only (it locks no other sale), and a stop of the customer (UC-CLI-008) locks the customer `FOR UPDATE`; neither waits on a sale a receipt holds, so no cycle.
@@ -333,6 +336,7 @@ A document's open balance is its total less the live receipt applications and th
 | Returns recorder | Records that the bank returned a cheque (`receipt.return`, new with increment 10a-2, built 2026-11-27): `TESORERIA`, `FIN_GER` (and `ADMIN`); from the bank's statement line also `bank.read` and `bank.reconcile` (`TESORERIA`, `ADMIN`) |
 | Collector | Records receipts (`receipt.create`, new with increment 7b-2): profiles `TESORERIA` and `CONTADOR` (and `ADMIN`); a bank form needs `bank.read` too, which `CONTADOR` does not hold, so the accountant records cash receipts only (UC-SAL-009 E4) |
 | Receipts reader | Sees receipts (`receipt.read`, new with increment 7b-2): `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`, `ADMIN`; not the sales profiles, which see each sale's balance only |
+| Cheque confirmer | Confirms by hand that the bank released a cheque's funds, and removes a confirmation (`receipt.confirm_cheque`, new with V344 T-REF part 5a; with `bank.read`): `TESORERIA` (and `ADMIN`) |
 | Price-change reader | Sees the prices sold off the list and the manual discounts with who authorised them (`price_override.read`, new with slice 12d): `FIN_GER`, `AUDITOR`, `COM_GER`, `SUPERVISOR_TIENDA` (slice 15b), `ADMIN` |
 | Supervisor | Co-signs, on the seller's screen, a line off its list price or a manual discount (`price_override.approve`, new with slice 12d; UC-AUTH-015): `FIN_GER`, `SUPERVISOR_TIENDA` "Supervisor de tienda" (slice 15b, D8, user 2026-12-10; `COM_GER` held it until then), `ADMIN`; never their own sale; `SUPERVISOR_TIENDA` also voids, with `sale.void_till`, a cash sale to the consumer final of an open cash session (V344:R-74a; UC-SAL-004 A6) |
 | Certifier (system) | The FEL certifier behind `sales.api.FelCertifier`, called after the commit by the request and by `SaleFelWorker`; no person |
@@ -662,8 +666,15 @@ Lines of V344's ASTRA payload (`ASTRA344`, `scripts/prototype-unpack.py`). Revie
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SAL-007 | List receipts | `GET /api/v1/receipts` | `receipt.read` | BR-SAL-022, BR-APR-005 |
-| UC-SAL-008 | See a receipt | `GET /api/v1/receipts/{id}` | `receipt.read` | BR-SAL-017, BR-SAL-022, BR-APR-005 |
+| UC-SAL-007 | List receipts | `GET /api/v1/receipts` | `receipt.read` | BR-SAL-022, BR-SAL-053, BR-APR-005 |
+| UC-SAL-008 | See a receipt | `GET /api/v1/receipts/{id}` | `receipt.read` | BR-SAL-017, BR-SAL-022, BR-SAL-053, BR-APR-005 |
+
+### Cheque confirmer Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-SAL-068 | Confirm a receipt's cheque | `POST /api/v1/receipts/{id}/confirm-cheque` | `receipt.confirm_cheque` | BR-SAL-053, BR-SAL-020, BR-SAL-022, BR-APR-005 |
+| UC-SAL-069 | Remove a cheque's confirmation | `POST /api/v1/receipts/{id}/unconfirm-cheque` | `receipt.confirm_cheque` | BR-SAL-053, BR-SAL-020, BR-APR-005 |
 
 ### Books reader Use Cases
 
@@ -826,6 +837,10 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 - [UC-SAL-033: Void a customer note](SAL/UC-SAL-033.md)
 
+- [UC-SAL-068: Confirm a receipt's cheque](SAL/UC-SAL-068.md)
+
+- [UC-SAL-069: Remove a cheque's confirmation](SAL/UC-SAL-069.md)
+
 ## Implementation Status
 
 Designed 2026-11-24 (roadmap increment 7b-1; the list and choices approved by the user that day; ADR-0018 accepted the same day). **Backend implemented 2026-11-25** (committed 6b33311), with the user's decisions of that day: the grants of `VENTAS_AUX` (`product.read`, `stock.read`), cash sales to the cash account only without `bank.read` (E17, TC-SAL-003-28), ADR-0018 amendment 1, BR-INV-012 widened (a voided sale no longer blocks a purchase's void, TC-PAY-004-12), the book's path `/api/v1/reports/sales-book`. Built:
@@ -904,6 +919,7 @@ Departures of the web, for the user:
 | UC-SAL-057 | Implemented 2026-12-14 (V270 A2; backend and web): `POST /api/v1/sales/{id}/store-credit/reconcile`, TC-SAL-057-02..08 api (03 and 07 written 2026-12-18, B-030), TC-SAL-057-01 e2e |
 | UC-SAL-058 | Implemented 2026-12-14 (V270 A2; backend and web): `GET /api/v1/store-credit/ledger`, TC-SAL-058-01..05 api (02..05 written 2026-12-18, B-030) |
 | UC-SAL-059 | Implemented 2026-12-14 (V270 A2; backend and web): `GET /api/v1/store-credit/ledger.xlsx`, TC-SAL-059-01..03 api (02 and 03 written 2026-12-18, B-030) |
+| UC-SAL-068..069 | Implemented 2026-12-25 (V344 T-REF part 5a; backend and web): `POST /api/v1/receipts/{id}/confirm-cheque` and `/unconfirm-cheque`, TC-SAL-068-02..09 and TC-SAL-069-01..03 api, TC-SAL-068-01 e2e; UC-SAL-007 (the filter `awaitingConfirmation`, TC-SAL-007-08, 007-09), UC-SAL-008, UC-SAL-010 (TC-SAL-010-16), UC-SAL-011 (TC-SAL-011-23) and UC-SAL-012 (TC-SAL-012-15) revised. The refund side of BR-SAL-053, and UC-SAL-069's refusal under a live refund, are part 5b's; the reader of a sale's confirmed money for it is `sales.rec.SaleMoneyReceived` |
 | UC-SAL-027..033 | Implemented (backend and web) 2026-12-12 (slice 15c, stages 1 to 4; lane A of the parity sprint): the web built in slice 15d stage 3 (commit 1c8dd2bd): the list and the request forms of "Notas de cargo y abono", a note's page with approve, reject, withdraw and void, its print, and the returned cheque's "Cargar comisión al cliente" dialog on the receipt's page; e2e spec `sales.customer-notes.spec.ts` written by TC id. Not built: the receipt form listing cargos as documents to collect, the receivables aging and the customer's page showing them (B-013) (UC-SAL-027 only:) Revision UX-19 (`barred` on each queue item, BR-APR-008): backend built 2026-12-21 (track `api-queues`, TC-SAL-027-05), web adoption pending. Final pass 2026-12-22 (track `ux-final-adopt`): UC-SAL-027: web adopts `barred` (a reason line under the status). |
 | UC-SAL-034..041 | Implemented (backend and web) 2026-12-12 (slice 15d, stages 2 to 6; lane A3 of the parity sprint): credit notes (`NCV`) with their certification (NCRE) in the simulator and their row in the sales book; the refund forms `SALDO`, `EFECTIVO` (the till's co-signature, BR-SAL-042) and `BANCO` (V20261213920100); the return of goods to stock at the sale's cost (V20261213600000); the credit note on a customer's advance (V20261213960100); the debit note (`NDV`, UC-SAL-037, `POST /api/v1/sale-notes/debit`, V20261213960000, authorised only on a live, certified sale, V20261213970100). The web (slice 15d stage 3, commit 1c8dd2bd, and stage 5): the lists, the credit and debit request forms, a note's page with authorise, reject, withdraw and void, its print and the sale page's notes; e2e specs `sales.sale-notes.spec.ts`, `sales.sale-note-refunds.spec.ts`, `sales.sale-debit-notes.spec.ts` and `sales.advance-notes.spec.ts` written by TC id. Not built: the receipt form's pick of a debit note, the receipt page's `debitApplications`, an NDV in the cash-flow projection and the aging index on its `due_date` (B-020); the names and links the web waits for in the notes' responses (B-013) (UC-SAL-034 only:) Revision UX-19 (`barred` on each queue item, BR-APR-008): backend built 2026-12-21 (track `api-queues`, TC-SAL-034-03), web adoption pending. Final pass 2026-12-22 (track `ux-final-adopt`): UC-SAL-034: web adopts `barred` (a reason line under the status). V344 T-REF stage 1 (backend 2026-12-24): no credit note to the consumer final at the request (UC-SAL-036 E3), at the authorisation (UC-SAL-038 E5) and in the database (`V20261224100000`, V344:R-74); TC-SAL-036-19, 20, TC-SAL-038-23, 24; T-TILL stage 3 (web 2026-12-24): no note is offered on such a sale, and the form opened on one shows why; the form also offers a customer's cash sales and opens from the counter (UC-SAL-036 A4; TC-SAL-036-50, 51). V344 T-REF stage 2 (2026-12-24): a `BANCO` note's reference is claimed as `TRANSFERENCIA` at the request and freed by its rejection, withdrawal, cancellation and the certifier's rejection (BR-TRE-018; TC-SAL-036-21, TC-SAL-041-09). |
 | UC-SAL-048 | Retired 2026-12-15 (V270 slice A3): the endpoint, its dialog and its test cases are removed; the use case file keeps the id. Built until then in slice 20f (2026-12-12) |
@@ -1044,12 +1060,15 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..013 (UC-SAL-011 also with `bank.read` and `bank.reconcile`), UC-SAL-020..026 (UC-SAL-025 also with `receipt.read`), UC-SAL-046..049, UC-SAL-050..059 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..013, UC-SAL-020..026, UC-SAL-046..048, UC-SAL-050..059 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-053, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
+| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..013 (UC-SAL-011 also with `bank.read` and `bank.reconcile`), UC-SAL-020..026 (UC-SAL-025 also with `receipt.read`), UC-SAL-046..049, UC-SAL-050..059, UC-SAL-068, UC-SAL-069 (both with `bank.read`) |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..013, UC-SAL-020..026, UC-SAL-046..048, UC-SAL-050..059, UC-SAL-068, UC-SAL-069 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-053, UC-SAL-055, UC-SAL-056, UC-SAL-057, UC-SAL-068, UC-SAL-069 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-SAL-005 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011, UC-SAL-053, UC-SAL-056 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011, UC-SAL-053, UC-SAL-056 |
+| `SAL_CHEQUE_ALREADY_CONFIRMED` | 409 | UC-SAL-068 |
+| `SAL_CHEQUE_NOT_CONFIRMED` | 409 | UC-SAL-069 |
+| `SAL_RECEIPT_NOT_CHEQUE` | 422 | UC-SAL-068, UC-SAL-069 |
 | `INV_INSUFFICIENT_STOCK` | 422 | UC-SAL-003 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-SAL-003, UC-SAL-004 |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | UC-SAL-003 (E19, since slice 12a stage 2b) |
@@ -1079,7 +1098,7 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 | `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-046, UC-SAL-049, UC-SAL-051 |
 | `POS_SESSION_REQUIRED` | 409 | UC-SAL-003, UC-SAL-009 (7d, built; BR-POS-004) |
 | `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-025, UC-SAL-026, UC-SAL-046, UC-SAL-049, UC-SAL-050, UC-SAL-051, UC-SAL-058, UC-SAL-059 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-021, UC-SAL-023, UC-SAL-024, UC-SAL-025, UC-SAL-046, UC-SAL-052, UC-SAL-054, UC-SAL-055, UC-SAL-056, UC-SAL-057, UC-SAL-058, UC-SAL-059 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-021, UC-SAL-023, UC-SAL-024, UC-SAL-025, UC-SAL-046, UC-SAL-052, UC-SAL-054, UC-SAL-055, UC-SAL-056, UC-SAL-057, UC-SAL-058, UC-SAL-059, UC-SAL-068, UC-SAL-069 |
 | `SAL_ADVANCE_ABOVE_BALANCE` | 422 | UC-SAL-003 (E29, 14f) |
 | `SAL_ADVANCE_APPLIED` | 409 | UC-SAL-004 (E19, 14f) |
 | `SAL_ADVANCE_NOT_APPLICABLE` | 422 | UC-SAL-003 (E30, 14f) |
@@ -1100,7 +1119,7 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 | `SAL_LIST_PRICE_CHANGED` | 409 | UC-SAL-003 (E23, 12d) |
 | `SAL_PRICE_COSIGNATURE_REQUIRED` | 422 | UC-SAL-003 (E21, 12d) |
 | `SAL_RECEIPT_ABOVE_BALANCE` | 422 | UC-SAL-009; UC-SAL-012 (10a-2) |
-| `SAL_RECEIPT_STATUS_INVALID` | 409 | UC-SAL-010; UC-SAL-011, UC-SAL-012 (10a-2, `DEVUELTO`, `CONTABILIZADO`) |
+| `SAL_RECEIPT_STATUS_INVALID` | 409 | UC-SAL-010; UC-SAL-011, UC-SAL-012 (10a-2, `DEVUELTO`, `CONTABILIZADO`), UC-SAL-068, UC-SAL-069 |
 | `SAL_QUOTE_CUSTOMER_MISMATCH` | 422 | UC-SAL-003 (revision 15a) |
 | `SAL_QUOTE_STATUS_INVALID` | 409 | UC-SAL-003 (revision 15a), UC-SAL-023, UC-SAL-024 |
 | `SAL_RECEIPT_UNAPPLIED` | 422 | UC-SAL-009 |
@@ -1116,11 +1135,11 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 | `SAL_STATUS_INVALID` | 409 | UC-SAL-004 |
 | `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-SAL-003, UC-SAL-009 (`CASH`) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | UC-SAL-004 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-053, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-053, UC-SAL-055, UC-SAL-056, UC-SAL-057, UC-SAL-068, UC-SAL-069 |
 | `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-026, UC-SAL-046, UC-SAL-049, UC-SAL-051 |
-| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-022, UC-SAL-023, UC-SAL-024, UC-SAL-053, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
-| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
-| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
+| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-022, UC-SAL-023, UC-SAL-024, UC-SAL-053, UC-SAL-055, UC-SAL-056, UC-SAL-057, UC-SAL-068, UC-SAL-069 |
+| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-055, UC-SAL-056, UC-SAL-057, UC-SAL-068, UC-SAL-069 |
+| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-055, UC-SAL-056, UC-SAL-057, UC-SAL-068, UC-SAL-069 |
 
 `PER_DOCUMENTS_PENDING` (409) is raised by UC-PER-003 (E7, 7b-1), asked of this module. `CLI_HAS_BALANCE` (409) is raised by UC-CLI-008 (E5), asked of this module's `CustomerHolds`; `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409) by UC-JRN-004 for a sale's, a receipt's or (10a-2) a return's entry (TC-SAL-011-15).
 
@@ -1141,6 +1160,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `receipt.read` | UC-SAL-007, UC-SAL-008 (new with 7b-2); UC-SAL-025 (15a, with `sale.read`); a sale's `receipts` (UC-SAL-002) and the customer's receipts (UC-CLI-002) | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
 | `receipt.create` | UC-SAL-009 (new with 7b-2); a bank form needs `bank.read` too; from 7d a cash receipt needs an open cash session (`cash.operate`, BR-POS-004; `TESORERIA` holds it, the user's decision 2026-11-26) | `ADMIN`, `TESORERIA`, `CONTADOR`; from 7d `CAJERO` |
 | `receipt.void` | UC-SAL-010 (new with 7b-2); UC-SAL-012 (10a-2, never the return's author) | `ADMIN`, `FIN_GER` |
+| `receipt.confirm_cheque` | UC-SAL-068, UC-SAL-069 (new with V344 T-REF part 5a; with `bank.read`) | `ADMIN`, `TESORERIA` |
 | `price_override.approve` | UC-AUTH-015's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` (the co-signer's code, new with slice 12d); consumed by UC-SAL-003 | `ADMIN`, `FIN_GER`, `SUPERVISOR_TIENDA` (since slice 15b, D8; `COM_GER` until then) |
 | `price_override.read` | UC-SAL-013 (new with slice 12d) | `ADMIN`, `FIN_GER`, `AUDITOR`, `COM_GER`, `SUPERVISOR_TIENDA` (slice 15b) |
 | `receipt.return` | UC-SAL-011 (new with 10a-2, declared and seeded with its backend, 2026-11-27); from a statement line also `bank.read` and `bank.reconcile` | `ADMIN`, `TESORERIA`, `FIN_GER` |

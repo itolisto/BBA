@@ -51,7 +51,7 @@ export const EVENT_FIELDS: Readonly<Record<string, EventFieldDef>> = {
   ...kinds(
     'date',
     'dateFrom dateTo orderDate requiredDate saleDate voucherDate invoiceDate periodStart periodEnd workDate refundDate noteDate ' +
-      'effectiveFrom effectiveTo validFrom validTo effectiveDate authorizedUntil asOf certificateDate advanceDate expectedDate dueDate confirmationDate effectiveOn disbursedOn issuedOn signedOn paidOn lastOn maturityOn date today'
+      'effectiveFrom effectiveTo validFrom validTo effectiveDate authorizedUntil asOf certificateDate advanceDate expectedDate dueDate confirmationDate effectiveOn disbursedOn issuedOn signedOn paidOn lastOn maturityOn fundsReleasedOn date today'
   ),
   ...kinds(
     'boolean',
@@ -63,7 +63,10 @@ export const EVENT_FIELDS: Readonly<Record<string, EventFieldDef>> = {
     'status fromStatus kind method mode source state direction condition taxType isrRegime vatRegime route band policy reasonKind ' +
       'segment costSource refundForm paymentMethod bankAccountType frequency role type felStatus satStatus severity product result seat decision channel'
   ),
-  ...kinds('person', 'custodianUserId owner analystId approvedBy requestedBy setBy postedBy by createdBy actorId decidedBy reviewedBy'),
+  ...kinds(
+    'person',
+    'custodianUserId owner analystId approvedBy requestedBy setBy postedBy by createdBy actorId decidedBy reviewedBy confirmedBy'
+  ),
   ...kinds(
     'code',
     'uuid folio number nit member loanNumber contractNumber promissoryNumber orderNumber dteNumber ducaNumber employeeCode code'

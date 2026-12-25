@@ -86,6 +86,7 @@ internal class ReceiptService(
     private val cashSessions: CashSessions,
     private val dimensions: Dimensions,
     private val returnReads: ReceiptReturnReads,
+    private val confirmationReads: ChequeConfirmationReads,
     /** Since slice 14b: BR-TRE-018, a transfer's or a deposit's reference on its bank account. */
     private val bankReferences: BankReferences,
     /** Since slice 14f: BR-SAL-035, the IVA agents' rate in force, the ceiling of a withholding. */
@@ -198,6 +199,11 @@ internal class ReceiptService(
             // The REC number or the reference anywhere, ignoring case.
             conditions += "(number ILIKE :q ESCAPE '\\' OR reference ILIKE :q ESCAPE '\\')"
             params["q"] = "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        }
+        filter.awaitingConfirmation?.let {
+            // The literal predicates let the planner prove receipt_cheque_waiting_idx.
+            val waiting = "form = 'CHEQUE' AND status = 'CONTABILIZADO' AND funds_confirmed_at IS NULL"
+            conditions += if (it) waiting else "NOT ($waiting)"
         }
         val order =
             request.sort.joinToString(", ") { key ->
@@ -981,6 +987,7 @@ internal class ReceiptService(
             returnReads
                 .views(returnReads.of(rows.filter { it.status == ReceiptStatus.DEVUELTO }.map { it.id }, liveOnly = true), permissions)
                 .associate { (stored, view) -> stored.receiptId to view }
+        val confirmations = confirmationReads.of(rows.filter { it.form == ReceiptForm.CHEQUE }.map { it.id })
         return rows.map { row ->
             val customer = customerMap.getValue(row.customerId)
             val account = if (row.bankAccountId != null && !namesBanks) null else ledger.getValue(row.debitAccountId)
@@ -1021,6 +1028,7 @@ internal class ReceiptService(
                 voidedAt = row.voidedAt,
                 voidedBy = row.voidedBy?.let { ReceiptPerson(it, people[it]) },
                 liveReturn = live[row.id],
+                chequeConfirmation = confirmations[row.id],
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,
