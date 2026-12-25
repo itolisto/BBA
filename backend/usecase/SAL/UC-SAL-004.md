@@ -4,7 +4,7 @@
 
 **Description:** Voids a `CERTIFICADO` sale with a reason. It works in the order of BR-SAL-012 (ADR-0018) and never asks the certifier before the local checks pass:
 
-1. In one transaction, the local checks: the person is not the sale's issuer (BR-APR-007, the user's decision 2026-11-25; checked before A3's `find` as well, so the issuer's attempt asks no certifier); the sale's state and version; today within its cancellation window (BR-SAL-001); no collections applied (BR-SAL-009; 7b-2: no posted receipt applies to it, read under the sale's lock); its period open (`Postings.checkVoid`, BR-JRN-005). Then the sale is marked `ANULACION_PENDIENTE` with the reason, with a `CANCEL` outbox row and the `audit_event` `sale.void_request`, and committed. From then on its period cannot be closed (BR-PER-005).
+1. In one transaction, the local checks: the person may void this sale (`sale.void`, or `sale.void_till` for a sale the till covers, A6, V344:R-74a); the person is not the sale's issuer (BR-APR-007, the user's decision 2026-11-25; checked before A3's `find` as well, so the issuer's attempt asks no certifier); the sale's state and version; today within its cancellation window (BR-SAL-001); no collections applied (BR-SAL-009; 7b-2: no posted receipt applies to it, read under the sale's lock); its period open (`Postings.checkVoid`, BR-JRN-005). Then the sale is marked `ANULACION_PENDIENTE` with the reason, with a `CANCEL` outbox row and the `audit_event` `sale.void_request`, and committed. From then on its period cannot be closed (BR-PER-005).
 2. After that commit, `FelCertifier.cancel`.
 3. On `CANCELLED`, in one transaction, the reversal:
    - both entries through `Postings.voidFor`, on the sale's date (BR-JRN-014);
@@ -18,10 +18,10 @@ A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifi
 
 | Field | Value |
 |---|---|
-| Primary Actor | Finance manager |
+| Primary Actor | Finance manager; the store supervisor for a cash sale to the consumer final whose cash session is open (A6) |
 | Trigger | "Anular venta" on the sale's page, writes the reason and confirms |
 
-**Preconditions:** Permissions `sale.read` and `sale.void`. The user did not issue the sale (BR-APR-007). A certifier configured. The sale `CERTIFICADO` within its window, with no collections (7b-2: no posted receipt; a receipt is voided first, UC-SAL-010), in an open period.
+**Preconditions:** Permissions `sale.read` and `sale.void`, or `sale.read` and `sale.void_till` for a sale the till covers (A6). The user did not issue the sale (BR-APR-007). A certifier configured. The sale `CERTIFICADO` within its window, with no collections (7b-2: no posted receipt; a receipt is voided first, UC-SAL-010), in an open period.
 
 **Postconditions (Success):**
 
@@ -35,7 +35,7 @@ A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifi
 
 **Prototype:** `anularVenta` L1018 with `pedirAnular` L1772, unreachable from the live screen. Deliberate differences: the parity table "Anular venta".
 
-**Lock order:** the first transaction: the sale `FOR NO KEY UPDATE`, (slice 19c, an asset sale) the depreciation's advisory lock, its assets and their movements, then `Postings.checkVoid` (the period shared; **10a**, built: then the sale's live entries `FOR NO KEY UPDATE` and treasury's `EntryVoidHolds`, read without a lock). The reversal: the sale, the customer (credit), (7d) the session of a sale it counted `FOR SHARE`, `Postings.voidFor`, then `StockEntries.saleReturn` ("Entities", "Lock order").
+**Lock order:** the first transaction: the sale `FOR NO KEY UPDATE`, (A6, `sale.void_till`) its cash session `FOR SHARE` (before the ledger's period, as a close takes them), (slice 19c, an asset sale) the depreciation's advisory lock, its assets and their movements, then `Postings.checkVoid` (the period shared; **10a**, built: then the sale's live entries `FOR NO KEY UPDATE` and treasury's `EntryVoidHolds`, read without a lock). The reversal: the sale, the customer (credit), (7d) the session of a sale it counted `FOR SHARE`, `Postings.voidFor`, then `StockEntries.saleReturn` ("Entities", "Lock order").
 
 **7d** (built 2026-11-26, BR-POS-005; tested under UC-POS-005, TC-POS-005-08, TC-POS-005-09): a cash sale counted in an open cash session drops out of its expected cash once `ANULADA` (its money is handed back from the drawer); one counted in a closed session leaves the session's frozen figures as they are, and its reversal credits the cash account outside any session. The issuer, the session's cashier, still cannot void it (E15). The same holds for the system's void of a rejected sale (UC-SAL-003 A2).
 
@@ -45,8 +45,8 @@ A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifi
 |---|---|---|
 | 1 | User | Clicks "Anular venta". The dialog names the sale, its DTE and its entries, and says: the DTE is cancelled at SAT through the certifier, which cannot be undone; the entries are reversed and the stock returns; the sale stays visible as annulled; the deadline (`voidableUntil`). It asks for the reason (required, up to 500 characters). The user writes it and confirms |
 | 2 | Web | Sends `POST /api/v1/sales/{id}/void` with `{ "reason": "…" }`, `If-Match: "<version>"` and an `Idempotency-Key` |
-| 3 | System | Checks a certifier is configured (E13); validates the body (`reason` 1 to 500 after trimming); reads the sale and refuses its issuer (E15) before A3 asks the certifier anything |
-| 4 | System | In one transaction, locks the sale `FOR NO KEY UPDATE` where the id matches and checks, in this order:<br>- the user is not its issuer (E15, again under the lock);<br>- it is `EMITIDA` / `CERTIFICADO` (E3, E4);<br>- the version (E9);<br>- today in Guatemala is on or before `SalesParameters.dteCancellationDeadline(saleDate)` (E5);<br>- no collection applies to it (E6; 7b-2: the sale's `CONTABILIZADO` receipts read through `receipt_application_sale_idx` under the sale's lock, which every receipt writer takes first);<br>- an asset sale only (slice 19c): `FixedAssetSales.checkVoid`, under the depreciation's advisory lock and its assets' locks, refuses a later open month's run that skipped one of them (E17) and checks the disposal entries' period;<br>- `Postings.checkVoid(SALE, id)` finds its period open, holding the period shared (E7).<br>Then sets `ANULACION_PENDIENTE` with the reason, who and when, raising the version; inserts the `CANCEL` outbox row and the `audit_event` `sale.void_request`; stores the answer for the key. Commits |
+| 3 | System | Checks the person holds `sale.void`, or `sale.void_till` with `sale.read` (E1); checks a certifier is configured (E13); validates the body (`reason` 1 to 500 after trimming); reads the sale and refuses its issuer (E15) before A3 asks the certifier anything |
+| 4 | System | In one transaction, locks the sale `FOR NO KEY UPDATE` where the id matches and checks, in this order:<br>- only without `sale.void`: the sale is one the till covers (E1, A6);<br>- the user is not its issuer (E15, again under the lock);<br>- it is `EMITIDA` / `CERTIFICADO` (E3, E4);<br>- the version (E9);<br>- today in Guatemala is on or before `SalesParameters.dteCancellationDeadline(saleDate)` (E5);<br>- no collection applies to it (E6; 7b-2: the sale's `CONTABILIZADO` receipts read through `receipt_application_sale_idx` under the sale's lock, which every receipt writer takes first);<br>- an asset sale only (slice 19c): `FixedAssetSales.checkVoid`, under the depreciation's advisory lock and its assets' locks, refuses a later open month's run that skipped one of them (E17) and checks the disposal entries' period;<br>- `Postings.checkVoid(SALE, id)` finds its period open, holding the period shared (E7).<br>Then sets `ANULACION_PENDIENTE` with the reason, who and when, raising the version; inserts the `CANCEL` outbox row and the `audit_event` `sale.void_request`; stores the answer for the key. Commits |
 | 5 | System | After the commit, claims the outbox row and calls `FelCertifier.cancel(sale, reason)` |
 | 6 | System | The certifier answers `CANCELLED`. In one transaction:<br>- locks the sale (still `ANULACION_PENDIENTE`) and, on credit, the customer;<br>- reverses the entries through `Postings.voidFor(SALE, id, reason)`: the period shared and open, the next `RV` numbers, each reversal on its entry's date (UC-JRN-004 step 5);<br>- gives the stock back through `StockEntries.saleReturn`: an `ANULACION_VENTA` per `VENTA`, in the reverse order of the exits, dated today's business date, each of its `VENTA`'s quantity and value;<br>- sets `ANULADA` / `ANULADO` with `fel_cancelled_at`, who and when, raising the version (on credit the balance trigger lowers `customer_balance`);<br>- marks the outbox row done and inserts the `audit_event` `sale.void` |
 | 7 | System | Answers `200` with the sale and the new `ETag` |
@@ -60,8 +60,8 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Answers `403` with `params.permission` = `sale.void` |
-| 2 | Web | A user without it sees no "Anular venta" |
+| 1 | System | A user with neither `sale.void` nor `sale.void_till` answers `403` with `params.permission` = `sale.void`, before anything else; one with `sale.void_till` and no `sale.read`, `403` with `sale.read`. With `sale.void_till` alone, a sale the till does not cover (A6) answers `403` with `sale.void` too: not the consumer final's, on credit, received by card (in part or whole) or at a bank, counted in no cash session, or counted in one that is closed or waits for review. Nothing changes and the certifier is not asked (V344:R-74a, BR-POS-005) |
+| 2 | Web | A user without the permission sees no "Anular venta"; the supervisor's button is built with the till (T-TILL) |
 
 **E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
 
@@ -219,9 +219,17 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 |---|---|---|
 | 1 | System | When the sale is an `EMITIDA` pre-invoice's (`billing_bill.sale_id`), the transaction that sets it `ANULADA` also locks that pre-invoice `FOR UPDATE` (after the sale and the customer), sets it `ANULADA` and gives its extra services back (`PENDIENTE`), raising its version; the contract's period may then be generated again (UC-BIL-004 A2). The same holds for the system's void of a rejected sale. Tested by TC-BIL-010-05, TC-BIL-010-06 |
 
+**A6: The store supervisor voids at the till** (at Steps 3 and 4) (V344:R-74a, BR-POS-005, BR-APR-007; `sale.void_till`, V344 T-REF stage 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The person holds `sale.void_till` and `sale.read` and not `sale.void`. The sale is covered when it is `CONTADO`, to the consumer final, received whole in Caja (cash, not card, not mixed, not a bank account), counted in a cash session, and that session is `ABIERTA`. The issuer is refused all the same (E15), and another company's sale is `404` (E2). A pending sale is checked before A3's `find`, so an uncovered one asks the certifier nothing |
+| 2 | System | At step 4, under the sale's lock, locks the session `FOR SHARE` and reads its state (a close in progress is waited for and the state read as it committed), then goes on as for anyone. Once `ANULACION_PENDIENTE` commits, the session cannot be closed or sent to review until the sale is reversed or certified again (BR-POS-006, `POS_SALES_PENDING_CERTIFICATION`), so the certifier's call holds no lock |
+| 3 | System | A sale already voided or with its void pending is answered by its state (E3), whatever its session is now; a replay with the same key gets the stored answer (E11), its session closed or not |
+
 #### API Endpoint
 
-`POST /api/v1/sales/{id}/void`: synchronous; the cancellation is attempted after the first commit within the request, A2 covers the rest. **`If-Match` required.** **`Idempotency-Key` required** (an action with an external, irreversible effect, `API_CONVENTIONS.md`, section 8). Body `{ "reason": "…" }` (1 to 500 characters).
+`POST /api/v1/sales/{id}/void`: `sale.void`, or `sale.void_till` with `sale.read` for a sale the till covers (A6; checked in the endpoint and under the sale's lock, since it takes two codes); synchronous; the cancellation is attempted after the first commit within the request, A2 covers the rest. **`If-Match` required.** **`Idempotency-Key` required** (an action with an external, irreversible effect, `API_CONVENTIONS.md`, section 8). Body `{ "reason": "…" }` (1 to 500 characters).
 
 **Headers Required:** `Content-Type: application/json`, `If-Match`, `Idempotency-Key`, `X-XSRF-TOKEN`.
 
@@ -258,3 +266,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | TC-SAL-004-15 | An asset sale whose month is closed is not voided (slice 19c, E7) | A certified asset sale in June; June closed | Void it | `409 JRN_PERIOD_CLOSED` | The asset `VENDIDO`, the movement `APLICADO`, the sale `EMITIDA` | api |
 | TC-SAL-004-16 | An asset sale is not voided after its month, by a later run or by anything (slice 19c E17, a-12; in `assets`) | A certified asset sale in June; another asset depreciated in July's run | In July, void the sale | `422 SAL_VOID_WINDOW_CLOSED`: the window ended with June, so E17 is reached only inside the sale's own month | The asset `VENDIDO` and the sale `EMITIDA` after the refusal | api |
 | TC-SAL-004-17 | The deadline is the end of the sale's own month (a-12, slice 15d stage 1; in `tax`, a unit test) | Sale dates on the first and the last day of a month, in December and in a leap February | `dteCancellationDeadline` of each | The last day of that same month (28 or 29 February); `voidableUntil` of UC-SAL-002 the same; a void the day after answers `422 SAL_VOID_WINDOW_CLOSED` (TC-SAL-004-03) | `SalesParametersTest` |
+| TC-SAL-004-20 | The store supervisor voids a cash sale to the consumer final in an open session (A6) | A sale issued by a cashier with an open session of Q100.00 float | The supervisor voids; closes are then allowed; the same request with the same key after the session closed; a new request | `200` `ANULADO`; the stored `200`; `409 SAL_STATUS_INVALID` | `voidedBy` the supervisor; the entries `VOIDED`; the session's expected cash back to the float; `cashSession.status`; one `cancel` | api |
+| TC-SAL-004-21 | The till's permission covers no other sale (E1, E2, E15) | Card, mixed, bank, credit and named-customer sales; a sale of a closed session and of one in review; the supervisor's own sale; another company's; `sale.void_till` without `sale.read` | The supervisor voids each | `403` `sale.void` each; `422 JRN_VOID_BY_AUTHOR`; `404`; `403` `sale.read` | Versions unchanged, no `cancel`, no `sale.void_request`; a holder of `sale.void` voids them as before | api |
+| TC-SAL-004-22 | Pending certification or cancellation by the till's permission (A2, A3, A6) | A pending sale to a named customer; pending sales to the consumer final, unknown to and held by the certifier; a void with the certifier unreachable | The supervisor voids each; the session is closed while the cancellation is pending | `403` with no `find`; `409 SAL_FEL_PENDING`; `200`; `200` pending, `409 SAL_STATUS_INVALID`, the close `409 POS_SALES_PENDING_CERTIFICATION` | The worker completes the void with the session still open | api |
+| TC-SAL-004-23 | The void and the session's close do not both happen (A6) | A covered sale in an open session, four times; then the session's row held by another transaction | The void and the close at once; the void while held | Exactly one succeeds: the other is refused (`403`, or `409` for the close); the held void waits, asking the certifier nothing, and completes once released | A closed session's sales stay `CERTIFICADO`; a voided sale's session stays open | api |

@@ -7,6 +7,7 @@ answers live in their rules (`backend/rules/`, look for "provisional" and the `a
 
 ## Now
 
+- **V344 T-REF stage 1 (2026-12-24, backend; track `ref-v344`):** no credit note to the consumer final, at the request, at the authorisation and in the database (V344:R-74, `V20261224100000`); the store supervisor voids a cash sale to CF of an open cash session with `sale.void_till` (V344:R-74a, UC-SAL-004 A6); `cashSession.status` in the sale's answer. The web button and note screens are T-TILL's.
 - **Prototype V344 is the reference since 2026-12-24** (it replaces V338; `docs/prototype6/`, packed the same way). It adds "Ajustes de facturas" and edits the store invoice, the till and the customer refund; the rest is V338. The audit against V338 and 0.338.17: `docs/reviews/2026-12-24-prototype-v344.md`; the answers: `docs/decisions/register.md`, "V344"; conflicts #36 and #65 to #69. Nothing of V344 is built yet; its release will be 0.344.0.
 - **The counter warns before an open ticket is lost (2026-12-24, T-TILL stage 1, web):** `PageLeave` and `leaveGuard` on "Punto de venta", the sign-out and company-switch questions, the browser's prompt; router `canceledNavigationResolution: 'computed'` app-wide. Detail: UC-SAL-003 A11.
 - **The counter says more at payment (2026-12-24, T-TILL stage 2, web):** the receiver and the subtotal, the consumer final's Q2,500.00 limit before sending, its no-credit-note hint, "Identificar al cliente", the associate's credit text. Detail: UC-SAL-003 A11 and E9.

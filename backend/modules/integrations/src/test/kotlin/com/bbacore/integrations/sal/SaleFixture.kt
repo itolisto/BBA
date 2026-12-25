@@ -25,6 +25,7 @@ internal const val SERVICE_PRICE = 520_000L
 internal const val SALE_READ = "sale.read"
 internal const val SALE_CREATE = "sale.create"
 internal const val SALE_VOID = "sale.void"
+internal const val SALE_VOID_TILL = "sale.void_till"
 internal const val CASH_SESSIONS = "/api/v1/cash-sessions"
 internal const val CASH_OPERATE = "cash.operate"
 internal const val CASH_READ = "cash.read"

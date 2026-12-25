@@ -88,6 +88,7 @@ export const ACTIONS = [
   'approve_unlimited',
   'post',
   'void',
+  'void_till',
   'reconcile',
   'block',
   'open',

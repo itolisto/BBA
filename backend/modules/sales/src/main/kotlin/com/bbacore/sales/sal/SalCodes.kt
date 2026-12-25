@@ -29,6 +29,7 @@ internal enum class SalPermission(
     SALE_READ(SalPermissions.SALE_READ),
     SALE_REVIEW(SalPermissions.SALE_REVIEW),
     SALE_VOID(SalPermissions.SALE_VOID),
+    SALE_VOID_TILL(SalPermissions.SALE_VOID_TILL),
     STORE_CREDIT_PREPARE(SalPermissions.STORE_CREDIT_PREPARE),
     STORE_CREDIT_POST(SalPermissions.STORE_CREDIT_POST),
 }
@@ -58,6 +59,9 @@ internal object SalPermissions {
     const val SALE_READ = "sale.read"
     const val SALE_REVIEW = "sale.review"
     const val SALE_VOID = "sale.void"
+
+    /** V344:R-74a: the store supervisor's void of a cash sale to the consumer final whose cash session is open (UC-SAL-004). */
+    const val SALE_VOID_TILL = "sale.void_till"
 
     /** Slice 12d (BR-SAL-023): who may co-sign a price off the list or a manual discount (UC-AUTH-015), and see them (UC-SAL-013). */
     const val PRICE_OVERRIDE_APPROVE = "price_override.approve"

@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The note `AUTORIZADA` with its entry; the sale's balance and the customer's lowered by the total; `fel.status` `CERTIFICADO` (or `PENDIENTE`); audit `sale_note.authorize` (critical) and `sale_note.certify`.
 
-**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-APR-002, BR-JRN-016
+**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-CLI-007, BR-APR-002, BR-JRN-016
 
 #### Main Success Scenario (Basic Flow)
 
@@ -30,7 +30,7 @@
 
 **E4: The note is decided** [api] `SAL_SALE_NOTE_STATUS_INVALID` (409) with `params.status`.
 
-**E5: What the sale left** [api] the sale was voided meanwhile: `SAL_SALE_NOTE_NOT_ALLOWED` (409); a receipt took the balance: `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` `ABOVE_BALANCE` (422, `available`). A debit note's sale is also proved live and certified by the database at the authorisation (`sale_note_debit_sale_live`, TC-SAL-038-34).
+**E5: What the sale left** [api] the sale was voided meanwhile: `SAL_SALE_NOTE_NOT_ALLOWED` (409); a receipt took the balance: `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` `ABOVE_BALANCE` (422, `available`); the sale is to the consumer final (a note left pending from before V344:R-74, BR-SAL-002): `SAL_SALE_NOTE_NOT_ALLOWED` `FINAL_CONSUMER` (409). Such a note is only rejected (UC-SAL-039) or withdrawn (UC-SAL-040); one already authorised stands, is certified and is cancelled as any other (UC-SAL-041). A debit note's sale is also proved live and certified by the database at the authorisation (`sale_note_debit_sale_live`, TC-SAL-038-34).
 
 **E6: The certifier rejects**: the note is cancelled by the system with `fel.status` `RECHAZADO`, its entries reversed, the returned goods out of stock again and the balance given back (still `200`); when the goods were sold meanwhile the stock refuses (`INV_INSUFFICIENT_STOCK`, `INV_RETURN_STOCK_VALUE` or `INV_MOVEMENT_BEFORE_LAST`) and the worker ends the note in a new transaction as `ANULADA` / `RECHAZADO` with `stockKept` true: its main entry reversed and the balance given back, the returned stock and its cost entry left standing, the returned quantities still counted against the sale's lines (BR-SAL-043 terminal outcome, provisional; a cancellation asked by a person is refused first with `fel.cancelRefusalCode` `STOCK_SOLD`).
 
@@ -60,6 +60,8 @@
 | TC-SAL-038-14 | Each line returns against its own exit; the annulment takes every unit | A sale with the same product on lines 1 and 3 and another product on line 2 | A return of line 3; then a total annulment | The return's source is the second exit of the product; the annulment's lines are the rest of lines 1 and 2; four cost lines | The stock of both products back; nothing left to credit | api |
 | TC-SAL-038-15 | A note on services only | A service sale | A discount note, authorised | No stock movement, no COST entry | | api |
 | TC-SAL-038-16 | The certifier's rejection | The simulated certifier rejecting | The authorisation of a return | The note `ANULADA` / `RECHAZADO` in the same transaction, the goods out again, both entries reversed | The stock as before | api |
+| TC-SAL-038-23 | A note to the consumer final left pending is not authorised (E5) | A pending bank note, then its sale made the consumer final's as the owner (a note from before) | Authorise | `409 SAL_SALE_NOTE_NOT_ALLOWED` `FINAL_CONSUMER` | The note stays pending, no entry, no drift | api |
+| TC-SAL-038-24 | A note to the consumer final from before is rejected, withdrawn or cancelled | Two pending notes and an authorised one, their sales made the consumer final's | Reject one, withdraw one; certify and cancel the authorised one | `200` each | `RECHAZADA`, `RETIRADA`, `ANULADA` with its entry `VOIDED`; no drift | api |
 | TC-SAL-038-30 | A debit note's authorisation (A1) | A pending debit note of Q100.00 on a Q1,000 credit sale | The authoriser; the requester | `200`, `AUTORIZADA`, `CERTIFICADO`; `403` | The entry's three lines (receivable debit, sales credit copied from the sale's, IVA credit), no cost entry, no stock movement, the customer's balance up by Q100.00, the sale's unchanged, no drift | api |
 | TC-SAL-038-31 | A debit note is collected, aged and shown | An authorised debit note | A receipt on `saleNoteId` of part; above the balance; before it is authorised; the note's cancellation with the receipt standing, then after its void | Applied with its balance; `422 SAL_RECEIPT_ABOVE_BALANCE`; `409 SAL_SALE_NOT_COLLECTABLE`; `409 SAL_HAS_COLLECTIONS`, then `200` | The statement shows `DEBIT_NOTE` and its open document; no drift | api |
 | TC-SAL-038-32 | The database keeps the debit note's entry | An authorised debit note | Owner SQL, the guard and the line guards off: a cost entry, an entry total changed, a sales credit moved to another account, an amount changed | Each refused by `sale_note_entry_agrees` with its text | | api (database) |

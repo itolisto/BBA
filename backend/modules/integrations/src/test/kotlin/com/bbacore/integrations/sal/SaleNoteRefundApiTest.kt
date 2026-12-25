@@ -21,8 +21,11 @@ class SaleNoteRefundApiTest : SaleTestBase() {
 
     private fun cashier(c: SalesCompany): TestClient = signedIn(c.tenant, SALE_NOTE_CREATE, "sale.read", "cash.operate")
 
-    /** A cash sale of 3 units at 5 000 cents (15 000 in all), counted in the accountant's own session. */
-    private fun cashSale(c: SalesCompany): String = c.issued(c.cash(listOf(c.line(c.goods, 3000, 5_000))))
+    /**
+     * A cash sale of 3 units at 5 000 cents (15 000 in all), counted in the accountant's own session; to a named customer, since the
+     * consumer final's takes no note (V344:R-74).
+     */
+    private fun cashSale(c: SalesCompany): String = c.issued(c.cash(listOf(c.line(c.goods, 3000, 5_000)), customer = c.customer(limit = 0)))
 
     /** A CREDIT_NOTE proof of [by], co-signed by a new holder of `sale_note.authorize`. */
     private fun proof(
@@ -136,6 +139,7 @@ class SaleNoteRefundApiTest : SaleTestBase() {
             c.issue(
                 c.cash(
                     listOf(c.line(c.service, 1_000, 10_000)),
+                    customer = c.customer(limit = 0),
                     extra = """"receivedIn":{"kind":"MIXED","cashAmount":4000,"cardAmount":6000,"reference":"VOU-77"}""",
                 ),
             )

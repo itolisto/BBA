@@ -365,7 +365,7 @@ class CashSessionReadApiTest : SaleTestBase() {
                 ).andExpect(status().isCreated)
                 .read<String>("$.id")
         val sale = c.sale(cash).andExpect(status().isOk)
-        assertEquals(mapOf("id" to id, "number" to number), sale.read<Map<String, Any?>>("$.cashSession"))
+        assertEquals(mapOf("id" to id, "number" to number, "status" to "ABIERTA"), sale.read<Map<String, Any?>>("$.cashSession"))
         assertEquals(1_500, sale.read<Number>("$.change").toInt())
         assertEquals("CARD", c.sale(card).read("$.receivedIn.kind"))
         assertEquals(id, c.sale(card).read("$.cashSession.id"))
