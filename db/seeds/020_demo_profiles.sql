@@ -35,6 +35,8 @@
 -- price_override.approve, price_override.read, sale.read, receipt.read, customer.read, product.read, stock.read, account.lookup,
 -- dimension.lookup), supervisors company-wide; COM_GER loses price_override.approve (it keeps price_override.read). A database seeded
 -- before keeps COM_GER's grant (seeds only add): recreate it (README.md).
+-- The till's void (the user, 2026-12-24, V344:R-74a): sale.void_till for SUPERVISOR_TIENDA, and for ADMIN,
+-- which holds every code so that it can grant it (it already voids any sale with sale.void) (PERMISSIONS.md).
 -- The catalogue codes (user decision 2026-12-01, slice 12a stage 1): item_class.create and item_class.update for ADMIN and LOG_GER;
 -- item_account.update, which names the accounts steering the postings, for ADMIN only (as the system accounts, 2026-11-20).
 -- The returned-cheque code (the user's approved 10a-2 list, 2026-11-27, built with stage 2): receipt.return for ADMIN, TESORERIA and
@@ -185,6 +187,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'sale.read'),
   ('ADMIN', 'sale.review'),
   ('ADMIN', 'sale.void'),
+  ('ADMIN', 'sale.void_till'),
   ('ADMIN', 'sale_note.authorize'),
   ('ADMIN', 'sale_note.create'),
   ('ADMIN', 'dte_import.create'),
@@ -439,6 +442,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('SUPERVISOR_TIENDA', 'product.read'),
   ('SUPERVISOR_TIENDA', 'receipt.read'),
   ('SUPERVISOR_TIENDA', 'sale.read'),
+  ('SUPERVISOR_TIENDA', 'sale.void_till'),
   ('SUPERVISOR_TIENDA', 'sale_note.authorize'),
   ('SUPERVISOR_TIENDA', 'stock.read'),
   -- The fixed-asset codes (the user's approved 19 list, decision 8, 2026-12-07; slice 19a stage 1).

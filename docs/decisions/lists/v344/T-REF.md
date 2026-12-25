@@ -197,7 +197,7 @@ Each transfer copies the receivable line's account and dimensions from the sale'
 | `customer_refund.approve` | ADMIN, FIN_GER |
 | `customer_refund.void` | ADMIN, FIN_GER, CONTADOR (V344:Q3d) |
 | `receipt.confirm_cheque` | ADMIN, TESORERIA (V344:Q3f) |
-| `sale.void_till` | SUPERVISOR_TIENDA (V344:R-74a) |
+| `sale.void_till` | SUPERVISOR_TIENDA (V344:R-74a); ADMIN through "every code", which adds nothing to its `sale.void` |
 
 ---
 

@@ -77,7 +77,7 @@ class SaleNoteApiTest : SaleTestBase() {
         val n = notes(c)
         val sale = n.sale(100_000)
         // A cash sale refunds nothing to a balance (E8); a credit sale refunds to its balance only (stage 4); the debit note is stage 5's (SaleDebitNoteApiTest).
-        val cash = c.issued(c.cash(listOf(c.line(c.service, 1000, 5_000))))
+        val cash = c.issued(c.cash(listOf(c.line(c.service, 1000, 5_000)), customer = c.customer(limit = 0)))
         n.request(n.body(cash)).expectError(422, "SAL_SALE_NOTE_REFUND_NOT_ALLOWED").also {
             assertEquals("NOT_CREDIT", it.read<String>("$.params.reason"))
         }

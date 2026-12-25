@@ -11,6 +11,7 @@ internal data class CashSessionRef(
     val id: UUID,
     val number: String,
     val branchId: UUID,
+    val status: CashSessionStatus,
 )
 
 /** A session's live totals now (`cash_session_totals`): cents, and the count of its sales still pending certification. */
@@ -61,9 +62,31 @@ internal class CashSessions(
                 rs,
                 _,
                 ->
-                CashSessionRef(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getObject("branch_id", UUID::class.java))
+                CashSessionRef(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getString("number"),
+                    rs.getObject("branch_id", UUID::class.java),
+                    CashSessionStatus.ABIERTA,
+                )
             }.optional()
             .orElse(null)
+
+    /**
+     * Whether the session [id] is `ABIERTA` (not closed, nor its close waiting for review). With [share] its row is locked
+     * `FOR SHARE` to the end of the caller's transaction: a close in progress is waited for and the row read as it committed, and a
+     * later close waits for the caller (UC-SAL-004, `sale.void_till`, V344:R-74a).
+     */
+    fun isOpen(
+        id: UUID,
+        share: Boolean,
+    ): Boolean =
+        jdbc
+            .sql("SELECT status FROM cash_session WHERE tenant_id = :tenant AND id = :id" + if (share) " FOR SHARE" else "")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(String::class.java)
+            .optional()
+            .orElse(null) == CashSessionStatus.ABIERTA.name
 
     /** The session [id] locked `FOR SHARE`: a counted document's reversal takes it after the document (BR-POS-005). */
     fun share(id: UUID) {
@@ -146,14 +169,19 @@ internal class CashSessions(
     fun refs(ids: Collection<UUID>): Map<UUID, CashSessionRef> {
         if (ids.isEmpty()) return emptyMap()
         return jdbc
-            .sql("SELECT id, number, branch_id FROM cash_session WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+            .sql("SELECT id, number, branch_id, status FROM cash_session WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
             .param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
             .query {
                 rs,
                 _,
                 ->
-                CashSessionRef(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getObject("branch_id", UUID::class.java))
+                CashSessionRef(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getString("number"),
+                    rs.getObject("branch_id", UUID::class.java),
+                    CashSessionStatus.valueOf(rs.getString("status")),
+                )
             }.list()
             .associateBy { it.id }
     }
