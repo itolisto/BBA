@@ -11,7 +11,7 @@
 -- 2. receipt_guard, restated whole (its fourth definition; base V20261127140100__sal_receipt_return, the live text), only adding:
 --    +  an inserted receipt carries no confirmation;
 --    +  a CONTABILIZADO receipt whose confirmation changes: the three columns, the update trace and the version only, from none
---       to one (by its updater) or from one to none, never one for another;
+--       to one (by its updater, at its update) or from one to none, never one for another;
 --    +  DEVUELTO back to CONTABILIZADO (the return's void) may change the confirmation columns, and leaves them null, so a
 --       receipt never applies again as confirmed: the cheque is confirmed again.
 --    CONTABILIZADO to DEVUELTO and the void freeze the three columns with the rest (to_jsonb), so a returned or annulled receipt
@@ -102,8 +102,9 @@ BEGIN
       RAISE EXCEPTION 'receipt %: a confirmation is removed and made again, never changed (BR-SAL-053)', OLD.number
         USING ERRCODE = 'check_violation';
     END IF;
-    IF NEW.funds_confirmed_at IS NOT NULL AND NEW.funds_confirmed_by IS DISTINCT FROM NEW.updated_by THEN
-      RAISE EXCEPTION 'receipt %: a confirmation is made by the person who writes it (BR-SAL-053)', OLD.number
+    IF NEW.funds_confirmed_at IS NOT NULL
+       AND (NEW.funds_confirmed_by, NEW.funds_confirmed_at) IS DISTINCT FROM (NEW.updated_by, NEW.updated_at) THEN
+      RAISE EXCEPTION 'receipt %: a confirmation is made by the person who writes it, when it is written (BR-SAL-053)', OLD.number
         USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
