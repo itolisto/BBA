@@ -99,6 +99,10 @@ internal class SaleService(
     private val parameters: SalesParameters,
     private val outbox: SaleFelOutbox,
     private val collections: SaleCollections,
+    /** V344 T-REF stage 6: the money on a sale as its void sees it, and where it goes. */
+    private val voidMoney: SaleVoidMoney,
+    private val payables: SaleRefundPayables,
+    private val refundHolds: CustomerRefundHolds,
     private val cashSessions: CashSessions,
     private val coSignatures: CoSignatures,
     private val quotes: QuoteService,
@@ -1114,14 +1118,17 @@ internal class SaleService(
         }
         // E21 (BR-SAL-048): a sale in a batch still EMITIDA is not voided: RR.HH.'s return could then be neither loaded nor applied.
         refuseSentInBatch(id)
-        // E6 (BR-SAL-009, 7b-2): no posted receipt applies to it, read under the sale's lock, which every receipt writer takes first.
-        val collected = collections.collected(listOf(id))[id] ?: 0
-        if (collected > 0) {
+        // E6 (BR-SAL-009): a posted receipt that withheld the sale's IVA, or a posted abono, is voided first; money receipts do not
+        // stop the void (A7). Read under the sale's lock, which every receipt and note writer takes first.
+        voidMoney.of(listOf(id))[id]?.blockedBy?.let { blocked ->
             val balance = row.balance(collections.settled(listOf(id))[id] ?: 0)
-            throw ApiException(SalErrorCode.SAL_HAS_COLLECTIONS, mapOf("balance" to balance, "total" to row.total))
+            throw ApiException(
+                SalErrorCode.SAL_HAS_COLLECTIONS,
+                mapOf("reason" to blocked.name, "balance" to balance, "total" to row.total),
+            )
         }
         // E20 (slice 15d, BR-SAL-043): a note that stands on the sale: authorised, or cancelled with its returned goods kept in
-        // stock; read under the sale's lock. A refund to the balance is also caught above, by the collections.
+        // stock; read under the sale's lock.
         val notes =
             jdbc
                 .sql(
@@ -1132,6 +1139,10 @@ internal class SaleService(
                 .query(String::class.java)
                 .list()
         if (notes.isNotEmpty()) throw ApiException(SalErrorCode.SAL_HAS_NOTES, mapOf("notes" to notes))
+        refundHolds.requireNone(listOf(id)) // BR-SAL-052
+        // E22 (A7): money receipts apply, so the certifier's acceptance moves it to what is owed: the payable's account, held now.
+        val collected = voidMoney.liveReceipts(id)
+        if (collected.isNotEmpty()) payables.accountFor(id, postings.lines(row.entryId).first { it.lineNo == 1 }.accountId)
         // E19 (slice 14f, BR-SAL-034): an advance a live sale applies, read under the advance's lock, which a sale applying it takes.
         if (row.kind == SaleKind.ANTICIPO) {
             val live = advances.appliedBy(id).filter { it.status == SaleStatus.EMITIDA }
@@ -1143,6 +1154,17 @@ internal class SaleService(
         if (row.assetSale) fixedAssets().checkVoid(id, keepDate = true)
         // E7, the period held shared to the end of this transaction: the entries' own month, a closed one refusing (BR-JRN-019, a-12).
         postings.checkVoid(DocumentRef(DocumentType.SALE, id), keepDate = true)
+        // E7 (A7): each transfer can be posted, dated the later of the sale's and its receipt's entry (BR-JRN-018), so a closed
+        // current month is refused before the certifier is asked.
+        if (collected.isNotEmpty()) {
+            val dates = postings.states(collected.map { it.entryId } + row.entryId)
+            val reversal = dates.getValue(row.entryId).date
+            collected
+                .map { maxOf(reversal, dates.getValue(it.entryId).date) }
+                .distinct()
+                .sorted()
+                .forEach { postings.postingDate(it) }
+        }
         val updated =
             jdbc
                 .sql(

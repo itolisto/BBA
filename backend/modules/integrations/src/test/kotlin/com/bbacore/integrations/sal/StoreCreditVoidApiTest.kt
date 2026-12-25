@@ -86,10 +86,39 @@ class StoreCreditVoidApiTest : StoreCreditBatchFixture() {
         c.voidSale(f.saleTwo, voider).expectError(409, sent)
         c.nothingAsked(f.saleTwo)
 
-        // Applied: the sale left in arrears is voidable, and the sale the batch paid follows the usual rules.
+        // Applied: both are voidable; what the batch paid is owed to its associate (A7).
         c.apply(batch, 110_000).andExpect(status().isOk)
-        c.voidSale(f.saleOne, voider).expectError(409, "SAL_HAS_COLLECTIONS")
+        c.voidSale(f.saleOne, voider).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADA"))
         c.voidSale(f.saleTwo, voider).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADA"))
+    }
+
+    @Test
+    fun `TC-SAL-004-36 what payroll paid of an associate's invoice is owed to him once it is voided`() {
+        val c = twoYears()
+        val f = Fixture(c)
+        val batch = c.emit()
+        c.load(batch, rows(Triple("DEMO-T001", 100_000, 10_000))).andExpect(status().isOk)
+        c.apply(batch, 110_000).andExpect(status().isOk)
+        val paid =
+            c
+                .query(
+                    "SELECT coalesce(sum(x.amount), 0) AS n FROM receipt_application x JOIN receipt r ON r.id = x.receipt_id " +
+                        "WHERE x.sale_id = ?::uuid AND r.status = 'CONTABILIZADO'",
+                    f.saleOne,
+                ).single()["n"]
+                .long()
+        assertTrue(paid > 0, "the batch paid the first associate's invoice")
+
+        c.voidSale(f.saleOne, c.voider()).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADA"))
+
+        assertEquals(
+            listOf(paid),
+            c
+                .query("SELECT amount FROM customer_refund_movement WHERE sale_id = ?::uuid AND kind = 'TRASLADO'", f.saleOne)
+                .map { it["amount"].long() },
+        )
+        assertEquals(0L, c.balance(f.one))
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
 
     @Test

@@ -458,8 +458,8 @@ class SaleNoteApiTest : SaleTestBase() {
         val sale = n.sale(100_000)
         val id = n.requested(n.body(sale))
         n.authorized(id)
-        // The note counts as collected (BR-SAL-009): the sale is voided only after the note is cancelled.
-        c.void(sale, by = n.admin).expectError(409, "SAL_HAS_COLLECTIONS")
+        // A note that stands (BR-SAL-043, E20): the sale is voided only after the note is cancelled.
+        c.void(sale, by = n.admin).expectError(409, "SAL_HAS_NOTES")
         n.void(id).andExpect(status().isOk)
         c.void(sale, by = n.admin).andExpect(status().isOk)
     }
