@@ -372,6 +372,18 @@ internal data class SaleResponse(
     val refundOwed: Long,
     @field:Schema(
         description =
+            "UC-SAL-004 E6: what has to be voided before this live, certified credit sale can be: a posted receipt that withheld its " +
+                "IVA, or a posted abono; null when neither, and for any other sale",
+    )
+    val voidBlockedBy: VoidBlock?,
+    @field:Schema(
+        description =
+            "Cents, UC-SAL-004: what the posted receipts of a live, certified credit sale apply to it, owed to its customer once it " +
+                "is voided (0 when none); null for any other sale",
+    )
+    val voidWouldOwe: Long?,
+    @field:Schema(
+        description =
             "Cents: what a further credit note on this live credit sale can still take, its total less its authorised and pending " +
                 "credit notes, the IVA withheld and the abonos (BR-SAL-050), whatever was collected; null for another sale",
     )

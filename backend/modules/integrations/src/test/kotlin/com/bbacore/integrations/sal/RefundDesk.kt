@@ -160,11 +160,12 @@ internal class RefundDesk(
         val balance: Long get() = total - notes - money - withheld - abonos + payable
     }
 
+    /** Each credit sale, live or voided (UC-SAL-004 A7): a voided one's total counts 0, and its money is all owed back. */
     private fun sales(): List<Figures> =
         c
             .query(
                 """
-                SELECT s.id, s.customer_id, s.total,
+                SELECT s.id, s.customer_id, CASE WHEN s.status = 'ANULADA' THEN 0 ELSE s.total END AS total,
                   coalesce((SELECT sum(t.total) FROM sale_note t WHERE t.tenant_id = s.tenant_id AND t.sale_id = s.id AND t.type = 'NCV'
                     AND t.refund_form = 'SALDO' AND t.status = 'AUTORIZADA'), 0) AS notes,
                   coalesce((SELECT sum(x.amount - x.vat_withheld) FROM receipt_application x JOIN receipt r ON r.tenant_id = x.tenant_id
@@ -181,7 +182,8 @@ internal class RefundDesk(
                     AND m.sale_id = s.id), 0) AS moved,
                   coalesce((SELECT -sum(m.amount) FROM customer_refund_movement m WHERE m.tenant_id = s.tenant_id AND m.sale_id = s.id
                     AND m.kind IN ('REEMBOLSO', 'REEMBOLSO_ANULADO')), 0) AS refunded
-                FROM sale s WHERE s.tenant_id = ? AND s.condition = 'CREDITO' AND s.status = 'EMITIDA' ORDER BY s.id
+                FROM sale s WHERE s.tenant_id = ? AND s.condition = 'CREDITO' AND (s.status = 'EMITIDA' OR s.fel_status = 'ANULADO')
+                ORDER BY s.id
                 """.trimIndent(),
                 c.tenant,
             ).map {

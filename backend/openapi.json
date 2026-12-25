@@ -39831,6 +39831,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "voidBlockedBy" : {
+            "description" : "UC-SAL-004 E6: what has to be voided before this live, certified credit sale can be: a posted receipt that withheld its IVA, or a posted abono; null when neither, and for any other sale",
+            "enum" : [ "VAT_WITHHELD", "ABONO" ],
+            "type" : [ "string", "null" ]
+          },
           "voidReason" : {
             "type" : [ "string", "null" ]
           },
@@ -39844,6 +39849,11 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "voidWouldOwe" : {
+            "description" : "Cents, UC-SAL-004: what the posted receipts of a live, certified credit sale apply to it, owed to its customer once it is voided (0 when none); null for any other sale",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
           "voidableUntil" : {
             "description" : "The cancellation deadline (BR-SAL-001) on UC-SAL-002 and the writes; null unless CERTIFICADO, and null in the list",

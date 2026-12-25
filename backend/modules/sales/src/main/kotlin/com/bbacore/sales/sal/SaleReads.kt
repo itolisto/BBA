@@ -149,6 +149,7 @@ internal class SaleReads(
     private val coSignatures: CoSignatures,
     private val advances: SaleAdvances,
     private val contracts: CustomerContracts,
+    private val voidMoney: SaleVoidMoney,
 ) {
     fun find(
         id: UUID,
@@ -279,6 +280,13 @@ internal class SaleReads(
         val settled = collections.settled(credit)
         val refunds = collections.refundFigures(credit)
         val taken = collections.noteTaken(credit, pending = true)
+        // UC-SAL-004: what a void of each live, certified credit sale would meet.
+        val voidable =
+            rows
+                .filter {
+                    it.condition == SaleCondition.CREDITO && it.status == SaleStatus.EMITIDA && it.felStatus == FelStatus.CERTIFICADO
+                }.mapTo(mutableSetOf()) { it.id }
+        val money = voidMoney.of(voidable)
         val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
         val quotes = quoteNumbers(rows.mapNotNull { it.quoteId }.distinct())
         val used = advances.used(rows.filter { it.kind == SaleKind.ANTICIPO }.map { it.id })
@@ -352,6 +360,8 @@ internal class SaleReads(
                 servicesBase = row.servicesBase,
                 balance = row.balance(settled[row.id] ?: 0),
                 refundOwed = refunds[row.id]?.owed ?: 0,
+                voidBlockedBy = money[row.id]?.blockedBy,
+                voidWouldOwe = if (row.id in voidable) money[row.id]?.received ?: 0 else null,
                 creditNoteAvailable =
                     if (row.status == SaleStatus.EMITIDA && row.condition == SaleCondition.CREDITO) {
                         maxOf(0, row.total - (taken[row.id] ?: 0))
