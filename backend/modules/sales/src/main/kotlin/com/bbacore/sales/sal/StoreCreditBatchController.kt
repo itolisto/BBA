@@ -2,6 +2,8 @@ package com.bbacore.sales.sal
 
 import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
@@ -226,18 +228,45 @@ internal class StoreCreditBatchController(
     ): ResponseEntity<JsonNode> {
         val batchId = uuid(id)
         val version = IfMatch.parse(ifMatch)
-        val fields = JsonBody.of(body, REFERENCE, PAY_DATE, BANK_ACCOUNT_ID, RECEIVED)
-        val reference = fields.string(REFERENCE, required = true, maxLength = 40, trim = true, pattern = REFERENCE_FORMAT)
-        val payDate = fields.date(PAY_DATE)
-        val bank = fields.uuid(BANK_ACCOUNT_ID)
-        val received = fields.integer(RECEIVED, 1, MAX_AMOUNT)
-        fields.validate()
-        val command = ApplyCommand(checkNotNull(reference), checkNotNull(payDate), checkNotNull(bank), checkNotNull(received))
+        val command = applyCommand(body)
         return idempotency
             .run(key, "POST", "$PATH/$batchId/apply", body, session.userId) {
                 val applied = batches.apply(batchId, version, command, session)
                 Created(200, mapOf(HttpHeaders.ETAG to IfMatch.etag(applied.version)), applied)
             }.toResponseEntity()
+    }
+
+    /**
+     * The body of UC-SAL-056. With money received, the deposit's three fields are required. With `received` 0 the batch is closed
+     * without deductions (A6): the client says so in `closeWithoutDeductions`, so that nothing is closed by accident, and sends no
+     * deposit.
+     */
+    private fun applyCommand(body: JsonNode?): ApplyCommand {
+        val fields = JsonBody.of(body, REFERENCE, PAY_DATE, BANK_ACCOUNT_ID, RECEIVED, CLOSE_WITHOUT_DEDUCTIONS)
+        val received = fields.integer(RECEIVED, 0, MAX_AMOUNT)
+        val confirmed = fields.patchBoolean(CLOSE_WITHOUT_DEDUCTIONS)
+        if (received == 0L) {
+            fields.validate()
+            val refused =
+                listOfNotNull(CLOSE_WITHOUT_DEDUCTIONS.takeIf { confirmed != true }?.let { FieldError(it, FieldErrorCode.REQUIRED) }) +
+                    listOf(REFERENCE, PAY_DATE, BANK_ACCOUNT_ID)
+                        .filter { fields.has(it) }
+                        .map { FieldError(it, FieldErrorCode.NOT_ALLOWED_VALUE) }
+            if (refused.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused)
+            return ApplyCommand(0, null)
+        }
+        val reference = fields.string(REFERENCE, required = true, maxLength = 40, trim = true, pattern = REFERENCE_FORMAT)
+        val payDate = fields.date(PAY_DATE)
+        val bank = fields.uuid(BANK_ACCOUNT_ID)
+        fields.validate()
+        if (confirmed == true) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(CLOSE_WITHOUT_DEDUCTIONS, FieldErrorCode.NOT_ALLOWED_VALUE)),
+            )
+        }
+        val deposit = ApplyDeposit(checkNotNull(reference), checkNotNull(payDate), checkNotNull(bank))
+        return ApplyCommand(checkNotNull(received), deposit)
     }
 
     // ---- UC-SAL-057 ---------------------------------------------------------------------------------------------------------------
@@ -327,17 +356,14 @@ internal class StoreCreditBatchController(
                 GenericErrorCode.VALIDATION_FAILED,
                 fieldErrors =
                     listOf(
-                        com.bbacore.platform.api.error
-                            .FieldError(field, com.bbacore.platform.api.error.FieldErrorCode.INVALID_FORMAT),
+                        FieldError(field, FieldErrorCode.INVALID_FORMAT),
                     ),
             )
         }
         return parsed
     }
 
-    private fun invalidKind() =
-        com.bbacore.platform.api.error
-            .FieldError(KIND, com.bbacore.platform.api.error.FieldErrorCode.INVALID_FORMAT)
+    private fun invalidKind() = FieldError(KIND, FieldErrorCode.INVALID_FORMAT)
 
     private fun customer(request: HttpServletRequest): UUID {
         val values = request.parameterMap[CUSTOMER_ID]?.filter { it.isNotEmpty() }.orEmpty()
@@ -385,6 +411,7 @@ internal class StoreCreditBatchController(
         const val PAY_DATE = "payDate"
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val RECEIVED = "received"
+        const val CLOSE_WITHOUT_DEDUCTIONS = "closeWithoutDeductions"
         const val KIND = "kind"
         const val GROCERIES_OUTSIDE = "groceriesOutside"
         const val SOUVENIRS_OUTSIDE = "souvenirsOutside"
@@ -418,10 +445,13 @@ internal data class StoreCreditReturnRequest(
 )
 
 internal data class StoreCreditApplyRequest(
-    @field:Schema(description = "RR.HH.'s one bank reference, claimed once by the batch") val reference: String,
-    val payDate: java.time.LocalDate,
-    val bankAccountId: UUID,
-    @field:Schema(description = "Cents received; equal to the return's total") val received: Long,
+    @field:Schema(description = "RR.HH.'s one bank reference, claimed once by the batch; absent when `received` is 0")
+    val reference: String?,
+    @field:Schema(description = "Required with money received; absent when `received` is 0") val payDate: java.time.LocalDate?,
+    @field:Schema(description = "Required with money received; absent when `received` is 0") val bankAccountId: UUID?,
+    @field:Schema(description = "Cents received; equal to the return's total, 0 when RR.HH. deducted nothing") val received: Long,
+    @field:Schema(description = "`true`, and only then, to close the batch without deductions (`received` 0)")
+    val closeWithoutDeductions: Boolean?,
 )
 
 internal data class StoreCreditReconcileRequest(

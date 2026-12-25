@@ -54,6 +54,7 @@ import { ApplyDialog, type ApplyDialogResult } from './apply-dialog';
 import {
   BATCH_STATUSES,
   BATCH_TONE,
+  CLOSE_AT_ZERO,
   HOLD_REASONS,
   RETURN_SHEET,
   type ReturnLine,
@@ -67,7 +68,8 @@ import {
   refusalParams,
   returnBody,
   returnLines,
-  returnTotal
+  returnTotal,
+  shownStatusOf
 } from './batch-rules';
 import { ReconcileDialog, type ReconcileDialogResult } from './reconcile-dialog';
 import { isPlanMonth, monthOfDate, monthText, planMonths } from './store-credit-rules';
@@ -89,7 +91,7 @@ const HISTORY_SIZE = 50;
 /**
  * "Condensado para RR. HH." (UC-SAL-050..057, BR-SAL-047, BR-SAL-048; V270 build, slice A2; V270's `PlanillaBBA`): what falls due in a
  * month from every associate's plans, the invoices held out of it with "Conciliar", the batch emitted for RR.HH. as a workbook, its
- * returned file read in the browser (never uploaded) and applied as one receipt per associate by someone other than who emitted it,
+ * returned file read in the browser (never uploaded) and applied as one receipt per associate (or closed without deductions) by someone other than who emitted it,
  * and the history of the batches. The month and the history's status are in the URL (`?mes=&estado=`). The server decides every
  * permission and every check; the page hides or disables what the user cannot do.
  */
@@ -138,6 +140,7 @@ export class BatchTab implements OnInit {
   private readonly emitKey = new IdempotencyKey();
 
   protected readonly tone = BATCH_TONE;
+  protected readonly shown = shownStatusOf;
   protected readonly canPrepare = this.session.can('store_credit.prepare');
   private readonly canPost = this.session.can('store_credit.post');
   protected readonly canOpenReceipt = this.session.can('receipt.read');
@@ -445,7 +448,12 @@ export class BatchTab implements OnInit {
       );
       this.detail.set(saved);
       this.pending.set(null);
-      this.toast.success('sales.storeCredit.batch.done.returnLoaded', { total: formatMoney(saved.returnTotal ?? 0) });
+      // A return of zeros is kept as no return: say what can be done with it.
+      if (saved.returnTotal === null || saved.returnTotal === undefined) {
+        this.toast.success('sales.storeCredit.batch.done.returnLoadedZero');
+      } else {
+        this.toast.success('sales.storeCredit.batch.done.returnLoaded', { total: formatMoney(saved.returnTotal) });
+      }
       await this.reloadHistory();
     } catch (error) {
       const failure = toApiError(error);
@@ -497,6 +505,51 @@ export class BatchTab implements OnInit {
         });
       }
       await this.reloadAll();
+    });
+  }
+
+  /** UC-SAL-056 A6: RR.HH. deducted nothing. Irreversible, so confirmed; nothing is collected and everything stays due. */
+  protected async closeAtZero(): Promise<void> {
+    const batch = this.detail();
+    if (!batch || this.apply() !== 'no-return') return;
+    // One key for the dialog: a retry after a timeout replays the same request.
+    const key = new IdempotencyKey();
+    const outcome = { changed: false };
+    await runFromTrigger(this.dialogLock, async () => {
+      const closed = await firstValueFrom(
+        this.confirm.confirm({
+          title: 'sales.storeCredit.batch.closeZero.title',
+          message: 'sales.storeCredit.batch.closeZero.message',
+          warning: 'sales.storeCredit.batch.closeZero.warning',
+          params: { month: monthText(batch.month), total: formatMoney(batch.total) },
+          tone: 'warn',
+          confirmLabel: 'sales.storeCredit.batch.closeZero.confirm',
+          icon: 'block',
+          errorParams: (error) => refusalParams(error.params),
+          action: async () => {
+            try {
+              await firstValueFrom(
+                this.api.applyStoreCreditReturn(
+                  { path: { id: batch.id }, header: { 'If-Match': `"${batch.version}"`, 'Idempotency-Key': key.current() } },
+                  CLOSE_AT_ZERO
+                )
+              );
+            } catch (error) {
+              const code = toApiError(error).code;
+              outcome.changed = code === 'VERSION_CONFLICT' || code === 'SAL_STORE_CREDIT_STATUS_INVALID';
+              throw error;
+            }
+          },
+          refresh: () => this.reloadAll()
+        })
+      );
+      if (closed) {
+        this.toast.success('sales.storeCredit.batch.done.closedZero', { month: monthText(batch.month) });
+      } else if (outcome.changed) {
+        // The batch or its return changed while the dialog was open: the page shows what is stored now.
+        this.conflict.set(true);
+        await this.reloadAll();
+      }
     });
   }
 

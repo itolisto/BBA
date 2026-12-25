@@ -9,7 +9,8 @@ import {
   reconcileKindsOf,
   returnBody,
   returnLines,
-  returnTotal
+  returnTotal,
+  shownStatusOf
 } from './batch-rules';
 
 const BATCH_ID = '0193aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee';
@@ -228,6 +229,14 @@ describe('applyState (R-36: the emitter never applies)', () => {
 
   it('says so when no return is loaded', () => {
     expect(applyState({ ...emitted, returnTotal: null }, { userId: 'user-2', canPost: true })).toBe('no-return');
+  });
+});
+
+describe('shownStatusOf (UC-SAL-056 A6)', () => {
+  it('tells a batch closed without deductions from an applied one', () => {
+    expect(shownStatusOf({ status: 'APLICADA', received: 0 })).toBe('SIN_DESCUENTOS');
+    expect(shownStatusOf({ status: 'APLICADA', received: 100 })).toBe('APLICADA');
+    expect(shownStatusOf({ status: 'EMITIDA', received: null })).toBe('EMITIDA');
   });
 });
 

@@ -2,6 +2,7 @@ package com.bbacore.sales.sal
 
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.DocumentRef
@@ -373,15 +374,18 @@ internal class StoreCreditBatchService(
             if (row.souvenirs > sentSo) throw returnInvalid(number, row.sap, StoreCreditPlanMath.SO, "ABOVE_SENT")
             if (row.groceries + row.souvenirs > 0) rows += Triple(customer, row.groceries, row.souvenirs)
         }
-        // E4 (BR-SAL-047): an invoice held since the batch was sent cannot be paid by it.
-        val current = due.compute(month, null).sales.associateBy { it.saleId }
-        lines.map { it.saleId }.distinct().forEach { saleId ->
-            val sale = current[saleId]
-            if (sale == null || sale.wholeHolds.isNotEmpty()) {
-                throw ApiException(
-                    SalErrorCode.SAL_STORE_CREDIT_INVOICE_CHANGED,
-                    mapOf("sale" to (sale?.number ?: lines.first { it.saleId == saleId }.saleNumber)),
-                )
+        // E4 (BR-SAL-047): an invoice held since the batch was sent cannot be paid by it. A return that deducts nothing pays none, so
+        // an invoice held or left out since never keeps the batch from being closed (BR-SAL-048).
+        if (rows.isNotEmpty()) {
+            val current = due.compute(month, null).sales.associateBy { it.saleId }
+            lines.map { it.saleId }.distinct().forEach { saleId ->
+                val sale = current[saleId]
+                if (sale == null || sale.wholeHolds.isNotEmpty()) {
+                    throw ApiException(
+                        SalErrorCode.SAL_STORE_CREDIT_INVOICE_CHANGED,
+                        mapOf("sale" to (sale?.number ?: lines.first { it.saleId == saleId }.saleNumber)),
+                    )
+                }
             }
         }
         val tenant = TenantContext.require()
@@ -436,7 +440,10 @@ internal class StoreCreditBatchService(
 
     // ---- UC-SAL-056 ---------------------------------------------------------------------------------------------------------------
 
-    /** Applies the return: the batch claims the reference once, one receipt per associate (in customer-code order), then APLICADA. */
+    /**
+     * Applies the return: the batch claims the reference once, one receipt per associate (in customer-code order), then APLICADA.
+     * A return that deducts nothing has no deposit and closes the batch instead (A6).
+     */
     @Transactional
     fun apply(
         id: UUID,
@@ -453,10 +460,12 @@ internal class StoreCreditBatchService(
         val month = YearMonth.from(batch.month)
         val returned = returnRows(id)
         val fileTotal = returned.values.sumOf { it.first + it.second }
-        if (fileTotal <= 0 || command.received != fileTotal) {
+        if (command.received != fileTotal) {
             // E4
             throw ApiException(SalErrorCode.SAL_STORE_CREDIT_TOTAL_MISMATCH, mapOf("file" to fileTotal, "received" to command.received))
         }
+        // The controller gives a deposit for every amount received above 0, and none for a confirmed 0.
+        val deposit = command.deposit ?: return closeWithoutDeductions(batch, session)
         val lines = lines(id)
         // BR-SAL-047: an invoice held since the return was loaded (an outside receipt, a credit note) is not paid by it.
         val current = due.compute(month, null).sales.associateBy { it.saleId }
@@ -469,7 +478,7 @@ internal class StoreCreditBatchService(
         }
         val min = maxOf(month.atDay(1), lines.maxOf { it.saleDate })
         val max = BusinessDate.today(clock)
-        if (command.payDate.isBefore(min) || command.payDate.isAfter(max)) {
+        if (deposit.payDate.isBefore(min) || deposit.payDate.isAfter(max)) {
             throw ApiException(
                 SalErrorCode.SAL_STORE_CREDIT_PAY_DATE_INVALID,
                 mapOf("min" to min.toString(), "max" to max.toString()),
@@ -492,10 +501,10 @@ internal class StoreCreditBatchService(
                     receipts.recordForBatch(
                         ReceiptCommand(
                             customerId = customer,
-                            receiptDate = command.payDate,
+                            receiptDate = deposit.payDate,
                             form = ReceiptForm.TRANSFERENCIA,
-                            bankAccountId = command.bankAccountId,
-                            reference = command.reference,
+                            bankAccountId = deposit.bankAccountId,
+                            reference = deposit.reference,
                             amount = applications.sumOf { it.amount },
                             notes = "Planilla de descuentos $month",
                             applications = applications,
@@ -522,9 +531,9 @@ internal class StoreCreditBatchService(
         }
         // BR-TRE-018: the batch claims RR.HH.'s one reference; its receipts claim none.
         bankReferences.claim(
-            command.bankAccountId,
+            deposit.bankAccountId,
             VoucherKind.TRANSFERENCIA,
-            command.reference,
+            deposit.reference,
             DocumentRef(DocumentType.STORE_CREDIT_BATCH, id),
             session.userId,
         )
@@ -534,9 +543,9 @@ internal class StoreCreditBatchService(
                     "UPDATE store_credit_batch SET status = 'APLICADA', reference = :reference, pay_date = :payDate, " +
                         "bank_account_id = :bank, received = :received, applied_by = :user, applied_at = :now, updated_at = :now, " +
                         "updated_by = :user, version = version + 1 WHERE tenant_id = :t AND id = :id AND version = :version",
-                ).param("reference", command.reference)
-                .param("payDate", command.payDate)
-                .param("bank", command.bankAccountId)
+                ).param("reference", deposit.reference)
+                .param("payDate", deposit.payDate)
+                .param("bank", deposit.bankAccountId)
                 .param("received", command.received)
                 .param("user", session.userId)
                 .param("now", now)
@@ -554,14 +563,57 @@ internal class StoreCreditBatchService(
                 after =
                     mapOf(
                         "month" to month.toString(),
-                        "reference" to command.reference,
-                        "payDate" to command.payDate.toString(),
+                        "reference" to deposit.reference,
+                        "payDate" to deposit.payDate.toString(),
                         "received" to command.received,
                         "receipts" to order.size,
                     ),
             ),
         )
         return detail(checkNotNull(find(id, lock = false)))
+    }
+
+    /**
+     * UC-SAL-056 A6 (BR-SAL-048, V344:zero-return): RR.HH. deducted nothing. The batch is APLICADA with 0 received: no receipt,
+     * claim, entry or number, so every line stays due for the next batch. The caller holds the batch's lock and has checked its
+     * status, version, emitter and total.
+     */
+    private fun closeWithoutDeductions(
+        batch: BatchRow,
+        session: CurrentSession,
+    ): StoreCreditBatchResponse {
+        val now = clock.instant().toSqlTimestamp()
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE store_credit_batch SET status = 'APLICADA', received = 0, applied_by = :user, applied_at = :now, " +
+                        "updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :t AND id = :id AND version = :version",
+                ).param("user", session.userId)
+                .param("now", now)
+                .param("t", TenantContext.require())
+                .param("id", batch.id)
+                .param("version", batch.version)
+                .update()
+        if (updated != 1) throw ApiException(GenericErrorCode.VERSION_CONFLICT)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "store_credit_batch.apply",
+                entityType = ENTITY,
+                entityId = batch.id,
+                after =
+                    mapOf(
+                        "month" to YearMonth.from(batch.month).toString(),
+                        "received" to 0L,
+                        "receipts" to 0,
+                        "sent" to batch.total,
+                        "closedWithoutDeductions" to true,
+                    ),
+                severity = AuditSeverity.WARNING,
+            ),
+        )
+        return detail(checkNotNull(find(batch.id, lock = false)))
     }
 
     // ---- reads ----------------------------------------------------------------------------------------------------------------------
@@ -709,6 +761,8 @@ internal class StoreCreditBatchService(
                 .list()
                 .toMap()
         val planned = if (batch.status == StoreCreditBatchStatus.APLICADA) actual else allocate(lines, returned)
+        // A return that deducts nothing is stored as no row: a batch closed at zero still says what it was answered (A6).
+        val answered = returned.isNotEmpty() || (batch.status == StoreCreditBatchStatus.APLICADA && batch.received == 0L)
         val associates =
             lines.groupBy { it.customerId }.map { (customer, own) ->
                 val first = own.first()
@@ -724,7 +778,7 @@ internal class StoreCreditBatchService(
                     sentSouvenirs = sentSo,
                     returnedGroceries = ret?.first,
                     returnedSouvenirs = ret?.second,
-                    shortfall = if (returned.isEmpty()) null else sentAb + sentSo - (ret?.let { it.first + it.second } ?: 0L),
+                    shortfall = if (!answered) null else sentAb + sentSo - (ret?.let { it.first + it.second } ?: 0L),
                     lines =
                         own.map {
                             StoreCreditBatchLineView(
@@ -774,7 +828,7 @@ internal class StoreCreditBatchService(
             appliedBy = batch.appliedBy,
             appliedAt = batch.appliedAt,
             version = batch.version,
-            returnTotal = if (returned.isEmpty()) null else returned.values.sumOf { it.first + it.second },
+            returnTotal = if (!answered) null else returned.values.sumOf { it.first + it.second },
             associates = associates,
             receipts = receiptViews,
         )
