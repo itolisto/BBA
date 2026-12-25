@@ -38369,7 +38369,7 @@
             "type" : [ "string", "null" ]
           },
           "goodsReference" : {
-            "description" : "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, refused when none come back",
+            "description" : "The warehouse's receipt for the units taken back, trimmed: required with `RECIBIDA` except on an `EFECTIVO` refund, optional with `NO_SALIO`, refused when none come back",
             "maxLength" : 80,
             "minLength" : 3,
             "type" : [ "string", "null" ]
@@ -38459,7 +38459,7 @@
             "type" : [ "string", "null" ]
           },
           "goodsReference" : {
-            "description" : "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, refused when none come back",
+            "description" : "The warehouse's receipt for the units taken back, trimmed: required with `RECIBIDA` except on an `EFECTIVO` refund, optional with `NO_SALIO`, refused when none come back",
             "maxLength" : 80,
             "minLength" : 3,
             "type" : [ "string", "null" ]
@@ -38569,7 +38569,7 @@
             "type" : [ "string", "null" ]
           },
           "goodsReference" : {
-            "description" : "The warehouse's receipt for those units; null on a cash refund at the till that named none",
+            "description" : "The warehouse's receipt for those units; null when none was named",
             "type" : [ "string", "null" ]
           },
           "id" : {

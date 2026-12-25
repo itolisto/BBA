@@ -129,6 +129,6 @@ This is slice 2 of 0.344.0. Items N-103, N-107 to N-110 of `docs/reviews/2026-12
 ## What the user decided (2026-12-25)
 
 - **The list is approved** (V344:notes-list): four stages, a local commit each, stop only for a real decision, never push.
-- **The warehouse receipt's number (V344:N-103a):** required whenever goods come back, except a cash refund at the till, where it is optional.
+- **The warehouse receipt's number (V344:N-103a):** required whenever goods come back, except a cash refund at the till, where it is optional. Optional too when the goods never left (V344:N-103c, the user, 2026-12-25).
 - **Who sees the accounts in the preview (V344:N-108a):** everyone sees the amounts and the split; the accounts need `journal.read`, the cost entry also `stock_cost.read`. No new access.
 - **Voiding a sale asks what happened to the goods too (V344:N-103b):** the same two fields, in N4, after T-REF stage 6.

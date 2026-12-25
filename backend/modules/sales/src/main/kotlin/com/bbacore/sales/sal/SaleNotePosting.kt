@@ -277,8 +277,9 @@ internal class SaleNotePosting(
     }
 
     /**
-     * V344 N-103 (UC-SAL-036 E11, BR-SAL-039): a note that takes units back says what happened to them and cites the warehouse's
-     * receipt, which only a cash refund at the till may leave out; one that takes none back says neither. After the pricing, because
+     * V344 N-103 (UC-SAL-036 E11, BR-SAL-039): a note that takes units back says what happened to them, and cites the warehouse's
+     * receipt when the warehouse received them, which a cash refund at the till may leave out; for goods that never left it is optional
+     * (V344:N-103c). One that takes none back says neither. After the pricing, because
      * an annulment's units are known only then.
      */
     private fun checkGoods(
@@ -289,7 +290,8 @@ internal class SaleNotePosting(
         val errors = mutableListOf<FieldError>()
         if (back) {
             if (command.goodsOutcome == null) errors += FieldError(SaleNoteService.GOODS_OUTCOME, FieldErrorCode.REQUIRED)
-            if (command.goodsReference == null && command.refundForm != SaleNoteRefund.EFECTIVO) {
+            val received = command.goodsOutcome == SaleNoteGoodsOutcome.RECIBIDA
+            if (received && command.goodsReference == null && command.refundForm != SaleNoteRefund.EFECTIVO) {
                 errors += FieldError(SaleNoteService.GOODS_REFERENCE, FieldErrorCode.REQUIRED)
             }
         } else {
