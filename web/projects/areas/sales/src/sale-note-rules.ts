@@ -184,14 +184,18 @@ export function windowClosed(saleDate: string, today: string): boolean {
 
 /**
  * Whether the sale's page offers "Crear nota de crédito" (UC-SAL-036 E3, E4, BR-SAL-040): a live, certified credit sale of goods or
- * services (not a fixed-asset sale, not an advance) that still owes something, to a holder of `sale_note.create`. The API decides.
+ * services (not a fixed-asset sale, not an advance) that still owes something, to a holder of `sale_note.create`. A sale to the
+ * consumer final takes no note (V344:R-74). The API decides.
  */
 export function creditNoteOffered(
-  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale' | 'balance'>,
+  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale' | 'balance'> & {
+    receiver: Pick<SaleResponse['receiver'], 'idKind'>;
+  },
   canCreate: boolean
 ): boolean {
   return (
     canCreate &&
+    sale.receiver.idKind !== 'CF' &&
     sale.status === 'EMITIDA' &&
     sale.felStatus === 'CERTIFICADO' &&
     sale.condition === 'CREDITO' &&
@@ -338,13 +342,23 @@ export const REFERENCE_PATTERN = /^[A-Za-z0-9/ -]{1,30}$/;
 
 /**
  * Whether the sale's page offers "Crear nota de crédito" for a cash sale (UC-SAL-036 A1, A2, A3): a live, certified cash sale of goods or
- * services or a customer's advance, not a fixed-asset sale, to a holder of `sale_note.create`. The API decides.
+ * services or a customer's advance, not a fixed-asset sale and not to the consumer final (V344:R-74), to a holder of
+ * `sale_note.create`. The API decides.
  */
 export function cashNoteOffered(
-  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale'>,
+  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale'> & {
+    receiver: Pick<SaleResponse['receiver'], 'idKind'>;
+  },
   canCreate: boolean
 ): boolean {
-  return canCreate && sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO' && sale.condition === 'CONTADO' && !sale.assetSale;
+  return (
+    canCreate &&
+    sale.receiver.idKind !== 'CF' &&
+    sale.status === 'EMITIDA' &&
+    sale.felStatus === 'CERTIFICADO' &&
+    sale.condition === 'CONTADO' &&
+    !sale.assetSale
+  );
 }
 
 /** The reasons a credit note on [kind] of sale takes (UC-SAL-036 A3): a customer's advance has no goods and is not annulled by a note. */

@@ -110,7 +110,7 @@
         "company": "empresa, razón social, NIT, establecimientos, datos fiscales",
         "controlCentre": "controles, alertas, documentos en espera, auditoría",
         "counter": "punto de venta, POS, caja registradora, tienda, mostrador",
-        "creditDebitNotes": "notas de crédito, notas de débito, devoluciones, fiscales, FEL",
+        "creditDebitNotes": "notas de crédito, notas de débito, devoluciones, ajustes de facturas, fiscales, FEL",
         "customerApprovals": "aprobación de clientes, aprobar clientes, solicitudes de cliente",
         "customerNotes": "notas de cargo, notas de abono, cheque rechazado, regularización de clientes",
         "customers": "clientes, deudores, asociados, NIT",

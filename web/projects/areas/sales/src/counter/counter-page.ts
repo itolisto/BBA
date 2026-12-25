@@ -157,7 +157,8 @@ interface TicketProof {
 /**
  * "Punto de venta" (`/ventas/punto-de-venta`, menu for `sale.create` with `cash.operate`): the fast counter over UC-SAL-003, with no
  * endpoint of its own (A11). The header shows the cashier's open session at the branch (its number, the branch, "Efectivo esperado")
- * with a link to it; with none, "Abrir caja" and nothing else; with sessions at several branches, "Sucursal" chooses (`?sucursal=`).
+ * with a link to it, and for `sale_note.create` "Devoluciones y notas" opens the credit note's form (UC-SAL-036); with none,
+ * "Abrir caja" and nothing else; with sessions at several branches, "Sucursal" chooses (`?sucursal=`).
  * The customer is the consumer final by default, or one of the active customers but an INSTITUCIONAL (T-AR, BR-CLI-013); the condition
  * is Contado, or Crédito for an associate with credit (T-AR, UC-SAL-003 A4; counted in the cashier's session since T-PRICE stage 5). "Buscar producto"
  * by code or name adds the product as it is chosen (a barcode reader types the code and Enter); a product added again adds to its
@@ -221,6 +222,8 @@ export class CounterPage implements OnInit {
   private readonly key = new IdempotencyKey();
 
   protected readonly canBanks = this.store.can('bank.read');
+  /** UC-SAL-036: the way from the counter to a new credit note ("Devoluciones y notas"). */
+  protected readonly canNote = this.store.can('sale_note.create');
   /**
    * G-43 (V231's "Revisar para publicar"): a line's "Revisar precio" opens "Fijación de precios" for the session's branch and the
    * line's product, for who may set a price and sees costs (`sale_price.update` and `stock_cost.read`, ADR-0024 1h) and may open the

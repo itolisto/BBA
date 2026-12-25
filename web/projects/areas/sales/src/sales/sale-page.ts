@@ -30,7 +30,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { RECEIPT_TONE } from '../receipt-rules';
 import { SALE_NOTE_TONE, cashNoteOffered, creditNoteOffered, debitNoteOffered } from '../sale-note-rules';
-import { FEL_TONE, VOID_REASON_LENGTH, collectable, collected, dteOf, isPaid, voidable } from '../sale-rules';
+import { FEL_TONE, VOID_REASON_LENGTH, collectable, dteOf, isPaid, voidOffer, voidable } from '../sale-rules';
 import { SaleTicketComponent, type TicketIssuer } from './sale-ticket';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sale: SaleResponse };
@@ -40,7 +40,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * the sale's data (customer and receiver, dates, condition and where a cash sale was received, branch and dimensions, IVA), its
  * entries (links for who holds `journal.read`) and, once reversed, the reversals; the lines with discount, base, IVA and, for who
  * holds `stock_cost.read`, the cost; the totals, the balance and the due date. "Anular venta" (UC-SAL-004) for who holds `sale.void`
- * while the sale is certified and today is within its cancellation window: a confirmation with a required reason that sends the
+ * (or `sale.void_till`, only on the till's cash sales `coveredByTill` names, V344:R-74a) while the sale is certified and today is
+ * within its cancellation window: a confirmation with a required reason that sends the
  * version on screen as `If-Match` and the sale's `Idempotency-Key`; the API decides, and a refusal is said in the dialog.
  * 7b-2: the balance is the total less the posted receipts, "Pagada" at 0; for who holds `receipt.read` the section "Cobros" lists
  * the receipts applied to the sale (links to UC-SAL-008); "Registrar cobro" for `receipt.create` on a certified credit sale with a
@@ -49,6 +50,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * Slice 15b stage 6 (D9): "Imprimir ticket" prints the sale's ticket (`bba-sale-ticket`) through the browser, as a quote prints;
  * while the ticket is shown the screen is `.no-print` and the ticket `.print-only`, its heading the company's legal name and NIT read
  * once on the first print; the ticket leaves the page when the print dialog closes.
+ * A sale to the consumer final takes no note (V344:R-74): who may request one or void says so, with the date it can still be voided
+ * and who does it, or only that the term ended.
  */
 @Component({
   selector: 'bba-sale-page',
@@ -133,23 +136,23 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     (clicked)="debitNote(s)"
                   />
                 }
-                @if (canVoid && voidableNow()) {
+                @if (offer() !== 'none') {
                   <bba-button
                     variant="outlined"
                     tone="warn"
                     icon="block"
                     data-testid="void-sale"
                     [label]="'sales.page.void' | translate"
-                    [disabled]="hasCollections() || issuedByMe()"
+                    [disabled]="offer() !== 'ready'"
                     (clicked)="voidSale(s)"
                   />
                 }
               </div>
             </bba-page-header>
-            @if (canVoid && voidableNow() && issuedByMe()) {
+            @if (offer() === 'issuer') {
               <!-- UC-SAL-004 E15 (BR-APR-007): the issuer cannot void it; said in words beside the action (UX-1). -->
               <div class="note" data-testid="void-barred"><bba-reason text="sales.page.voidBarred" /></div>
-            } @else if (canVoid && voidableNow() && hasCollections()) {
+            } @else if (offer() === 'collected') {
               <!-- UC-SAL-004 E6 (7b-2): a posted receipt applies; the reason is said in words, never only in a tooltip. -->
               <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.hasCollections" /></div>
             }
@@ -186,10 +189,21 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               @case ('CERTIFICADO') {
                 @if (s.fel.cancelRefusalCode) {
                   <bba-banner tone="warning" data-testid="refusal-note">{{
-                    'sales.page.note.cancelRefused' | translate: { code: s.fel.cancelRefusalCode }
+                    (isFinalConsumer(s) ? 'sales.page.finalConsumer.cancelRefused' : 'sales.page.note.cancelRefused')
+                      | translate: { code: s.fel.cancelRefusalCode }
                   }}</bba-banner>
                 }
-                @if (canVoid && !voidableNow() && s.voidableUntil) {
+                @if (isFinalConsumer(s)) {
+                  <!-- V344:R-74: no note for the consumer final; the void, its date and who does it, or only that the term ended. -->
+                  @if (explainsFinalConsumer && s.voidableUntil) {
+                    <div class="note" data-testid="final-consumer">
+                      <bba-reason
+                        [text]="voidableNow() ? 'sales.page.finalConsumer.noNote' : 'sales.page.finalConsumer.windowClosed'"
+                        [params]="{ date: date(s.voidableUntil) }"
+                      />
+                    </div>
+                  }
+                } @else if (canVoid && !voidableNow() && s.voidableUntil) {
                   <div class="note" data-testid="window-closed">
                     <bba-reason text="sales.page.windowClosed" [params]="{ date: date(s.voidableUntil) }" />
                   </div>
@@ -715,6 +729,10 @@ export class SalePage {
   protected readonly canCustomers = this.session.can('customer.read');
   protected readonly canCollect = this.session.can('receipt.create');
   protected readonly canNote = this.session.can('sale_note.create');
+  /** `sale.void_till` (V344:R-74a): "Anular venta" on the till's cash sales to the consumer final of an open cash session. */
+  private readonly canVoidTill = this.session.can('sale.void_till');
+  /** Who is told why a sale to the consumer final takes no note and how it is corrected. */
+  protected readonly explainsFinalConsumer = this.canNote || this.canVoid || this.canVoidTill;
   protected readonly creditNoteOffered = creditNoteOffered;
   protected readonly cashNoteOffered = cashNoteOffered;
   protected readonly debitNoteOffered = debitNoteOffered;
@@ -746,16 +764,18 @@ export class SalePage {
     const s = this.sale();
     return !!s && isPaid(s);
   });
-  /** BR-APR-007 (UC-SAL-004 E15): whoever issued the sale cannot void it. */
   /** 7d: the session's page opens for `cash.read`, or for its own cashier (the sale's issuer) with `cash.operate`. */
   protected readonly canSession = computed(() => this.session.can('cash.read') || (this.session.can('cash.operate') && this.issuedByMe()));
   protected readonly issuedByMe = computed(() => {
     const me = this.session.me()?.user.id ?? null;
     return me !== null && this.sale()?.createdBy === me;
   });
-  protected readonly hasCollections = computed(() => {
+  /** "Anular venta": hidden, offered, or disabled with its reason (`voidOffer`). */
+  protected readonly offer = computed(() => {
     const s = this.sale();
-    return !!s && collected(s);
+    if (!s) return 'none';
+    const voider = { all: this.canVoid, till: this.canVoidTill, userId: this.session.me()?.user.id ?? null };
+    return voidOffer(s, voider, todayInGuatemala());
   });
   /** UC-SAL-002 (7b-2): "Registrar cobro" on a certified credit sale with a balance. */
   protected readonly collectableNow = computed(() => {
@@ -953,6 +973,10 @@ export class SalePage {
       queryParams: { venta: s.id },
       state: this.origin.from()
     });
+  }
+
+  protected isFinalConsumer(s: SaleResponse): boolean {
+    return s.receiver.idKind === 'CF';
   }
 
   protected noteTone(status: SaleNoteResponse['status']) {

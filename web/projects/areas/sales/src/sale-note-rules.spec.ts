@@ -148,7 +148,8 @@ describe('creditNoteOffered (UC-SAL-036 E3, E4)', () => {
     condition: 'CREDITO',
     kind: 'VENTA',
     assetSale: false,
-    balance: 1000
+    balance: 1000,
+    receiver: { idKind: 'NIT' }
   } as const;
 
   it('offers a certified credit sale with a balance to a holder of sale_note.create', () => {
@@ -163,6 +164,10 @@ describe('creditNoteOffered (UC-SAL-036 E3, E4)', () => {
     expect(creditNoteOffered({ ...sale, status: 'ANULADA' }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, felStatus: 'PENDIENTE' }, true)).toBe(false);
     expect(creditNoteOffered({ ...sale, balance: 0 }, true)).toBe(false);
+  });
+
+  it('offers none on a sale to the consumer final (V344:R-74)', () => {
+    expect(creditNoteOffered({ ...sale, receiver: { idKind: 'CF' } }, true)).toBe(false);
   });
 });
 
@@ -294,16 +299,32 @@ describe('noteBody (UC-SAL-036)', () => {
   });
 
   it('offers a note on a live certified cash sale of goods or services (UC-SAL-036 A1, A2)', () => {
-    const cashSale = { status: 'EMITIDA', felStatus: 'CERTIFICADO', condition: 'CONTADO', kind: 'VENTA', assetSale: false } as const;
+    const cashSale = {
+      status: 'EMITIDA',
+      felStatus: 'CERTIFICADO',
+      condition: 'CONTADO',
+      kind: 'VENTA',
+      assetSale: false,
+      receiver: { idKind: 'NIT' }
+    } as const;
     expect(cashNoteOffered(cashSale, true)).toBe(true);
     expect(cashNoteOffered(cashSale, false)).toBe(false);
     expect(cashNoteOffered({ ...cashSale, condition: 'CREDITO' }, true)).toBe(false);
     expect(cashNoteOffered({ ...cashSale, assetSale: true }, true)).toBe(false);
     expect(cashNoteOffered({ ...cashSale, felStatus: 'PENDIENTE' }, true)).toBe(false);
+    // V344:R-74: the consumer final takes no note.
+    expect(cashNoteOffered({ ...cashSale, receiver: { idKind: 'CF' } }, true)).toBe(false);
   });
 
   it("offers a note on a customer's advance, for an error or a discount only (UC-SAL-036 A3)", () => {
-    const advance = { status: 'EMITIDA', felStatus: 'CERTIFICADO', condition: 'CONTADO', kind: 'ANTICIPO', assetSale: false } as const;
+    const advance = {
+      status: 'EMITIDA',
+      felStatus: 'CERTIFICADO',
+      condition: 'CONTADO',
+      kind: 'ANTICIPO',
+      assetSale: false,
+      receiver: { idKind: 'NIT' }
+    } as const;
     expect(cashNoteOffered(advance, true)).toBe(true);
     expect(noteReasonsFor('ANTICIPO')).toEqual(['DESCUENTO', 'ERROR']);
     expect(noteReasonsFor('VENTA')).toEqual(['DEVOLUCION', 'DESCUENTO', 'ERROR', 'ANULACION']);
