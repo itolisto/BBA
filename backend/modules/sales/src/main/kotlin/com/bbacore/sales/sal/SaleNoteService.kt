@@ -125,6 +125,8 @@ internal class SaleNoteService(
         val bankAccountId: UUID?,
         val reference: String?,
         val coSignatureId: UUID?,
+        val goodsOutcome: SaleNoteGoodsOutcome?,
+        val goodsReference: String?,
         val roundId: UUID,
         val authorisedBy: UUID?,
         val authorisedAt: Instant?,
@@ -354,12 +356,12 @@ internal class SaleNoteService(
                 "INSERT INTO sale_note (id, tenant_id, number, type, sale_id, customer_id, receiver_nit, " +
                     "receiver_id_kind, receiver_name, reason_kind, reason, note_date, branch_id, cost_center_id, business_line_id, " +
                     "project_id, base, vat, total, " +
-                    "refund_form, cash_session_id, bank_account_id, reference, co_signature_id, line_count, current_round_id, " +
-                    "created_at, created_by, " +
+                    "refund_form, cash_session_id, bank_account_id, reference, co_signature_id, goods_outcome, goods_reference, " +
+                    "line_count, current_round_id, created_at, created_by, " +
                     "updated_at, updated_by) " +
                     "VALUES (:id, :tenant, :number, 'NCV', :sale, :customer, :nit, :idKind, :name, :reasonKind, :reason, :date, :branch, " +
                     ":costCenter, :businessLine, :project, :base, :vat, :total, :form, :cashSession, :bank, :reference, :coSignature, " +
-                    ":count, :round, " +
+                    ":goodsOutcome, :goodsReference, :count, :round, " +
                     ":now, :user, :now, :user)",
             ).params(
                 mapOf(
@@ -386,6 +388,8 @@ internal class SaleNoteService(
                     "bank" to refund.bankAccountId,
                     "reference" to refund.reference,
                     "coSignature" to command.coSignatureId,
+                    "goodsOutcome" to command.goodsOutcome?.name,
+                    "goodsReference" to command.goodsReference,
                     "count" to priced.size,
                     "round" to round.id,
                     "now" to now.toSqlTimestamp(),
@@ -426,6 +430,8 @@ internal class SaleNoteService(
                         "total" to total,
                         "refundForm" to form.name,
                         "reference" to refund.reference,
+                        "goodsOutcome" to command.goodsOutcome?.name,
+                        "goodsReference" to command.goodsReference,
                         "lines" to
                             priced.map {
                                 mapOf("saleLine" to it.saleLineNo, "amount" to it.amount, "quantityReturned" to it.quantityReturned)
@@ -1147,6 +1153,8 @@ internal class SaleNoteService(
             bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
             reference = rs.getString("reference"),
             coSignatureId = rs.getObject("co_signature_id", UUID::class.java),
+            goodsOutcome = rs.getString("goods_outcome")?.let { SaleNoteGoodsOutcome.valueOf(it) },
+            goodsReference = rs.getString("goods_reference"),
             roundId = rs.getObject("current_round_id", UUID::class.java),
             authorisedBy = rs.getObject("authorised_by", UUID::class.java),
             authorisedAt = rs.instantOrNull("authorised_at"),
@@ -1237,6 +1245,8 @@ internal class SaleNoteService(
                 cashSessionId = row.cashSessionId,
                 bankAccountId = row.bankAccountId,
                 reference = row.reference,
+                goodsOutcome = row.goodsOutcome,
+                goodsReference = row.goodsReference,
                 lines = lines[row.id].orEmpty(),
                 fel =
                     SaleNoteFelResponse(
@@ -1286,6 +1296,8 @@ internal class SaleNoteService(
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val REFERENCE = "reference"
         const val CO_SIGNATURE_ID = "coSignatureId"
+        const val GOODS_OUTCOME = "goodsOutcome"
+        const val GOODS_REFERENCE = "goodsReference"
         private val REFERENCE_PATTERN = Regex("^[A-Za-z0-9/ -]{1,30}$")
 
         /** BR-TAX-003 (Confirmed): the note is dated at most 60 days after its sale. */
@@ -1304,7 +1316,7 @@ internal class SaleNoteService(
                 "note_date, branch_id, cost_center_id, business_line_id, project_id, base, vat, total, refund_form, due_date, " +
                 "refund_payable_amount, refund_payable_account_id, " +
                 "cash_session_id, " +
-                "bank_account_id, reference, co_signature_id, current_round_id, " +
+                "bank_account_id, reference, co_signature_id, goods_outcome, goods_reference, current_round_id, " +
                 "authorised_by, authorised_at, entry_id, fel_status, fel_uuid, fel_series, fel_number, fel_certified_at, book_date, " +
                 "fel_reject_code, fel_cancel_refusal_code, fel_cancelled_at, rejection_reason, void_reason, void_requested_by, " +
                 "voided_at, voided_by, stock_kept, version, created_at, created_by, updated_at, updated_by"

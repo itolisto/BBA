@@ -150,7 +150,10 @@ class SaleNoteStockDatabaseApiTest : SaleTestBase() {
         )
         // A total annulment takes back every unit of every goods line.
         val (whole, _) = goodsSale(c)
-        val annulment = n.requested(n.body(whole, lines = null, reasonKind = "ANULACION", reason = "Factura emitida por error"))
+        val annulment =
+            n.requested(
+                n.body(whole, lines = null, reasonKind = "ANULACION", reason = "Factura emitida por error", goods = n.goods()),
+            )
         n.authorized(annulment)
         c.refused(
             "a total annulment takes back every unit of every goods line",

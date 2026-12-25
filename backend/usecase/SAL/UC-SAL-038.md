@@ -24,7 +24,7 @@
 | 3 | System | After the commit, asks the certifier; a certification is recorded in its own transaction |
 | 4 | System | Answers `200` with the note (its `ETag` the version after the DTE's answer) |
 
-**The authoriser sees the entry first** (V344 N-108): the note's page shows `posting` of `GET /sale-notes/{id}` (UC-SAL-035), what this authorisation would post as of that moment. The entry is built by the same code (`SaleNotePosting`), so the two differ only when something was recorded in between.
+**The authoriser sees the entry and the goods first** (V344 N-108, N-103): the note carries `goodsOutcome` and `goodsReference` (UC-SAL-035; stated by the requester, not confirmed apart, provisional), and its page shows `posting` of `GET /sale-notes/{id}` (UC-SAL-035), what this authorisation would post as of that moment. The entry is built by the same code (`SaleNotePosting`), so the two differ only when something was recorded in between.
 
 #### Error Flows
 

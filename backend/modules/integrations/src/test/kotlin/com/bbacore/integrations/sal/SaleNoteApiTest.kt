@@ -161,7 +161,7 @@ class SaleNoteApiTest : SaleTestBase() {
         n.request(n.body(sale)).expectError(422, "SAL_SALE_NOTE_ABOVE_SALE")
         // A sale of goods: its annulment takes back every unit (stage 3, BR-SAL-039).
         val goods = c.issued(c.body(listOf(c.line(c.goods, 1000, 5_000)), customer = c.credit))
-        n.request(n.body(goods, lines = null, reasonKind = "ANULACION")).andExpect(status().isCreated).also {
+        n.request(n.body(goods, lines = null, reasonKind = "ANULACION", goods = n.goods())).andExpect(status().isCreated).also {
             assertEquals(5_000L, it.read<Number>("$.total").toLong())
             assertEquals(1000L, it.read<Number>("$.lines[0].quantityReturned").toLong())
         }

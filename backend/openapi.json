@@ -38363,6 +38363,17 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "goodsOutcome" : {
+            "description" : "Required when the note takes units back, refused otherwise (BR-SAL-039)",
+            "enum" : [ "RECIBIDA", "NO_SALIO" ],
+            "type" : [ "string", "null" ]
+          },
+          "goodsReference" : {
+            "description" : "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, refused when none come back",
+            "maxLength" : 80,
+            "minLength" : 3,
+            "type" : [ "string", "null" ]
+          },
           "lines" : {
             "items" : {
               "$ref" : "#/components/schemas/SaleNoteLineRequest"
@@ -38440,6 +38451,17 @@
           "coSignatureId" : {
             "description" : "EFECTIVO: the supervisor's co-signature (purpose CREDIT_NOTE, BR-SAL-042); the note is authorised at once",
             "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "goodsOutcome" : {
+            "description" : "Required when the note takes units back, refused otherwise (BR-SAL-039)",
+            "enum" : [ "RECIBIDA", "NO_SALIO" ],
+            "type" : [ "string", "null" ]
+          },
+          "goodsReference" : {
+            "description" : "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, refused when none come back",
+            "maxLength" : 80,
+            "minLength" : 3,
             "type" : [ "string", "null" ]
           },
           "lines" : {
@@ -38540,6 +38562,15 @@
           },
           "fel" : {
             "$ref" : "#/components/schemas/SaleNoteFelResponse"
+          },
+          "goodsOutcome" : {
+            "description" : "A credit note that takes units back: what happened to them (BR-SAL-039); null otherwise, and on a note from before it was asked",
+            "enum" : [ "RECIBIDA", "NO_SALIO" ],
+            "type" : [ "string", "null" ]
+          },
+          "goodsReference" : {
+            "description" : "The warehouse's receipt for those units; null on a cash refund at the till that named none",
+            "type" : [ "string", "null" ]
           },
           "id" : {
             "format" : "uuid",
