@@ -128,9 +128,9 @@ internal class StoreCreditDue(
 
     /**
      * Locks, `FOR SHARE` in id order, the invoices a batch of [month] may collect (an emission, UC-SAL-053; backend/CLAUDE.md, lock
-     * orders), before [compute] reads their figures.
+     * orders), before [compute] reads their figures, and answers their ids: an emission sends only these.
      */
-    fun lockCandidates(month: YearMonth) {
+    fun lockCandidates(month: YearMonth): Set<UUID> =
         jdbc
             .sql(
                 "SELECT s.id FROM sale_store_credit q JOIN sale s ON s.tenant_id = q.tenant_id AND s.id = q.sale_id " +
@@ -140,7 +140,7 @@ internal class StoreCreditDue(
             .param("customer", null as UUID?)
             .query { rs, _ -> rs.getObject("id", UUID::class.java) }
             .list()
-    }
+            .toSet()
 
     /**
      * Every candidate invoice of the company (or of [customerId]) with its first month on or before [month], in customer-code, sale

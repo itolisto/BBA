@@ -195,10 +195,12 @@ class SaleReadApiTest : SaleTestBase() {
         assertEquals("Noviembre 2026, puesto 3", page.read("$.lines[1].description"))
         assertEquals("POSTED", page.read("$.entry.status"))
         assertEquals("POSTED", page.read("$.costEntry.status"))
+        // A named customer's sale: until the end of the following month (BR-SAL-001).
         assertEquals(
-            c
-                .today()
-                .withDayOfMonth(c.today().lengthOfMonth())
+            java.time.YearMonth
+                .from(c.today())
+                .plusMonths(1)
+                .atEndOfMonth()
                 .toString(),
             page.read("$.voidableUntil"),
         )

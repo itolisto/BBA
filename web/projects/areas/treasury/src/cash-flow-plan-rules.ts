@@ -12,7 +12,8 @@ export const TRAY_KINDS = [
   'CASH_DEPOSIT_CORRECTION',
   'CASH_SHORTAGE_REPAYMENT',
   'CARD_SETTLEMENT',
-  'BANK_MOVEMENT'
+  'BANK_MOVEMENT',
+  'SALE_NOTE_REFUND'
 ] as const;
 export type TrayKind = (typeof TRAY_KINDS)[number];
 
@@ -28,11 +29,12 @@ export const TRAY_KIND_CODE: Readonly<Record<TrayKind, string>> = {
   CASH_DEPOSIT_CORRECTION: 'cash.read',
   CASH_SHORTAGE_REPAYMENT: 'cash.read',
   CARD_SETTLEMENT: 'bank.read',
-  BANK_MOVEMENT: 'bank.read'
+  BANK_MOVEMENT: 'bank.read',
+  SALE_NOTE_REFUND: 'sale.read'
 };
 
-/** Every code that opens the tray (any one of them). */
-export const TRAY_CODES = [...new Set(Object.values(TRAY_KIND_CODE))];
+/** Every code that opens the tray (any one of them); `sale.read` alone does not, it only adds its kind (BR-TRE-025). */
+export const TRAY_CODES = [...new Set(Object.values(TRAY_KIND_CODE))].filter((code) => code !== 'sale.read');
 
 export const TRAY_STATUSES = ['PENDIENTE', 'CONTABILIZADO', 'RECHAZADO', 'ANULADO'] as const;
 export type TrayStatus = (typeof TRAY_STATUSES)[number];
@@ -65,6 +67,8 @@ export function trayLink(kind: string, linkId: string): string[] | null {
       return ['/tesoreria/liquidaciones', linkId];
     case 'BANK_MOVEMENT':
       return ['/tesoreria/movimientos', linkId];
+    case 'SALE_NOTE_REFUND':
+      return ['/ventas/notas-de-credito-y-debito', linkId];
     default:
       return null;
   }

@@ -49,6 +49,8 @@ import com.bbacore.sales.pos.PosPermissions
 import com.bbacore.tax.api.SalesParameters
 import com.bbacore.treasury.api.BankAccountRef
 import com.bbacore.treasury.api.BankAccounts
+import com.bbacore.treasury.api.BankReferences
+import com.bbacore.treasury.api.VoucherKind
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -89,6 +91,7 @@ internal class SaleNoteService(
     private val customers: Customers,
     private val cashSessions: CashSessions,
     private val bankAccounts: BankAccounts,
+    private val bankReferences: BankReferences,
     private val coSignatures: CoSignatures,
     private val parameters: SalesParameters,
     private val audit: AuditWriter,
@@ -429,7 +432,18 @@ internal class SaleNoteService(
         }
         val now = clock.instant()
         val id = UuidV7.generate(now)
-        // Step 6: the number, the round, the note, its lines, the audit event.
+        // Step 6 (V344 T-REF, BR-TRE-018): a bank refund's reference is claimed once per bank account, after the sale's and the bank
+        // account's locks and before the number; `TRE_REFERENCE_DUPLICATE` when another live document holds it.
+        if (form == SaleNoteRefund.BANCO) {
+            bankReferences.claim(
+                checkNotNull(refund.bankAccountId),
+                VoucherKind.TRANSFERENCIA,
+                checkNotNull(refund.reference),
+                DocumentRef(DocumentType.SALE_NOTE, id),
+                session.userId,
+            )
+        }
+        // Then the number, the round, the note, its lines, the audit event.
         val number = numbers.next(SERIES, command.noteDate.year)
         val round = approvals.submit(Subject(SubjectType.SALE_NOTE, id), session.userId)
         // BR-SAL-042: the till's proof, consumed for this note, bound to its sale, form and total.
@@ -975,6 +989,7 @@ internal class SaleNoteService(
         val row = pending(id, expectedVersion)
         approvals.reject(row.roundId, session.userId, reason) // E4: the engine applies BR-APR-002
         setStatus(row, "status = 'RECHAZADA', rejection_reason = :reason", mapOf("reason" to reason), session, clock.instant())
+        bankReferences.release(DocumentRef(DocumentType.SALE_NOTE, id), session.userId) // BR-TRE-018: a rejection frees it
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -1004,6 +1019,7 @@ internal class SaleNoteService(
         }
         approvals.withdraw(row.roundId, session.userId)
         setStatus(row, "status = 'RETIRADA'", emptyMap(), session, clock.instant())
+        bankReferences.release(DocumentRef(DocumentType.SALE_NOTE, id), session.userId) // BR-TRE-018: a withdrawal frees it
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),

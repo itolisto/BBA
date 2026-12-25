@@ -85,6 +85,7 @@ class CashFlowProjectionPlanTest : AbstractApiTest() {
         RepVolume.load(busy, listOf(2024, 2025, 2026), PER_YEAR, INVOICES)
         DashVolume.load(busy, today)
         credit(busy)
+        notes(busy)
         val report =
             StringBuilder(
                 "-- $INVOICES invoices, ${DashVolume.SALES + DashVolume.OLDER_SALES} sales, $CREDIT_SALES of them open on credit\n\n",
@@ -140,11 +141,17 @@ class CashFlowProjectionPlanTest : AbstractApiTest() {
         report
             .append("-- UC-REP-025, the month's first page, every kind: min, median, max $tray ms\n")
             .append("-- UC-REP-025, the year's first page, every kind: min, median, max $trayYear ms\n\n")
+        // V344 T-REF: the tray's branch of the notes that pay money out, alone and cut at a page (the timings above read it whole).
+        val refunds = "SELECT * FROM (${TreasuryTrayService.BRANCHES.getValue(TrayKind.SALE_NOTE_REFUND)}) u ORDER BY u.date DESC LIMIT 51"
+        val monthRefunds =
+            plan(busy, "UC-REP-025, the note refunds of a month", refunds, report, mapOf("from" to month.from, "to" to month.to))
+        plan(busy, "UC-REP-025, the note refunds of a year", refunds, report, mapOf("from" to year.from, "to" to year.to))
         File("build").mkdirs()
         File("build/cash-flow-projection-plans.txt").writeText(report.toString())
 
         assertTrue(sales.contains("sale_credit_customer_idx"), sales)
         assertTrue(!invoices.contains("SubPlan"), invoices)
+        assertTrue(monthRefunds.contains("sale_note_date_idx"), monthRefunds)
         // Recorded in UseCase-REP.md, UC-REP-027, "Volume plan": the tray, the projection alone and a cell's flows held to the list
         // budget; the history is the cash-flow statement's months (UC-FIN-011, its year view accepted at 57 to 63 ms), so the
         // request with it is recorded and held only to twice the budget.
@@ -175,7 +182,49 @@ class CashFlowProjectionPlanTest : AbstractApiTest() {
         assertTrue(credit == CREDIT_SALES.toLong(), "$credit credit sales")
     }
 
+    /** [NOTES] credit notes of the year's sales, every other one refunded to a bank account, as the owner with the triggers off. */
+    private fun notes(tenant: UUID) {
+        val ledger = TestTenants.query(tenant, "SELECT id FROM account WHERE code = '111010101'").single()["id"]
+        TestTenants.asOwner(tenant) { connection ->
+            connection.createStatement().use { s ->
+                val tables = listOf("bank_account", "approval_round", "sale_note")
+                tables.forEach { s.execute("ALTER TABLE $it DISABLE TRIGGER USER") }
+                s.execute(
+                    "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id) " +
+                        "VALUES (md5('$tenant' || 'ba')::uuid, '$tenant', 'Volumen', 'Banco de volumen', 'MONETARIA', '1', '$ledger')",
+                )
+                s.execute(
+                    """
+                    INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at, status, step_count)
+                    SELECT md5(id::text || 'nr')::uuid, tenant_id, 'SALE_NOTE', md5(id::text || 'nn')::uuid, 1, now(), 'OPEN', 1
+                    FROM sale WHERE tenant_id = '$tenant' ORDER BY id LIMIT $NOTES
+                    """.trimIndent(),
+                )
+                s.execute(
+                    """
+                    INSERT INTO sale_note (id, tenant_id, number, type, sale_id, customer_id, receiver_nit, receiver_id_kind,
+                      receiver_name, reason_kind, reason, note_date, branch_id, base, vat, total, refund_form, bank_account_id, reference,
+                      line_count, status, current_round_id, created_by)
+                    SELECT md5(x.id::text || 'nn')::uuid, x.tenant_id, 'NCV-2026-' || lpad(x.n::text, 6, '0'), 'NCV', x.id, x.customer_id,
+                      x.receiver_nit, x.receiver_id_kind, x.receiver_name, 'DEVOLUCION', 'Volumen', x.sale_date, x.branch_id, 10000,
+                      1200, 11200, CASE WHEN x.n % 2 = 0 THEN 'BANCO' ELSE 'SALDO' END,
+                      CASE WHEN x.n % 2 = 0 THEN md5('$tenant' || 'ba')::uuid END, CASE WHEN x.n % 2 = 0 THEN 'VOL-' || x.n END, 1,
+                      'PENDIENTE', md5(x.id::text || 'nr')::uuid, x.created_by
+                    FROM (SELECT *, row_number() OVER (ORDER BY id) AS n FROM sale WHERE tenant_id = '$tenant' ORDER BY id LIMIT $NOTES) x
+                    """.trimIndent(),
+                )
+                tables.forEach { s.execute("ALTER TABLE $it ENABLE TRIGGER USER") }
+            }
+        }
+        PostgresTestContainer.ownerConnection().use { connection ->
+            connection.createStatement().use { it.execute("VACUUM ANALYZE sale_note") }
+        }
+        val written = TestTenants.query(tenant, "SELECT count(*) AS n FROM sale_note").single()["n"] as Long
+        assertTrue(written == NOTES.toLong(), "$written sale notes")
+    }
+
     private companion object {
+        const val NOTES = 12_000
         const val INVOICES = 15_000
         const val PER_YEAR = 120_000
         const val CREDIT_SALES = 6_000

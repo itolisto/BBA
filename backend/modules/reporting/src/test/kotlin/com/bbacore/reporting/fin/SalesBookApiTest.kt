@@ -306,6 +306,48 @@ class SalesBookApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-SAL-005-07 a sale voided in the following month is a row at zero in its own month, which then closes`() {
+        clock.setTo(Instant.parse("2026-10-20T18:00:00Z"))
+        val shop = Shop()
+        shop.opening(100_000, 300_000, today().withDayOfMonth(1))
+        val sold = shop.sale(shop.goods(10_000) + "," + shop.service(11_200))
+        clock.setTo(Instant.parse("2026-11-12T18:00:00Z"))
+        val finance = signedIn(shop.tenant, "sale.read", "sale.void")
+        val version = finance.get("/api/v1/sales/$sold").read<Number>("$.version")
+        finance
+            .post("/api/v1/sales/$sold/void", """{"reason":"Error de facturación"}""", mapOf("If-Match" to "\"$version\"") + key())
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.felStatus").value("ANULADO"))
+        val reader = signedIn(shop.tenant, "report.read", "sale.read")
+        val october = reader.get(book, "year" to "2026", "month" to "10").andExpect(status().isOk)
+        assertEquals(listOf(sold), october.read<List<String>>("$.items[*].saleId"))
+        assertEquals(
+            listOf<Any>(true, false, 0),
+            listOf("cancelled", "reversal", "total").map { october.read<Any>("$.items[0].$it") },
+        )
+        assertEquals(
+            listOf(0, 1, 0, 0),
+            listOf("validCount", "cancelledCount", "reversalCount", "total").map { october.read<Number>("$.summary.$it").toInt() },
+        )
+        val november = reader.get(book, "year" to "2026", "month" to "11").andExpect(status().isOk)
+        assertEquals(0, november.read<List<Any>>("$.items").size)
+
+        // October passes every check of its close, the goods having come back in November, and closes.
+        val period =
+            TestTenants.query(shop.tenant, "SELECT id, version FROM accounting_period WHERE year = 2026 AND month = 10").single()
+        val closer =
+            signedIn(shop.tenant, "period.read", "period.close", "sale.read", "cash.read", "bank.read", "stock.read", "journal.read")
+        val checks = closer.get("/api/v1/periods/${period["id"]}/checks").andExpect(status().isOk)
+        val codes = checks.read<List<String>>("$.items[*].code")
+        assertTrue(codes.containsAll(listOf("SAL_SALES_FEL_WAITING", "JRN_BALANCE_DIFFERENCES", "TRE_RECONCILIATIONS_OPEN")), "$codes")
+        assertEquals(emptyList<String>(), checks.read<List<String>>("$.items[?(@.passed == false)].code"))
+        closer
+            .post("/api/v1/periods/${period["id"]}/close", null, mapOf("If-Match" to "\"${period["version"]}\""))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("CLOSED"))
+    }
+
+    @Test
     fun `TC-SAL-005-02 which sales and their columns`() {
         // The 2nd of the month: last month's last day is within the certifier's tolerance, so a sale can be dated there.
         val now = today()

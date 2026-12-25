@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The note `AUTORIZADA` with its entry; the sale's balance and the customer's lowered by the total; `fel.status` `CERTIFICADO` (or `PENDIENTE`); audit `sale_note.authorize` (critical) and `sale_note.certify`.
 
-**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-CLI-007, BR-APR-002, BR-JRN-016
+**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-CLI-007, BR-APR-002, BR-JRN-016, BR-TRE-018
 
 #### Main Success Scenario (Basic Flow)
 
@@ -32,7 +32,7 @@
 
 **E5: What the sale left** [api] the sale was voided meanwhile: `SAL_SALE_NOTE_NOT_ALLOWED` (409); a receipt took the balance: `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` `ABOVE_BALANCE` (422, `available`); the sale is to the consumer final (a note left pending from before V344:R-74, BR-SAL-002): `SAL_SALE_NOTE_NOT_ALLOWED` `FINAL_CONSUMER` (409). Such a note is only rejected (UC-SAL-039) or withdrawn (UC-SAL-040); one already authorised stands, is certified and is cancelled as any other (UC-SAL-041). A debit note's sale is also proved live and certified by the database at the authorisation (`sale_note_debit_sale_live`, TC-SAL-038-34).
 
-**E6: The certifier rejects**: the note is cancelled by the system with `fel.status` `RECHAZADO`, its entries reversed, the returned goods out of stock again and the balance given back (still `200`); when the goods were sold meanwhile the stock refuses (`INV_INSUFFICIENT_STOCK`, `INV_RETURN_STOCK_VALUE` or `INV_MOVEMENT_BEFORE_LAST`) and the worker ends the note in a new transaction as `ANULADA` / `RECHAZADO` with `stockKept` true: its main entry reversed and the balance given back, the returned stock and its cost entry left standing, the returned quantities still counted against the sale's lines (BR-SAL-043 terminal outcome, provisional; a cancellation asked by a person is refused first with `fel.cancelRefusalCode` `STOCK_SOLD`).
+**E6: The certifier rejects**: the note is cancelled by the system with `fel.status` `RECHAZADO`, its bank refund's reference freed (BR-TRE-018, on the request's attempt and on the worker's), its entries reversed, the returned goods out of stock again and the balance given back (still `200`); when the goods were sold meanwhile the stock refuses (`INV_INSUFFICIENT_STOCK`, `INV_RETURN_STOCK_VALUE` or `INV_MOVEMENT_BEFORE_LAST`) and the worker ends the note in a new transaction as `ANULADA` / `RECHAZADO` with `stockKept` true: its main entry reversed and the balance given back, the returned stock and its cost entry left standing, the returned quantities still counted against the sale's lines (BR-SAL-043 terminal outcome, provisional; a cancellation asked by a person is refused first with `fel.cancelRefusalCode` `STOCK_SOLD`).
 
 **E7: The stock refuses the return** [api] `INV_MOVEMENT_BEFORE_LAST` (409) when the product's last movement at the branch is later than the day of the authorisation (the clock of the authorisation never is, so only a movement dated later by hand).
 

@@ -123,12 +123,15 @@ abstract class BankDocumentsTestBase : SaleTestBase() {
 
         fun paymentVersion(id: String): Long = payApprover.get("/api/v1/supplier-payments/$id").read<Number>("$.version").toLong()
 
-        /** A cash sale of [amount] received on the bank account; answers its id. */
-        fun bankSale(amount: Long): String =
+        /** A cash sale of [amount] to [customer], received on the bank account; answers its id. */
+        fun bankSale(
+            amount: Long,
+            customer: UUID,
+        ): String =
             c.issued(
                 c.body(
                     listOf(c.line(c.service, 1000, amount)),
-                    customer = c.finalConsumer,
+                    customer = customer,
                     condition = "CONTADO",
                     extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""",
                 ),

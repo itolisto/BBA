@@ -45,13 +45,14 @@ class SaleNoteAdvanceApiTest : SaleTestBase() {
         amount: Long,
         reasonKind: String = "DESCUENTO",
         form: String = "BANCO",
+        reference: String = "TRF-7001",
     ): String =
         n.body(
             advance,
             lines = n.lines(1 to amount),
             reasonKind = reasonKind,
             form = form,
-            extra = """"bankAccountId":"${c.bank}","reference":"TRF-7001"""",
+            extra = """"bankAccountId":"${c.bank}","reference":"$reference"""",
         )
 
     @Test
@@ -181,7 +182,8 @@ class SaleNoteAdvanceApiTest : SaleTestBase() {
         val id = n.requested(bankBody(n, c, advance, 4_480), clerk)
         n.authorized(id)
         val user = UUID.randomUUID()
-        val next = n.requested(bankBody(n, c, advance, 1_120), clerk)
+        // Its own reference: the first note's is claimed (BR-TRE-018).
+        val next = n.requested(bankBody(n, c, advance, 1_120, reference = "TRF-7002"), clerk)
         // A credit note on an advance debits the CUSTOMER_ADVANCES role's account, not the returns account (the guard).
         c.refused(
             "its returns (or, on an advance, customer advances) and IVA accounts are those the system roles name",

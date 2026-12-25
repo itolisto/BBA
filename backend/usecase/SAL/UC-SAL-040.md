@@ -11,9 +11,9 @@
 
 **Preconditions:** The note `PENDIENTE`; the actor requested it.
 
-**Postconditions (Success):** `RETIRADA`; audit `sale_note.withdraw`.
+**Postconditions (Success):** `RETIRADA`; a bank refund's reference freed (BR-TRE-018); audit `sale_note.withdraw`.
 
-**Rules:** BR-SAL-002
+**Rules:** BR-SAL-002, BR-TRE-018
 
 #### Main Success Scenario (Basic Flow)
 
