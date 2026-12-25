@@ -46,6 +46,7 @@ class ReceiptReadApiTest : SaleTestBase() {
                 "notes",
                 "entry",
                 "reversal",
+                "chequeConfirmation",
                 "cashSession",
                 "recordedBy",
                 "voidReason",

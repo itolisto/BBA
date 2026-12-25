@@ -62,7 +62,7 @@ internal class ReceiptController(
         ListSpec(
             sortable = setOf("receiptDate", "number", "amount"),
             defaultSort = listOf(SortKey("receiptDate", descending = true)),
-            filters = setOf(CUSTOMER_ID, STATUS, FORM, BANK_ACCOUNT_ID, FROM, TO, Q),
+            filters = setOf(CUSTOMER_ID, STATUS, FORM, BANK_ACCOUNT_ID, FROM, TO, Q, AWAITING_CONFIRMATION),
         )
 
     // UC-SAL-006: offset paging, default `-total` (then the customer's code and id).
@@ -146,6 +146,12 @@ internal class ReceiptController(
         description = "Part of the REC number or of the reference, any case",
         schema = Schema(type = "string", maxLength = MAX_Q),
     )
+    @Parameter(
+        name = AWAITING_CONFIRMATION,
+        `in` = ParameterIn.QUERY,
+        description = "`true`: the posted cheques whose funds are not confirmed (BR-SAL-053); `false`: every other receipt",
+        schema = Schema(type = "boolean"),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -181,7 +187,9 @@ internal class ReceiptController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return receipts.list(list, ReceiptFilter(customer, statuses, forms, bank, from, to, q), session.permissions)
+        val awaiting =
+            single(list, AWAITING_CONFIRMATION)?.let { it.toBooleanStrictOrNull() ?: throw invalid(AWAITING_CONFIRMATION) }
+        return receipts.list(list, ReceiptFilter(customer, statuses, forms, bank, from, to, q, awaiting), session.permissions)
     }
 
     @RequiresPermission(SalPermissions.RECEIPT_READ)
@@ -549,6 +557,7 @@ internal class ReceiptController(
         const val FROM = "from"
         const val TO = "to"
         const val Q = "q"
+        const val AWAITING_CONFIRMATION = "awaitingConfirmation"
         const val RECEIPT_DATE = "receiptDate"
         const val REFERENCE = "reference"
         const val AMOUNT = "amount"

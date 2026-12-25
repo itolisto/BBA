@@ -357,7 +357,9 @@
           "record": "Cobro registrado y contabilizado",
           "void": "Cobro anulado",
           "return": "Cheque devuelto registrado y contabilizado",
-          "return_void": "Devolución de cheque anulada"
+          "return_void": "Devolución de cheque anulada",
+          "confirm_cheque": "Fondos de cheque confirmados",
+          "unconfirm_cheque": "Confirmación de fondos de cheque quitada"
         },
         "report": {
           "export": "Reporte exportado"
@@ -1034,6 +1036,10 @@
         "vatWithholdingAgent": "Agente de retención de IVA",
         "certificateNumber": "Constancia de retención",
         "certificateDate": "Fecha de la constancia",
+        "cheque": "Cheque",
+        "fundsReleasedOn": "Fondos liberados el",
+        "confirmedBy": "Confirmado por",
+        "confirmedAt": "Confirmado el",
         "balanceBefore": "Saldo del anticipo antes",
         "statementLine": "Línea del estado de cuenta",
         "advanceDate": "Fecha del anticipo",

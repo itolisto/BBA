@@ -56,6 +56,7 @@ export interface ReceiptListUrl {
   readonly desde?: string;
   readonly hasta?: string;
   readonly q?: string;
+  readonly porConfirmar?: string;
   readonly orden?: string;
   readonly pagina?: string;
 }
@@ -69,6 +70,7 @@ export interface ReceiptQuery {
   from?: string;
   to?: string;
   q?: string;
+  awaitingConfirmation?: boolean;
   sort: string;
   page: number;
   size: number;
@@ -92,6 +94,30 @@ export function receiptSortOf(orden: string | undefined): string {
   return (RECEIPT_SORTS as readonly string[]).includes(orden ?? '') ? orden! : DEFAULT_RECEIPT_SORT;
 }
 
+/** UC-SAL-007 A2: `?porConfirmar=si` lists the cheques waiting for confirmation (BR-SAL-053). */
+export function waitingFilterOf(porConfirmar: string | undefined): boolean {
+  return porConfirmar === 'si';
+}
+
+/**
+ * UC-SAL-068 and UC-SAL-069 (BR-SAL-053): what a posted cheque receipt offers to who holds `receipt.confirm_cheque` and `bank.read`
+ * (`allowed`), or null.
+ */
+export function chequeActionOf(
+  receipt: Pick<ReceiptResponse, 'form' | 'status' | 'chequeConfirmation'>,
+  allowed: boolean
+): 'confirm' | 'unconfirm' | null {
+  if (!allowed || receipt.form !== 'CHEQUE' || receipt.status !== 'CONTABILIZADO') return null;
+  return receipt.chequeConfirmation ? 'unconfirm' : 'confirm';
+}
+
+/** UC-SAL-068 E6: the day the bank released the funds is from the receipt's date to today (ISO dates); null when it is. */
+export function fundsDateError(value: string, receiptDate: string, today: string): 'required' | 'before' | 'after' | null {
+  if (!value) return 'required';
+  if (value < receiptDate) return 'before';
+  return value > today ? 'after' : null;
+}
+
 /** The query for the URL's state; a malformed value of the URL is left out (the API would refuse it). */
 export function receiptListQuery(url: ReceiptListUrl, size: number): ReceiptQuery {
   const customer = idFilterOf(url.cliente);
@@ -110,6 +136,7 @@ export function receiptListQuery(url: ReceiptListUrl, size: number): ReceiptQuer
     // `from` after `to` is refused by the API (UC-SAL-007 E2): the end is dropped until it makes sense.
     ...(to && !(from && from > to) ? { to } : {}),
     ...(q ? { q } : {}),
+    ...(waitingFilterOf(url.porConfirmar) ? { awaitingConfirmation: true } : {}),
     sort: receiptSortOf(url.orden),
     page: pageOf(url.pagina),
     size

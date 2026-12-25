@@ -49,6 +49,8 @@ internal class ReceiptFilter(
     val from: LocalDate?,
     val to: LocalDate?,
     val q: String?,
+    /** UC-SAL-007 A2 (BR-SAL-053): true the posted cheques not confirmed, false every other receipt; null both. */
+    val awaitingConfirmation: Boolean? = null,
 )
 
 /** One application of UC-SAL-009's body, numbered by its place. */
@@ -252,6 +254,11 @@ internal data class ReceiptResponse(
     val notes: String?,
     val entry: ReceiptEntryRef,
     val reversal: ReceiptReversalRef?,
+    @field:Schema(
+        description =
+            "BR-SAL-053: treasury's confirmation of a CHEQUE receipt's funds, or null; kept as history once DEVUELTO or ANULADO",
+    )
+    val chequeConfirmation: ChequeConfirmationView? = null,
     @field:Schema(description = "7d: the session that counts an EFECTIVO receipt recorded since, else null")
     val cashSession: ReceiptCashSessionRef?,
     val recordedBy: ReceiptPerson,

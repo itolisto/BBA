@@ -10987,6 +10987,25 @@
         "required" : [ "blocking", "warnings" ],
         "type" : "object"
       },
+      "ChequeConfirmationView" : {
+        "description" : "BR-SAL-053: treasury's confirmation that the bank released a cheque's funds",
+        "properties" : {
+          "confirmedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "confirmedBy" : {
+            "$ref" : "#/components/schemas/ReceiptPerson"
+          },
+          "fundsReleasedOn" : {
+            "description" : "The day the bank released the funds: from the receipt's date to the day of the confirmation",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "confirmedAt", "confirmedBy", "fundsReleasedOn" ],
+        "type" : "object"
+      },
       "CleanupCandidate" : {
         "properties" : {
           "balance" : {
@@ -11557,6 +11576,17 @@
           }
         },
         "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "ConfirmChequeRequest" : {
+        "properties" : {
+          "fundsReleasedOn" : {
+            "description" : "The day the bank released the funds: from the receipt's date to today (Guatemala)",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fundsReleasedOn" ],
         "type" : "object"
       },
       "ConfirmRequest" : {
@@ -35479,6 +35509,13 @@
           "cashSession" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/ReceiptCashSessionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "chequeConfirmation" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ChequeConfirmationView"
             }, {
               "type" : "null"
             } ]
@@ -70709,6 +70746,13 @@
             "type" : "string"
           }
         }, {
+          "description" : "`true`: the posted cheques whose funds are not confirmed (BR-SAL-053); `false`: every other receipt",
+          "in" : "query",
+          "name" : "awaitingConfirmation",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
           "in" : "query",
           "name" : "page",
           "schema" : {
@@ -70827,6 +70871,52 @@
         "tags" : [ "SAL" ]
       }
     },
+    "/api/v1/receipts/{id}/confirm-cheque" : {
+      "post" : {
+        "operationId" : "confirmReceiptCheque",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The receipt's version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConfirmChequeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-068: Confirm that the bank released a cheque receipt's funds (bank.read too); posts no entry",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/receipts/{id}/return" : {
       "post" : {
         "operationId" : "returnReceipt",
@@ -70932,6 +71022,42 @@
           }
         },
         "summary" : "UC-SAL-012: Void a returned cheque's record, which reverses its entry and applies the receipt again (never its author)",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/receipts/{id}/unconfirm-cheque" : {
+      "post" : {
+        "operationId" : "unconfirmReceiptCheque",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The receipt's version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-069: Remove the confirmation of a cheque receipt's funds (bank.read too); posts no entry",
         "tags" : [ "SAL" ]
       }
     },
