@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
@@ -81,6 +81,7 @@ import { OpenSessionDialog } from '../cash/open-session-dialog';
 import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog } from '../cosign/cosign-dialog';
 import {
   type DimensionField,
+  FINAL_CONSUMER_LIMIT,
   MAX_SALE_LINES,
   type PreviewAccount,
   segmentDiscount,
@@ -89,7 +90,9 @@ import {
   counterCreditAllowed,
   counterCustomers,
   idFilterOf,
+  finalConsumerNotice,
   proposedDimensions,
+  receiverOf,
   requiredDimensions,
   PAYMENT_REFERENCE_MAX,
   mixedParts,
@@ -123,6 +126,18 @@ const COUNTER_ROLES = ['CASH', 'CARD_RECEIVABLES', 'RECEIVABLES', 'SALES', 'VAT_
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sessions: CashSessionResponse[]; choices: Choices };
 
+/** The counter's customers, as the box offers them: every active one but an INSTITUCIONAL (BR-CLI-013). */
+function customerChoices(customers: readonly CustomerResponse[]): Pick<Choices, 'customers' | 'customerOptions'> {
+  return {
+    customers,
+    customerOptions: counterCustomers(customers).map((c) => ({
+      value: c.id,
+      code: c.code,
+      label: `${c.legalName} · ${c.idKind === 'CUI' ? 'CUI' : 'NIT'} ${c.nit}`
+    }))
+  };
+}
+
 /** What the last issue said (UC-SAL-003 A1, A2, the counter's notice). */
 interface Issued {
   readonly tone: 'success' | 'warning' | 'danger';
@@ -148,6 +163,9 @@ interface TicketProof {
  * by code or name adds the product as it is chosen (a barcode reader types the code and Enter); a product added again adds to its
  * line, re-priced at the summed quantity's tier (BR-INV-006). "Cobrar" opens the payment: Efectivo (default) with "Efectivo recibido"
  * and "Vuelto", Tarjeta, or Transferencia for `bank.read`; "Emitir factura" is disabled while the cash received is below the total.
+ * The payment card shows the receiver the sale will carry and, with a discount, the subtotal before it. A sale to the consumer final
+ * has one notice (E9): from the limit on a warning, with "Emitir factura" disabled; below it, at payment, a hint that it takes no
+ * credit note. Both offer "Identificar al cliente", which reads the customers again and puts the focus in the customer box.
  * The sale is issued at the session's branch, today, with the dimensions proposed as on "Nueva factura" (the customer's defaults,
  * else the sales account's). The answer's FEL state chooses the notice, with the change to give; the ticket starts again. A refusal
  * keeps the ticket. Leaving with lines in the ticket asks first, and is refused while the sale is being sent (`leaveGuard` on the
@@ -237,6 +255,13 @@ export class CounterPage implements OnInit {
       params: { count }
     };
   });
+  /** "Identificar al cliente": one read of the customers at a time. */
+  private readonly identifyLock = new ActionLock();
+  protected readonly identifying = this.identifyLock.running;
+  private readonly customerBox = viewChild<ComboboxComponent>('customerBox');
+  /** A new customer is requested in "Clientes" (UC-CLI-003), which the cashier profile may not do. */
+  protected readonly canRequestCustomer = this.store.can('customer.create');
+  protected readonly finalConsumerLimit = formatMoney(FINAL_CONSUMER_LIMIT);
   /** "Abrir caja", from the press until the sessions are read again (GEN-10). */
   protected readonly openLock = new ActionLock();
   protected readonly issued = signal<Issued | null>(null);
@@ -352,6 +377,11 @@ export class CounterPage implements OnInit {
   });
 
   protected readonly total = computed(() => this.summary().totals.total);
+  protected readonly receiver = computed(() => receiverOf(this.customer()));
+  protected readonly finalNotice = computed(() =>
+    finalConsumerNotice(this.customer()?.finalConsumer ?? false, this.total(), this.paying())
+  );
+  protected readonly overLimit = computed(() => this.finalNotice() === 'limit');
   /**
    * T-AR (BR-SAL-004 as revised, BR-CLI-013): "Crédito" at the counter only for an associate (`SOCIO`) with credit enabled, as V231's
    * till; a credit sale counted in the cashier's session (T-PRICE stage 5, BR-POS-004), collected by receipt.
@@ -430,12 +460,7 @@ export class CounterPage implements OnInit {
         state: 'ready',
         sessions,
         choices: {
-          customers,
-          customerOptions: counterCustomers(customers).map((c) => ({
-            value: c.id,
-            code: c.code,
-            label: `${c.legalName} · ${c.idKind === 'CUI' ? 'CUI' : 'NIT'} ${c.nit}`
-          })),
+          ...customerChoices(customers),
           products: new Map(products.map((product) => [product.id, product])),
           productOptions: products.map((product) => ({
             value: product.id,
@@ -567,6 +592,25 @@ export class CounterPage implements OnInit {
   protected customerLeft(): void {
     const final = this.choices()?.customers.find((c) => c.finalConsumer)?.id ?? null;
     if (this.customerId.value === null && final) this.customerId.setValue(final);
+  }
+
+  /**
+   * "Identificar al cliente" (UC-SAL-003 E9, A11): the active customers read again, so one approved since the counter opened is
+   * there, then the customer box with its text selected. The choice itself is the cashier's; the ticket is not touched.
+   */
+  protected async identifyCustomer(): Promise<void> {
+    await this.identifyLock.run(async () => {
+      try {
+        const customers = await loadCustomers(this.customersApi, 'ACTIVO');
+        this.load.update((load) =>
+          load.state === 'ready' ? { ...load, choices: { ...load.choices, ...customerChoices(customers) } } : load
+        );
+      } catch (error) {
+        const failed = toApiError(error);
+        this.failure.set({ key: errorKey(failed.code), params: failed.params });
+      }
+      this.customerBox()?.focus();
+    });
   }
 
   /** The proof a ticket line still carries, or null. */
@@ -752,6 +796,7 @@ export class CounterPage implements OnInit {
       this.failure.set({ key: 'sales.counter.chooseCustomer', params: {} });
       return;
     }
+    if (this.overLimit()) return; // the button is disabled and its reason says why (E9)
     const method = (this.method.value ?? 'CASH') as Method;
     if (method === 'CASH' && this.short()) {
       this.attempted.set(true);

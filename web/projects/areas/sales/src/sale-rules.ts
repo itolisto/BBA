@@ -801,3 +801,23 @@ export function counterCreditAllowed(
 ): boolean {
   return customer !== null && customer.segment === 'SOCIO' && customer.creditEnabled && customer.status === 'ACTIVO';
 }
+
+/** UC-SAL-003 step 4: the receiver the server freezes on the sale, the consumer final as "CF", else the customer's NIT or CUI. */
+export type Receiver = { readonly kind: 'CF' } | { readonly kind: 'NIT' | 'CUI'; readonly name: string; readonly number: string };
+
+export function receiverOf(
+  customer: { readonly finalConsumer: boolean; readonly idKind: 'NIT' | 'CUI'; readonly nit: string; readonly legalName: string } | null
+): Receiver | null {
+  if (customer === null) return null;
+  return customer.finalConsumer ? { kind: 'CF' } : { kind: customer.idKind, name: customer.legalName, number: customer.nit };
+}
+
+/**
+ * The counter's one notice for a sale to the consumer final (UC-SAL-003 E9 and A11): `limit` from the limit on (BR-TAX-004, the
+ * server refuses a total at the limit too), said from the ticket on; below it `hint`, once the payment is open. Never both.
+ */
+export function finalConsumerNotice(finalConsumer: boolean, total: number, paying: boolean): 'hint' | 'limit' | null {
+  if (!finalConsumer) return null;
+  if (total >= FINAL_CONSUMER_LIMIT) return 'limit';
+  return paying ? 'hint' : null;
+}

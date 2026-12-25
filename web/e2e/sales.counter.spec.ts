@@ -7,6 +7,7 @@ import { COST_CENTER, SALE_BRANCH, dimensionId, money, saleOf, voidSales } from 
 import { USERS, expireAccessToken, fillSignIn, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
+import { pick } from './support/purchase-orders';
 import { freeTerminal } from './support/terminals';
 
 /**
@@ -630,6 +631,126 @@ test.describe('UC-AUTH-002 A session that ends with an open ticket', () => {
     } finally {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       await closeOpenSessions(page);
+    }
+  });
+});
+
+test.describe('UC-SAL-003 The payment panel of the counter (A11, E9)', () => {
+  const ASSOCIATE = 'Lucía Morales Ejemplo';
+  const EMPLOYEE = 'Jorge Castillo Ejemplo';
+  const NIT_CUSTOMER = 'Panadería La Espiga';
+  const HINT = 'Consumidor Final: esta factura no admitirá nota de crédito; solo otra persona podrá anularla, hasta fin de mes.';
+  const OVER = 'Consumidor Final solo se permite en montos menores a Q 2,500.00.';
+
+  const customerBox = (page: Page) => page.getByTestId('counter-customer').getByRole('combobox');
+
+  test('TC-SAL-003-100 the receiver and the subtotal before the discount', async ({ page }) => {
+    await signIn(page, USERS.cashier);
+    await closeOpenSessions(page);
+    try {
+      await openSession(page);
+      await page.goto('/ventas/punto-de-venta');
+      await addProduct(page, 'AB-002');
+      const receiver = page.getByTestId('counter-receiver');
+      const subtotal = page.getByTestId('counter-subtotal');
+      const notice = page.getByTestId('counter-final-consumer');
+
+      // The consumer final: its receiver, no discount, and below the limit no notice until the payment is open.
+      await expect(receiver).toContainText('Consumidor Final · CF');
+      await expect(subtotal).toHaveCount(0);
+      await expect(notice).toHaveCount(0);
+      await page.getByTestId('counter-pay').getByRole('button').click();
+      await expect(notice).toHaveCount(1);
+      await expect(notice).toContainText(HINT);
+      await expect(notice.getByTestId('counter-identify')).toBeVisible();
+      await expect(page.getByTestId('counter-issue').getByRole('button')).toBeEnabled();
+      await expect(page.getByTestId('counter-over-limit')).toHaveCount(0);
+
+      // A company with a NIT and no discount.
+      await pick(page, page.getByTestId('counter-customer'), 'Cliente', NIT_CUSTOMER);
+      await expect(receiver).toContainText(`${NIT_CUSTOMER} · NIT 14142135`);
+      await expect(subtotal).toHaveCount(0);
+      await expect(notice).toHaveCount(0);
+
+      // An employee identified by a CUI. The seeded employee rate is 0: no discount, so no subtotal.
+      await pick(page, page.getByTestId('counter-customer'), 'Cliente', EMPLOYEE);
+      await expect(receiver).toContainText(`${EMPLOYEE} · CUI 0123456789999`);
+      await expect(page.getByTestId('counter-associate')).toHaveCount(0);
+      await expect(subtotal).toHaveCount(0);
+
+      // An associate: 5 % of Q5.00 off the subtotal.
+      await pick(page, page.getByTestId('counter-customer'), 'Cliente', ASSOCIATE);
+      await expect(receiver).toContainText(`${ASSOCIATE} · NIT 4455667K`);
+      await expect(subtotal).toHaveText('Q 5.00');
+      await expect(page.getByTestId('counter-associate')).toHaveText('− Q 0.25');
+      await expect(page.getByTestId('counter-total')).toHaveText('Q 4.75');
+    } finally {
+      await closeOpenSessions(page);
+    }
+  });
+
+  test('TC-SAL-003-101 the consumer final at the limit is warned before anything is sent', async ({ page, browser }) => {
+    const sales = await personPage(browser, USERS.sales);
+    await signIn(page, USERS.cashier);
+    await closeOpenSessions(page);
+    await closeOpenSessions(sales);
+    const posted: string[] = [];
+    for (const person of [page, sales]) {
+      person.on('request', (request) => {
+        if (request.method() === 'POST' && request.url().endsWith('/api/v1/sales')) posted.push(request.url());
+      });
+    }
+    /** 100 deliveries at Q25.00: Q2,500.00 exactly, the limit itself (BR-TAX-004). */
+    const atTheLimit = async (person: Page) => {
+      await openSession(person);
+      await person.goto('/ventas/punto-de-venta');
+      await person.getByTestId('counter-quantity').getByRole('textbox').fill('100');
+      await addProduct(person, 'SV-001');
+      await expect(person.getByTestId('counter-total')).toHaveText('Q 2,500.00');
+    };
+    try {
+      await atTheLimit(page);
+      const notice = page.getByTestId('counter-final-consumer');
+      // From the ticket on, before "Cobrar". The cashier may not request a customer.
+      await expect(notice).toHaveCount(1);
+      await expect(notice).toContainText(OVER);
+      await expect(notice).toContainText('alguien de Ventas debe solicitarlo');
+      await expect(page.getByTestId('counter-request-customer')).toHaveCount(0);
+
+      await page.getByTestId('counter-pay').getByRole('button').click();
+      await expect(notice).toHaveCount(1);
+      await expect(notice).not.toContainText(HINT);
+      await expect(page.getByTestId('counter-issue').getByRole('button')).toBeDisabled();
+      await expect(page.getByTestId('counter-over-limit')).toHaveText(/Falta identificar al cliente\./);
+
+      // "Identificar al cliente" reads the customers again and leaves the box ready to type in.
+      const read = page.waitForResponse((response) => /\/api\/v1\/customers\?.*ACTIVO/.test(response.url()));
+      await notice.getByTestId('counter-identify').getByRole('button').click();
+      await read;
+      await expect(customerBox(page)).toBeFocused();
+      await page.keyboard.type('Espiga');
+      await page.getByRole('option', { name: new RegExp(NIT_CUSTOMER) }).click();
+      await expect(notice).toHaveCount(0);
+      await expect(page.getByTestId('counter-over-limit')).toHaveCount(0);
+      await expect(page.getByTestId('counter-issue').getByRole('button')).toBeEnabled();
+      await expect(page.getByTestId('counter-total')).toHaveText('Q 2,500.00');
+
+      // The sales assistant holds `customer.create`: the request opens in a new tab and the ticket stays.
+      await atTheLimit(sales);
+      const request = sales.getByTestId('counter-request-customer');
+      await expect(sales.getByTestId('counter-final-consumer')).toContainText('necesita la aprobación de otras personas');
+      await expect(request).toHaveAttribute('target', '_blank');
+      await expect(request).toHaveAttribute('rel', 'noopener');
+      const opened = sales.context().waitForEvent('page');
+      await request.click();
+      const tab = await opened;
+      await expect(tab.getByRole('dialog', { name: 'Nuevo cliente' })).toBeVisible();
+      await tab.close();
+      await expect(ticketRows(sales)).toHaveCount(1);
+      expect(posted).toEqual([]);
+    } finally {
+      await closeOpenSessions(page);
+      await closeOpenSessions(sales);
     }
   });
 });

@@ -1009,6 +1009,8 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 
 **T-TILL stage 1** (built 2026-12-24, web only; `docs/decisions/lists/v344/T-TILL.md` 4.1): UC-SAL-003 A11 steps 6 and 7, leaving the counter with an open ticket. `PageLeave` (`@bba/core`) holds the state of the page on show (free, open, busy) and the browser's prompt; `leaveGuard` (`@bba/ui/leave-guard`) is on the counter's route; the shell's sign-out and company switch read the same state; the router restores the history after a refused Back (`canceledNavigationResolution: 'computed'`, app-wide). No other form uses it yet. Specs: `page-leave.spec.ts`, `leave-guard.spec.ts`; e2e TC-SAL-003-97..99.
 
+**T-TILL stage 2** (built 2026-12-24, web only; `docs/decisions/lists/v344/T-TILL.md` 4.2 and the credit text of 4.3): UC-SAL-003 A4, A11 step 8 and E9, the counter's payment panel: the receiver, the subtotal before a discount, the consumer final's one notice (`finalConsumerNotice` in `sale-rules.ts`: the warning from Q2,500.00 with "Emitir factura" disabled, the hint below it at payment), "Identificar al cliente" (`bba-combobox` `focus()` now selects its text) and, for `customer.create`, the request link; the associate's credit text. The hint states V344:R-74 and R-74a, whose server side is track T-REF's. Unit: `sale-rules.spec.ts`; e2e TC-SAL-003-55 (changed), -100, -101. Also: room above the password field of "Cambiar empresa" (stage 1's warning line touched its label).
+
 ## Error Codes Used
 
 | Code | HTTP | Used by |
