@@ -15,6 +15,7 @@ import {
   debitTotal,
   debitableLines,
   estimatedCredit,
+  groupEntry,
   lineInputOf,
   linePath,
   lineProblem,
@@ -28,8 +29,10 @@ import {
   noteSearchOf,
   noteSplit,
   noteTally,
+  postingMoney,
   returnable,
   rowOfRefusal,
+  saldoRefundOf,
   saleNoteListQuery,
   voidTermAdvice,
   windowClosed
@@ -541,5 +544,67 @@ describe('the debit note (UC-SAL-037, BR-SAL-041)', () => {
   it('is due on its date plus the customer credit days', () => {
     expect(debitDueDate('2026-12-01', 30)).toBe('2026-12-31');
     expect(debitDueDate('2026-12-01', 0)).toBe('2026-12-01');
+  });
+});
+
+describe('what a note would post (V344 N-108)', () => {
+  const line = (accountId: string, debit: number, credit: number) => ({
+    accountId,
+    accountCode: `4${accountId}`,
+    accountName: `Cuenta ${accountId}`,
+    debit,
+    credit
+  });
+
+  it('sums the lines of one account and side, in the order each first appears', () => {
+    const rows = groupEntry([line('a', 100, 0), line('b', 0, 30), line('a', 50, 0), line('a', 0, 20), line('b', 0, 100)]);
+    expect(rows.map((row) => [row.accountId, row.debit, row.credit])).toEqual([
+      ['a', 150, 0],
+      ['b', 0, 130],
+      ['a', 0, 20]
+    ]);
+    expect(groupEntry([])).toEqual([]);
+  });
+
+  it('shows the split of a refund to the balance, zero included', () => {
+    expect(postingMoney({ balanceLowered: 0, refundOwed: 500, total: 500 }, 'SALDO')).toEqual({ kind: 'SPLIT', lowers: 0, owed: 500 });
+  });
+
+  it('shows what is paid back for a cash or bank refund, not two zeros', () => {
+    expect(postingMoney({ balanceLowered: 0, refundOwed: 0, total: 500 }, 'EFECTIVO')).toEqual({
+      kind: 'REFUND',
+      form: 'EFECTIVO',
+      amount: 500
+    });
+    expect(postingMoney({ balanceLowered: 0, refundOwed: 0, total: 500 }, 'BANCO')).toEqual({ kind: 'REFUND', form: 'BANCO', amount: 500 });
+  });
+
+  it('shows no split for a debit note nor when the refusal came before it', () => {
+    expect(postingMoney({ total: 500 }, 'NINGUNO')).toEqual({ kind: 'NONE' });
+    expect(postingMoney({ balanceLowered: null, refundOwed: null, total: 500 }, 'SALDO')).toEqual({ kind: 'NONE' });
+  });
+
+  it('names the refund of a credit sale by the split (BR-SAL-050)', () => {
+    expect(saldoRefundOf(0, 1_000)).toBe('saldo');
+    expect(saldoRefundOf(0, 0)).toBe('owed');
+    expect(saldoRefundOf(500, 1_000)).toBe('saldo');
+    expect(saldoRefundOf(1_000, 1_000)).toBe('saldo');
+    expect(saldoRefundOf(1_500, 1_000)).toBe('both');
+    expect(saldoRefundOf(500, 0)).toBe('owed');
+  });
+
+  it('sends the till refund without a co-signature to the preview', () => {
+    const { body } = noteBody(
+      {
+        saleId: ID,
+        reasonKind: 'ANULACION',
+        reason: 'Devolvió todo',
+        noteDate: '2026-12-01',
+        refund: { form: 'EFECTIVO' }
+      },
+      []
+    );
+    expect(body.refundForm).toBe('EFECTIVO');
+    expect('coSignatureId' in body).toBe(false);
   });
 });

@@ -24,7 +24,7 @@
 | 3 | System | After the commit, asks the certifier; a certification is recorded in its own transaction |
 | 4 | System | Answers `200` with the note (its `ETag` the version after the DTE's answer) |
 
-**The authoriser sees the entry first** (V344 N-108): the note's page shows `posting` of `GET /sale-notes/{id}` (UC-SAL-035), what this authorisation would post as of that moment. The entry is built by the same code (`SaleNotePosting`), so the two differ only when something was recorded in between.
+**The authoriser sees the entry first** (V344 N-108): the note's page shows `posting` of `GET /sale-notes/{id}` (UC-SAL-035), what this authorisation would post as of that moment. The entry is built by the same code (`SaleNotePosting`), so the two differ only when something was recorded in between. "Autorizar" stays enabled beside a `refusal`: the figures are a snapshot and the authorisation decides.
 
 #### Error Flows
 
@@ -91,3 +91,4 @@
 | TC-SAL-038-46 | A batch-paid invoice | A store-credit invoice the batch's receipt paid in part | A note of the whole invoice, then the receipt's void | What was collected is owed, then nothing | Balance, payable and ledger agree | api |
 | TC-SAL-038-47 | The two ceilings in the database (BR-SAL-050) | A sale with an abono, a receipt and a note | The amounts raised by hand past each ceiling | The database refuses | Nothing changes | api |
 | TC-SAL-038-50 | A receipt before the authorisation changes the split; a refused note still opens | A pending note on an unpaid sale; then paid; the payable's role emptied; a later stock movement | `GET`, then authorise | The split moves to what is owed back; `posting.refusal` carries the code the authorisation answers | The posted entry equals the last shown one | api |
+| TC-SAL-038-51 | On screen: the authoriser reads the entry before authorising | A pending return of one unit | The finance manager reads the block and authorises | The entry and the cost's entry; `AUTORIZADA` and the block gone | The posted entry equals the shown rows | e2e |

@@ -2484,6 +2484,33 @@
       "owed": "Por devolver al cliente",
       "asOfNow": "Reparto a hoy: lo que se cobre o acredite antes de autorizar lo cambia."
     },
+    "notePosting": {
+      "base": "Base",
+      "vat": "IVA",
+      "total": "Total",
+      "lowers": "Baja el saldo",
+      "owed": "Por devolver al cliente",
+      "refund": {
+        "EFECTIVO": "Reintegro en efectivo",
+        "BANCO": "Reintegro por el banco"
+      },
+      "refused": "Hoy no se podría autorizar:",
+      "entryHidden": "Para ver las cuentas de la partida se necesita otro permiso.",
+      "costHidden": "Para ver las cuentas del costo se necesita otro permiso.",
+      "main": "Partida de la nota",
+      "cost": "Partida del costo",
+      "account": "Cuenta",
+      "debit": "Debe",
+      "credit": "Haber",
+      "sum": "Sumas",
+      "asOfNow": "Cifras a hoy: lo que se cobre, acredite o mueva en existencia antes de autorizar las cambia.",
+      "pending": "Lo que se contabilizaría al autorizar",
+      "review": {
+        "title": "Revise la nota de crédito",
+        "message": "Nota de crédito para {{customer}}: factura {{sale}}, motivo «{{reason}}».",
+        "back": "Volver"
+      }
+    },
     "noteLate": {
       "NDV": "Para corregirla, solicite una nota de débito sobre la factura (hasta el {{date}}).",
       "NCV": "Para corregirla, solicite una nota de crédito sobre la factura (hasta el {{date}})."
@@ -2514,7 +2541,11 @@
       "reasonKind": "Motivo de la nota",
       "date": "Fecha de la nota",
       "refundForm": "Forma de reintegro",
-      "refundSaldo": "Al saldo de la factura",
+      "refundSaldo": {
+        "saldo": "Al saldo de la factura",
+        "owed": "Por devolver al cliente",
+        "both": "Al saldo de la factura y por devolver al cliente"
+      },
       "reason": "Explicación",
       "debitTitle": "Nueva nota de débito",
       "debitSubtitle": "Sube lo que cobra una factura certificada cuando quedó corta y genera un DTE ante la SAT. Se solicita aquí y otra persona la autoriza.",
@@ -2571,17 +2602,13 @@
       },
       "noSession": "Para reintegrar en efectivo abra su caja en la sucursal de la factura.",
       "tip": {
-        "refundForm": "Cómo se devuelve el valor al cliente: restándolo de lo que debe (factura al crédito), en efectivo de su caja o por transferencia del banco (factura al contado).",
+        "refundForm": "Cómo se devuelve el valor al cliente: restándolo de lo que debe y quedando por devolver lo ya pagado (factura al crédito), en efectivo de su caja o por transferencia del banco (factura al contado).",
         "available": "Lo que aún se puede acreditar de la línea: su neto con IVA menos lo que ya acreditaron otras notas, autorizadas o pendientes.",
         "toCredit": "Lo que esta nota acredita de la línea. De un bien se escribe la cantidad devuelta y el sistema calcula el monto al precio neto de la línea; de un servicio, el monto con IVA.",
         "debitToCharge": "El monto que se cobra de más en la línea, con IVA. Una nota de débito no tiene tope contra la factura."
       },
       "send": "Solicitar nota",
       "confirm": {
-        "title": "¿Solicitar la nota de crédito?",
-        "message": "Se solicita una nota de crédito de Q {{total}} para {{customer}}: factura {{sale}}, motivo «{{reason}}».",
-        "messageGoods": "Se solicita una nota de crédito{{approximate}} de Q {{total}} para {{customer}}: factura {{sale}}, motivo «{{reason}}».",
-        "approximate": " (aproximada)",
         "warning": "No baja el saldo de la factura hasta que otra persona la autorice.",
         "warningCash": "Queda autorizada cuando el supervisor firma el reintegro, que sale de su sesión de caja.",
         "confirm": "Solicitar"

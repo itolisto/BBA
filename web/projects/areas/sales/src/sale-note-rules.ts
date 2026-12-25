@@ -1,7 +1,9 @@
 import type {
   SaleDebitLineRequest,
   SaleDebitNoteRequest,
+  SaleNoteEntryLine,
   SaleNoteLineRequest,
+  SaleNotePostingResponse,
   SaleNoteRequest,
   SaleNoteResponse,
   SaleResponse
@@ -302,6 +304,20 @@ export function noteSplit(total: number, balance: number): { lowers: number; owe
   return { lowers, owed: total - lowers };
 }
 
+/** Where a credit on a credit sale goes: to the invoice's balance, owed back to the customer, or both (BR-SAL-050). */
+export type SaldoRefund = 'saldo' | 'owed' | 'both';
+
+/**
+ * How the form names a credit sale's refund: by the split of what is typed, and, with nothing typed, by whether the invoice still
+ * has a balance to lower.
+ */
+export function saldoRefundOf(total: number, balance: number): SaldoRefund {
+  if (total <= 0) return balance > 0 ? 'saldo' : 'owed';
+  const { lowers, owed } = noteSplit(total, balance);
+  if (lowers === 0) return 'owed';
+  return owed === 0 ? 'saldo' : 'both';
+}
+
 /**
  * The credit a returned quantity is worth, as the form shows it before sending (an estimate: the server derives the amount at the
  * line's net unit price and shows it back, UC-SAL-036): the line's net times the quantity over what was sold, rounded to the cent,
@@ -342,9 +358,12 @@ export interface NoteHeader {
   readonly refund?: NoteRefund;
 }
 
-/** The refund of a note on a cash sale: in cash at the till (the supervisor's co-signature) or to a bank account with its reference. */
+/**
+ * The refund of a note on a cash sale: in cash at the till (the supervisor's co-signature, absent for the preview of UC-SAL-070,
+ * which asks none) or to a bank account with its reference.
+ */
 export type NoteRefund =
-  | { readonly form: 'EFECTIVO'; readonly coSignatureId: string }
+  | { readonly form: 'EFECTIVO'; readonly coSignatureId?: string }
   | { readonly form: 'BANCO'; readonly bankAccountId: string; readonly reference: string };
 
 /** The bank reference's shape (the server's `^[A-Za-z0-9/ -]{1,30}$`). */
@@ -376,7 +395,7 @@ export function noteBody(header: NoteHeader, lines: readonly DraftNoteLine[]): {
     reason: header.reason.trim(),
     noteDate: header.noteDate,
     refundForm: header.refund?.form ?? ('SALDO' as 'SALDO' | 'EFECTIVO' | 'BANCO'),
-    ...(header.refund?.form === 'EFECTIVO' ? { coSignatureId: header.refund.coSignatureId } : {}),
+    ...(header.refund?.form === 'EFECTIVO' && header.refund.coSignatureId ? { coSignatureId: header.refund.coSignatureId } : {}),
     ...(header.refund?.form === 'BANCO' ? { bankAccountId: header.refund.bankAccountId, reference: header.refund.reference } : {})
   };
   if (header.reasonKind === 'ANULACION') return { body: base, rows: [] };
@@ -568,4 +587,45 @@ export function voidTermAdvice(
   const other: SaleNoteType = note.type === 'NCV' ? 'NDV' : 'NCV';
   const offered = other === 'NDV' ? debitNoteOffered(sale, true) : creditNoteOffered(sale, true) || cashNoteOffered(sale, true);
   return offered ? { other, deadline: noteDeadline(sale.saleDate) } : null;
+}
+
+// ---- What a note would post (V344 N-108, UC-SAL-035, UC-SAL-070) -------------------------------------------------------------------
+
+/** One row of an entry as shown: the lines of one account and side summed (R-88: stored per line, shown grouped). */
+export interface PostingRow {
+  readonly accountId: string;
+  readonly accountCode: string;
+  readonly accountName: string;
+  readonly debit: number;
+  readonly credit: number;
+}
+
+/** The entry's lines summed by account and side, in the order each group first appears. */
+export function groupEntry(lines: readonly SaleNoteEntryLine[]): PostingRow[] {
+  const groups = new Map<string, PostingRow>();
+  for (const line of lines) {
+    const key = `${line.accountId}|${line.debit > 0 ? 'D' : 'C'}`;
+    const row = groups.get(key);
+    groups.set(key, row ? { ...row, debit: row.debit + line.debit, credit: row.credit + line.credit } : { ...line });
+  }
+  return [...groups.values()];
+}
+
+/** What of the figures shows where the money goes: the balance's split (BR-SAL-050) or the refund paid in cash or by the bank. */
+export type PostingMoney =
+  | { readonly kind: 'SPLIT'; readonly lowers: number; readonly owed: number }
+  | { readonly kind: 'REFUND'; readonly form: 'EFECTIVO' | 'BANCO'; readonly amount: number }
+  | { readonly kind: 'NONE' };
+
+/**
+ * A cash or bank refund lowers nothing and owes nothing (both figures answer 0, UC-SAL-070), so it shows what is paid back instead;
+ * a debit note and a refusal before the split carry no figure.
+ */
+export function postingMoney(
+  posting: Pick<SaleNotePostingResponse, 'balanceLowered' | 'refundOwed' | 'total'>,
+  refundForm: SaleNoteResponse['refundForm']
+): PostingMoney {
+  if (refundForm === 'EFECTIVO' || refundForm === 'BANCO') return { kind: 'REFUND', form: refundForm, amount: posting.total };
+  const { balanceLowered: lowers, refundOwed: owed } = posting;
+  return lowers != null && owed != null ? { kind: 'SPLIT', lowers, owed } : { kind: 'NONE' };
 }

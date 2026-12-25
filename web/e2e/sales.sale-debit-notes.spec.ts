@@ -43,6 +43,14 @@ test.describe('UC-SAL-037 The debit note on a sale', () => {
       // The note waits for another person and shows when it falls due; the requester withdraws it so the sale can be voided (an
       // authorised note would hold the sale, and its cancellation needs a third person).
       await expect(page.getByText('Vence el')).toBeVisible();
+      // V344 N-108: the authoriser sees its entry before deciding, with no split and no cost.
+      await finance.goto(page.url());
+      const block = finance.getByTestId('note-posting');
+      await expect(block.getByTestId('posting-total')).toHaveText('Q 50.00');
+      await expect(block.getByTestId('posting-main').locator('tfoot td')).toHaveText(['50.00', '50.00']);
+      await expect(block.getByTestId('posting-lowers')).toHaveCount(0);
+      await expect(block.getByTestId('posting-owed')).toHaveCount(0);
+      await expect(block.getByTestId('posting-cost')).toHaveCount(0);
       await page.getByTestId('withdraw-note').click();
       await confirmDialog(page, 'Retirar');
       await expect(page.getByText('Retirada').first()).toBeVisible();

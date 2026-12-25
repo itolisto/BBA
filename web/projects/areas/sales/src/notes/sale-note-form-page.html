@@ -88,7 +88,7 @@
                       >{{ 'sales.noteForm.refundForm' | translate
                       }}<bba-info-tip text="sales.noteForm.tip.refundForm" [topic]="'sales.noteForm.refundForm' | translate"
                     /></span>
-                    <span>{{ 'sales.noteForm.refundSaldo' | translate }}</span>
+                    <span data-testid="note-refund-saldo">{{ 'sales.noteForm.refundSaldo.' + saldoRefund() | translate }}</span>
                   </div>
                 }
               </div>
@@ -175,8 +175,8 @@
                   <thead>
                     <tr>
                       <th scope="col" class="col-line">{{ 'sales.noteForm.saleLine' | translate }}</th>
-                      <th scope="col" class="num col-figure">{{ 'sales.noteForm.sold' | translate }}</th>
-                      <th scope="col" class="num col-figure">{{ 'sales.noteForm.net' | translate }}</th>
+                      <th scope="col" class="num col-figure hide-xs">{{ 'sales.noteForm.sold' | translate }}</th>
+                      <th scope="col" class="num col-figure hide-xs">{{ 'sales.noteForm.net' | translate }}</th>
                       <th scope="col" class="num col-figure hide-sm">{{ 'sales.noteForm.taken' | translate }}</th>
                       <th scope="col" class="num col-figure">
                         {{ 'sales.noteForm.available' | translate
@@ -199,8 +199,10 @@
                             <span class="mono strong">{{ room.lineNo }}</span> {{ lineName(room.lineNo) }}
                             <span class="caption text-secondary">{{ kindLabel(room.kind) }}</span>
                           </th>
-                          <td class="num figure" data-testid="line-sold">{{ room.kind === 'PRODUCTO' ? quantity(room.quantity) : '—' }}</td>
-                          <td class="num figure" data-testid="line-net">{{ formatMoney(room.net) }}</td>
+                          <td class="num figure hide-xs" data-testid="line-sold">
+                            {{ room.kind === 'PRODUCTO' ? quantity(room.quantity) : '—' }}
+                          </td>
+                          <td class="num figure hide-xs" data-testid="line-net">{{ formatMoney(room.net) }}</td>
                           <td class="num figure hide-sm" data-testid="line-taken">{{ formatMoney(room.takenAmount) }}</td>
                           <td class="num figure" data-testid="line-available">
                             {{ formatMoney(room.availableAmount) }}
@@ -246,11 +248,11 @@
                   </tbody>
                   <tfoot>
                     <tr class="totals">
-                      <th scope="row" colspan="5">{{ 'sales.noteForm.creditTotal' | translate }}</th>
+                      <th scope="row" [attr.colspan]="totalSpan()">{{ 'sales.noteForm.creditTotal' | translate }}</th>
                       <td class="num cell-nowrap" data-testid="credit-total">Q {{ formatMoney(total()) }}</td>
                     </tr>
                     <tr class="totals">
-                      <th scope="row" colspan="5">{{ 'sales.noteForm.openBalance' | translate }}</th>
+                      <th scope="row" [attr.colspan]="totalSpan()">{{ 'sales.noteForm.openBalance' | translate }}</th>
                       <td class="num cell-nowrap" data-testid="open-balance">Q {{ formatMoney(open()) }}</td>
                     </tr>
                   </tfoot>

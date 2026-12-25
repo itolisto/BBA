@@ -31,6 +31,7 @@ import { firstValueFrom } from 'rxjs';
 import { NOTE_REASON_LENGTH, SALE_NOTE_TONE, noteOffers, voidTermAdvice } from '../sale-note-rules';
 import { FEL_TONE } from '../sale-rules';
 import { noteRefusalParams } from './note-errors';
+import { NotePosting } from './sale-note-posting';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; note: SaleNoteResponse; sale: SaleResponse | null };
@@ -39,7 +40,8 @@ type Load =
  * A fiscal note's page (UC-SAL-035, slice 15d): its status and DTE (state, series and number, authorisation, certification date,
  * the certifier's refusals), the sale and the receiver, the reason, the lines with the sale's line they credit, the quantity
  * returned, the amount, base and IVA, the totals, its entry (a link for `journal.read`) and the last day it can be cancelled
- * (`voidableUntil`). The people are only ids in the API's answer, so the page says when and not who.
+ * (`voidableUntil`). The people are only ids in the API's answer, so the page says when and not who. A pending note also shows what
+ * it would post if authorised now (`posting`, V344 N-108, `bba-note-posting`).
  *
  * Actions, each only for the permission and the state it applies to (the server decides): "Autorizar" (UC-SAL-038) and "Rechazar" with
  * a reason (UC-SAL-039) for `sale_note.authorize`, disabled for the requester (BR-APR-002); "Retirar" (UC-SAL-040), the requester's;
@@ -64,6 +66,7 @@ type Load =
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    NotePosting,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -238,6 +241,14 @@ type Load =
             </bba-card>
           </div>
 
+          <!-- V344 N-108: the authoriser sees what the note would post before deciding (UC-SAL-035, UC-SAL-038). -->
+          @if (n.posting; as posting) {
+            <bba-card class="no-print" [heading]="'sales.notePosting.pending' | translate" data-testid="note-posting">
+              <bba-note-posting [posting]="posting" [refundForm]="n.refundForm" />
+              <p class="text-secondary note as-of">{{ 'sales.notePosting.asOfNow' | translate }}</p>
+            </bba-card>
+          }
+
           <bba-table data-testid="note-lines" [label]="'sales.saleNote.lines' | translate">
             <thead>
               <tr>
@@ -383,6 +394,9 @@ type Load =
       @include bp.down(sm) {
         grid-template-columns: minmax(0, 1fr);
       }
+    }
+    .as-of {
+      margin-top: var(--space-3);
     }
     .facts {
       display: grid;

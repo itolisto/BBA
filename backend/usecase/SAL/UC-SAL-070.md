@@ -28,6 +28,15 @@
 
 #### Error Flows
 
+**A1: The review step on the form** (at Step 1) (V344 N-108, T-NOTE stage N2, web)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Solicitar nota" on UC-SAL-036's form, or the till's cash refund |
+| 2 | Web | Makes the page's checks, then sends the preview with the body it would request; a refusal shows where the request's does (under the line, the date, or above the button) and no review opens |
+| 3 | Web | Opens "Revise la nota de crédito": base, IVA and total from the server, "Baja el saldo" and "Por devolver al cliente" (a cash or bank refund shows what is paid back instead, since both answer 0), the entry and the cost's entry apart, the lines of one account summed by side (R-88). A hidden entry or cost says in one line that it needs another permission; a `refusal` says why the note could not be authorised today, and the note can still be requested |
+| 4 | User | "Volver" goes back to the form with everything typed; "Solicitar" requests that same body. A cash refund asks the supervisor's co-signature after this, for the previewed total |
+
 **E1: A bad body** (at Step 1) `VALIDATION_FAILED` (400), as UC-SAL-036 E1; `coSignatureId` is an unknown field here.
 
 **E2: No permission** `AUTH_FORBIDDEN` (403). A sale unknown or of another company: `400 VALIDATION_FAILED` on `saleId`.
@@ -49,3 +58,5 @@
 | TC-SAL-070-01 | The previewed entry is the posted one | Unpaid, part-paid and paid credit sales; goods; a cash sale refunded to a bank and at the till; an advance | Preview, then request and authorise the same note | `200` | `entry` and `costEntry` equal the posted entries line by line; `base`, `vat`, `total` equal the note's; the split equals what the balance and the payable moved | api |
 | TC-SAL-070-02 | Random partial returns | A product whose cost does not divide evenly, on two lines; a fixed seed; some notes cancelled between | Preview, request, authorise, repeatedly | `200` | The previewed cost equals the posted cost each time, the last unit's remainder included | api |
 | TC-SAL-070-03 | Nothing written, nothing waited for, who sees what | Another transaction holds every row a writer would lock | Preview; sessions without `journal.read`, without `stock_cost.read`, without `sale_note.create`, of another company | `200`; hidden fields absent with their flags; `403`; `400` on `saleId` | Row counts, counters and versions unchanged; the next request takes the first number | api |
+
+The review on screen is tested in UC-SAL-036 (TC-SAL-036-64..68).

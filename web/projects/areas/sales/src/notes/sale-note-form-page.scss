@@ -97,6 +97,13 @@
   // Fixed columns: the inputs share the width instead of pushing the table wider than the page; narrower screens scroll inside the frame.
   table-layout: fixed;
   min-width: 52rem;
+  @include bp.down(sm) {
+    min-width: 44rem;
+  }
+  // A phone keeps the line, what is available and the input, so the input and "Todas" need no sideways scroll.
+  @include bp.down(xs) {
+    min-width: 0;
+  }
 }
 .lines .col-line {
   width: 26%;
@@ -112,6 +119,7 @@
 }
 .invoice {
   font-weight: var(--font-weight-regular);
+  overflow-wrap: anywhere;
 }
 .strong {
   font-weight: var(--font-weight-semibold);
@@ -143,6 +151,31 @@
 .hide-sm {
   @include bp.down(sm) {
     display: none;
+  }
+}
+.hide-xs {
+  @include bp.down(xs) {
+    display: none;
+  }
+}
+@include bp.down(xs) {
+  .lines th,
+  .lines td {
+    padding-inline: var(--space-2);
+  }
+  .lines .col-line {
+    width: 28%;
+  }
+  .lines thead .num {
+    width: 28%;
+  }
+  .lines .col-input {
+    width: 44%;
+  }
+  // The floating label's unscaled width would widen the frame by a few pixels, though nothing shows past the field.
+  .lines td bba-field {
+    display: block;
+    overflow-x: clip;
   }
 }
 .form-error {

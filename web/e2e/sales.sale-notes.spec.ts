@@ -1,5 +1,6 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 import { headers, today } from './support/api';
+import { closeOpenSessions, openSession } from './support/cash';
 import { openMenuEntry } from './support/menu';
 import { confirmDialog, pick } from './support/purchase-orders';
 import { recordReceipt, voidReceipts } from './support/receipts';
@@ -12,6 +13,7 @@ import {
   issueSale,
   money,
   saleOf,
+  supervisorSigns,
   voidSales
 } from './support/sales';
 import { USERS, signIn } from './support/session';
@@ -65,6 +67,40 @@ async function requestDiscountNote(page: Page, sale: SaleJson, amount: number): 
   });
   if (answer.status() !== 201) throw new Error(`requesting a sale note answered ${answer.status()}: ${await answer.text()}`);
   return (await answer.json()) as NoteJson;
+}
+
+/** The review step's dialog (UC-SAL-036, V344 N-108). */
+function reviewDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Revise la nota de crédito' });
+}
+
+/** The rows of an entry drawn by the block, as "account|debit|credit" (an empty cell is empty). */
+async function shownRows(block: Locator, entry: 'main' | 'cost'): Promise<string[]> {
+  const rows = block.getByTestId(`posting-${entry}`).locator('tbody tr');
+  await expect(rows.first()).toBeVisible();
+  return rows.evaluateAll((items) =>
+    items.map((row) =>
+      [
+        row.getAttribute('data-account'),
+        row.querySelector('[data-testid="posting-debit"]')?.textContent?.trim(),
+        row.querySelector('[data-testid="posting-credit"]')?.textContent?.trim()
+      ].join('|')
+    )
+  );
+}
+
+/** A posted entry's lines summed by account and side, as `shownRows` writes them. */
+async function postedRows(page: Page, entryId: string): Promise<string[]> {
+  const answer = await page.request.get(`/api/v1/journal-entries/${entryId}`);
+  if (!answer.ok()) throw new Error(`reading the entry answered ${answer.status()}: ${await answer.text()}`);
+  const { lines } = (await answer.json()) as { lines: { account: { code: string }; debit: number; credit: number }[] };
+  const rows = new Map<string, { code: string; debit: number; credit: number }>();
+  for (const line of lines) {
+    const key = `${line.account.code}|${line.debit > 0 ? 'D' : 'C'}`;
+    const row = rows.get(key) ?? { code: line.account.code, debit: 0, credit: 0 };
+    rows.set(key, { code: row.code, debit: row.debit + line.debit, credit: row.credit + line.credit });
+  }
+  return [...rows.values()].map((row) => [row.code, row.debit ? money(row.debit) : '', row.credit ? money(row.credit) : ''].join('|'));
 }
 
 async function noteOf(page: Page, id: string): Promise<NoteJson> {
@@ -258,6 +294,8 @@ test.describe('UC-SAL-036 Find the invoice and return everything', () => {
       await expect(page.getByTestId('sale-paid')).toBeVisible();
       await page.getByTestId('create-credit-note').click();
       await expect(page.getByTestId('open-balance')).toHaveText(`Q ${money(sale.total)}`);
+      // Nothing left to lower, so the refund is not named as going to the invoice's balance.
+      await expect(page.getByTestId('note-refund-saldo')).toHaveText('Por devolver al cliente');
 
       const quantity = page.getByTestId('line-quantity').first().getByRole('textbox');
       await page.getByTestId('line-all').first().click();
@@ -293,6 +331,328 @@ test.describe('UC-SAL-036 Find the invoice and return everything', () => {
       await voidReceipts(finance, [receiptId]);
       await voidSales(finance, [saleId]);
       for (const person of [finance, treasury, admin]) await person.context().close();
+    }
+  });
+});
+
+test.describe('UC-SAL-036, 035, 038 What the note would post, before it posts (V344 N-108)', () => {
+  test('TC-SAL-036-64 on screen: the review of a paid sale return, going back keeps what was typed, and the phone reaches "Todas"', async ({
+    page,
+    browser
+  }) => {
+    test.setTimeout(120_000);
+    // The accountant requests (sale_note.create) and reads the journal and the stock's cost.
+    await signIn(page, USERS.contador);
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    let saleId: string | null = null;
+    let receiptId: string | null = null;
+    let noteId: string | null = null;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      const sale = await issueSale(seller, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_PRODUCT, units: 2 }] });
+      saleId = sale.id;
+      receiptId = (await recordReceipt(treasury, { customerId: customer.id, applications: [{ saleId: sale.id, amount: sale.total }] })).id;
+
+      await page.goto(`/ventas/notas-de-credito-y-debito/nueva?venta=${sale.id}`);
+      const quantity = page.getByTestId('line-quantity').first().getByRole('textbox');
+      // A phone: the input and "Todas" are on screen without scrolling sideways.
+      await page.setViewportSize({ width: 375, height: 740 });
+      const all = page.getByTestId('line-all').first();
+      await all.click();
+      await expect(quantity).toHaveValue('2');
+      const box = await all.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= 375).toBe(true);
+      const sideways = await page.getByTestId('note-lines').evaluate((table) => {
+        const frame = table.parentElement!;
+        return frame.scrollWidth - frame.clientWidth;
+      });
+      expect(sideways).toBeLessThanOrEqual(0);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const noteDate = page.getByTestId('note-date').getByRole('textbox');
+      const date = await noteDate.inputValue();
+      await page.getByTestId('note-reason').getByRole('textbox').fill('Devolución revisada antes de solicitar');
+
+      await page.getByTestId('send-note').click();
+      const review = reviewDialog(page);
+      await expect(review.getByTestId('review-message')).toContainText(sale.number);
+      await expect(review.getByTestId('posting-total')).toHaveText(`Q ${money(sale.total)}`);
+      await expect(review.getByTestId('posting-base')).toContainText('Q ');
+      await expect(review.getByTestId('posting-vat')).toContainText('Q ');
+      await expect(review.getByTestId('posting-lowers')).toHaveText('Q 0.00');
+      await expect(review.getByTestId('posting-owed')).toHaveText(`Q ${money(sale.total)}`);
+      // The entry and the cost's entry, apart, each balanced.
+      await expect(review.getByTestId('posting-main').locator('tfoot td')).toHaveText([money(sale.total), money(sale.total)]);
+      expect((await shownRows(review, 'cost')).length).toBeGreaterThanOrEqual(2);
+      await expect(review.getByTestId('posting-entry-hidden')).toHaveCount(0);
+
+      // "Volver" keeps everything typed and requests nothing.
+      await review.getByRole('button', { name: 'Volver', exact: true }).click();
+      await expect(review).toHaveCount(0);
+      await expect(page).toHaveURL(/\/nueva\?venta=/);
+      await expect(quantity).toHaveValue('2');
+      await expect(page.getByTestId('note-reason').getByRole('textbox')).toHaveValue('Devolución revisada antes de solicitar');
+      await expect(page.getByTestId('note-reason-kind')).toContainText('Devolución de mercadería');
+      await expect(noteDate).toHaveValue(date);
+      const listed = await page.request.get(`${SALE_NOTES}?saleId=${sale.id}`);
+      expect(((await listed.json()) as { items: unknown[] }).items).toHaveLength(0);
+
+      // No seeded profile reads the journal without the stock's cost: the answer such a session gets is given by hand.
+      await page.route(`**${SALE_NOTES}/credit/preview`, async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as object;
+        await route.fulfill({ response: answer, json: { ...body, costEntry: undefined, costEntryHidden: true } });
+      });
+      await page.getByTestId('send-note').click();
+      await expect(review.getByTestId('posting-main')).toBeVisible();
+      await expect(review.getByTestId('posting-cost')).toHaveCount(0);
+      await expect(review.getByTestId('posting-cost-hidden')).toHaveText('Para ver las cuentas del costo se necesita otro permiso.');
+      await confirmDialog(page, 'Solicitar');
+      await expect(page).toHaveURL(/\/ventas\/notas-de-credito-y-debito\/[0-9a-f-]{36}$/);
+      noteId = page.url().split('/').pop() ?? null;
+    } finally {
+      await withdrawNotes(page, [noteId]);
+      await voidReceipts(finance, [receiptId]);
+      await voidSales(finance, [saleId]);
+      for (const person of [seller, finance, treasury]) await person.context().close();
+    }
+  });
+
+  test('TC-SAL-036-65 and TC-SAL-035-03: without journal.read the amounts show and the accounts are one line', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let sale: SaleJson | null = null;
+    let noteId: string | null = null;
+    try {
+      const customer = await customerByName(page, CREDIT_CUSTOMER);
+      sale = await issueSale(page, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_PRODUCT, units: 1 }] });
+      await page.goto(`/ventas/notas-de-credito-y-debito/nueva?venta=${sale.id}`);
+      await page.getByTestId('line-all').first().click();
+      await page.getByTestId('note-reason').getByRole('textbox').fill('El vendedor no ve las cuentas');
+      await page.getByTestId('send-note').click();
+      const review = reviewDialog(page);
+      await expect(review.getByTestId('posting-total')).toHaveText(`Q ${money(sale.total)}`);
+      await expect(review.getByTestId('posting-lowers')).toHaveText(`Q ${money(sale.total)}`);
+      await expect(review.getByTestId('posting-owed')).toHaveText('Q 0.00');
+      await expect(review.getByTestId('posting-entry-hidden')).toHaveText('Para ver las cuentas de la partida se necesita otro permiso.');
+      await expect(review.getByTestId('posting-main')).toHaveCount(0);
+      await expect(review.getByTestId('posting-cost')).toHaveCount(0);
+      await confirmDialog(page, 'Solicitar');
+      await expect(page).toHaveURL(/\/ventas\/notas-de-credito-y-debito\/[0-9a-f-]{36}$/);
+      noteId = page.url().split('/').pop() ?? null;
+
+      // TC-SAL-035-03: the pending note's page says the same to the same person.
+      const block = page.getByTestId('note-posting');
+      await expect(block.getByTestId('posting-total')).toHaveText(`Q ${money(sale.total)}`);
+      await expect(block.getByTestId('posting-entry-hidden')).toBeVisible();
+      await expect(block.getByTestId('posting-main')).toHaveCount(0);
+    } finally {
+      await withdrawNotes(page, [noteId]);
+      await voidSales(finance, [sale?.id ?? null]);
+      await finance.context().close();
+    }
+  });
+
+  test('TC-SAL-038-51 on screen: the authoriser reads the entry and the cost before authorising, and that is what posts', async ({
+    page,
+    browser
+  }) => {
+    test.setTimeout(120_000);
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const admin = await personPage(browser, USERS.admin);
+    let sale: SaleJson | null = null;
+    let noteId: string | null = null;
+    try {
+      const customer = await customerByName(page, CREDIT_CUSTOMER);
+      sale = await issueSale(page, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_PRODUCT, units: 2 }] });
+      const asked = await page.request.post(`${SALE_NOTES}/credit`, {
+        data: {
+          saleId: sale.id,
+          reasonKind: 'DEVOLUCION',
+          reason: 'Devolución de una unidad en la prueba e2e',
+          noteDate: today(),
+          refundForm: 'SALDO',
+          lines: [{ saleLineNo: 1, quantityReturned: 1000 }]
+        },
+        headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+      });
+      expect(asked.status()).toBe(201);
+      const note = (await asked.json()) as NoteJson;
+      noteId = note.id;
+
+      await finance.goto(`/ventas/notas-de-credito-y-debito/${note.id}`);
+      const block = finance.getByTestId('note-posting');
+      await expect(block.getByTestId('posting-total')).toHaveText(`Q ${money(note.total)}`);
+      await expect(block.getByTestId('posting-lowers')).toHaveText(`Q ${money(note.total)}`);
+      await expect(block.getByTestId('posting-owed')).toHaveText('Q 0.00');
+      const main = await shownRows(block, 'main');
+      const cost = await shownRows(block, 'cost');
+
+      await finance.getByTestId('authorize-note').click();
+      await confirmDialog(finance, 'Autorizar');
+      await expect(finance.getByTestId('note-status')).toHaveText('Autorizada');
+      await expect(finance.getByTestId('note-posting')).toHaveCount(0);
+      const authorised = (await (await finance.request.get(`${SALE_NOTES}/${note.id}`)).json()) as { entryId: string };
+      expect(await postedRows(finance, authorised.entryId)).toEqual(main);
+      expect(cost.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      await withdrawNotes(page, [noteId]);
+      if (noteId) await voidNote(admin, noteId);
+      await voidSales(finance, [sale?.id ?? null]);
+      await finance.context().close();
+      await admin.context().close();
+    }
+  });
+
+  test("TC-SAL-036-66 on screen: a preview's refusal shows where the request's does; a note refused today can still be requested", async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let sale: SaleJson | null = null;
+    const ids: string[] = [];
+    try {
+      sale = await creditSale(page, 2);
+      await page.goto(`/ventas/notas-de-credito-y-debito/nueva?venta=${sale.id}`);
+      await chooseReason(page, 'Descuento posterior');
+      await page.getByTestId('note-reason').getByRole('textbox').fill('La línea se acredita mientras se escribe');
+      await page.getByTestId('line-amount').first().locator('input').fill('5.00');
+      // Another note takes nearly the whole line after the form read it: the preview refuses as the request would.
+      const other = await requestDiscountNote(page, sale, sale.total - 100);
+      ids.push(other.id);
+      await page.getByTestId('send-note').click();
+      await expect(page.getByTestId('form-error')).toBeVisible();
+      await expect(reviewDialog(page)).toHaveCount(0);
+      await expect(page.getByTestId('line-amount').first().locator('input')).toHaveValue('5.00');
+      await withdrawNotes(page, ids.splice(0));
+      // The form still shows the room it read after the refusal (a cent short of the line).
+      await page.getByTestId('line-amount').first().locator('input').fill('1.00');
+
+      // No seed holds an empty payable role: the preview's answer is given its refusal by hand.
+      await page.route(`**${SALE_NOTES}/credit/preview`, async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as object;
+        await route.fulfill({
+          response: answer,
+          json: {
+            ...body,
+            entry: undefined,
+            costEntry: undefined,
+            refusal: { code: 'SAL_SYSTEM_ACCOUNT_MISSING', params: { role: 'CUSTOMER_REFUNDS_PAYABLE' }, fieldErrors: [] }
+          }
+        });
+      });
+      await page.getByTestId('send-note').click();
+      const review = reviewDialog(page);
+      await expect(review.getByTestId('posting-refusal')).toContainText('Hoy no se podría autorizar:');
+      await expect(review.getByTestId('posting-refusal')).toContainText('Falta configurar la cuenta del sistema');
+      await expect(review.getByTestId('posting-main')).toHaveCount(0);
+      await confirmDialog(page, 'Solicitar');
+      await expect(page).toHaveURL(/\/ventas\/notas-de-credito-y-debito\/[0-9a-f-]{36}$/);
+      ids.push(page.url().split('/').pop()!);
+    } finally {
+      await withdrawNotes(page, ids);
+      await voidSales(finance, [sale?.id ?? null]);
+      await finance.context().close();
+    }
+  });
+
+  test('TC-SAL-036-67 on screen: a cash refund is reviewed first and co-signed after', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const admin = await personPage(browser, USERS.admin);
+    let sale: SaleJson | null = null;
+    let noteId: string | null = null;
+    await closeOpenSessions(page);
+    try {
+      await openSession(page);
+      const customer = await customerByName(page, CREDIT_CUSTOMER);
+      sale = await issueSale(page, { customerId: customer.id, condition: 'CONTADO', lines: [{ code: SALE_SERVICE, units: 2 }] });
+      await page.goto(`/ventas/notas-de-credito-y-debito/nueva?venta=${sale.id}`);
+      await chooseReason(page, 'Descuento posterior');
+      await page.getByTestId('note-reason').getByRole('textbox').fill('Reintegro en efectivo revisado');
+      await page.getByTestId('line-amount').first().locator('input').fill('1.00');
+      await page.getByTestId('send-note').click();
+      const review = reviewDialog(page);
+      await expect(review.getByTestId('posting-refund')).toHaveText('Q 1.00');
+      await expect(review.getByTestId('posting-owed')).toHaveCount(0);
+      await expect(review.getByTestId('posting-entry-hidden')).toBeVisible();
+      await review.getByRole('button', { name: 'Solicitar', exact: true }).click();
+      await expect(page.getByTestId('cosign-summary')).toContainText('Q 1.00');
+      await supervisorSigns(page, 'Reintegro revisado en la prueba e2e');
+      await expect(page).toHaveURL(/\/ventas\/notas-de-credito-y-debito\/[0-9a-f-]{36}$/);
+      noteId = page.url().split('/').pop() ?? null;
+      await expect(page.getByTestId('note-status')).toHaveText('Autorizada');
+    } finally {
+      try {
+        if (noteId) {
+          // A till refund's DTE is certified by the worker, within a minute; only then can the note be cancelled.
+          await expect
+            .poll(
+              async () => ((await (await admin.request.get(`${SALE_NOTES}/${noteId}`)).json()) as { fel: { status: string } }).fel.status,
+              { timeout: 100_000, intervals: [5_000] }
+            )
+            .toBe('CERTIFICADO');
+          await voidNote(admin, noteId);
+        }
+        await voidSales(finance, [sale?.id ?? null]);
+      } finally {
+        // The session is closed whatever happened above, so later specs find the cashier with none.
+        await closeOpenSessions(page);
+        await finance.context().close();
+        await admin.context().close();
+      }
+    }
+  });
+
+  test('TC-SAL-036-68 on screen: a bank refund reviewed, gone back from and requested with what was typed', async ({ page, browser }) => {
+    // The administrator alone holds sale_note.create with bank.read.
+    await signIn(page, USERS.admin);
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let sale: SaleJson | null = null;
+    let noteId: string | null = null;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      sale = await issueSale(seller, { customerId: customer.id, condition: 'CONTADO', lines: [{ code: SALE_SERVICE, units: 1 }] });
+      const reference = `E2E-${crypto.randomUUID().slice(0, 8)}`;
+      await page.goto(`/ventas/notas-de-credito-y-debito/nueva?venta=${sale.id}`);
+      await chooseReason(page, 'Descuento posterior');
+      await page.getByTestId('note-refund-form').getByRole('combobox').click();
+      await page.getByRole('option', { name: 'Por el banco' }).click();
+      const bank = page.getByTestId('note-bank-account').getByRole('combobox');
+      await bank.click();
+      await page.getByRole('option').first().click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      const account = await bank.innerText();
+      await page.getByTestId('note-reference').getByRole('textbox').fill(reference);
+      await page.getByTestId('note-reason').getByRole('textbox').fill('Reintegro por banco revisado');
+      await page.getByTestId('line-amount').first().locator('input').fill('1.00');
+      await page.getByTestId('send-note').click();
+      const review = reviewDialog(page);
+      await expect(review.getByTestId('posting-refund')).toHaveText('Q 1.00');
+      await expect(review.getByTestId('posting-main').locator('tfoot td')).toHaveText(['1.00', '1.00']);
+      await review.getByRole('button', { name: 'Volver', exact: true }).click();
+      await expect(review).toHaveCount(0);
+      await expect(bank).toContainText(account);
+      await expect(page.getByTestId('note-reference').getByRole('textbox')).toHaveValue(reference);
+      await expect(page.getByTestId('line-amount').first().locator('input')).toHaveValue('1.00');
+      await page.getByTestId('send-note').click();
+      await confirmDialog(page, 'Solicitar');
+      await expect(page).toHaveURL(/\/ventas\/notas-de-credito-y-debito\/[0-9a-f-]{36}$/);
+      noteId = page.url().split('/').pop() ?? null;
+    } finally {
+      await withdrawNotes(page, [noteId]);
+      await voidSales(finance, [sale?.id ?? null]);
+      await seller.context().close();
+      await finance.context().close();
     }
   });
 });
