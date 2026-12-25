@@ -3,6 +3,7 @@ package com.bbacore.reporting.rep
 import com.bbacore.reporting.rep.Dash.Companion.CAPITAL
 import com.bbacore.reporting.rep.Dash.Companion.CASH
 import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.TestUsers
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -185,6 +186,95 @@ class TreasuryTrayApiTest : AbstractApiTest() {
         // Another company's documents never show.
         val other = company()
         assertEquals(0, JsonPath.read<List<Any>>(other.client("receipt.read", "bank.read").get(PATH).json(), "$.items").size)
+    }
+
+    @Test
+    fun `TC-REP-025-09 the money credit notes give back, in cash and to a bank account, for who reads sales`() {
+        val c = company()
+        val returns = c.id(Dash.DISCOUNT)
+        c.owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${c.tenant}', 'SALES_RETURNS', '$returns')")
+        val terminal = UUID.randomUUID()
+        c.owner(
+            "INSERT INTO cash_terminal (id, tenant_id, branch_id, code, name, created_by, updated_by) VALUES ('$terminal', " +
+                "'${c.tenant}', '${c.branch}', 'T1', 'Caja 1', '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+        )
+        val clerk = c.client("sale.create", "sale.read", "cash.operate", "sale_note.create", "bank.read")
+        clerk
+            .post("/api/v1/cash-sessions", """{"branchId":"${c.branch}","openingFloat":100000,"terminalId":"$terminal"}""", key())
+            .andExpect(status().isCreated)
+        val service = c.product("SERVICIO", 11_200)
+        val cash =
+            JsonPath.read<String>(
+                clerk
+                    .post(
+                        "/api/v1/sales",
+                        """{"customerId":"${c.customer}","saleDate":"${today()}","branchId":"${c.branch}","condition":"CONTADO",""" +
+                            """"lines":[{"productId":"$service","quantity":1000,"unitPrice":11200}]}""",
+                        key(),
+                    ).andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString,
+                "$.id",
+            )
+
+        fun note(body: String): String =
+            JsonPath.read(
+                clerk
+                    .post(
+                        "/api/v1/sale-notes/credit",
+                        """{"reasonKind":"DESCUENTO","reason":"Descuento pactado","noteDate":"${today()}",$body}""",
+                        key(),
+                    ).andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString,
+                "$.id",
+            )
+
+        val toBank =
+            note(
+                """"saleId":"$cash","refundForm":"BANCO","bankAccountId":"${c.bank}","reference":"TRF-NCV",""" +
+                    """"lines":[{"saleLineNo":1,"amount":2000}]""",
+            )
+        // In cash, with a supervisor's co-signature: authorised at once.
+        val boss = TestUsers.createUser(c.tenant, "sale_note.authorize")
+        val proof =
+            JsonPath.read<String>(
+                clerk
+                    .post(
+                        "/api/v1/auth/co-signatures",
+                        """{"purpose":"CREDIT_NOTE","subject":{"saleId":"$cash","refundForm":"EFECTIVO","total":1000},""" +
+                            """"reason":"Autorizado en caja","email":"${boss.email}","password":"${TestUsers.PASSWORD}"}""",
+                    ).andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString,
+                "$.id",
+            )
+        val inCash =
+            note(""""saleId":"$cash","refundForm":"EFECTIVO","coSignatureId":"$proof","lines":[{"saleLineNo":1,"amount":1000}]""")
+        // One that lowers a credit sale's balance moves no money: not listed.
+        note(""""saleId":"${c.sale(11_200)}","refundForm":"SALDO","lines":[{"saleLineNo":1,"amount":500}]""")
+
+        val reader = c.client("sale.read", "receipt.read")
+        val json = reader.get(PATH, "kind" to "SALE_NOTE_REFUND").json()
+        // Same day: newest number first, the cash note's.
+        assertEquals(listOf(inCash, toBank), JsonPath.read<List<String>>(json, "$.items[*].id"))
+        assertEquals(listOf(inCash, toBank), JsonPath.read<List<String>>(json, "$.items[*].linkId"))
+        assertEquals(listOf("SALIDA", "SALIDA"), JsonPath.read<List<String>>(json, "$.items[*].direction"))
+        assertEquals(listOf(1_000L, 2_000L), JsonPath.read<List<Number>>(json, "$.items[*].amount").map { it.toLong() })
+        assertEquals(listOf("CONTABILIZADO", "PENDIENTE"), JsonPath.read<List<String>>(json, "$.items[*].status"))
+        assertEquals(listOf("AUTORIZADA", "PENDIENTE"), JsonPath.read<List<String>>(json, "$.items[*].documentStatus"))
+        assertEquals(null, JsonPath.read<Any?>(json, "$.items[0].bankAccount"))
+        assertEquals(c.bank.toString(), JsonPath.read(json, "$.items[1].bankAccount.id"))
+        val underBank = reader.get(PATH, "kind" to "SALE_NOTE_REFUND", "bankAccountId" to c.bank.toString()).json()
+        assertEquals(listOf(toBank), JsonPath.read<List<String>>(underBank, "$.items[*].id"))
+        // A request taken back never posted: rejected for the tray, its own state kept.
+        val version = c.query("SELECT version FROM sale_note WHERE id = ?::uuid", toBank).single()["version"].toString()
+        clerk.post("/api/v1/sale-notes/$toBank/withdraw", "{}", ifMatch(version)).andExpect(status().isOk)
+        val after = reader.get(PATH, "kind" to "SALE_NOTE_REFUND", "status" to "RECHAZADO").json()
+        assertEquals(listOf("RETIRADA"), JsonPath.read<List<String>>(after, "$.items[*].documentStatus"))
+        // Not without sale.read.
+        val none = c.client("receipt.read").get(PATH, "kind" to "SALE_NOTE_REFUND").json()
+        assertEquals(0, JsonPath.read<List<Any>>(none, "$.items").size)
     }
 
     @Test

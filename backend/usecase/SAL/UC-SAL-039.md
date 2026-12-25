@@ -11,9 +11,9 @@
 
 **Preconditions:** Permission `sale_note.authorize`; the note `PENDIENTE`.
 
-**Postconditions (Success):** `RECHAZADA` with `rejectionReason`; audit `sale_note.reject`.
+**Postconditions (Success):** `RECHAZADA` with `rejectionReason`; a bank refund's reference freed (BR-TRE-018); audit `sale_note.reject`.
 
-**Rules:** BR-SAL-002, BR-APR-002
+**Rules:** BR-SAL-002, BR-APR-002, BR-TRE-018
 
 #### Main Success Scenario (Basic Flow)
 

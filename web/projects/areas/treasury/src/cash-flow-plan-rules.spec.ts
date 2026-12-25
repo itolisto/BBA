@@ -8,6 +8,7 @@ describe('the treasury tray (UC-REP-025)', () => {
     expect(trayLink('SAT_PAYMENT', 'id')).toEqual(['/compras/pagos-sat', 'id']);
     expect(trayLink('CASH_DEPOSIT_CORRECTION', 'session')).toEqual(['/ventas/caja', 'session']);
     expect(trayLink('CASH_DEPOSIT_CONFIRMATION', 'session')).toEqual(['/ventas/caja', 'session']);
+    expect(trayLink('SALE_NOTE_REFUND', 'id')).toEqual(['/ventas/notas-de-credito-y-debito', 'id']);
     expect(trayLink('UNKNOWN', 'id')).toBeNull();
   });
 

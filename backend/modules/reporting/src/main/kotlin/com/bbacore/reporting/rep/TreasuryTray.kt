@@ -18,6 +18,8 @@ import java.util.UUID
 /** UC-REP-025: the kinds of the treasury tray, each with its own document's read code (BR-TRE-025). */
 internal enum class TrayKind(
     val readCode: String,
+    /** Whether [readCode] alone opens the tray (E2). A sales reading code does not: it only adds its kind for who already opens it. */
+    val opens: Boolean = true,
 ) {
     SUPPLIER_PAYMENT(RepCodes.PAYMENT_READ),
     SAT_PAYMENT(RepCodes.PAYMENT_READ),
@@ -32,6 +34,9 @@ internal enum class TrayKind(
     CASH_SHORTAGE_REPAYMENT(RepCodes.CASH_READ),
     CARD_SETTLEMENT(RepCodes.BANK_READ),
     BANK_MOVEMENT(RepCodes.BANK_READ),
+
+    /** V344 T-REF: the money a credit note on a sale gave back, in cash at the till or to a bank account (BR-SAL-040). */
+    SALE_NOTE_REFUND(RepCodes.SALE_READ, opens = false),
 }
 
 /** The cash's way: in, out, or between the company's own cash and banks. */
@@ -90,8 +95,8 @@ internal class TreasuryTrayService(
         session: CurrentSession,
     ): ListResponse<TrayRow> {
         val readable = TrayKind.entries.filter { it.readCode in session.permissions }.toSet()
-        // E2: none of the codes.
-        if (readable.isEmpty()) throw ApiException(AccessErrorCode.AUTH_FORBIDDEN)
+        // E2: none of the codes that open it (BR-TRE-025: `sale.read` alone does not).
+        if (readable.none { it.opens }) throw ApiException(AccessErrorCode.AUTH_FORBIDDEN)
         val kinds = if (filter.kinds.isEmpty()) readable else filter.kinds intersect readable
         if (kinds.isEmpty()) return ListResponse(emptyList(), PageInfo(size = request.size, hasNext = false))
         val conditions = mutableListOf<String>()
@@ -252,6 +257,16 @@ internal class TreasuryTrayService(
                         "m.destination_bank_account_id, NULL::text, " +
                         "CASE m.status WHEN 'ANULADO' THEN 'ANULADO' ELSE 'CONTABILIZADO' END, m.status, m.id FROM bank_movement m " +
                         "WHERE m.tenant_id = :tenant AND m.movement_date BETWEEN :from AND :to",
+                ),
+                // V344 T-REF: only the credit notes that pay money out; one that lowers the sale's balance moves none. A withdrawn
+                // request, never posted, is listed as rejected.
+                branch(
+                    TrayKind.SALE_NOTE_REFUND,
+                    "'SALE_NOTE_REFUND', n.id, n.number COLLATE \"C\", n.note_date, 'SALIDA', n.total, n.bank_account_id, NULL::uuid, " +
+                        "n.receiver_name, CASE n.status WHEN 'PENDIENTE' THEN 'PENDIENTE' WHEN 'AUTORIZADA' THEN 'CONTABILIZADO' " +
+                        "WHEN 'ANULADA' THEN 'ANULADO' ELSE 'RECHAZADO' END, n.status, n.id FROM sale_note n " +
+                        "WHERE n.tenant_id = :tenant AND n.note_date BETWEEN :from AND :to " +
+                        "AND n.type = 'NCV' AND n.refund_form IN ('EFECTIVO', 'BANCO')",
                 ),
             )
     }

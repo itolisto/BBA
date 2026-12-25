@@ -283,6 +283,99 @@ class SaleNoteRefundApiTest : SaleTestBase() {
         assertEquals(emptyList<Any>(), c.drift())
     }
 
+    private fun bankBody(
+        c: SalesCompany,
+        n: SaleNoteDesk,
+        sale: String,
+        reference: String,
+    ): String =
+        n.body(
+            sale,
+            lines = n.lines(1 to 1_000L),
+            form = "BANCO",
+            extra = """"bankAccountId":"${c.bank}","reference":"$reference"""",
+        )
+
+    /** The live claims of the company's bank references as (document type, voucher kind, document id). */
+    private fun claims(c: SalesCompany): List<Triple<Any?, Any?, String>> =
+        c
+            .query("SELECT document_type, voucher_kind, document_id FROM bank_reference WHERE released_at IS NULL ORDER BY created_at")
+            .map { Triple(it["document_type"], it["voucher_kind"], it["document_id"].toString()) }
+
+    private fun claimOf(id: String) = Triple<Any?, Any?, String>("SALE_NOTE", "TRANSFERENCIA", id)
+
+    @Test
+    fun `TC-SAL-036-21 a bank refund claims its reference once, a rejection and a withdrawal free it`() {
+        val c = company()
+        val n = notes(c)
+        val sale = cashSale(c)
+        val clerk = signedIn(c.tenant, SALE_NOTE_CREATE, "sale.read", "bank.read")
+        val first = n.requested(bankBody(c, n, sale, "TRF-7001"), clerk)
+        assertEquals(listOf(claimOf(first)), claims(c))
+        // BR-TRE-018: upper case and no spaces make the same key; nothing is taken, not even a number.
+        val numbered = c.counter("NCV")
+        for (reference in listOf("TRF-7001", "trf -7001")) {
+            n.request(bankBody(c, n, sale, reference), clerk).expectError(409, "TRE_REFERENCE_DUPLICATE").also {
+                assertEquals("SALE_NOTE", it.read<String>("$.params.documentType"))
+                assertEquals(first, it.read<String>("$.params.documentId"))
+            }
+        }
+        assertEquals(1L, n.count())
+        assertEquals(numbered, c.counter("NCV"))
+        // The same key for another document of the same account and kind: a transfer receipt.
+        val owed = n.sale(5_000)
+        val receipt = n.desk.body(listOf(owed to 5_000L), form = "TRANSFERENCIA", bank = c.bank, reference = "TRF-7001")
+        n.desk.record(receipt).expectError(409, "TRE_REFERENCE_DUPLICATE")
+        n.reject(first).andExpect(status().isOk)
+        assertEquals(emptyList<Any>(), claims(c))
+        val second = n.requested(bankBody(c, n, sale, "TRF-7001"), clerk)
+        n.withdraw(second, by = clerk).andExpect(status().isOk)
+        assertEquals(emptyList<Any>(), claims(c))
+        // Free again: the receipt takes it, and a note is then refused for the receipt.
+        val collected = n.desk.recorded(receipt)
+        n.request(bankBody(c, n, sale, "TRF-7001"), clerk).expectError(409, "TRE_REFERENCE_DUPLICATE").also {
+            assertEquals("RECEIPT", it.read<String>("$.params.documentType"))
+            assertEquals(collected, it.read<String>("$.params.documentId"))
+        }
+        assertEquals(2L, n.count())
+        assertEquals(emptyList<Any>(), c.drift())
+    }
+
+    @Test
+    fun `TC-SAL-041-09 a bank refund's cancellation and the certifier's rejection free the reference, a refusal keeps it`() {
+        val c = company()
+        val n = notes(c)
+        val sale = cashSale(c)
+        val clerk = signedIn(c.tenant, SALE_NOTE_CREATE, "sale.read", "bank.read")
+        val voided = n.requested(bankBody(c, n, sale, "TRF-7002"), clerk)
+        n.authorized(voided)
+        mode(SimulatedMode.REFUSE_CANCEL)
+        n.void(voided).andExpect(status().isOk)
+        assertEquals("AUTORIZADA", n.status(voided))
+        assertEquals(listOf(claimOf(voided)), claims(c))
+        mode(SimulatedMode.SUCCEED)
+        n.void(voided).andExpect(status().isOk)
+        assertEquals("ANULADA", n.status(voided))
+        assertEquals(emptyList<Any>(), claims(c))
+        // The certifier rejects at once, on the request's own attempt.
+        mode(SimulatedMode.REJECT)
+        val rejected = n.requested(bankBody(c, n, sale, "TRF-7002"), clerk)
+        n.authorized(rejected)
+        assertEquals("ANULADA", n.status(rejected))
+        assertEquals(emptyList<Any>(), claims(c))
+        // And later, on the worker's: the claim stands while the answer is pending.
+        mode(SimulatedMode.UNREACHABLE)
+        val late = n.requested(bankBody(c, n, sale, "TRF-7002"), clerk)
+        n.authorized(late)
+        assertEquals("PENDIENTE", n.felStatus(late))
+        assertEquals(listOf(claimOf(late)), claims(c))
+        mode(SimulatedMode.REJECT)
+        runWorkerFor(c)
+        assertEquals("ANULADA", n.status(late))
+        assertEquals(emptyList<Any>(), claims(c))
+        assertEquals(emptyList<Any>(), c.drift())
+    }
+
     @Test
     fun `TC-SAL-038-22 the guard proves a bank refund's account at the authorisation`() {
         val c = company()
