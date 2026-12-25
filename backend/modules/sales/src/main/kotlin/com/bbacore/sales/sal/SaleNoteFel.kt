@@ -26,6 +26,7 @@ import com.bbacore.sales.api.FelItem
 import com.bbacore.sales.api.FelLookup
 import com.bbacore.sales.api.FelTimeoutException
 import com.bbacore.sales.api.FelUnreachableException
+import com.bbacore.treasury.api.BankReferences
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -62,6 +63,7 @@ internal class SaleNoteFelRecorder(
     private val postings: Postings,
     private val stock: StockEntries,
     private val customers: Customers,
+    private val bankReferences: BankReferences,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -395,7 +397,8 @@ internal class SaleNoteFelRecorder(
 
     /**
      * What a cancellation does to the books: the goods out of stock again and every live entry reversed, or, for a note that keeps
-     * its goods, only its MAIN entry reversed (the COST entry and the returns stand).
+     * its goods, only its MAIN entry reversed (the COST entry and the returns stand). Either way the note is `ANULADA` afterwards, so
+     * a bank refund's reference is freed (BR-TRE-018); a note that holds none releases nothing.
      */
     private fun reverseEntries(
         claim: NoteClaim,
@@ -411,6 +414,7 @@ internal class SaleNoteFelRecorder(
             takeGoodsOut(claim, locked, actor)
             postings.voidFor(document, reason, actor)
         }
+        bankReferences.release(document, actor)
     }
 
     /** UC-SAL-041: the certifier cancelled the DTE, so the note is cancelled: its entry reversed, `ANULADA` / `ANULADO`. */

@@ -210,6 +210,12 @@ internal enum class SalErrorCode(
      */
     SAL_HAS_NOTES(409),
 
+    /**
+     * BR-SAL-048 (UC-SAL-004 E21): the sale has a line in a batch sent to RR.HH. and not yet applied, so it cannot be voided;
+     * `params.month` (`YYYY-MM`, the batch's).
+     */
+    SAL_IN_STORE_CREDIT_BATCH(409),
+
     /** BR-SAL-017: an application is above the sale's open balance (UC-SAL-009); `params.line`, `sale`, `balance`, `amount`. */
     SAL_RECEIPT_ABOVE_BALANCE(422),
 

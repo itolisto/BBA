@@ -61,29 +61,36 @@ class StoreCreditReturnApiTest : StoreCreditBatchFixture() {
     }
 
     @Test
-    fun `TC-SAL-055-04 an invoice voided, or held again, since the batch was sent refuses the return`() {
-        // A sale voided after the emission, though the return does not allocate to it.
-        val voided = twoYears()
-        val sold = clock.instant()
-        val f = Fixture(voided)
-        val moved = clock.instant()
-        val batch = voided.emit()
-        voided.load(batch, rows(Triple("DEMO-T001", 100_000, 10_000))).andExpect(status().isOk)
-        // A sale is voided only within the month of its date (SAL_VOID_WINDOW_CLOSED): the clock goes back for the void.
-        clock.setTo(sold)
-        val version = voided.query("SELECT version FROM sale WHERE id = ?::uuid", f.saleTwo).single()["version"].long()
-        voided.void(f.saleTwo, version = version, by = signedIn(voided.tenant, SALE_READ, SALE_VOID)).andExpect(status().isOk)
-        clock.setTo(moved)
-        val number = voided.query("SELECT number FROM sale WHERE id = ?::uuid", f.saleTwo).single()["number"]
-        voided
+    fun `TC-SAL-055-04 an invoice changed, or held again, since the batch was sent refuses the return`() {
+        // A credit note authorised on a sale after the emission, though the return does not allocate to it.
+        val noted = twoYears()
+        val f = Fixture(noted)
+        val batch = noted.emit()
+        noted.load(batch, rows(Triple("DEMO-T001", 100_000, 10_000))).andExpect(status().isOk)
+        val notes = SaleNoteDesk(noted) { permissions -> signedIn(noted.tenant, *permissions) }
+        notes.authorized(notes.requested(notes.body(f.saleTwo, lines = notes.lines(1 to 5_000L))))
+        val number = noted.query("SELECT number FROM sale WHERE id = ?::uuid", f.saleTwo).single()["number"]
+        noted
             .load(batch, rows(Triple("DEMO-T001", 1, 0)))
             .expectError(409, "SAL_STORE_CREDIT_INVOICE_CHANGED")
             .andExpect(jsonPath("$.params.sale").value(number))
         // Nothing is replaced: the earlier return and the version stand.
-        assertEquals(mapOf(f.one to (100_000L to 10_000L)), voided.returnRows(batch))
-        assertEquals(2L, voided.batchVersion(batch))
-        // The preview does not list a voided sale.
-        voided.preview().andExpect(jsonPath("$.holds.length()").value(0))
+        assertEquals(mapOf(f.one to (100_000L to 10_000L)), noted.returnRows(batch))
+        assertEquals(2L, noted.batchVersion(batch))
+        noted
+            .preview()
+            .andExpect(jsonPath("$.holds.length()").value(1))
+            .andExpect(jsonPath("$.holds[0].reasons[0]").value("CHANGED"))
+            .andExpect(jsonPath("$.holds[0].liftable").value(true))
+
+        // The reconciliation lifts it, so the batch is not stuck; what is returned on the sale is bounded by what it still owes.
+        noted
+            .reconcile(f.saleTwo, """{"kind":"CHANGED","groceriesOutside":0,"souvenirsOutside":0,"reason":"Nota de crédito"}""")
+            .andExpect(status().isOk)
+        noted.load(batch, rows(Triple("DEMO-T001", 100_000, 10_000), Triple("DEMO-T002", 20_000, 0))).andExpect(status().isOk)
+        noted.apply(batch, 130_000).expectError(422, "SAL_RECEIPT_ABOVE_BALANCE")
+        noted.load(batch, rows(Triple("DEMO-T001", 100_000, 10_000), Triple("DEMO-T002", 15_000, 0))).andExpect(status().isOk)
+        noted.apply(batch, 125_000).andExpect(status().isOk)
 
         // An ordinary receipt on the second associate's sale holds it again: refused though the return lists the first associate only.
         val held = twoYears()

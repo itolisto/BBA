@@ -39,7 +39,7 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         val c = b.c
         val movement = b.entryOf("BANK_MOVEMENT", b.movement(11_000, b.day(20)))
         val payment = b.payment(22_000, "123456")
-        val sale = b.bankSale(33_000)
+        val sale = b.bankSale(33_000, b.c.finalConsumer)
         val receipt = b.receipt(44_000)
         val session = b.till.opened()
         b.till.sold(55_000)
@@ -187,7 +187,7 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         val b = Bank()
         val payment = b.payment(10_000, "880001")
         mode(SimulatedMode.UNREACHABLE)
-        val sale = b.bankSale(20_000)
+        val sale = b.bankSale(20_000, b.c.finalConsumer)
         mode(SimulatedMode.SUCCEED)
         assertEquals("PENDIENTE", b.c.felStatus(sale))
         val s = b.import(listOf(b.day(26) to -10_000L, b.day(26) to 20_000L))
@@ -301,7 +301,7 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
     fun `TC-TRE-013-10 a reconciled sale is refused before the certifier`() {
         val b = Bank()
         val c = b.c
-        val sale = b.bankSale(25_000)
+        val sale = b.bankSale(25_000, b.c.finalConsumer)
         val s = b.import(listOf(b.day(26) to 25_000L))
         b.matched(s, 25_000, b.entryOf("SALE", sale))
         b.close(s, 25_000).andExpect(status().isOk)
@@ -349,7 +349,7 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
     fun `TC-TRE-013-18 a reconciled document of every module is voided across its closed month, its reversal today's book item`() {
         // Slice 13b (BR-JRN-019; BR-TRE-013 as revised by conflict #14, the user 2026-12-08): the closed month keeps each document
         // as it matched it; the reversal is dated today and is an unmatched book item of the next reconciliation. A sale's void is
-        // refused instead (a-12: only by a credit note).
+        // refused instead: its month is closed (BR-JRN-019).
         val b = Bank()
         val c = b.c
         val payment = b.payment(10_000, "990101")
@@ -359,7 +359,7 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         b.till.close(closing, counted = 40_000, by = b.till.cashier2).andExpect(status().isOk)
         val deposit = b.till.depositedLegacy(closing, 40_000, by = b.till.cashier2)
         val movement = b.movement(50_000, b.day(20))
-        val sale = b.bankSale(60_000)
+        val sale = b.bankSale(60_000, c.customer(limit = 0)) // a named customer, so its window outlasts November
         b.till.opened()
         val card = b.till.sold(77_000, kind = "CARD")
         val cardTotal = c.query("SELECT total FROM sale WHERE id = ?::uuid", card).single()["total"].long()
@@ -428,11 +428,14 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         // Every path is tried before any assertion, so a hold that still refuses shows each path it stops.
         val answers = voids.mapValues { (_, void) -> void().let { it.andReturn().response.status to it.body() } }
         assertEquals(voids.keys.associateWith { 200 }, answers.mapValues { it.value.first }, answers.toString())
-        // A sale after its issue month is undone only by a credit note (a-12, BR-SAL-001): its window refuses before its period.
+        // The sale's window runs to December 31 (V344:R-76), but its entries reverse on its date and November is closed
+        // (BR-JRN-019): refused before the certifier is asked.
+        certifier.reset()
         voider
             .post("/api/v1/sales/$sale/void", reason, ifMatch(version("sale", sale)) + key())
-            .expectError(422, "SAL_VOID_WINDOW_CLOSED")
-            .andExpect(jsonPath("$.params.until").value("2026-11-30"))
+            .expectError(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(11))
+        assertEquals(0, certifier.cancelCalls.get())
         assertEquals("CERTIFICADO", c.query("SELECT fel_status FROM sale WHERE id = ?::uuid", sale).single()["fel_status"])
 
         // Each entry voided by a reversal of today; November's matches and its close stay as they were.

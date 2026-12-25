@@ -209,9 +209,12 @@ internal class StoreCreditBatchService(
         if (month > currentMonth() || (last != null && month <= last)) {
             throw ApiException(SalErrorCode.SAL_STORE_CREDIT_MONTH_INVALID, last?.let { mapOf("last" to it.toString()) } ?: emptyMap())
         }
-        due.lockCandidates(month)
+        val locked = due.lockCandidates(month)
         val result = due.compute(month, null)
-        val lines = result.sales.flatMap { sale -> sale.due.map { sale to it } }
+        // Only an invoice this emission locked is sent: one certified after the lock waits for the next month's batch, so no void can
+        // pass between the figures and the lines (UC-SAL-004 E21).
+        val sales = result.sales.filter { it.saleId in locked }
+        val lines = sales.flatMap { sale -> sale.due.map { sale to it } }
         if (lines.isEmpty()) throw ApiException(SalErrorCode.SAL_STORE_CREDIT_NOTHING_DUE) // E4
         val now = clock.instant()
         val id = UuidV7.generate(now)
@@ -236,7 +239,7 @@ internal class StoreCreditBatchService(
             throw ApiException(SalErrorCode.SAL_STORE_CREDIT_BATCH_PENDING, mapOf("month" to month.toString()))
         }
         // B3 (BR-SAL-046): the pending Souvenirs of the invoices sent are resolved once, by the version in force now.
-        result.sales.filter { it.resolution != null }.sortedBy { it.saleId }.forEach { sale ->
+        sales.filter { it.resolution != null }.sortedBy { it.saleId }.forEach { sale ->
             val resolution = checkNotNull(sale.resolution)
             val stamped =
                 jdbc

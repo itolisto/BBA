@@ -203,12 +203,12 @@ class ClosedMonthDocumentsApiTest : BankDocumentsTestBase() {
         // Every path is tried before any assertion, so a refusal shows each path it stops.
         val answers = documents.mapValues { (_, it) -> it.second().let { a -> a.andReturn().response.status to a.body() } }
         assertEquals(documents.keys.associateWith { 200 }, answers.mapValues { it.value.first }, answers.toString())
-        // A sale after its issue month is undone only by a credit note (a-12, BR-SAL-001): the window ends with November, so it is
-        // refused before its closed period, still certified and posted.
+        // A sale of a closed month is not voided (BR-JRN-019): its window runs to December 31 (V344:R-76), but November is closed,
+        // so it stays certified and posted and only a credit note corrects it.
         val saleVoid = void("/api/v1/sales/$sale/void", "sale", sale)()
         assertEquals(
-            listOf(422, "SAL_VOID_WINDOW_CLOSED", "2026-11-30"),
-            listOf(saleVoid.andReturn().response.status, saleVoid.read<String>("$.code"), saleVoid.read<String>("$.params.until")),
+            listOf(409, "JRN_PERIOD_CLOSED", 11),
+            listOf(saleVoid.andReturn().response.status, saleVoid.read<String>("$.code"), saleVoid.read<Int>("$.params.month")),
         )
         assertEquals("CERTIFICADO", c.query("SELECT fel_status FROM sale WHERE id = ?::uuid", sale).single()["fel_status"])
         assertEquals(setOf("COST", "MAIN"), c.entriesOf(sale).filterValues { it[2] == "POSTED" && it[3] == null }.keys)

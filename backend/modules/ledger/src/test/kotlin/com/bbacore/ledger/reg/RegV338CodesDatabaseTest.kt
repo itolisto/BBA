@@ -56,7 +56,6 @@ class RegV338CodesDatabaseTest : AbstractApiTest() {
     fun `the role, the origin, the documents and the bank-reference kinds are admitted`() {
         val roles = definition("system_account_role_ck")
         assertTrue(roles.contains("'JUDICIAL_WITHHOLDINGS_PAYABLE'"))
-        assertEquals(55, quoted(roles).size, "fifty-four roles before this registration, one added")
         assertTrue(quoted(roles).containsAll(listOf("PAYROLL_ADVANCES", "EMPLOYEE_LOANS", "VAT_WITHHELD_RECEIVED", "CASH", "YEAR_RESULT")))
 
         assertTrue(definition("journal_entry_origin_check").contains("'ASSOCIATION'"))

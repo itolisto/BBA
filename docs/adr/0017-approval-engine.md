@@ -392,3 +392,12 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 - **The guard.** `ANULADO` needs its `APPROVED` round, submitted by the requester and decided by another person; a request names the lot's own `OPEN` round; the clearing after a rejection names that round `REJECTED` (`association_lot_guard`, migration `aso_collections`). `approval.api.SubjectType.ASOC_LOT_CANCEL` mirrors the type; the registration migration `V20261219000000__reg_v338_codes` added it to the three approval objects, and it is not in `approval_round_withdrawn_ck`.
 - **The plan.** `AssociationLotCancelApprovalPlans` declares the submit permission `association_lot.cancel`, one tier, the step `APPROVE` with `association_lot.approve` and the bars `SUBMITTER_NOT_APPROVE` and `SUBMITTER_NOT_REJECT`. There is no editor: the lot has one author of the request.
 - **Consequences.** The plans screen (UC-APR-001) shows the plan; "Por atender" (UC-REP-004) counts the open rounds in a new line `ASOC_LOT_CANCEL_APPROVAL`, a holder of `association_lot.approve` seeing the ones they may take; `ApprovalSubjectTypesTest` checks the enum against the database. The code stage adds the enum value, the plan and the line; this stage adds none of them.
+
+## Amendment 28 (2026-12-24)
+
+**Accepted** (the user, 2026-12-24, by approving the list `docs/decisions/lists/v344/T-REF.md`, which names it; V344:Q3 to Q3h). The status of the ADR stays Accepted.
+
+**`CUSTOMER_REFUND` allows {1} and may be withdrawn.** A refund of what is owed to a customer (the list's stage 5, where its rule and use cases are written) is a round of one step: one person prepares it, submitting the round, and another approves it, which posts it, or rejects it. The count does not depend on the amount, so the closed list holds it. The preparer may withdraw a pending refund, so the type is in `approval_round_withdrawn_ck`.
+
+- **Where it is kept.** The registration migration `V20261224110000__reg_v344_codes` added the type to the three approval objects and to `approval_round_withdrawn_ck`. Stage 5 of the track adds the rest: `approval_step_guard` and `approval_round_withdrawn_check` restated from their newest text for the withdrawal, `approval.api.SubjectType.CUSTOMER_REFUND`, the plan and the refund's guards. Until then no round of this type exists.
+

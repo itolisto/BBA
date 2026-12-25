@@ -1,6 +1,7 @@
 package com.bbacore.integrations.sal
 
 import com.bbacore.integrations.api.SimulatedMode
+import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -10,6 +11,8 @@ import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Duration
+import java.time.Instant
+import java.time.YearMonth
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -84,9 +87,9 @@ class SaleVoidApiTest : SaleTestBase() {
         c.owner(
             "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 WHERE status = 'CLOSED'",
         )
-        // Two months later: past the deadline (the last day of the sale's own month, a-12).
+        // Two months later: past the deadline (the last day of the following month, BR-SAL-001).
         val saleDate = c.today()
-        val deadline = saleDate.withDayOfMonth(saleDate.lengthOfMonth())
+        val deadline = YearMonth.from(saleDate).plusMonths(1).atEndOfMonth()
         clock.advance(Duration.ofDays(62))
         val later = signedIn(c.tenant, SALE_READ, SALE_VOID)
         c
@@ -299,6 +302,100 @@ class SaleVoidApiTest : SaleTestBase() {
         assertEquals(1, certifier.cancelCalls.get()) // the DTE was cancelled once: find answered it
         assertEquals(1, certifier.findCalls.get())
         assertEquals(listOf("VOIDED", "VOIDED"), c.entries(id).map { it["status"] })
+    }
+
+    // ---- V344:R-76, R-76b: the following month -------------------------------------------------------------------------
+
+    @Test
+    fun `TC-SAL-004-24 a sale is voided in the following month, reversed in its own month, the stock back today`() {
+        clock.setTo(Instant.parse("2026-10-20T18:00:00Z"))
+        val c = company()
+        val stock = c.stockOf()
+        val id = c.issued(c.body(listOf(c.line(c.goods, 30_000), c.line(c.service))))
+        clock.setTo(Instant.parse("2026-11-12T18:00:00Z"))
+        val voider = signedIn(c.tenant, SALE_READ, SALE_VOID)
+        val page = voider.get("$SALES/$id").andExpect(status().isOk)
+        assertEquals("2026-11-30", page.read<String>("$.voidableUntil"))
+        c
+            .void(id, version = page.read<Number>("$.version").toLong(), by = voider)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.felStatus").value("ANULADO"))
+        // The entries reverse on the sale's date (BR-JRN-014), the goods come back on the day of the void (BR-INV-013).
+        c.entries(id).forEach { entry ->
+            assertEquals("VOIDED", entry["status"])
+            val reversal = c.query("SELECT entry_date FROM journal_entry WHERE id = ?", entry["reversed_by"]).single()
+            assertEquals("2026-10-20", reversal["entry_date"].toString())
+        }
+        assertEquals("2026-11-12", c.movements(id).single { it["kind"] == "ANULACION_VENTA" }["movement_date"].toString())
+        assertEquals(stock, c.stockOf())
+        assertEquals(0, c.balance())
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-SAL-004-25 a sale of a closed month is not voided in the following month, and the certifier is not asked`() {
+        clock.setTo(Instant.parse("2026-10-20T18:00:00Z"))
+        val c = company()
+        val id = c.issued(c.body())
+        val version = c.version(id)
+        clock.setTo(Instant.parse("2026-11-12T18:00:00Z"))
+        c.closePeriod(2026, 10)
+        certifier.reset()
+        c
+            .void(id, version = version, by = signedIn(c.tenant, SALE_READ, SALE_VOID))
+            .expectError(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(10))
+        assertEquals(0, certifier.cancelCalls.get())
+        assertEquals("CERTIFICADO", TestQuery.fel(c, id))
+        assertEquals(emptyList<Any>(), c.outbox(id).filter { it["action"] == "CANCEL" })
+        assertEquals(listOf("POSTED", "POSTED"), c.entries(id).map { it["status"] })
+    }
+
+    @Test
+    fun `TC-SAL-004-26 the last day of the window and the day after, a named customer's and the consumer final's`() {
+        clock.setTo(Instant.parse("2026-10-20T18:00:00Z"))
+        val c = company()
+
+        fun line() = listOf(c.line(c.service, 1_000, 22_400))
+        val named = c.issued(c.body(line()))
+        val namedLate = c.issued(c.body(line()))
+        val cf = c.issued(c.cash(line()))
+        val cfLate = c.issued(c.cash(line()))
+        val versions = listOf(named, namedLate, cf, cfLate).associateWith { c.version(it) }
+        certifier.reset()
+
+        /** The clock at [instant] (Guatemala is 6 hours behind), and someone who signs in then. */
+        fun at(instant: String): TestClient {
+            clock.setTo(Instant.parse(instant))
+            return signedIn(c.tenant, SALE_READ, SALE_VOID)
+        }
+
+        fun void(
+            id: String,
+            by: TestClient,
+        ) = c.void(id, version = versions.getValue(id), by = by)
+
+        fun until(
+            id: String,
+            by: TestClient,
+        ): String = by.get("$SALES/$id").read("$.voidableUntil")
+
+        // 31 October, 23:00: the consumer final's last hour.
+        var voider = at("2026-11-01T05:00:00Z")
+        assertEquals("2026-10-31", until(cf, voider))
+        assertEquals("2026-11-30", until(named, voider))
+        void(cf, voider).andExpect(status().isOk)
+        voider = at("2026-11-01T06:00:00Z")
+        void(cfLate, voider)
+            .expectError(422, "SAL_VOID_WINDOW_CLOSED")
+            .andExpect(jsonPath("$.params.until").value("2026-10-31"))
+        // 30 November, 23:00: a named customer's last hour.
+        void(named, at("2026-12-01T05:00:00Z")).andExpect(status().isOk)
+        void(namedLate, at("2026-12-01T06:00:00Z"))
+            .expectError(422, "SAL_VOID_WINDOW_CLOSED")
+            .andExpect(jsonPath("$.params.until").value("2026-11-30"))
+        assertEquals(2, certifier.cancelCalls.get())
+        assertEquals(listOf("CERTIFICADO", "CERTIFICADO"), listOf(cfLate, namedLate).map { TestQuery.fel(c, it) })
     }
 
     // ---- BR-APR-007: whoever issued the sale cannot void it -------------------------------------------------------------

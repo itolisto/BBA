@@ -1018,7 +1018,8 @@
       "CASH_DEPOSIT_CORRECTION": "Corrección de depósito",
       "CASH_SHORTAGE_REPAYMENT": "Reposición de faltante",
       "CARD_SETTLEMENT": "Liquidación de tarjetas",
-      "BANK_MOVEMENT": "Movimiento bancario"
+      "BANK_MOVEMENT": "Movimiento bancario",
+      "SALE_NOTE_REFUND": "Reintegro por nota de crédito"
     },
     "trayStatus": {
       "PENDIENTE": "Pendiente",

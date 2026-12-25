@@ -216,7 +216,8 @@ internal class SaleReads(
         // Slice 21b (BR-BIL-012): the contract the sale names and each line's contract line, from partners.
         val contract = row.contractId?.let { contracts.contracts(listOf(it))[it] }
         val contractLines = contracts.lines(stored.mapNotNull { it.contractLineId }.distinct())
-        return responses(listOf(row), permissions).single().copy(
+        val head = responses(listOf(row), permissions).single()
+        return head.copy(
             contract = contract?.let { SaleContractRef(it.id, it.reference) },
             discountAuthorization = authorization(row.discountCosignatureId),
             lines =
@@ -249,7 +250,12 @@ internal class SaleReads(
                 },
             // Slice 14f (BR-SAL-034): a sale's applied advances, or the sales that apply an advance.
             advanceApplications = if (row.kind == SaleKind.ANTICIPO) advances.appliedBy(row.id) else advances.applicationsOf(row.id),
-            voidableUntil = if (row.felStatus == FelStatus.CERTIFICADO) parameters.dteCancellationDeadline(row.saleDate) else null,
+            voidableUntil =
+                if (row.felStatus == FelStatus.CERTIFICADO) {
+                    parameters.dteCancellationDeadline(row.saleDate, head.customer.finalConsumer) // BR-SAL-001
+                } else {
+                    null
+                },
             // 7b-2: the receipts for who handles the money (receipt.read); the sales profiles see the balance only.
             receipts = if (SalPermissions.RECEIPT_READ in permissions) collections.receiptsOf(row.id) else null,
         )

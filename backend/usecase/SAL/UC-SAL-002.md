@@ -29,7 +29,7 @@
 |---|---|---|
 | 1 | User | Opens a sale |
 | 2 | Web | Sends `GET /api/v1/sales/{id}` |
-| 3 | System | Reads the sale under RLS with its lines and their products, the customer, the bank account (when cash on one, and only for `bank.read`), the branch and dimensions, the entries' and reversals' numbers (`Postings.states`), the names of who issued, asked the void and voided it, and the cancellation deadline (`SalesParameters.dteCancellationDeadline`); 7b-2: its receipts' applications through `receipt_application_sale_idx` (the balance, and `receipts` with `receipt.read`) |
+| 3 | System | Reads the sale under RLS with its lines and their products, the customer, the bank account (when cash on one, and only for `bank.read`), the branch and dimensions, the entries' and reversals' numbers (`Postings.states`), the names of who issued, asked the void and voided it, and the cancellation deadline (`SalesParameters.dteCancellationDeadline` of the sale's date and whether its customer is the consumer final: the end of the following month, or of the sale's own, BR-SAL-001); 7b-2: its receipts' applications through `receipt_application_sale_idx` (the balance, and `receipts` with `receipt.read`) |
 | 4 | System | Answers `200` with the sale's shape plus `lines` and `voidableUntil` (ISO date, `null` unless `CERTIFICADO`), and `ETag` |
 | 5 | Web | Shows the page; the state's tag and its note ("Pendiente de certificar: la factura se envió al certificador y se reintentará automáticamente."; "Anulación pendiente: …"); "Anular venta" follows the state, the window and the user's permissions (the API decides), disabled with the reason for its issuer (BR-APR-007, UC-SAL-004 E15) and while a posted receipt applies (E6) |
 

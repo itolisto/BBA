@@ -3,7 +3,7 @@ package com.bbacore.tax.rates
 import com.bbacore.tax.api.SalesParameters
 import org.springframework.stereotype.Component
 import java.time.LocalDate
-import java.time.temporal.TemporalAdjusters
+import java.time.YearMonth
 
 /**
  * The parameters of [SalesParameters] as dated lists in code, newest last, as the IVA rates are ([DatedTaxRates]). Each value
@@ -14,8 +14,11 @@ import java.time.temporal.TemporalAdjusters
 internal class DatedSalesParameters : SalesParameters {
     override fun finalConsumerLimit(date: LocalDate): Long? = FINAL_CONSUMER_LIMIT.lastOrNull { !date.isBefore(it.first) }?.second
 
-    /** BR-SAL-001, BR-SAL-043 (a-12, 2026-12-12): the last day of the sale's own month; a note's deadline too. Draft, to the accountant. */
-    override fun dteCancellationDeadline(saleDate: LocalDate): LocalDate = saleDate.with(TemporalAdjusters.lastDayOfMonth())
+    /** BR-SAL-001 (V344:R-76, R-76b): the end of the following month; the consumer final's sale, of its own. Draft, to the accountant. */
+    override fun dteCancellationDeadline(
+        saleDate: LocalDate,
+        finalConsumer: Boolean,
+    ): LocalDate = YearMonth.from(saleDate).plusMonths(if (finalConsumer) 0 else 1).atEndOfMonth()
 
     override fun dteEmissionBackDays(date: LocalDate): Int = EMISSION_BACK_DAYS.lastOrNull { !date.isBefore(it.first) }?.second ?: 0
 

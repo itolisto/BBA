@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The note `ANULADA`, `fel.status` `ANULADO`, its entry voided; audit `sale_note.void_request` and `sale_note.void`.
 
-**Rules:** BR-SAL-043, BR-APR-007, BR-JRN-019
+**Rules:** BR-SAL-043, BR-APR-007, BR-JRN-019, BR-TRE-018
 
 #### Main Success Scenario (Basic Flow)
 
@@ -21,7 +21,7 @@
 |---|---|---|
 | 1 | Web | Sends `POST /api/v1/sale-notes/{id}/void` with `If-Match` and `{reason}` |
 | 2 | System | Takes the sale's lock, checks the goods the note returned can go out again (`StockEntries.saleNoteReturnVoidable`, the products locked first: `INV_INSUFFICIENT_STOCK` when they were sold since, `INV_RETURN_STOCK_VALUE`), marks the cancellation requested, answers after asking the certifier |
-| 3 | System | On the certifier's answer takes the returned goods out of stock again (`ANULACION_DEVOLUCION_VENTA`, at the return's value, dated today), reverses the note's entries (the credit and the cost) and writes `ANULADA` |
+| 3 | System | On the certifier's answer takes the returned goods out of stock again (`ANULACION_DEVOLUCION_VENTA`, at the return's value, dated today), reverses the note's entries (the credit and the cost), frees a bank refund's reference (BR-TRE-018; a refused cancellation keeps it) and writes `ANULADA` |
 
 #### Error Flows
 
@@ -43,5 +43,6 @@
 | TC-SAL-041-04 | A cancelled note takes its goods out again (stage 3, BR-SAL-043) | An authorised return, certified | The cancellation by another person | `ANULACION_DEVOLUCION_VENTA` at the return's value; both entries reversed | The stock as before the return; its quantity free for a new note | api |
 | TC-SAL-041-05 | Goods sold since stay (E: `INV_INSUFFICIENT_STOCK`) | The same, then the shelf emptied by another sale | The cancellation | `422 INV_INSUFFICIENT_STOCK`, checked at the request | The note, its entries and its movements as they were | api |
 | TC-SAL-041-06 | A note's returned goods and a purchase's void (BR-INV-012) | A purchase of a product, a sale after it, a return of the sale's goods by a note | The purchase's void; then the note cancelled, the sale voided and the purchase's void again | `409 PAY_STOCK_MOVED` while the return stands; `200` once every movement after the purchase is undone | The stock as before the purchase | api |
+| TC-SAL-041-09 | A bank refund's reference follows the note (BR-TRE-018) | `BANCO` notes of one reference, one after the other | A cancellation the certifier refuses, then accepts; a rejection by the certifier at once, and one by the worker | The claim kept after the refusal and while the answer is pending; freed by the cancellation and by each rejection | No drift | api |
 | TC-SAL-004-18 | A sale with a live note is not voided | An authorised note | The sale's void; the note cancelled; the sale's void | `409 SAL_HAS_COLLECTIONS`; `200`; `200` | | api |
 | TC-SAL-004-19 | A note that kept its goods holds the sale (E20) | A credit sale, a return authorised, the goods sold again, the certifier rejecting the note | The sale's void | `409 SAL_HAS_NOTES` with `params.notes` | The sale stays `CERTIFICADO`; the certifier is not asked | api |
