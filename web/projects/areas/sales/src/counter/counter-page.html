@@ -3,6 +3,11 @@
 
   <bba-page-header [title]="'sales.counter.title' | translate" [subtitle]="'sales.counter.subtitle' | translate">
     <div actions class="header-actions">
+      @if (canNote) {
+        <a class="link" data-testid="counter-notes-link" routerLink="/ventas/notas-de-credito-y-debito/nueva" [state]="origin.from()">{{
+          'sales.counter.notes' | translate
+        }}</a>
+      }
       @if (session(); as s) {
         <a class="link" data-testid="counter-desk-link" routerLink="/ventas/caja" [state]="origin.from()">{{
           'sales.counter.desk' | translate

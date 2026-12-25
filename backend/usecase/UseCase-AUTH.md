@@ -205,7 +205,7 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | UC-AUTH-001 | Implemented (backend and web), except E6 |
 | UC-AUTH-002 | Implemented (backend and web); TC-AUTH-002-13 (an ended session never asks about an open ticket, 2026-12-24) |
 | UC-AUTH-003 | Implemented (backend and web); 2026-12-24 (T-TILL stage 1): the question carries an open counter ticket's warning, refused while a sale is being sent (TC-AUTH-003-09) |
-| UC-AUTH-004 | Implemented (backend and web); the menu is V270's side panel with its 16 groups, headings and "Próximamente" entries gated by codes since 2026-12-14 (T-UI U1, ADR-0028); 2026-12-21 (BR-AUTH-017): the cashier's menu (16 entries) has no "Plan de cuentas", "Dimensiones" or approvals tray; e2e TC-AUTH-004-11 and TC-AUTH-004-12 (`auth.cashier-menu.spec.ts`) |
+| UC-AUTH-004 | Implemented (backend and web); the menu is V270's side panel with its 16 groups, headings and "Próximamente" entries gated by codes since 2026-12-14 (T-UI U1, ADR-0028); 2026-12-21 (BR-AUTH-017): the cashier's menu (16 entries) has no "Plan de cuentas", "Dimensiones" or approvals tray; e2e TC-AUTH-004-11 and TC-AUTH-004-12 (`auth.cashier-menu.spec.ts`); 2026-12-24 (T-TILL stage 3): the search finds the sales notes by "ajustes de facturas" (V344:R-90) |
 | UC-AUTH-005 | Implemented (backend and web) |
 | UC-AUTH-006 | Implemented (backend and web) |
 | UC-AUTH-007 | Implemented (backend and web) |

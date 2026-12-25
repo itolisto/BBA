@@ -181,7 +181,9 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       ['punto de venta', 'counter'],
       ['permisos', 'users'],
       ['kardex', 'stock'],
-      ['planilla', 'payroll']
+      ['planilla', 'payroll'],
+      // V344:R-90: V344's word for the sales' credit and debit notes.
+      ['ajustes de facturas', 'credit-debit-notes']
     ]) {
       await search.fill(text);
       await expect(page.locator(`[data-results-group] [data-menu="${id}"]`).first()).toBeVisible();

@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
+import { closeOpenSessions, counterSale, openSession } from './support/cash';
 import { branchId, stockByBranch } from './support/inventory';
 import { confirmDialog, pick } from './support/purchase-orders';
 import {
@@ -8,6 +9,7 @@ import {
   SALE_BRANCH,
   SALE_PRODUCT,
   SALE_SERVICE,
+  type SaleJson,
   customerByName,
   coSignDiscount,
   ensureCashSession,
@@ -288,6 +290,139 @@ test.describe('UC-SAL-004 Void a sale', () => {
       expect((await stockByBranch(seller, SALE_PRODUCT))[SALE_BRANCH]).toBe(stockBefore);
     } finally {
       await voidSales(page, [id]);
+    }
+  });
+});
+
+// T-TILL stage 3 (V344:R-74, R-74a): a sale to the consumer final takes no note and is corrected by voiding it; the store supervisor
+// voids the till's cash ones. As the seeded cashier (`cajero@`), each test closing the session it leaves open and the finance manager
+// voiding its sales afterwards.
+const CONSUMER_PAGE_CUSTOMER = 'Panadería La Espiga';
+const NO_NOTE = 'Consumidor Final: no admite notas de crédito ni de débito';
+/** An ISO date as the screens write it. */
+const shown = (iso: string): string => iso.split('-').reverse().join('/');
+/** `voidableUntil` of a certified sale, from the API: the web never computes the term. */
+const voidableUntil = async (page: Page, id: string): Promise<string> =>
+  ((await saleOf(page, id)) as SaleJson & { voidableUntil: string }).voidableUntil;
+
+const voidButton = (page: Page) => page.getByTestId('void-sale');
+
+async function openSale(page: Page, sale: SaleJson): Promise<void> {
+  await page.goto(`/ventas/${sale.id}`);
+  await expect(page.getByRole('heading', { name: sale.number, level: 1 })).toBeVisible();
+}
+
+/**
+ * The seeds hold no sale past its term: the sale's answer is changed to one that is, with the certifier's refusal of a cancellation
+ * too, so both texts are read. The server's data is not touched.
+ */
+async function pastItsTerm(page: Page, id: string): Promise<void> {
+  await page.route(`**/api/v1/sales/${id}`, async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as { fel: Record<string, unknown> };
+    await route.fulfill({
+      response: answer,
+      json: { ...body, voidableUntil: '2026-01-31', fel: { ...body.fel, cancelRefusalCode: '5.3' } }
+    });
+  });
+}
+
+test.describe('UC-SAL-002 A sale to the consumer final', () => {
+  test('TC-SAL-002-20 its page offers no note and says how it is corrected', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const ids: string[] = [];
+    await closeOpenSessions(page);
+    try {
+      await openSession(page);
+      const sale = await counterSale(page, 1);
+      const named = await issueSale(page, {
+        customerId: (await customerByName(page, CONSUMER_PAGE_CUSTOMER)).id,
+        condition: 'CONTADO',
+        lines: [{ code: 'AB-002', units: 1 }]
+      });
+      ids.push(sale.id, named.id);
+      const until = shown(await voidableUntil(page, sale.id));
+      const text = page.getByTestId('final-consumer');
+
+      for (const person of [page, finance]) {
+        await openSale(person, sale);
+        await expect(person.getByTestId('final-consumer')).toContainText(`${NO_NOTE}; solo se puede anular, hasta el ${until}.`);
+        await expect(person.getByTestId('final-consumer')).toContainText('el supervisor de tienda');
+        await expect(person.getByTestId('create-credit-note')).toHaveCount(0);
+        await expect(person.getByTestId('create-debit-note')).toHaveCount(0);
+      }
+      // "Anular venta" is finance's; the cashier holds neither permission.
+      await expect(voidButton(page)).toHaveCount(0);
+      await expect(voidButton(finance).getByRole('button')).toBeEnabled();
+
+      // After the term it says only that, and nothing advises a credit note.
+      await pastItsTerm(finance, sale.id);
+      await openSale(finance, sale);
+      await expect(finance.getByTestId('final-consumer')).toHaveText(
+        /Consumidor Final: el plazo para anular el DTE venció el 31\/01\/2026\.$/
+      );
+      await expect(finance.getByTestId('refusal-note')).toContainText(
+        'El certificador rechazó la última anulación (código 5.3). La factura sigue vigente.'
+      );
+      await expect(voidButton(finance)).toHaveCount(0);
+      await expect(finance.getByText('nota de crédito')).toHaveCount(0);
+
+      // A named customer's sale keeps the note: the button, and after the term the advice.
+      await openSale(page, named);
+      await expect(page.getByTestId('create-credit-note')).toBeVisible();
+      await expect(text).toHaveCount(0);
+      await pastItsTerm(finance, named.id);
+      await openSale(finance, named);
+      await expect(finance.getByTestId('window-closed')).toContainText('corresponde una nota de crédito');
+      await expect(finance.getByTestId('refusal-note')).toContainText('corresponde una nota de crédito');
+    } finally {
+      await closeOpenSessions(page);
+      await voidSales(finance, ids);
+    }
+  });
+
+  test('TC-SAL-002-21 the store supervisor voids a cash sale of an open session', async ({ page, browser }) => {
+    const cashier = await personPage(browser, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const ids: string[] = [];
+    await closeOpenSessions(cashier);
+    try {
+      await openSession(cashier);
+      const first = await counterSale(cashier, 1);
+      const second = await counterSale(cashier, 1);
+      const card = await counterSale(cashier, 1, 'CARD');
+      ids.push(first.id, second.id, card.id);
+      await signIn(page, USERS.supervisor);
+
+      // A card sale is finance's to void: the supervisor reads why there is no note, with no button.
+      await openSale(page, card);
+      await expect(page.getByTestId('final-consumer')).toContainText(NO_NOTE);
+      await expect(voidButton(page)).toHaveCount(0);
+
+      await openSale(page, first);
+      await voidButton(page).getByRole('button').click();
+      await confirmDialog(page, 'Anular venta', 'Se cobró un producto que el cliente no llevó.');
+      await expect(page.getByText(`Se anuló la factura ${first.number} y se canceló su DTE.`)).toBeVisible();
+      await expect(page.getByTestId('sale-status')).toHaveText('Anulada');
+      expect((await saleOf(page, first.id)).felStatus).toBe('ANULADO');
+
+      // The session is closed while the question is open: the server refuses, and the page read again offers no button.
+      await openSale(page, second);
+      await voidButton(page).getByRole('button').click();
+      await closeOpenSessions(cashier);
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox').fill('Se cobró un producto que el cliente no llevó.');
+      await dialog.getByRole('button', { name: 'Anular venta', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toContainText('No tiene permiso para esta acción.');
+      await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(voidButton(page)).toHaveCount(0);
+      await expect(page.getByTestId('final-consumer')).toContainText('si no, Finanzas');
+      expect((await saleOf(page, second.id)).felStatus).toBe('CERTIFICADO');
+    } finally {
+      await closeOpenSessions(cashier);
+      await voidSales(finance, ids);
     }
   });
 });

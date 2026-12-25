@@ -638,6 +638,47 @@ export function voidable(sale: Pick<SaleResponse, 'status' | 'felStatus' | 'void
 }
 
 /**
+ * V344:R-74a (BR-POS-005, UC-SAL-004 A6): the sales `sale.void_till` covers: to the consumer final, on cash terms, received whole in
+ * Caja (not by card, mixed or at a bank) and counted in a cash session still open.
+ */
+export function coveredByTill(sale: Pick<SaleResponse, 'condition' | 'receiver' | 'receivedIn' | 'cashSession'>): boolean {
+  return (
+    sale.condition === 'CONTADO' &&
+    sale.receiver.idKind === 'CF' &&
+    sale.receivedIn?.kind === 'CASH' &&
+    sale.cashSession?.status === 'ABIERTA'
+  );
+}
+
+/** Who looks at the sale, for "Anular venta": the permissions that void and the person's id (BR-APR-007). */
+export interface Voider {
+  /** `sale.void`: any sale within its term. */
+  readonly all: boolean;
+  /** `sale.void_till`: only the sales `coveredByTill` names. */
+  readonly till: boolean;
+  readonly userId: string | null;
+}
+
+/**
+ * "Anular venta" on the sale's page: `none` shows no button, `ready` offers it, `issuer` (BR-APR-007, UC-SAL-004 E15) and `collected`
+ * (E6) show it disabled with the reason. The API decides.
+ */
+export type VoidOffer = 'none' | 'ready' | 'issuer' | 'collected';
+
+export function voidOffer(
+  sale: Pick<
+    SaleResponse,
+    'status' | 'felStatus' | 'voidableUntil' | 'condition' | 'receiver' | 'receivedIn' | 'cashSession' | 'createdBy' | 'balance' | 'total'
+  >,
+  voider: Voider,
+  today: string
+): VoidOffer {
+  if (!voidable(sale, today) || !(voider.all || (voider.till && coveredByTill(sale)))) return 'none';
+  if (voider.userId !== null && sale.createdBy === voider.userId) return 'issuer';
+  return collected(sale) ? 'collected' : 'ready';
+}
+
+/**
  * 7b-2, UC-SAL-002 / UC-SAL-004 E6: a live credit sale a posted receipt applies to (its balance below its total, BR-SAL-017) cannot
  * be voided until its receipts are; read from the balance, which every `sale.read` holder sees (the receipts only `receipt.read`).
  */
