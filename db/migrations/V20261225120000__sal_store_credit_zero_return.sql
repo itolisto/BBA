@@ -9,7 +9,8 @@
 --   store_credit_batch_check (deferred)   the applications total `received` (0: there is none) and each associate's applications equal
 --                                         RR.HH.'s return, so a batch whose stored return deducts anything cannot be closed at zero,
 --                                         and a receipt of the batch that applies to a sale is refused. New here: it refuses when
---                                         it cannot see the batch. An amount above 0 already failed then; a 0 would have agreed.
+--                                         it cannot see the batch, and outside READ COMMITTED, where a return committed after the
+--                                         snapshot stays unseen. An amount above 0 already failed then; a 0 would have agreed.
 --   store_credit_return_row_guard         new here: it holds the batch FOR SHARE, so a return being written and a close wait for
 --                                         each other, as the application's own lock already has them do.
 --   store_credit_batch_segregation_ck     whoever emitted the batch cannot close it either.
@@ -85,6 +86,11 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
     RETURN NULL;
+  END IF;
+  -- A snapshot older than the batch's lock would not see a return committed meanwhile.
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'store_credit_batch %: applied and closed in a READ COMMITTED transaction only (BR-SAL-048)', NEW.month
+      USING ERRCODE = 'check_violation';
   END IF;
   -- Row security hides the batch, its return and its applications from another company's session: seeing nothing is never agreeing.
   IF NOT EXISTS (SELECT 1 FROM public.store_credit_batch b WHERE b.tenant_id = NEW.tenant_id AND b.id = NEW.id) THEN
