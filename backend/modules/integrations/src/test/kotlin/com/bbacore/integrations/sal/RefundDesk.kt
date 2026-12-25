@@ -161,7 +161,7 @@ internal class RefundDesk(
     }
 
     /** Each credit sale, live or voided (UC-SAL-004 A7): a voided one's total counts 0, and its money is all owed back. */
-    private fun sales(): List<Figures> =
+    fun sales(): List<Figures> =
         c
             .query(
                 """
@@ -217,14 +217,16 @@ internal class RefundDesk(
             assertEquals(s.balance to s.owed, shown.first to shown.second, "$label: what UC-SAL-002 answers for ${s.id} ($s)")
         }
         all.groupBy { it.customerId }.forEach { (customer, _) ->
-            val aged =
-                reader
-                    .get(RECEIVABLES, "asOf" to c.today().toString(), "customerId" to customer.toString())
-                    .read<List<Number>>("$.items[*].total")
-                    .sumOf { it.toLong() }
-            assertEquals(c.balance(customer), aged, "$label: the aging at today of $customer")
+            assertEquals(c.balance(customer), aged(customer), "$label: the aging at today of $customer")
         }
     }
+
+    /** What the aging at today (UC-SAL-006) totals for [customer]. */
+    private fun aged(customer: UUID): Long =
+        reader
+            .get(RECEIVABLES, "asOf" to c.today().toString(), "customerId" to customer.toString())
+            .read<List<Number>>("$.items[*].total")
+            .sumOf { it.toLong() }
 
     /** The same invariants of the documents, the ledger, the movements and the stored balances, without what the API's reads answer. */
     fun books(
