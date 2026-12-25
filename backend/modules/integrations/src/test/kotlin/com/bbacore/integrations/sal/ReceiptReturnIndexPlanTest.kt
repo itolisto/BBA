@@ -180,6 +180,8 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
                 "ids" to SqlArrayValue("uuid", *(1..50).map { md5(t, "ed${it * 10}") }.toTypedArray()),
             )
         // UC-SAL-006: the aging's aggregate as ReceivablesService builds it (its totals), with the returns' clause of 10a-2.
+        val saleTotal =
+            "CASE WHEN s.status = 'EMITIDA' OR (s.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf THEN s.total ELSE 0 END"
         val aggregate =
             "WITH paid AS (" +
                 "SELECT x.sale_id, sum(x.amount) AS amount FROM receipt_application x " +
@@ -192,11 +194,10 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
                 "AND (t.status = 'REGISTRADA' OR (t.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
                 "GROUP BY x.sale_id" +
                 "), open AS (" +
-                "SELECT s.customer_id, s.total - coalesce(pd.amount, 0) AS balance, :asOf - s.due_date AS days FROM sale s " +
+                "SELECT s.customer_id, $saleTotal - coalesce(pd.amount, 0) AS balance, :asOf - s.due_date AS days FROM sale s " +
                 "LEFT JOIN paid pd ON pd.sale_id = s.id " +
                 "WHERE s.tenant_id = :tenant AND s.condition = 'CREDITO' AND s.sale_date <= :asOf AND s.fel_status <> 'RECHAZADO' " +
-                "AND (s.status = 'EMITIDA' OR (s.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
-                "AND s.total - coalesce(pd.amount, 0) > 0 " +
+                "AND $saleTotal - coalesce(pd.amount, 0) > 0 " +
                 "), agg AS (" +
                 "SELECT customer_id, count(*) AS sale_count, sum(balance) AS total " +
                 "FROM open GROUP BY customer_id HAVING sum(balance) > 0" +
@@ -228,8 +229,8 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
                         "WHERE x.tenant_id = :tenant AND r.receipt_date <= :asOf ",
                         "WHERE x.tenant_id = :tenant AND r.receipt_date <= :asOf AND r.customer_id = :customer ",
                     ).replace(
-                        "AND s.total - coalesce(pd.amount, 0) > 0 ",
-                        "AND s.total - coalesce(pd.amount, 0) > 0 AND s.customer_id = :customer ",
+                        "AND $saleTotal - coalesce(pd.amount, 0) > 0 ",
+                        "AND $saleTotal - coalesce(pd.amount, 0) > 0 AND s.customer_id = :customer ",
                     ) +
                     "SELECT count(*), coalesce(sum(total), 0) FROM agg",
                 report,

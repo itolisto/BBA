@@ -88,12 +88,9 @@ export type ReturnDialogResult = { readonly saved: ReceiptResponse } | { readonl
           </dl>
           <!-- The table's own caption is for screen readers; this heading says the same on screen and wraps on a phone. -->
           <p class="text-caption text-secondary table-heading" aria-hidden="true">
-            {{ (mode === 'record' ? 'sales.return.reopens' : 'sales.returnVoid.paysAgain') | translate }}
+            {{ tableKey | translate }}
           </p>
-          <bba-table
-            data-testid="return-sales"
-            [label]="(mode === 'record' ? 'sales.return.reopens' : 'sales.returnVoid.paysAgain') | translate"
-          >
+          <bba-table data-testid="return-sales" [label]="tableKey | translate">
             <thead>
               <tr>
                 <th scope="col">{{ 'sales.receiptPage.invoice' | translate }}</th>
@@ -111,14 +108,23 @@ export type ReturnDialogResult = { readonly saved: ReceiptResponse } | { readonl
                   </th>
                   <td class="cell-nowrap hide-xs">{{ date(row.dueDate) }}</td>
                   <td class="num cell-nowrap hide-xs">{{ money(row.amount) }}</td>
-                  <td class="num cell-nowrap" data-testid="return-balance-after">{{ money(row.after) }}</td>
+                  <td class="num cell-nowrap" data-testid="return-balance-after">
+                    @if (row.after === null) {
+                      <span class="text-secondary">{{ 'sales.return.voidedSale' | translate }}</span>
+                    } @else {
+                      {{ money(row.after) }}
+                    }
+                  </td>
                 </tr>
               }
             </tbody>
           </bba-table>
           @if (mode === 'record') {
             <p class="note">
-              {{ 'sales.return.note' | translate: { customer: receipt.customer.legalName, amount: money(receipt.amount) } }}
+              {{
+                (voided ? 'sales.return.noteVoidedSale' : 'sales.return.note')
+                  | translate: { customer: receipt.customer.legalName, amount: money(receipt.amount) }
+              }}
             </p>
             @if (stopped) {
               <bba-banner tone="info" data-testid="return-stopped">{{
@@ -240,6 +246,10 @@ export class ReturnDialog {
     ? this.areaLabel(`customerStatusLower.${this.receipt.customer.status}`, this.receipt.customer.status)
     : '';
   protected readonly rows = balancesAfterReturn(this.receipt.applications ?? [], this.mode);
+  /** A voided sale among them: what a returned cheque does to it is not "owed again" as for a live one (BR-SAL-050). */
+  protected readonly voided = this.rows.some((row) => row.after === null);
+  protected readonly tableKey =
+    this.mode === 'void' ? 'sales.returnVoid.paysAgain' : this.voided ? 'sales.return.cheques' : 'sales.return.reopens';
   protected readonly reason = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(RETURN_REASON_LENGTH)]

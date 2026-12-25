@@ -624,7 +624,8 @@ export class CustomerNoteFormPage implements OnInit {
           this.api.listSales({ query: { customerId: customer, open: true, sort: 'dueDate', page, size: PAGE_SIZE } })
         );
         for (const sale of answer.items) {
-          if (sale.balance > 0)
+          // A voided sale that owes again takes money receipts only, never an abono (UC-SAL-009 A9).
+          if (sale.status === 'EMITIDA' && sale.balance > 0)
             found.push({
               type: 'SALE',
               id: sale.id,

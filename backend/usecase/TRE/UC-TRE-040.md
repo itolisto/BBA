@@ -11,7 +11,7 @@
 
 **Postconditions (Success):** the document's one moved date set with its reason; an audit event `cash_flow_expected_date.set` with the old and new dates.
 
-**Rules:** BR-TRE-022
+**Rules:** BR-TRE-022, BR-SAL-050
 
 **Prototype:** V231 `changeDate` L26343.
 
@@ -31,7 +31,7 @@
 
 **E2: Unknown document** `RESOURCE_NOT_FOUND` (404): a `documentType` other than `SALE` or `SUPPLIER_INVOICE`, an id not a UUID, unknown or another company's, a cash sale or a waiting invoice (not an item of the projection).
 
-**E3: Not open** `TRE_OPEN_ITEM_NOT_OPEN` (422) with `documentType`, `documentId` (BR-TRE-022: collected, paid or voided).
+**E3: Not open** `TRE_OPEN_ITEM_NOT_OPEN` (422) with `documentType`, `documentId` (BR-TRE-022: collected, paid or voided; a voided sale that owes again is open, BR-SAL-050).
 
 **E4: Stale or missing version** `VERSION_CONFLICT` (412) with `params.current`; `VERSION_REQUIRED` (428).
 

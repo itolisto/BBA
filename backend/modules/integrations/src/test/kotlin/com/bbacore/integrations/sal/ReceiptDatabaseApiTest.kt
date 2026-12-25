@@ -182,18 +182,21 @@ class ReceiptDatabaseApiTest : SaleTestBase() {
         refused(*forge(listOf(voidPending to 1_000L)), expect = "ANULACION_PENDIENTE sale has a posted receipt")
         refused(*forge(listOf(early to 40_001L)), expect = "its posted receipts and abonos apply 100001 of a total of 100000")
 
-        // No void of a sale while a posted receipt applies (BR-SAL-009): asked, or done (a forged receipt on a sale whose void is
-        // pending, then the cancellation, in one transaction).
+        // A sale is voided with a posted receipt only when the void moves what it applied to what is owed (BR-SAL-009, BR-SAL-050;
+        // the rest of that proof: TC-SAL-004-37), and no receipt is forged onto a sale on its way out.
         refused(
             "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), " +
                 "void_requested_by = '$user', version = version + 1 WHERE id = '$early'",
-            expect = "a sale with a posted receipt is not voided",
+            "UPDATE sale SET status = 'ANULADA', fel_status = 'ANULADO', fel_cancelled_at = now(), voided_at = now(), " +
+                "voided_by = '$user', version = version + 1 WHERE id = '$early'",
+            "SET CONSTRAINTS sale_note_applications_tg IMMEDIATE",
+            expect = "moves each posted receipt",
         )
         refused(
             *forge(listOf(voidPending to 1_000L), immediate = false),
             "UPDATE sale SET status = 'ANULADA', fel_status = 'ANULADO', fel_cancelled_at = now(), voided_at = now(), " +
                 "voided_by = '$user', version = version + 1 WHERE id = '$voidPending'",
-            expect = "a sale with a posted receipt is not voided",
+            expect = "a voided sale takes a receipt only up to what was refunded on it",
         )
 
         // The receipt and its entry.
@@ -317,6 +320,19 @@ class ReceiptDatabaseApiTest : SaleTestBase() {
         assertEquals("CONTABILIZADO", d.receipt(posted).read<String>("$.status"))
         assertEquals("POSTED", c.entries(posted).single()["status"])
         assertEquals("CERTIFICADO", c.felStatus(early))
+
+        // TC-SAL-009-42: a voided sale that owes again (its money refunded, its cheque then returned) takes no more than that.
+        val r = RefundDesk(c) { permissions -> signedIn(t, *permissions) }
+        val docs = RefundDocDesk(c) { permissions -> signedIn(t, *permissions) }
+        val owing = r.sale()
+        val cheque = r.returns.cheque(listOf(owing to 100_000L))
+        docs.admin
+            .post("$RECEIPTS/$cheque/confirm-cheque", """{"fundsReleasedOn":"${c.today()}"}""", ifMatch(r.returns.version(cheque)))
+            .andExpect(status().isOk)
+        c.void(owing, by = r.receipts.finance).andExpect(status().isOk)
+        docs.approved(docs.prepared(owing, 60_000))
+        r.returns.returned(cheque)
+        refused(*forge(listOf(owing to 60_001L)), expect = "only up to what was refunded on it, 60001 of 60000")
     }
 
     @Test

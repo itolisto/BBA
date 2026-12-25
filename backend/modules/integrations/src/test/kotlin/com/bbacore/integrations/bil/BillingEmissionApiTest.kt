@@ -163,6 +163,33 @@ class BillingEmissionApiTest : SaleTestBase() {
     }
 
     @Test
+    fun `TC-SAL-004-36 a collected pre-invoice's sale is voided, its money owed and its period billed again`() {
+        val d = emissionDesk()
+        val f = d.Fleet(days = 5)
+        val bill = d.reviewed(f)
+        val saleId = d.emit(bill).andExpect(status().isOk).read<String>("$.results[0].sale.id")
+        runWorkerFor(d.c)
+        val total = d.c.query("SELECT total FROM sale WHERE id = ?::uuid", saleId).single()["total"] as Long
+        val receipts = desk(d.c)
+        receipts.recorded(receipts.body(listOf(saleId to total), customer = f.customers.single()))
+
+        d.c.void(saleId).andExpect(status().isOk)
+
+        assertEquals("ANULADA", d.c.query("SELECT status FROM billing_bill WHERE id = ?::uuid", bill).single()["status"])
+        assertEquals(
+            total,
+            d.c
+                .query("SELECT amount FROM customer_refund_movement WHERE sale_id = ?::uuid AND kind = 'TRASLADO'", saleId)
+                .single()["amount"],
+        )
+        assertEquals(0L, d.c.balance(f.customers.single()))
+        assertEquals(emptyList<Map<String, Any?>>(), d.c.drift())
+        // The period is free and is billed again, to the same customer.
+        val again = f.billId()
+        assertEquals("BORRADOR", d.bill(again).read<String>("$.status"))
+    }
+
+    @Test
     fun `TC-BIL-010-10 the worker's rejection annuls the pre-invoice with no person`() {
         val d = emissionDesk()
         val bill = d.reviewed(d.Fleet())

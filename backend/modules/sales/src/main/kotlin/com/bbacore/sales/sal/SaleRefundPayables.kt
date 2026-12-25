@@ -177,6 +177,32 @@ internal class SaleRefundPayables(
     }
 
     /**
+     * UC-SAL-004 A7: the sale [saleId] is voided with [receipts] applied to it: one transfer to the payable per receipt, each of what
+     * it applies to this sale, dated the later of [reversalDate] (the sale's reversal) and the receipt's entry, so the payable never
+     * precedes the money, and shown by the receivables reports on [voidDay]. Not [settle], which posts one transfer with one date.
+     * Written before the sale's update, which lowers the customer's balance by the total. Answers the cents moved.
+     */
+    fun saleVoided(
+        saleId: UUID,
+        receipts: List<LiveReceipt>,
+        reversalDate: LocalDate,
+        voidDay: LocalDate,
+        actor: UUID,
+        auditActor: AuditActor,
+    ): Long {
+        if (receipts.isEmpty()) return 0
+        val sale = sales(listOf(saleId)).single()
+        val entryDates = postings.states(receipts.map { it.entryId })
+        receipts
+            .sortedWith(compareBy({ entryDates.getValue(it.entryId).date }, { it.number }))
+            .forEach {
+                val date = maxOf(reversalDate, entryDates.getValue(it.entryId).date)
+                transfer(sale, it.amount, DocumentRef(DocumentType.RECEIPT, it.id), voidDay, date, actor, auditActor)
+            }
+        return receipts.sumOf { it.amount }
+    }
+
+    /**
      * Moves to the payable, or back from it, what [source] changed on each of [saleIds]: one transfer entry per sale whose figure moved,
      * dated [entryDate] (the date of the event's entry; a closed month posts today, BR-JRN-018) and shown by the receivables reports on
      * [eventDate]. [arriving] is what each sale is about to count and has not yet (a return's void moves before its receipt counts again).

@@ -143,7 +143,7 @@ internal class RefundDesk(
             .query("SELECT kind, amount FROM customer_refund_movement WHERE sale_id = ?::uuid ORDER BY created_at, id", sale)
             .map { it["kind"] to it["amount"].long() }
 
-    private data class Figures(
+    data class Figures(
         val id: UUID,
         val customerId: UUID,
         val total: Long,
@@ -160,11 +160,12 @@ internal class RefundDesk(
         val balance: Long get() = total - notes - money - withheld - abonos + payable
     }
 
-    private fun sales(): List<Figures> =
+    /** Each credit sale, live or voided (UC-SAL-004 A7): a voided one's total counts 0, and its money is all owed back. */
+    fun sales(): List<Figures> =
         c
             .query(
                 """
-                SELECT s.id, s.customer_id, s.total,
+                SELECT s.id, s.customer_id, CASE WHEN s.status = 'ANULADA' THEN 0 ELSE s.total END AS total,
                   coalesce((SELECT sum(t.total) FROM sale_note t WHERE t.tenant_id = s.tenant_id AND t.sale_id = s.id AND t.type = 'NCV'
                     AND t.refund_form = 'SALDO' AND t.status = 'AUTORIZADA'), 0) AS notes,
                   coalesce((SELECT sum(x.amount - x.vat_withheld) FROM receipt_application x JOIN receipt r ON r.tenant_id = x.tenant_id
@@ -181,7 +182,8 @@ internal class RefundDesk(
                     AND m.sale_id = s.id), 0) AS moved,
                   coalesce((SELECT -sum(m.amount) FROM customer_refund_movement m WHERE m.tenant_id = s.tenant_id AND m.sale_id = s.id
                     AND m.kind IN ('REEMBOLSO', 'REEMBOLSO_ANULADO')), 0) AS refunded
-                FROM sale s WHERE s.tenant_id = ? AND s.condition = 'CREDITO' AND s.status = 'EMITIDA' ORDER BY s.id
+                FROM sale s WHERE s.tenant_id = ? AND s.condition = 'CREDITO' AND (s.status = 'EMITIDA' OR s.fel_status = 'ANULADO')
+                ORDER BY s.id
                 """.trimIndent(),
                 c.tenant,
             ).map {
@@ -209,27 +211,42 @@ internal class RefundDesk(
         label: String,
         receivables: String = Codes.RECEIVABLES,
     ) {
+        val all = books(label, receivables)
+        all.forEach { s ->
+            val shown = figures(s.id.toString())
+            assertEquals(s.balance to s.owed, shown.first to shown.second, "$label: what UC-SAL-002 answers for ${s.id} ($s)")
+        }
+        all.groupBy { it.customerId }.forEach { (customer, _) ->
+            assertEquals(c.balance(customer), aged(customer), "$label: the aging at today of $customer")
+        }
+    }
+
+    /** What the aging at today (UC-SAL-006) totals for [customer]. */
+    private fun aged(customer: UUID): Long =
+        reader
+            .get(RECEIVABLES, "asOf" to c.today().toString(), "customerId" to customer.toString())
+            .read<List<Number>>("$.items[*].total")
+            .sumOf { it.toLong() }
+
+    /** The same invariants of the documents, the ledger, the movements and the stored balances, without what the API's reads answer. */
+    fun books(
+        label: String,
+        receivables: String = Codes.RECEIVABLES,
+    ): List<Figures> {
         val all = sales()
         all.forEach { s ->
             assertEquals(s.owed, s.moved, "$label: the movements of ${s.id} are P less the refunds ($s)")
             assertTrue(s.balance >= 0, "$label: the balance of ${s.id} is never below 0 ($s)")
             assertTrue(s.owed <= s.money, "$label: never more owed than the money received ($s)")
-            val shown = figures(s.id.toString())
-            assertEquals(s.balance to s.owed, shown.first to shown.second, "$label: what UC-SAL-002 answers for ${s.id} ($s)")
         }
         assertEquals(all.sumOf { it.balance }, ledger(receivables), "$label: the receivable account equals the open balances")
         assertEquals(all.sumOf { it.owed }, -ledger(Codes.REFUNDS_PAYABLE), "$label: the payable equals what is owed")
         if (all.any { it.withheld > 0 && it.moved > 0 }) withheldAndOwed = true
         all.groupBy { it.customerId }.forEach { (customer, theirs) ->
             assertEquals(theirs.sumOf { it.balance }, c.balance(customer), "$label: the stored balance of $customer")
-            val aged =
-                reader
-                    .get(RECEIVABLES, "asOf" to c.today().toString(), "customerId" to customer.toString())
-                    .read<List<Number>>("$.items[*].total")
-                    .sumOf { it.toLong() }
-            assertEquals(c.balance(customer), aged, "$label: the aging at today of $customer")
         }
         assertEquals(emptyList<Any>(), c.drift(), "$label: no drift")
         neverBelowZero(label)
+        return all
     }
 }

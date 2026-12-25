@@ -15,7 +15,7 @@
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005
+**Rules:** BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005, BR-SAL-050
 
 **Prototype:** `VISTAS.cartera` L1933-1973. Deliberate differences: the parity table "Cuentas por cobrar".
 
@@ -27,7 +27,7 @@
 |---|---|---|
 | 1 | User | Opens "Cuentas por cobrar"; the date is today |
 | 2 | Web | Sends `GET /api/v1/receivables` |
-| 3 | System | Validates the parameters; reads under RLS, in one read-only transaction (one snapshot), the credit sales that count at `asOf` with their balance at `asOf` (less the receipts that count at `asOf`), ages each by `asOf − dueDate` in days (0 or less: current), sums by customer and bucket, keeps the customers with a balance above 0, orders them, one page plus one row, the count and the totals of all rows |
+| 3 | System | Validates the parameters; reads under RLS, in one read-only transaction (one snapshot), the credit sales with their balance at `asOf` (the total, 0 once voided, less the receipts that count at `asOf`), ages each by `asOf − dueDate` in days (0 or less: current), sums by customer and bucket, keeps the customers with a balance above 0, orders them, one page plus one row, the count and the totals of all rows |
 | 4 | System | Answers `200` with the rows, `totals`, `asOf` and `page` |
 | 5 | Web | Shows the tiles (Total por cobrar, Corriente, 1–30, 31–60, 61–90, 91–120, Más de 120) and the table (Cliente with its code, NIT, Facturas, Saldo, Corriente, 1–30, 31–60, 61–90, 91–120, +120; 61–90 in the warning tone and 91–120 and +120 in the error tone) with the totals row, an empty bucket as "—"; the customer's legal name opens "Facturas de venta" filtered by the customer and "Con saldo" (the row itself is not a link, parity P7); "Cobrar" on each row for a user with `receipt.create`; "Imprimir" (A3) and "Descargar CSV" (A4); an empty answer shows "Sin saldos pendientes" / "No hay ventas al crédito por cobrar.". Since slice 11b (designed 2026-12-01; `UseCase-REP.md`, "Web of slice 11b"), under the tiles the chart "Antigüedad": `bba-column-chart`, one column per bucket in order (Corriente, 1–30, 31–60, 61–90, Más de 90) from the answer's `totals` (every customer, not the page; the customer's alone with A2, the title naming it), one hue in steps from the newest bucket to the oldest, with "Ver tabla" (Antigüedad, Saldo, "Total" equal to the tile "Total por cobrar"); no chart when the answer is empty; it prints with the report (A3) |
 
@@ -53,7 +53,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Picks an earlier date |
-| 2 | System | A sale dated after it is left out; one annulled after it counts as open at it; a receipt dated after it does not lower a balance, and one voided after it does; a receipt returned after it does too, and one returned on or before it does not, unless its return was voided by then (10a-2); the due dates are aged against it |
+| 2 | System | A sale dated after it is left out; one annulled after it counts as open at it, and from the day of its void its total is 0, so it is listed only when it owes again (BR-SAL-050); a receipt dated after it does not lower a balance, and one voided after it does; a receipt returned after it does too, and one returned on or before it does not, unless its return was voided by then (10a-2); the due dates are aged against it |
 
 **A2: One customer** (at Step 2)
 
@@ -83,7 +83,7 @@
 - **Filter whitelist:** `asOf` (default today in Guatemala, not after it, not before 2026-01-01), `customerId`.
 - **Sortable fields:** `total`, `name` (the customer's legal name); default `-total` (balance descending, then the customer's code, then its id).
 - **Item:** `customer` `{ id, code, legalName, nit, status }`, `saleCount`, `total`, `current`, `due1To30`, `due31To60`, `due61To90`, `due91To120`, `dueOver120` (cents; T-AR: `dueOver90` split in two, N-19 b). `totals` carries the same sums over all rows (not only the page).
-- **Reads:** the tenant's credit sales (the clause "not annulled on or before `asOf`" keeps the annulled ones in play; as measured a scan of the tenant's sales, `sale_customer_idx` for one customer), each with the applications that count through `receipt_application_sale_idx` joined to their receipts by primary key; one customer through the same index. The customer's stored `customer_balance` is today's total, used by UC-SAL-003 and UC-CLI-008, not by this report, whose buckets follow `asOf`. Plans with the migration `sal_receipt`.
+- **Reads:** the tenant's credit sales (a sale annulled on or before `asOf` stays in the read with a total of 0, and the balance above 0 decides; as measured a scan of the tenant's sales, `sale_customer_idx` for one customer), each with the applications that count through `receipt_application_sale_idx` joined to their receipts by primary key; one customer through the same index. The customer's stored `customer_balance` is today's total, used by UC-SAL-003 and UC-CLI-008, not by this report, whose buckets follow `asOf`. Plans with the migration `sal_receipt`.
 - `Accept: text/csv` answers the file of A4.
 
 **Counts:** `page.total` is a COUNT of the customers with a balance in the same aggregate, and `totals` a SQL SUM over all of them (justified: rule 2 of `db/CLAUDE.md`, "Counters": the `asOf` filter is free, and a stored figure per bucket cannot follow it; measured 9 ms per aggregate with 6 500 live credit sales of one company, two aggregates per request, below rule 3's 12 ms; revisit at about 9 000 live credit sales of one company; db-reviewer 2026-11-25), as UC-PAY-005.
@@ -114,3 +114,4 @@
 | TC-SAL-006-08 | CSV | 60 customers with balances, one whose legal name starts with `=` | `Accept: text/csv` | `200`, `Content-Disposition` `antiguedad-cuentas-por-cobrar-<asOf>.csv` | 60 rows and the totals row (not paged); amounts as decimal text; the name prefixed with an apostrophe; one `audit_event` `report.export` with the report's name and `asOf` | api |
 | TC-SAL-006-09 | The aging at today equals the stored balances (C-005) | Three customers with credit sales, receipts, a voided receipt, a voided sale, a sale pending certification | `GET /receivables` at today | `200` | Each row's `total` equals the customer's `customer_balance`; `totals.total` their sum | api |
 | TC-SAL-006-10 | The chart of the buckets (slice 11b) | As TC-SAL-006-01, with a second customer whose sale is more than 30 days overdue | The treasurer opens "Cuentas por cobrar"; moves along the columns with the keyboard; "Ver tabla"; filters one customer | The chart "Antigüedad" with five columns in the order Corriente, 1–30, 31–60, 61–90, Más de 90; each focused column's tooltip gives its bucket and amount; the table view's amounts equal the tiles, its "Total" the tile "Total por cobrar"; filtered, the chart is that customer's | The chart draws `totals`, not the page's rows (with `size` smaller than the rows, the same five amounts); in `finally` the finance manager voids the sales the spec issued | e2e |
+| TC-SAL-006-11 | The aging around a collected sale's void (BR-SAL-021, BR-SAL-050) | A credit sale of the 20th partly collected, voided on the 25th | `GET /receivables` at the 24th and the 25th; the sale's page, the list with `open=true`, the statement | `200` | What was still to collect, then nothing, never below 0; balance 0, `refundOwed` what was received, not listed as open; the statement closes at 0 | api |

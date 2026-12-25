@@ -95,10 +95,12 @@ internal class SaleRow(
     val contractId: UUID? = null,
 ) {
     /**
-     * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a live credit sale's total less what counts against it ([settled]: what
-     * was collected less what was moved to what is owed to the customer, BR-SAL-050; `SaleCollections.settled`), else 0.
+     * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a credit sale's total, 0 once annulled, less what counts against it
+     * ([settled]: what was collected less what was moved to what is owed to the customer, BR-SAL-050; `SaleCollections.settled`); a
+     * cash sale's is 0. An annulled sale owes again only when its money was refunded and its cheque then returned.
      */
-    fun balance(settled: Long): Long = if (status == SaleStatus.EMITIDA && condition == SaleCondition.CREDITO) total - settled else 0
+    fun balance(settled: Long): Long =
+        if (condition == SaleCondition.CREDITO) (if (status == SaleStatus.EMITIDA) total else 0) - settled else 0
 
     /** BR-SAL-006 as revised (slice 12d): a sale issued before states no kind; its discount was a manual one. */
     val discountKind: String
@@ -149,6 +151,7 @@ internal class SaleReads(
     private val coSignatures: CoSignatures,
     private val advances: SaleAdvances,
     private val contracts: CustomerContracts,
+    private val voidMoney: SaleVoidMoney,
 ) {
     fun find(
         id: UUID,
@@ -279,6 +282,13 @@ internal class SaleReads(
         val settled = collections.settled(credit)
         val refunds = collections.refundFigures(credit)
         val taken = collections.noteTaken(credit, pending = true)
+        // UC-SAL-004: what a void of each live, certified credit sale would meet.
+        val voidable =
+            rows
+                .filter {
+                    it.condition == SaleCondition.CREDITO && it.status == SaleStatus.EMITIDA && it.felStatus == FelStatus.CERTIFICADO
+                }.mapTo(mutableSetOf()) { it.id }
+        val money = voidMoney.of(voidable)
         val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
         val quotes = quoteNumbers(rows.mapNotNull { it.quoteId }.distinct())
         val used = advances.used(rows.filter { it.kind == SaleKind.ANTICIPO }.map { it.id })
@@ -352,6 +362,8 @@ internal class SaleReads(
                 servicesBase = row.servicesBase,
                 balance = row.balance(settled[row.id] ?: 0),
                 refundOwed = refunds[row.id]?.owed ?: 0,
+                voidBlockedBy = money[row.id]?.blockedBy,
+                voidWouldOwe = if (row.id in voidable) money[row.id]?.received ?: 0 else null,
                 creditNoteAvailable =
                     if (row.status == SaleStatus.EMITIDA && row.condition == SaleCondition.CREDITO) {
                         maxOf(0, row.total - (taken[row.id] ?: 0))

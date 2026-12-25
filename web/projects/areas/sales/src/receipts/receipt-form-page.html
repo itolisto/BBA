@@ -157,6 +157,10 @@
                           @if (dte(row.controls.sale.value); as number) {
                             <span class="caption text-secondary mono">{{ number }}</span>
                           }
+                          @if (row.controls.sale.value.status === 'ANULADA' && row.controls.amount.enabled) {
+                            <!-- UC-SAL-009 A9: it takes money only, so no withholding field follows. -->
+                            <bba-status-tag data-testid="line-voided" tone="warning" [label]="'sales.collect.voidedOwing' | translate" />
+                          }
                         </th>
                         <td class="cell-nowrap figure">{{ date(row.controls.sale.value.saleDate) }}</td>
                         <td class="cell-nowrap figure">{{ date(row.controls.sale.value.dueDate) }}</td>
@@ -183,7 +187,7 @@
                           }
                         </td>
                       </tr>
-                      @if (agent() && row.controls.amount.enabled) {
+                      @if (agent() && row.controls.amount.enabled && row.controls.sale.value.status !== 'ANULADA') {
                         <tr class="withholding-row" [attr.data-withholding]="row.controls.sale.value.number">
                           <td colspan="7">
                             <fieldset class="withholding">

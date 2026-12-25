@@ -1,5 +1,5 @@
 import type { ReceiptRequest, ReceiptResponse, ReceivablesResponse, SaleResponse } from '@bba/api';
-import type { ChartColor, ColumnChartSeries, StatusTone } from '@bba/ui';
+import { type ChartColor, type ColumnChartSeries, type StatusTone, todayInGuatemala } from '@bba/ui';
 import { dateFilterOf, idFilterOf, pageOf } from './sale-rules';
 
 export type ReceiptStatus = ReceiptResponse['status'];
@@ -152,9 +152,23 @@ export function receivedInOf(receipt: Pick<ReceiptResponse, 'form' | 'bankAccoun
   return { kind: 'BANK', name: receipt.bankAccount?.name ?? null };
 }
 
-/** UC-SAL-009 step 1: a sale the receipt may collect now (certified, live); a pending one is shown disabled with its state. */
-export function collectableNow(sale: Pick<SaleResponse, 'status' | 'felStatus'>): boolean {
+/**
+ * UC-SAL-009 step 1: a sale the receipt may collect now: certified and live, or voided and owing again (A9); a pending one is shown
+ * disabled with its state.
+ */
+export function collectableNow(sale: Pick<SaleResponse, 'status' | 'felStatus' | 'balance'>): boolean {
+  if (sale.status === 'ANULADA') return sale.felStatus === 'ANULADO' && sale.balance > 0;
   return sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO';
+}
+
+/**
+ * The earliest date a sale is collected: its own (BR-SAL-017); for a voided one that owes again, the day of its void, since it did not
+ * owe before it (UC-SAL-009 A9; the API also reads the return day of its cheque).
+ */
+export function earliestCollection(sale: Pick<SaleResponse, 'status' | 'saleDate' | 'voidedAt'>): string {
+  if (sale.status !== 'ANULADA' || !sale.voidedAt) return sale.saleDate;
+  const voided = todayInGuatemala(new Date(sale.voidedAt));
+  return voided > sale.saleDate ? voided : sale.saleDate;
 }
 
 /**
@@ -499,7 +513,8 @@ export interface ReturnSaleRow {
   readonly number: string;
   readonly dueDate: string;
   readonly amount: number;
-  readonly after: number;
+  /** Null for a voided sale: what it owes after the write depends on what was already refunded (BR-SAL-050). */
+  readonly after: number | null;
 }
 
 /**
@@ -508,14 +523,22 @@ export interface ReturnSaleRow {
  * the page holds is the sale's now.
  */
 export function balancesAfterReturn(
-  applications: readonly { lineNo: number; amount: number; sale: { number: string; dueDate: string; balance: number } }[],
+  applications: readonly {
+    lineNo: number;
+    amount: number;
+    sale: { number: string; dueDate: string; balance: number; status?: string };
+  }[],
   mode: 'record' | 'void'
 ): ReturnSaleRow[] {
-  return applications.map((application) => ({
-    lineNo: application.lineNo,
-    number: application.sale.number,
-    dueDate: application.sale.dueDate,
-    amount: application.amount,
-    after: mode === 'record' ? application.sale.balance + application.amount : application.sale.balance - application.amount
-  }));
+  return applications.map((application) => {
+    const balance = application.sale.balance;
+    const after = mode === 'record' ? balance + application.amount : balance - application.amount;
+    return {
+      lineNo: application.lineNo,
+      number: application.sale.number,
+      dueDate: application.sale.dueDate,
+      amount: application.amount,
+      after: application.sale.status === 'ANULADA' ? null : after
+    };
+  });
 }

@@ -11,7 +11,7 @@
 
 **Postconditions (Success):** `CUMPLIDO` with the document's type, id and number, or `CANCELADO` with the reason; who and when; an audit event `cash_flow_commitment.close`.
 
-**Rules:** BR-TRE-021
+**Rules:** BR-TRE-021, BR-SAL-050
 
 **Prototype:** V231 `replacePlan`/`confirmReplace` L26344-26345.
 
@@ -37,7 +37,7 @@
 
 **E3: Not planned** `TRE_COMMITMENT_STATUS_INVALID` (409) with `status`.
 
-**E4: No such live document** `VALIDATION_FAILED` (400) with `documentId` `REFERENCE_NOT_FOUND`: unknown, another company's, voided, rejected or awaiting approval.
+**E4: No such live document** `VALIDATION_FAILED` (400) with `documentId` `REFERENCE_NOT_FOUND`: unknown, another company's, voided, rejected or awaiting approval. A voided sale that owes again (BR-SAL-050) is live.
 
 #### API Endpoint
 

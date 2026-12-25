@@ -35,6 +35,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -56,6 +57,8 @@ internal class SaleFelRecorder(
     private val fixedAssets: ObjectProvider<FixedAssetSales>,
     private val emittedBills: EmittedBills,
     private val issuers: SaleIssuerSnapshot,
+    private val voidMoney: SaleVoidMoney,
+    private val payables: SaleRefundPayables,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -218,7 +221,7 @@ internal class SaleFelRecorder(
         if (row.felStatus != FelStatus.PENDIENTE) return false
         val reverser = actor ?: row.createdBy
         val reversals = reverse(row, "Rechazo FEL $code", reverser)
-        val now = reversals.second
+        val now = reversals.at
         update(
             row,
             "status = 'ANULADA', fel_status = 'RECHAZADO', fel_reject_code = :code, voided_at = :voidedAt, voided_by = :voidedBy",
@@ -240,7 +243,7 @@ internal class SaleFelRecorder(
                         "status" to SaleStatus.ANULADA.name,
                         "felStatus" to FelStatus.RECHAZADO.name,
                         "felCode" to code,
-                        "reversals" to reversals.first,
+                        "reversals" to reversals.numbers,
                     ),
                 severity = AuditSeverity.WARNING,
             ),
@@ -261,8 +264,24 @@ internal class SaleFelRecorder(
         val row = checkNotNull(reads.find(saleId, lock = true))
         if (row.felStatus != FelStatus.ANULACION_PENDIENTE) return false
         val person = actor ?: checkNotNull(row.voidRequestedBy)
-        val reversals = reverse(row, checkNotNull(row.voidReason), person)
-        val now = reversals.second
+        // UC-SAL-004 A7: what the posted receipts apply now moves to what is owed to the customer. Its account is held before the
+        // entries are reversed; a role left without one rolls the whole acceptance back, and the worker finishes it later.
+        val collected = voidMoney.liveReceipts(saleId)
+        val reversals =
+            reverse(row, checkNotNull(row.voidReason), person) {
+                if (collected.isNotEmpty()) payables.accountFor(saleId, postings.lines(row.entryId).first { it.lineNo == 1 }.accountId)
+            }
+        val now = reversals.at
+        // After the stock (the lock order: the products, then the transfers' number), and before the update that lowers the balance.
+        val owed =
+            payables.saleVoided(
+                saleId,
+                collected,
+                reversals.saleDate,
+                now.atZone(BusinessDate.ZONE).toLocalDate(),
+                person,
+                actorOf(actor),
+            )
         update(
             row,
             "status = 'ANULADA', fel_status = 'ANULADO', fel_cancelled_at = :cancelledAt, voided_at = :voidedAt, voided_by = :voidedBy",
@@ -284,9 +303,9 @@ internal class SaleFelRecorder(
                         "status" to SaleStatus.ANULADA.name,
                         "felStatus" to FelStatus.ANULADO.name,
                         "reason" to row.voidReason,
-                        "reversals" to reversals.first,
+                        "reversals" to reversals.numbers,
                         "cancelledAt" to cancelledAt.toString(),
-                    ),
+                    ) + if (owed > 0) mapOf("owed" to owed) else emptyMap(),
                 severity = AuditSeverity.CRITICAL,
             ),
         )
@@ -336,7 +355,8 @@ internal class SaleFelRecorder(
         row: SaleRow,
         reason: String,
         person: UUID,
-    ): Pair<List<String>, Instant> {
+        beforeEntries: () -> Unit = {},
+    ): Reversal {
         // Slice 21b (BR-BIL-011): the pre-invoice this sale emitted is annulled in this very transaction, locked after the sale and
         // before the customer (its emission locks them in that order); nothing happens for another sale.
         emittedBills.voided(row.id, person, reason)
@@ -348,11 +368,19 @@ internal class SaleFelRecorder(
             checkNotNull(fixedAssets.ifAvailable) { "no FixedAssetSales is wired: a sale of assets needs the assets module" }
                 .voided(row.id, reason, person)
         }
+        beforeEntries()
         val voided = postings.voidFor(DocumentRef(DocumentType.SALE, row.id), reason, person)
         val now = clock.instant()
         stock.saleReturn(StockDocument(StockDocumentType.SALE, row.id, row.number), now.atZone(BusinessDate.ZONE).toLocalDate(), person)
-        return voided.map { it.reversalNumber } to now
+        return Reversal(voided.map { it.reversalNumber }, now, voided.single { it.id == row.entryId }.reversalDate)
     }
+
+    /** What [reverse] did: the reversals' numbers, its instant, and the date of the reversal of the sale's entry. */
+    private class Reversal(
+        val numbers: List<String>,
+        val at: Instant,
+        val saleDate: LocalDate,
+    )
 
     private fun update(
         row: SaleRow,

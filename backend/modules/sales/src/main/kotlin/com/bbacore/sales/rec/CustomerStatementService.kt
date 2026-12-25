@@ -254,6 +254,8 @@ internal class CustomerStatementService(
                 "WHEN 'RECEIPT' THEN (SELECT r.number FROM receipt r WHERE r.tenant_id = m.tenant_id AND r.id = m.document_id) " +
                 "WHEN 'RECEIPT_RETURN' THEN (SELECT r.number FROM receipt_return u JOIN receipt r ON r.tenant_id = u.tenant_id " +
                 "AND r.id = u.receipt_id WHERE u.tenant_id = m.tenant_id AND u.id = m.document_id) " +
+                "WHEN 'CUSTOMER_REFUND' THEN (SELECT f.number FROM customer_refund f " +
+                "WHERE f.tenant_id = m.tenant_id AND f.id = m.document_id) " +
                 "ELSE (SELECT n.number FROM customer_note n WHERE n.tenant_id = m.tenant_id AND n.id = m.document_id) END, " +
                 "s.due_date, greatest(m.amount, 0), greatest(-m.amount, 0), m.id " +
                 "FROM customer_refund_movement m JOIN sale s ON s.tenant_id = m.tenant_id AND s.id = m.sale_id " +

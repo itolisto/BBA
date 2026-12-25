@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-BIL-012, BR-APR-005
+**Rules:** BR-BIL-012, BR-APR-005, BR-SAL-050
 
 **Prototype:** V231 `btBillingPanel` L16708 reads a free-text `contrato`; none lists a contract's sales.
 
@@ -23,7 +23,7 @@
 |---|---|---|
 | 1 | Web | Sends `GET /api/v1/customer-contracts/{id}/sales?from=&to=` |
 | 2 | System | Finds the contract of the tenant (E2); validates the range (E3); reads the page of its sales in one read-only transaction |
-| 3 | System | Answers `200` with `contract` `{ id, reference, customer }`, `items` (`id`, `number`, `saleDate`, `status`, `felStatus`, `total`, `balance`, `bill` `{ id, periodStart, periodEnd }` or `null`) and `page`, and `totals` (`billed`, `balance`) of the live sales of the range |
+| 3 | System | Answers `200` with `contract` `{ id, reference, customer }`, `items` (`id`, `number`, `saleDate`, `status`, `felStatus`, `total`, `balance`, `bill` `{ id, periodStart, periodEnd }` or `null`) and `page`, and `totals`: `billed` of the live sales of the range, `balance` of those and of a voided one that owes again (its `balance` above 0; BR-SAL-050) |
 
 #### Error Flows
 
@@ -67,3 +67,4 @@
 | TC-SAL-046-02 | A sale naming a contract on "Nueva factura" (UC-SAL-003 A16) | The demo institutional customer's contract with a post at Q115.00 | "Contrato del servicio", the post's line, issue | The sale issued without asking the supervisor | The sale's page names the contract; the contract's "Facturado" lists it | e2e |
 | TC-SAL-046-03 | UC-SAL-003 as revised (A16, E28) | A contract in force with a post at 11500; another customer's contract; an ended contract; a `SOCIO` customer | A line naming the post at 11500; at 12000; the other customer's contract; the ended one; a contract for the `SOCIO`; a `contractLineId` with no `contractId` | `201` with no co-signature; `422 SAL_PRICE_COSIGNATURE_REQUIRED` (E21); `422 SAL_CONTRACT_NOT_IN_FORCE` three times with `contract`; `400` `NOT_ALLOWED_VALUE` | The first's line carries the contract's project and the item's business line; nothing written for the refused | api |
 | TC-SAL-046-04 | Tenancy, permission, parameters | Company B's contract | As company A; without `sale.read`; `from` after `to` | `404`; `403`; `400` | | api |
+| TC-SAL-046-05 | A voided sale that owes again (BR-SAL-050) | A contract with two credit sales, one paid by a confirmed cheque | Void the paid one, refund part of it, return the cheque; see the contract's sales after each | `200` | Before: its `balance` 0, `totals.billed` both, `totals.balance` the open one. Voided, and after the refund: 0, the open one, the open one. Returned: its `balance` is what was refunded, `billed` unchanged, `totals.balance` includes it | api |

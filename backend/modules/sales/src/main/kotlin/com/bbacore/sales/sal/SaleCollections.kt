@@ -130,12 +130,14 @@ internal class SaleCollections(
 
     companion object {
         /**
-         * UC-SAL-001 A2 (`open`): a live credit sale whose posted receipts have not collected its total. The literal `condition =
+         * UC-SAL-001 A2 (`open`): a credit sale with a balance above 0: a live one whose posted receipts have not collected its total,
+         * or a voided one that owes again (its total counts 0, BR-SAL-050). The literal `condition =
          * 'CREDITO'` lets the planner prove `sale_credit_customer_idx` (a partial index needs its predicate in the text), which serves
          * `customerId` with `sort=dueDate`. It names `sale.tenant_id` and `sale.id`: the list's query never aliases `sale`.
          */
         const val OPEN =
-            "(condition = 'CREDITO' AND status = 'EMITIDA' AND total > coalesce((SELECT sum(x.amount) FROM receipt_application x " +
+            "(condition = 'CREDITO' AND (status = 'EMITIDA' OR fel_status = 'ANULADO') " +
+                "AND CASE WHEN status = 'EMITIDA' THEN total ELSE 0 END > coalesce((SELECT sum(x.amount) FROM receipt_application x " +
                 "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id WHERE x.tenant_id = sale.tenant_id " +
                 "AND x.sale_id = sale.id AND r.status = 'CONTABILIZADO'), 0) " +
                 "+ coalesce((SELECT sum(a.amount) FROM customer_note_application a " +

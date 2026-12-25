@@ -37,7 +37,9 @@ import {
   voidable,
   type Voider,
   coveredByTill,
-  voidOffer
+  voidOffer,
+  collectable,
+  owesAgain
 } from './sale-rules';
 
 const ID = '00000000-0000-7000-8000-000000000001';
@@ -642,8 +644,7 @@ describe('voidOffer (UC-SAL-004 E15, A6, V344:R-74a)', () => {
     receivedIn: { kind: 'CASH' },
     cashSession: { id: ID, number: 'CAJ-2026-000001', status: 'ABIERTA' },
     createdBy: 'cashier',
-    balance: 0,
-    total: 500
+    voidBlockedBy: null
   } as const;
   const supervisor: Voider = { all: false, till: true, userId: 'supervisor' };
   const finance: Voider = { all: true, till: false, userId: 'finance' };
@@ -684,7 +685,29 @@ describe('voidOffer (UC-SAL-004 E15, A6, V344:R-74a)', () => {
     expect(voidOffer(sale, { all: false, till: false, userId: 'x' }, TODAY)).toBe('none');
   });
 
-  it('says a collected credit sale waits for its receipts (E6)', () => {
-    expect(voidOffer({ ...sale, condition: 'CREDITO', balance: 100 }, finance, TODAY)).toBe('collected');
+  it('says what has to be voided first: a receipt that withheld IVA, or an abono (E6); a money receipt stops nothing', () => {
+    const credit = { ...sale, condition: 'CREDITO' } as const;
+    expect(voidOffer({ ...credit, voidBlockedBy: 'VAT_WITHHELD' }, finance, TODAY)).toBe('withheld');
+    expect(voidOffer({ ...credit, voidBlockedBy: 'ABONO' }, finance, TODAY)).toBe('abono');
+    expect(voidOffer(credit, finance, TODAY)).toBe('ready');
+    // The issuer is told first: the sale is not theirs to void whatever is applied to it.
+    expect(voidOffer({ ...credit, voidBlockedBy: 'ABONO' }, { ...finance, userId: 'cashier' }, TODAY)).toBe('issuer');
+  });
+});
+
+describe('a voided sale that owes again (UC-SAL-009 A9, BR-SAL-050)', () => {
+  const sale = { status: 'ANULADA', felStatus: 'ANULADO', condition: 'CREDITO', balance: 100 } as const;
+
+  it('is one voided, on credit, with a balance, and is collected', () => {
+    expect(owesAgain(sale)).toBe(true);
+    expect(collectable(sale)).toBe(true);
+  });
+
+  it('is not one with nothing to pay, rejected, or still live', () => {
+    expect(owesAgain({ ...sale, balance: 0 })).toBe(false);
+    expect(collectable({ ...sale, balance: 0 })).toBe(false);
+    expect(owesAgain({ ...sale, felStatus: 'RECHAZADO' })).toBe(false);
+    expect(collectable({ ...sale, felStatus: 'RECHAZADO' })).toBe(false);
+    expect(owesAgain({ ...sale, status: 'EMITIDA', felStatus: 'CERTIFICADO' })).toBe(false);
   });
 });

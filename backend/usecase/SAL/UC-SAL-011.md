@@ -147,7 +147,7 @@ Every refusal changes nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A sale whose only receipts are returned or voided has no posted receipt, so UC-SAL-004 no longer answers `SAL_HAS_COLLECTIONS` (within its cancellation window); the return's void is then refused for that sale (UC-SAL-012 E8) |
+| 1 | System | A sale the return reopened can be voided within its cancellation window, as any collected sale (UC-SAL-004; since T-REF stage 6 money receipts do not stop it); the return's void is then refused for that sale (UC-SAL-012 E8). A cheque of a sale already voided is returned like any other: what is owed to the customer on it falls, and the sale owes again for what was already refunded (BR-SAL-050, UC-SAL-009 A9) |
 
 **A5: The bank's fee and a cheque presented again** (after Step 9)
 
@@ -211,3 +211,4 @@ The changes of 10a-2 to the built UC-SAL-001, UC-SAL-002, UC-SAL-004, UC-SAL-006
 | TC-SAL-011-40 | A return with something owed, its month closed (BR-SAL-052) | A confirmed cheque of November, a note that owes, November closed in December | Return it from a bank line dated in November; then by hand | `409 JRN_PERIOD_CLOSED` for the line (E9); `200` by hand | The receipt `DEVUELTO`; the transfer posts today; nothing is owed | api |
 | TC-SAL-011-41 | The same with a refund pending | As above, with a refund prepared | Return it by hand | `200` | The refund stays pending | api |
 | TC-SAL-011-42 | The same with a refund posted for part of what is owed | As above, with a refund of part approved | Return it by hand | `200` | Only what was not refunded moves back; the payable is 0 | api |
+| TC-SAL-011-43 | A cheque of a voided sale (A4, BR-SAL-050) | Voided sales collected by cheque: with no refund, with one pending, with one posted | Return each; then void the posted refund | `200` each; the pending refund's approval refused | What is owed falls first; after the posted refund the sale owes 100 000 again, and nothing once it is voided; no drift | api |

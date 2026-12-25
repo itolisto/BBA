@@ -73,7 +73,7 @@ export async function receiptByReference(page: Page, reference: string): Promise
 
 /**
  * Voids the receipts as [page]'s user (the finance manager) unless already annulled: the cleanup of every spec that records one, run
- * before the sales' void (a sale a posted receipt applies to cannot be voided, UC-SAL-004 E6). A receipt is never deleted; its void
+ * before the sales' void, so that the void leaves nothing owed back to the customer (UC-SAL-004 A7). A receipt is never deleted; its void
  * reverses its entry and gives the sales and the customer their balance back.
  */
 export async function voidReceipts(page: Page, ids: readonly (string | null)[]): Promise<void> {

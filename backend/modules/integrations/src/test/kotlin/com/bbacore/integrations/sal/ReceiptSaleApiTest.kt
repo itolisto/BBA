@@ -1,16 +1,14 @@
 package com.bbacore.integrations.sal
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.util.UUID
 
 /**
  * UC-SAL-009 TC-16, 17, 19, 20, 21: what receipts change in the built use cases (increment 7b-2): the sale's balance, `open` and
- * `receipts` (UC-SAL-001, UC-SAL-002), the void refused while a receipt applies (UC-SAL-004 E6), the customer's balance C-005 and
+ * `receipts` (UC-SAL-001, UC-SAL-002), the void of a collected sale (UC-SAL-004 A7), the customer's balance C-005 and
  * its stop (UC-CLI-008), and the writers of one sale or customer at once.
  */
 class ReceiptSaleApiTest : SaleTestBase() {
@@ -36,14 +34,15 @@ class ReceiptSaleApiTest : SaleTestBase() {
         val voidable = d.sale(50_000)
         val version = c.version(voidable)
         val (recorded, voided) = d.concurrently({ d.record(d.body(listOf(voidable to 50_000L))) }, { c.void(voidable, version = version) })
+        // The void passes in either order: a receipt recorded first is moved to what is owed; one that waited is refused.
+        assertEquals(200, voided.httpStatus(), voided.body())
         if (recorded.httpStatus() == 201) {
-            voided.expectError(409, "SAL_HAS_COLLECTIONS")
-            assertEquals("CERTIFICADO", c.felStatus(voidable))
+            assertEquals(50_000L, owed(c, voidable))
         } else {
-            assertEquals(200, voided.httpStatus())
             recorded.expectError(409, "SAL_SALE_NOT_COLLECTABLE").also {
                 assertTrue(it.read<String>("$.params.felStatus") in setOf("ANULACION_PENDIENTE", "ANULADO"), it.body())
             }
+            assertEquals(0L, owed(c, voidable))
         }
 
         // A receipt of a customer and a new credit sale to it: both go through, one after the other.
@@ -89,13 +88,16 @@ class ReceiptSaleApiTest : SaleTestBase() {
         val second = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, SALE_READ, CASH_OPERATE)
 
         fun consistent() {
-            // No overpayment, no annulled sale with a posted receipt, and C-005 equal to its drift check's figure.
+            // No overpayment, a posted receipt only on a live certified sale or on a voided one that moved it to what is owed, and
+            // C-005 equal to its drift check's figure.
             assertTrue(
                 c
                     .query(
                         "SELECT s.id FROM sale s JOIN receipt_application x ON x.sale_id = s.id JOIN receipt r ON r.id = x.receipt_id " +
-                            "WHERE r.status = 'CONTABILIZADO' GROUP BY s.id, s.total, s.status, s.fel_status " +
-                            "HAVING sum(x.amount) > s.total OR s.status <> 'EMITIDA' OR s.fel_status <> 'CERTIFICADO'",
+                            "WHERE r.status = 'CONTABILIZADO' GROUP BY s.tenant_id, s.id, s.total, s.status, s.fel_status " +
+                            "HAVING sum(x.amount) > s.total OR (s.fel_status <> 'CERTIFICADO' AND (s.fel_status <> 'ANULADO' OR " +
+                            "sum(x.amount) <> (SELECT coalesce(sum(m.amount), 0) FROM customer_refund_movement m " +
+                            "WHERE m.tenant_id = s.tenant_id AND m.sale_id = s.id)))",
                     ).isEmpty(),
             )
             assertEquals(emptyList<Map<String, Any?>>(), c.drift())
@@ -135,40 +137,44 @@ class ReceiptSaleApiTest : SaleTestBase() {
             }
             consistent()
 
-            // A receipt and the sale's void: never both.
+            // A receipt and the sale's void: the void always passes; the receipt only when it came first, and its money is then owed.
             val voidable = d.sale(50_000)
             val version = c.version(voidable)
             val (receipt, saleVoid) =
                 d.concurrently({ d.record(d.body(listOf(voidable to 50_000L))) }, { c.void(voidable, version = version) })
-            assertTrue((receipt.httpStatus() == 201) != (saleVoid.httpStatus() == 200), "${receipt.body()} ${saleVoid.body()}")
+            assertEquals(200, saleVoid.httpStatus(), saleVoid.body())
+            if (receipt.httpStatus() == 201) {
+                assertEquals(50_000L, owed(c, voidable))
+            } else {
+                receipt.expectError(409, "SAL_SALE_NOT_COLLECTABLE")
+                assertEquals(0L, owed(c, voidable))
+            }
             consistent()
         }
     }
 
     @Test
-    fun `TC-SAL-009-17 a sale with receipts cannot be voided (UC-SAL-004 E6)`() {
+    fun `TC-SAL-009-17 a collected sale is voided and its money is owed to the customer (UC-SAL-004 A7)`() {
         val c = company()
         val d = desk(c)
         val sale = d.sale(649_600)
         val receipt = d.recorded(d.body(listOf(sale to 300_000L)))
         certifier.reset()
-        c.void(sale, by = d.finance).expectError(409, "SAL_HAS_COLLECTIONS").also {
-            assertEquals(349_600, it.read<Number>("$.params.balance").toInt())
-            assertEquals(649_600, it.read<Number>("$.params.total").toInt())
-        }
-        assertEquals(0, certifier.cancelCount)
-        assertEquals("CERTIFICADO", c.felStatus(sale))
-        // As the owner, the sale cannot be marked for its void while the receipt is posted.
-        assertNotNull(
-            c.ownerError(
-                "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), " +
-                    "void_requested_by = '${UUID.randomUUID()}', version = version + 1 WHERE id = '$sale'",
-            ),
-        )
-        d.void(receipt).andExpect(status().isOk)
         c.void(sale, by = d.finance).andExpect(status().isOk).also { assertEquals("ANULADO", it.read<String>("$.felStatus")) }
         assertEquals(1, certifier.cancelCount)
+        assertEquals(300_000L, owed(c, sale))
+        // The receipt stays posted and applied; the customer owes nothing of the voided sale.
+        assertEquals("CONTABILIZADO", c.query("SELECT status FROM receipt WHERE id = ?::uuid", receipt).single()["status"])
+        assertEquals(0L, c.balance())
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
+
+    /** What the movements say is owed to the customer on [sale] (BR-SAL-050). */
+    private fun owed(
+        c: SalesCompany,
+        sale: String,
+    ): Long =
+        c.query("SELECT coalesce(sum(amount), 0) AS n FROM customer_refund_movement WHERE sale_id = ?::uuid", sale).single()["n"].long()
 
     @Test
     fun `TC-SAL-009-19 the customer's counter matches its sales and receipts (C-005)`() {
