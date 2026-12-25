@@ -410,6 +410,20 @@ internal data class SaleResponse(
     val voidedAt: Instant?,
     @field:Schema(description = "Null for a rejection settled by the worker")
     val voidedBy: SalePerson?,
+    @field:Schema(
+        description =
+            "UC-SAL-004 (V344:N-103b): what the void's request said happened to the goods; null when no units come back, on a sale " +
+                "voided or asked before it was asked, on a rejected one and after a refused cancellation",
+    )
+    val goodsOutcome: SaleNoteGoodsOutcome?,
+    @field:Schema(description = "UC-SAL-004: the warehouse's receipt the void's request cited, else null")
+    val goodsReference: String?,
+    @field:Schema(
+        description =
+            "UC-SAL-004 E23: a void of this sale would put units back in stock, so it asks `goodsOutcome` and `goodsReference`: a " +
+                "live sale (`PENDIENTE` or `CERTIFICADO`) with product lines; false for any other",
+    )
+    val voidReturnsGoods: Boolean,
     @field:Schema(description = "UC-SAL-002 and the writes only: who co-signed a MANUAL discount (BR-SAL-023)")
     val discountAuthorization: SaleAuthorization? = null,
     @field:Schema(description = "Slice 14f (BR-SAL-033): VENTA, or ANTICIPO for a customer's advance with its own invoice")
@@ -533,4 +547,17 @@ internal data class SaleLineRequest(
 
 internal data class VoidSaleRequest(
     val reason: String,
+    @field:Schema(
+        implementation = SaleNoteGoodsOutcome::class,
+        description = "Required when the void puts units back in stock (`voidReturnsGoods`), refused otherwise (BR-SAL-039)",
+    )
+    val goodsOutcome: String? = null,
+    @field:Schema(
+        description =
+            "The warehouse's receipt for those units, trimmed: required with `RECIBIDA` except on a cash sale counted in a cash " +
+                "session, optional with `NO_SALIO`, refused when none come back",
+        minLength = 3,
+        maxLength = 80,
+    )
+    val goodsReference: String? = null,
 )

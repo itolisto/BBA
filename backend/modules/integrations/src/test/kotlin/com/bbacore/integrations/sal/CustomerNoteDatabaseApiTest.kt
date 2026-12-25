@@ -170,7 +170,7 @@ class CustomerNoteDatabaseApiTest : SaleTestBase() {
             "INSERT INTO sale_fel_outbox (id, tenant_id, sale_id, action, next_attempt_at, created_at) VALUES ('${UUID.randomUUID()}', " +
                 "'${c.tenant}', '$sale', 'CANCEL', now(), now())",
             "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), " +
-                "void_requested_by = '$user', version = version + 1 WHERE id = '$sale'",
+                "void_requested_by = '$user', ${GOODS_SAID}version = version + 1 WHERE id = '$sale'",
         )
     }
 

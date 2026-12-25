@@ -74,6 +74,8 @@ internal class SaleRow(
     val entryId: UUID,
     val costEntryId: UUID?,
     val voidReason: String?,
+    val goodsOutcome: SaleNoteGoodsOutcome?,
+    val goodsReference: String?,
     val voidRequestedAt: Instant?,
     val voidRequestedBy: UUID?,
     val voidedAt: Instant?,
@@ -94,6 +96,10 @@ internal class SaleRow(
     /** Slice 21b (BR-BIL-012): the service contract the sale names. */
     val contractId: UUID? = null,
 ) {
+    /** Whether a void can still be asked of it (UC-SAL-004 E3): live, certified or still pending certification (A3). */
+    val voidable: Boolean
+        get() = status == SaleStatus.EMITIDA && (felStatus == FelStatus.PENDIENTE || felStatus == FelStatus.CERTIFICADO)
+
     /**
      * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a credit sale's total, 0 once annulled, less what counts against it
      * ([settled]: what was collected less what was moved to what is owed to the customer, BR-SAL-050; `SaleCollections.settled`); a
@@ -295,6 +301,7 @@ internal class SaleReads(
         val credited = advances.credited(rows.filter { it.kind == SaleKind.ANTICIPO }.map { it.id })
         val people =
             actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidRequestedBy } + rows.mapNotNull { it.voidedBy }).toSet())
+        val goods = withGoods(rows.map { it.id })
         return rows.map { row ->
             val customer = customerMap.getValue(row.customerId)
             val entry = checkNotNull(entries[row.entryId]) { "a sale's entry exists (a foreign key)" }
@@ -403,6 +410,9 @@ internal class SaleReads(
                 voidRequestedBy = row.voidRequestedBy?.let { SalePerson(it, people[it]) },
                 voidedAt = row.voidedAt,
                 voidedBy = row.voidedBy?.let { SalePerson(it, people[it]) },
+                goodsOutcome = row.goodsOutcome,
+                goodsReference = row.goodsReference,
+                voidReturnsGoods = row.voidable && row.id in goods,
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,
@@ -410,6 +420,23 @@ internal class SaleReads(
                 updatedBy = row.updatedBy,
             )
         }
+    }
+
+    /**
+     * The sales among [ids] whose void puts units back in stock: those with a product line, each of which has its `VENTA` (BR-INV-013,
+     * proved at the sale's commit), which is what `StockEntries.saleReturn` gives back. A sale's lines never change.
+     */
+    fun withGoods(ids: Collection<UUID>): Set<UUID> {
+        if (ids.isEmpty()) return emptySet()
+        return jdbc
+            .sql(
+                "SELECT DISTINCT sale_id FROM sale_line WHERE tenant_id = :tenant AND sale_id IN (:ids) " +
+                    "AND product_kind = 'PRODUCTO' ORDER BY sale_id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", ids)
+            .query { rs, _ -> rs.getObject("sale_id", UUID::class.java) }
+            .list()
+            .toSet()
     }
 
     /** 15a: the numbers of the quotes some sales convert (the same module's table, `sales.quote`). */
@@ -475,6 +502,8 @@ internal class SaleReads(
             entryId = rs.getObject("entry_id", UUID::class.java),
             costEntryId = rs.getObject("cost_entry_id", UUID::class.java),
             voidReason = rs.getString("void_reason"),
+            goodsOutcome = rs.getString("goods_outcome")?.let { SaleNoteGoodsOutcome.valueOf(it) },
+            goodsReference = rs.getString("goods_reference"),
             voidRequestedAt = rs.instantOrNull("void_requested_at"),
             voidRequestedBy = rs.getObject("void_requested_by", UUID::class.java),
             voidedAt = rs.instantOrNull("voided_at"),
@@ -517,6 +546,7 @@ internal class SaleReads(
                 "total, base_total, vat_total, goods_base, services_base, " +
                 "line_count, notes, fel_uuid, fel_series, fel_number, fel_certified_at, fel_reject_code, fel_cancel_refusal_code, " +
                 "fel_cancelled_at, entry_id, cost_entry_id, void_reason, void_requested_at, void_requested_by, voided_at, voided_by, " +
+                "goods_outcome, goods_reference, " +
                 "version, created_at, created_by, updated_at, updated_by, quote_id, asset_sale, kind, advance_applied, advance_base, contract_id"
     }
 }

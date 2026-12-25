@@ -178,7 +178,7 @@ class SaleDatabaseApiTest : SaleTestBase() {
         listOf("total = total + 1", "customer_id = '${c.finalConsumer}'", "notes = 'x'", "receiver_id_kind = 'CUI'").forEach {
             refused(
                 "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), " +
-                    "void_requested_by = '$user', $it, version = version + 1 WHERE id = '$direct'",
+                    "void_requested_by = '$user', $GOODS_SAID$it, version = version + 1 WHERE id = '$direct'",
                 expect = "changes only its own columns",
             )
         }

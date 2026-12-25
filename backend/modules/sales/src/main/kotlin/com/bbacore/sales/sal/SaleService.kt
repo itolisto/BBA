@@ -235,13 +235,33 @@ internal class SaleService(
     @Transactional(readOnly = true)
     fun felStatusForVoid(
         id: UUID,
+        goods: GoodsStatement,
         session: CurrentSession,
     ): FelStatus? =
         reads.find(id, lock = false)?.let {
             if (voidsAtTillOnly(session)) requireTillVoid(it, sessionMustBeOpen = it.felStatus == FelStatus.PENDIENTE, share = false)
             refuseVoidByAuthor(DocumentType.SALE, it.createdBy, session.userId)
+            // E23, only where a void can follow: any other state is answered by E3, and a replay (never voidable) by its stored answer.
+            if (it.voidable) checkVoidGoods(it, goods)
             it.felStatus
         }
+
+    /**
+     * UC-SAL-004 E23 (V344:N-103b, BR-SAL-039): a void that puts units back in stock says what happened to them, as a credit note does;
+     * a cash sale counted in a cash session, whose cash goes back from the drawer, may leave the receipt out. It reads only facts fixed
+     * at the sale's issue (its lines, how it was paid), so it holds as read before the lock too.
+     */
+    private fun checkVoidGoods(
+        row: SaleRow,
+        goods: GoodsStatement,
+    ) {
+        val cashAtTill =
+            row.condition == SaleCondition.CONTADO &&
+                row.cashSessionId != null &&
+                (row.receivedIn ?: SaleReads.RECEIVED_CASH) == SaleReads.RECEIVED_CASH
+        val errors = goodsErrors(goods, unitsBack = row.id in reads.withGoods(listOf(row.id)), referenceOptional = cashAtTill)
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+    }
 
     /** UC-SAL-004 E1: the controller let them in without `sale.void`, so by `sale.void_till` and `sale.read`. */
     private fun voidsAtTillOnly(session: CurrentSession) = SalPermissions.SALE_VOID !in session.permissions
@@ -1092,6 +1112,7 @@ internal class SaleService(
         expectedVersion: Long,
         certifiedFrom: Long?,
         reason: String,
+        goods: GoodsStatement,
         session: CurrentSession,
     ): SaleResponse {
         val row = reads.find(id, lock = true) ?: throw notFound() // E2
@@ -1106,6 +1127,7 @@ internal class SaleService(
         if (row.status != SaleStatus.EMITIDA || row.felStatus != FelStatus.CERTIFICADO) {
             throw ApiException(SalErrorCode.SAL_STATUS_INVALID, mapOf("status" to row.status.name, "felStatus" to row.felStatus.name)) // E3
         }
+        checkVoidGoods(row, goods) // E23 again, under the lock: the state may have changed since the read before it
         // E9; A3: the version read while pending, only when this request's find certified it (one version up since).
         val accepted =
             row.version == expectedVersion ||
@@ -1169,9 +1191,12 @@ internal class SaleService(
             jdbc
                 .sql(
                     "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = :reason, void_requested_at = :now, " +
-                        "void_requested_by = :user, updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "void_requested_by = :user, goods_outcome = :goodsOutcome, goods_reference = :goodsReference, " +
+                        "updated_at = :now, updated_by = :user, version = version + 1 " +
                         "WHERE tenant_id = :tenant AND id = :id AND version = :version AND fel_status = 'CERTIFICADO'",
                 ).param("reason", reason)
+                .param("goodsOutcome", goods.outcome?.name)
+                .param("goodsReference", goods.reference)
                 .param("now", now.toSqlTimestamp())
                 .param("user", session.userId)
                 .param("tenant", TenantContext.require())
@@ -1187,12 +1212,17 @@ internal class SaleService(
                 entityType = ENTITY,
                 entityId = id,
                 before = mapOf("number" to row.number, "felStatus" to row.felStatus.name),
-                after = mapOf("number" to row.number, "felStatus" to FelStatus.ANULACION_PENDIENTE.name, "reason" to reason),
+                after = voidRequestAudit(row.number, reason) + goodsAudit(goods.outcome, goods.reference),
                 severity = AuditSeverity.WARNING,
             ),
         )
         return reads.detail(checkNotNull(reads.find(id, lock = false)), session.permissions)
     }
+
+    private fun voidRequestAudit(
+        number: String,
+        reason: String,
+    ) = mapOf("number" to number, "felStatus" to FelStatus.ANULACION_PENDIENTE.name, "reason" to reason)
 
     /**
      * UC-SAL-004 E21. Read under the sale's lock, which an emission takes `FOR SHARE` before it writes its lines; the batch is not
