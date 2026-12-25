@@ -21,6 +21,8 @@ import {
   lineProblem,
   lineRooms,
   noteBlockOf,
+  goodsReferenceProblem,
+  goodsReferenceRequired,
   noteBody,
   noteDateMax,
   noteDeadline,
@@ -34,6 +36,7 @@ import {
   rowOfRefusal,
   saldoRefundOf,
   saleNoteListQuery,
+  takesGoodsBack,
   voidTermAdvice,
   windowClosed
 } from './sale-note-rules';
@@ -334,6 +337,50 @@ describe('estimatedCredit (UC-SAL-036)', () => {
   });
 });
 
+describe('what happened to the goods (UC-SAL-036 E11, BR-SAL-039)', () => {
+  const rooms = lineRooms([GOODS, SERVICE], []);
+  const typed = (quantity: number | null, amount: number | null): DraftNoteLine[] => [
+    { saleLineNo: 1, kind: 'PRODUCTO', quantity, amount: null },
+    { saleLineNo: 2, kind: 'SERVICIO', quantity: null, amount }
+  ];
+
+  it('asks when a return types a quantity, never for a service, a discount or an error', () => {
+    expect(takesGoodsBack(rooms, 'DEVOLUCION', typed(1000, null))).toBe(true);
+    expect(takesGoodsBack(rooms, 'DEVOLUCION', typed(null, 5000))).toBe(false);
+    expect(takesGoodsBack(rooms, 'DEVOLUCION', typed(0, null))).toBe(false);
+    expect(takesGoodsBack(rooms, 'DESCUENTO', typed(1000, 5000))).toBe(false);
+    expect(takesGoodsBack(rooms, 'ERROR', typed(1000, 5000))).toBe(false);
+  });
+
+  it('asks on an annulment only while goods are still to return', () => {
+    expect(takesGoodsBack(rooms, 'ANULACION', [])).toBe(true);
+    const returned = lineRooms(
+      [GOODS, SERVICE],
+      [{ status: 'AUTORIZADA', lines: [{ saleLineNo: 1, amount: 100_000, quantityReturned: 4000 }] }]
+    );
+    expect(takesGoodsBack(returned, 'ANULACION', [])).toBe(false);
+    expect(takesGoodsBack(lineRooms([SERVICE], []), 'ANULACION', [])).toBe(false);
+  });
+
+  it('requires the receipt only for units the warehouse received, never on a cash refund at the till', () => {
+    expect(goodsReferenceRequired('SALDO', 'RECIBIDA')).toBe(true);
+    expect(goodsReferenceRequired('BANCO', 'RECIBIDA')).toBe(true);
+    expect(goodsReferenceRequired('EFECTIVO', 'RECIBIDA')).toBe(false);
+    for (const form of ['SALDO', 'BANCO', 'EFECTIVO'] as const) {
+      expect(goodsReferenceRequired(form, 'NO_SALIO')).toBe(false);
+      expect(goodsReferenceRequired(form, null)).toBe(false);
+    }
+  });
+
+  it('takes a receipt of 3 to 80 characters, trimmed', () => {
+    expect(goodsReferenceProblem('  ')).toBeNull();
+    expect(goodsReferenceProblem(' AB ')).toBe('minlength');
+    expect(goodsReferenceProblem(' ABC ')).toBeNull();
+    expect(goodsReferenceProblem('x'.repeat(80))).toBeNull();
+    expect(goodsReferenceProblem('x'.repeat(81))).toBe('maxlength');
+  });
+});
+
 describe('noteBody (UC-SAL-036)', () => {
   const header = { saleId: ID, reasonKind: 'DESCUENTO' as const, reason: '  Descuento pactado ', noteDate: '2026-12-10' };
   const drafts: DraftNoteLine[] = [
@@ -385,6 +432,22 @@ describe('noteBody (UC-SAL-036)', () => {
     expect(bank.bankAccountId).toBe(ID);
     expect(bank.reference).toBe('TRF-9002');
     expect(bank.coSignatureId).toBeUndefined();
+  });
+
+  it('sends what happened to the goods with the trimmed receipt, and neither when the note takes none back (UC-SAL-036 E11)', () => {
+    const returned = { ...header, reasonKind: 'DEVOLUCION' as const };
+    const { body } = noteBody({ ...returned, goods: { outcome: 'RECIBIDA', reference: '  RB-001 ' } }, [drafts[0]]);
+    expect(body.goodsOutcome).toBe('RECIBIDA');
+    expect(body.goodsReference).toBe('RB-001');
+    const annulled = noteBody({ ...header, reasonKind: 'ANULACION', goods: { outcome: 'NO_SALIO', reference: 'ACTA-7' } }, drafts).body;
+    expect([annulled.goodsOutcome, annulled.goodsReference]).toEqual(['NO_SALIO', 'ACTA-7']);
+    const stayed = noteBody({ ...header, reasonKind: 'ANULACION', goods: { outcome: 'NO_SALIO', reference: '' } }, drafts).body;
+    expect([stayed.goodsOutcome, 'goodsReference' in stayed]).toEqual(['NO_SALIO', false]);
+    const till = noteBody({ ...returned, refund: { form: 'EFECTIVO' }, goods: { outcome: 'RECIBIDA', reference: '  ' } }, [drafts[0]]).body;
+    expect(till.goodsOutcome).toBe('RECIBIDA');
+    expect('goodsReference' in till).toBe(false);
+    const none = noteBody(header, [drafts[1]]).body;
+    expect('goodsOutcome' in none || 'goodsReference' in none).toBe(false);
   });
 
   it('offers a note on a live certified cash sale of goods or services (UC-SAL-036 A1, A2)', () => {

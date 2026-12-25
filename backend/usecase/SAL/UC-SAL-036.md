@@ -73,6 +73,14 @@ The debit note's form (UC-SAL-037) finds its sale the same way.
 
 **A6: What the note would post, before it is requested** (V344 N-108, T-NOTE stage N2, web): "Solicitar nota" opens the review of UC-SAL-070 A1 before anything is sent. While the form is typed, a credit sale's refund is named by the split: "Al saldo de la factura", "Por devolver al cliente" or both (BR-SAL-050). On a phone the lines' table keeps the line, what is available and the input, so "Todas" needs no sideways scroll.
 
+**A7: What happened to the goods, on the form** (at Step 1) (E11, BR-SAL-039; V344 N-103, T-NOTE stage N3, web)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | As soon as the note takes units back (a quantity typed under `DEVOLUCION`, or `ANULACION` with goods still to return) asks "¿Qué pasó con la mercadería?": "Bodega recibió las unidades", "La mercadería nunca salió" or "Quedan unidades con el cliente", and "Número de recepción o acta", trimmed, 3 to 80 characters, marked required only for "Bodega recibió las unidades" and never on a cash refund at the till (user, 2026-12-25: optional when the goods never left) |
+| 2 | User | Answers. "Quedan unidades con el cliente" exists only on screen: it stops the form ("Solicitar nota" disabled, with its reason) and advises a partial return of what did come back |
+| 3 | Web | Checks both before the preview, shows the server's field errors under them, sends `goodsOutcome` and `goodsReference` (left out when blank) on the preview and the request, and shows them in the review (UC-SAL-070 A1). With no units to take back neither is shown or sent; changing the reason or clearing the quantities drops both answers |
+
 #### API Endpoint
 
 `POST /api/v1/sale-notes/credit`: synchronous, idempotent. `@RequiresPermission("sale_note.create")`.
@@ -117,3 +125,8 @@ The debit note's form (UC-SAL-037) finds its sale the same way.
 | TC-SAL-036-66 | On screen: a refused preview, and a note refused today (A6) | A discount typed; another note then takes the line; a refusal given to the browser | "Solicitar nota" | The refusal on the form and no review; then "Hoy no se podría autorizar" in the review, and the note requested | The typed amount stays | e2e |
 | TC-SAL-036-67 | On screen: a cash refund is reviewed, then co-signed (A1, A6) | A cash sale; the cashier's open session | "Solicitar nota", "Solicitar", the supervisor | "Reintegro en efectivo"; the co-signature names the previewed total; `AUTORIZADA` | The note cancelled once certified | e2e |
 | TC-SAL-036-68 | On screen: a bank refund reviewed and gone back from (A2, A6) | A cash sale; the administrator | "Solicitar nota", "Volver", again and "Solicitar" | The entry; the account, the reference and the amount stay | The note withdrawn | e2e |
+| TC-SAL-036-69 | On screen: a return the warehouse received (A7) | A credit goods sale; the seller | "Todas", clear, "Devolver todo"; send with nothing, received with no number, with 2 characters, with a refusal of the server given to the browser, then right | The question appears with the units and goes with them; the number is marked required once received; each fault under its field, no preview for the page's own; the review shows both | With TC-SAL-035-04 | e2e |
+| TC-SAL-036-70 | On screen: an annulment of goods that never left, with no number (A7) | A credit goods sale | "Anulación", answer with a number, another reason and back, "La mercadería nunca salió" with none, "Solicitar" | Asked with nothing typed; the other reason drops the answers; the number is not marked required; the review and the note show the outcome and no number | The note withdrawn | e2e |
+| TC-SAL-036-71 | On screen: units still with the customer (A7) | A credit goods sale of two units | "Anulación", "Quedan unidades con el cliente", Enter; then a return of one unit | The advice, the reason beside the disabled button, nothing sent; the return can be sent | | e2e |
+| TC-SAL-036-72 | On screen: goods taken back at the till with no receipt (A1, A7) | A cash goods sale; the cashier's open session | One unit, "Bodega recibió las unidades", no number; the supervisor | The number not marked required; `AUTORIZADA`; the page shows the outcome and no number | The note cancelled once certified | e2e |
+| TC-SAL-036-73 | On screen: a discount asks nothing of the goods (A7) | A credit goods sale | A return answered, then "Descuento posterior"; "Solicitar" | No question; neither field in the preview's or the request's body; the review and the note say nothing of the goods | The note withdrawn | e2e |

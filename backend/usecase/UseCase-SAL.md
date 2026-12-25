@@ -595,7 +595,7 @@ Lines of V344's ASTRA payload (`ASTRA344`, `scripts/prototype-unpack.py`). Revie
 | Prototype | Here | Verdict |
 |---|---|---|
 | "¿Qué pasó con la mercadería?": received or never left, and the receipt or act number (ASTRA344 L42231, L42265-42268, L42343) | UC-SAL-036 E11, BR-SAL-039 | same; deliberate: the number is optional on a cash refund at the till (V344:N-103a) |
-| "Quedan unidades con el cliente" blocks the total return (ASTRA344 L42231, L42265) | BR-SAL-044 | screen only, not built |
+| "Quedan unidades con el cliente" blocks the total return (ASTRA344 L42231, L42265) | BR-SAL-044 | same: a choice of the screen only, which stops the form and advises a partial return (UC-SAL-036 A7) |
 | "Never left" with "Devolución de toda la mercadería" asks to cancel the sale instead (ASTRA344 L42267) | UC-SAL-036 E11 | provisional: `NO_SALIO` is accepted on a return and on an annulment, whole or not (T-NOTE "Taken provisionally" 2 speaks of a partial return only) |
 | A checkbox confirms the warehouse's word (ASTRA344 L42269, L42343) | none | not in the approved list; nothing stored |
 
@@ -1073,7 +1073,9 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 
 **T-NOTE stage N2, screens** (built 2026-12-25, web): one block (`bba-note-posting`) on the credit note's review step (UC-SAL-070 A1, UC-SAL-036 A6) and on a pending note's page (UC-SAL-035, UC-SAL-038); the refund of a credit sale named by the split; "Todas" reachable at 375 px. TC-SAL-036-64..68, TC-SAL-035-03, TC-SAL-038-51. The debit note's form has no review (its entry is seen on the pending note).
 
-**T-NOTE stage N3, backend** (built 2026-12-25; `docs/decisions/lists/v344/T-NOTE.md`, N-103): `sale_note.goods_outcome` and `goods_reference` (`V20261225140000`), required when a credit note takes units back and refused otherwise, by the request, the preview and the database (UC-SAL-036 E11, UC-SAL-070, UC-SAL-035, BR-SAL-039); api tests TC-SAL-036-62, TC-SAL-036-63. **The screens are not built:** until the note's form sends the two fields, a return or an annulment of goods is refused from the web and the e2e specs that make one fail.
+**T-NOTE stage N3, backend** (built 2026-12-25; `docs/decisions/lists/v344/T-NOTE.md`, N-103): `sale_note.goods_outcome` and `goods_reference` (`V20261225140000`), required when a credit note takes units back and refused otherwise, by the request, the preview and the database (UC-SAL-036 E11, UC-SAL-070, UC-SAL-035, BR-SAL-039); api tests TC-SAL-036-62, TC-SAL-036-63.
+
+**T-NOTE stage N3, screens** (built 2026-12-25, web): the credit note's form asks "¿Qué pasó con la mercadería?" and the receipt's number while units come back, "Quedan unidades con el cliente" stops it (UC-SAL-036 A7); the review (UC-SAL-070 A1) and the note's page and print (UC-SAL-035) show both. TC-SAL-036-69..73, TC-SAL-035-04. The counter has no note request of its own: its cash refund is this form (UC-SAL-036 A4).
 
 **T-TILL stage 3** (built 2026-12-24, web only; `docs/decisions/lists/v344/T-TILL.md` 4.3 to 4.5): the sale to the consumer final takes no note (`creditNoteOffered`, `cashNoteOffered`; the sale's page, UC-SAL-002 A5; the note form), the store supervisor's "Anular venta" (`voidOffer` and `coveredByTill` in `sale-rules.ts`, UC-SAL-004 A6), "Devoluciones y notas" at the counter and the picker's cash sales (UC-SAL-036 A4), the menu's search word. The texts of `SAL_VOID_WINDOW_CLOSED` and `SAL_FEL_CANCEL_REFUSED` no longer advise a credit note: they cannot know the customer. Unit: `sale-rules.spec.ts`, `sale-note-rules.spec.ts`; e2e TC-SAL-002-20, 21 (`sales.invoices.spec.ts`), TC-SAL-036-50, 51 (`sales.sale-note-refunds.spec.ts`), `menu.rail.spec.ts`.
 

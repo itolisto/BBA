@@ -3,6 +3,7 @@ import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatD
 import type { SaleNotePostingResponse, SaleNoteResponse } from '@bba/api';
 import { ButtonComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
+import type { NoteGoods } from '../sale-note-rules';
 import { NotePosting } from './sale-note-posting';
 
 export interface NoteReview {
@@ -12,6 +13,8 @@ export interface NoteReview {
   readonly customer: string;
   /** The reason's kind in words. */
   readonly reason: string;
+  /** What happened to the units taken back (V344 N-103); absent when none are. */
+  readonly goods?: NoteGoods;
 }
 
 /**
@@ -26,6 +29,20 @@ export interface NoteReview {
     <h2 mat-dialog-title>{{ 'sales.notePosting.review.title' | translate }}</h2>
     <mat-dialog-content>
       <p data-testid="review-message">{{ 'sales.notePosting.review.message' | translate: data }}</p>
+      @if (data.goods; as goods) {
+        <dl class="goods" data-testid="review-goods">
+          <div>
+            <dt>{{ 'sales.saleNote.goodsOutcome' | translate }}</dt>
+            <dd data-testid="review-goods-outcome">{{ 'sales.goodsOutcome.' + goods.outcome | translate }}</dd>
+          </div>
+          @if (goods.reference) {
+            <div>
+              <dt>{{ 'sales.saleNote.goodsReference' | translate }}</dt>
+              <dd data-testid="review-goods-reference">{{ goods.reference }}</dd>
+            </div>
+          }
+        </dl>
+      }
       <bba-note-posting [posting]="data.posting" [refundForm]="data.refundForm" />
       <p class="text-secondary" data-testid="review-warning">
         {{ (data.refundForm === 'EFECTIVO' ? 'sales.noteForm.confirm.warningCash' : 'sales.noteForm.confirm.warning') | translate }}
@@ -43,6 +60,21 @@ export interface NoteReview {
     }
     bba-note-posting + p {
       margin: var(--space-3) 0 0;
+    }
+    .goods {
+      margin: 0 0 var(--space-3);
+    }
+    .goods div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 var(--space-2);
+    }
+    .goods dt {
+      color: var(--text-secondary);
+    }
+    .goods dd {
+      margin: 0;
+      overflow-wrap: anywhere;
     }
   `
 })

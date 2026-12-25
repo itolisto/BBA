@@ -2358,6 +2358,10 @@
       "emptyTitle": "Aún no hay notas",
       "emptyBody": "Las notas de crédito que se soliciten aparecerán aquí."
     },
+    "goodsOutcome": {
+      "RECIBIDA": "Bodega recibió las unidades",
+      "NO_SALIO": "La mercadería nunca salió"
+    },
     "saleNote": {
       "number": "Número",
       "date": "Fecha",
@@ -2365,6 +2369,8 @@
       "sale": "Factura",
       "reasonKind": "Motivo",
       "total": "Total",
+      "goodsOutcome": "Mercadería",
+      "goodsReference": "Recepción o acta",
       "lowersBalance": "Baja el saldo de la factura",
       "refundPayable": "Por devolver al cliente",
       "status": "Estado",
@@ -2605,9 +2611,18 @@
         "refundForm": "Cómo se devuelve el valor al cliente: restándolo de lo que debe y quedando por devolver lo ya pagado (factura al crédito), en efectivo de su caja o por transferencia del banco (factura al contado).",
         "available": "Lo que aún se puede acreditar de la línea: su neto con IVA menos lo que ya acreditaron otras notas, autorizadas o pendientes.",
         "toCredit": "Lo que esta nota acredita de la línea. De un bien se escribe la cantidad devuelta y el sistema calcula el monto al precio neto de la línea; de un servicio, el monto con IVA.",
-        "debitToCharge": "El monto que se cobra de más en la línea, con IVA. Una nota de débito no tiene tope contra la factura."
+        "debitToCharge": "El monto que se cobra de más en la línea, con IVA. Una nota de débito no tiene tope contra la factura.",
+        "goodsReference": "La constancia de bodega: el número del recibo o acta con que la bodega confirma que recibió las unidades o que nunca salieron. De 3 a 80 caracteres. Puede dejarse vacío si la mercadería nunca salió, o en un reintegro en efectivo en caja."
       },
       "send": "Solicitar nota",
+      "goods": {
+        "section": "Mercadería devuelta",
+        "question": "¿Qué pasó con la mercadería?",
+        "withCustomer": "Quedan unidades con el cliente",
+        "withCustomerAdvice": "La nota no puede acreditar unidades que el cliente todavía tiene. Haga una devolución parcial: elija «Devolución de mercadería» y escriba solo las cantidades que sí regresaron.",
+        "withCustomerBlock": "No se puede solicitar la nota por unidades que siguen con el cliente.",
+        "reference": "Número de recepción o acta"
+      },
       "confirm": {
         "warning": "No baja el saldo de la factura hasta que otra persona la autorice.",
         "warningCash": "Queda autorizada cuando el supervisor firma el reintegro, que sale de su sesión de caja.",

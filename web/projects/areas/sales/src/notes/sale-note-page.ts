@@ -41,7 +41,8 @@ type Load =
  * the certifier's refusals), the sale and the receiver, the reason, the lines with the sale's line they credit, the quantity
  * returned, the amount, base and IVA, the totals, its entry (a link for `journal.read`) and the last day it can be cancelled
  * (`voidableUntil`). The people are only ids in the API's answer, so the page says when and not who. A pending note also shows what
- * it would post if authorised now (`posting`, V344 N-108, `bba-note-posting`).
+ * it would post if authorised now (`posting`, V344 N-108, `bba-note-posting`). A note that took units back says what happened to
+ * them and the warehouse's receipt (V344 N-103), on screen and in print.
  *
  * Actions, each only for the permission and the state it applies to (the server decides): "Autorizar" (UC-SAL-038) and "Rechazar" with
  * a reason (UC-SAL-039) for `sale_note.authorize`, disabled for the requester (BR-APR-002); "Retirar" (UC-SAL-040), the requester's;
@@ -555,6 +556,11 @@ export class SaleNotePage {
         ? [{ label: this.t('saleNote.dueDate'), value: formatDate(n.dueDate) }]
         : [{ label: this.t('saleNote.refundForm'), value: this.label(`refundForm.${n.refundForm}`, n.refundForm) }]),
       ...(n.reference ? [{ label: this.t('saleNote.reference'), value: n.reference, mono: true }] : []),
+      // V344 N-103: shown on screen and in print; a note that took nothing back, or from before it was asked, says nothing.
+      ...(n.goodsOutcome
+        ? [{ label: this.t('saleNote.goodsOutcome'), value: this.label(`goodsOutcome.${n.goodsOutcome}`, n.goodsOutcome) }]
+        : []),
+      ...(n.goodsReference ? [{ label: this.t('saleNote.goodsReference'), value: n.goodsReference, mono: true }] : []),
       ...(n.stockKept ? [{ label: this.t('saleNote.stockKept'), value: this.t('saleNote.stockKeptValue') }] : [])
     ];
   });

@@ -356,6 +356,48 @@ export interface NoteHeader {
   readonly noteDate: string;
   /** Slice 15d stage 4 (UC-SAL-036 A1, A2): how a cash sale's note is refunded; none is `SALDO`, a credit sale's. */
   readonly refund?: NoteRefund;
+  /** What became of the units taken back (UC-SAL-036 E11); absent when the note takes none back. */
+  readonly goods?: NoteGoods;
+}
+
+// ---- What happened to the goods (V344 N-103, BR-SAL-039) ----------------------------------------------------------------------------
+
+export type GoodsOutcome = NonNullable<SaleNoteRequest['goodsOutcome']>;
+export const GOODS_OUTCOMES: readonly GoodsOutcome[] = ['RECIBIDA', 'NO_SALIO'];
+/** A choice of the form only, never sent: the customer still has units, so the note cannot be requested (BR-SAL-044). */
+export const GOODS_WITH_CUSTOMER = 'CON_CLIENTE';
+export const GOODS_REFERENCE_MIN = 3;
+export const GOODS_REFERENCE_MAX = 80;
+
+export interface NoteGoods {
+  readonly outcome: GoodsOutcome;
+  /** The warehouse's receipt; blank is absent (`goodsReferenceRequired` says when it may be). */
+  readonly reference: string;
+}
+
+/**
+ * Whether the note takes units back, which is when it says what happened to them: a goods line with a quantity typed under
+ * `DEVOLUCION`, or an `ANULACION` of a sale with goods still to return.
+ */
+export function takesGoodsBack(rooms: readonly LineRoom[], reasonKind: SaleNoteReasonKind, drafts: readonly DraftNoteLine[]): boolean {
+  if (reasonKind === 'ANULACION') return annulmentReturnsStock(rooms);
+  return drafts.some((draft) => lineInputOf(draft.kind, reasonKind) === 'QUANTITY' && (draft.quantity ?? 0) > 0);
+}
+
+/**
+ * The receipt's number is required only when the warehouse received the units, and never on a cash refund at the till
+ * (V344:N-103a, N-103c): goods that never left need none. [outcome] is the form's choice, null before it.
+ */
+export function goodsReferenceRequired(refundForm: SaleNoteResponse['refundForm'], outcome: string | null): boolean {
+  return outcome === ('RECIBIDA' satisfies GoodsOutcome) && refundForm !== 'EFECTIVO';
+}
+
+/** What is wrong with a typed receipt number's length, counted trimmed and in characters as the database counts them. */
+export function goodsReferenceProblem(text: string): 'minlength' | 'maxlength' | null {
+  const length = [...text.trim()].length;
+  if (length === 0) return null;
+  if (length < GOODS_REFERENCE_MIN) return 'minlength';
+  return length > GOODS_REFERENCE_MAX ? 'maxlength' : null;
 }
 
 /**
@@ -386,7 +428,8 @@ export function noteReasonsFor(kind: SaleResponse['kind'] | undefined): readonly
  * The body of `POST /sale-notes/credit` (UC-SAL-036): the refund form is `SALDO` unless the header names a cash or bank refund. Under
  * `DEVOLUCION` a goods line sends the quantity returned and no amount (the server derives the credit), a service line its amount;
  * under `DESCUENTO` and `ERROR` every line sends its amount; `ANULACION` sends no lines (the whole open total, UC-SAL-036 E7).
- * Lines with nothing typed are left out. `rows` maps each sent line to the draft's index (the API's `lines[n]`).
+ * Lines with nothing typed are left out. `rows` maps each sent line to the draft's index (the API's `lines[n]`). `goods` adds what
+ * happened to the units taken back and the receipt's number, left out when blank (the server refuses both on a note that takes none).
  */
 export function noteBody(header: NoteHeader, lines: readonly DraftNoteLine[]): { body: SaleNoteRequest; rows: number[] } {
   const base = {
@@ -396,7 +439,9 @@ export function noteBody(header: NoteHeader, lines: readonly DraftNoteLine[]): {
     noteDate: header.noteDate,
     refundForm: header.refund?.form ?? ('SALDO' as 'SALDO' | 'EFECTIVO' | 'BANCO'),
     ...(header.refund?.form === 'EFECTIVO' && header.refund.coSignatureId ? { coSignatureId: header.refund.coSignatureId } : {}),
-    ...(header.refund?.form === 'BANCO' ? { bankAccountId: header.refund.bankAccountId, reference: header.refund.reference } : {})
+    ...(header.refund?.form === 'BANCO' ? { bankAccountId: header.refund.bankAccountId, reference: header.refund.reference } : {}),
+    ...(header.goods ? { goodsOutcome: header.goods.outcome } : {}),
+    ...(header.goods?.reference.trim() ? { goodsReference: header.goods.reference.trim() } : {})
   };
   if (header.reasonKind === 'ANULACION') return { body: base, rows: [] };
   const sent: SaleNoteLineRequest[] = [];

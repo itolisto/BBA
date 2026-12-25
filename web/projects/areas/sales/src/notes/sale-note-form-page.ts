@@ -29,6 +29,8 @@ import {
   InfoTipComponent,
   MoneyInputComponent,
   PageHeaderComponent,
+  RadioGroupComponent,
+  type RadioOption,
   ReasonComponent,
   type SelectOption,
   SelectComponent,
@@ -43,9 +45,15 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom, map, startWith } from 'rxjs';
+import { firstValueFrom, map, merge, startWith } from 'rxjs';
 import {
   type DraftNoteLine,
+  GOODS_OUTCOMES,
+  GOODS_REFERENCE_MAX,
+  GOODS_REFERENCE_MIN,
+  GOODS_WITH_CUSTOMER,
+  type GoodsOutcome,
+  type NoteGoods,
   type LineInput,
   type LineRoom,
   NOTE_REASON_LENGTH,
@@ -60,6 +68,8 @@ import {
   REFERENCE_PATTERN,
   creditTotal,
   estimatedCredit,
+  goodsReferenceProblem,
+  goodsReferenceRequired,
   lineInputOf,
   linePath,
   lineProblem,
@@ -74,6 +84,7 @@ import {
   roomLines,
   rowOfRefusal,
   saldoRefundOf,
+  takesGoodsBack,
   windowClosed
 } from '../sale-note-rules';
 import { voidable } from '../sale-rules';
@@ -109,6 +120,13 @@ function quantityTyped(control: AbstractControl<string>): ValidationErrors | nul
   return value === null || value < 1 ? serverError('sales.noteForm.quantityInvalid') : null;
 }
 
+/** The receipt number's length, as the server counts it (UC-SAL-036 E11); whether it is required follows the refund form. */
+function goodsReferenceShape(control: AbstractControl<string>): ValidationErrors | null {
+  const problem = goodsReferenceProblem(control.value ?? '');
+  if (!problem) return null;
+  return { [problem]: { requiredLength: problem === 'minlength' ? GOODS_REFERENCE_MIN : GOODS_REFERENCE_MAX } };
+}
+
 function newLine() {
   return new FormGroup({
     quantity: new FormControl('', { nonNullable: true, validators: quantityTyped }),
@@ -132,7 +150,10 @@ type Line = ReturnType<typeof newLine>;
  * also says how much lowers the balance and how much would be owed to the customer (BR-SAL-050, as of now). "Solicitar nota" first
  * asks what the note would post (UC-SAL-070) and shows it for review (`SaleNoteReviewDialog`, V344 N-108); "Volver" keeps what was
  * typed, "Solicitar" sends the same body, a cash refund after the supervisor's co-signature of the previewed total. The note is
- * requested with one `Idempotency-Key`, kept after a failure; another person authorises it (UC-SAL-038). A debit note's request is not built (UC-SAL-037: the API refuses it until a later
+ * requested with one `Idempotency-Key`, kept after a failure; another person authorises it (UC-SAL-038). A note that takes units
+ * back (a quantity typed, or an annulment with goods left) also asks what happened to them and the warehouse's receipt (V344 N-103,
+ * UC-SAL-036 E11, required only when the warehouse received them and not on a cash refund); "Quedan unidades con el cliente" is only on screen and stops the form. Both
+ * are dropped when the reason changes or no units are left to take back. A debit note's request is not built (UC-SAL-037: the API refuses it until a later
  * stage), so the page has no debit form: an extension point for it is `reasonKind` and `noteBody`. The navy workspace of ADR-0024.
  */
 @Component({
@@ -147,6 +168,7 @@ type Line = ReturnType<typeof newLine>;
     DateInputComponent,
     MoneyInputComponent,
     SaleFinder,
+    RadioGroupComponent,
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -223,10 +245,22 @@ export class SaleNoteFormPage implements OnInit {
   protected readonly subtitle = computed(() =>
     this.isCash() && this.refundValue() === 'EFECTIVO' ? 'sales.noteForm.subtitleCash' : 'sales.noteForm.subtitleOther'
   );
-  /** Why "Solicitar nota" is disabled: the one cause the page knows before the server does. */
-  protected readonly sendBlock = computed(() =>
-    this.isCash() && this.refundValue() === 'EFECTIVO' && this.cashMissing() ? 'sales.noteForm.noSession' : null
-  );
+  /** V344 N-103: what happened to the units taken back and the warehouse's receipt; outside `group`, which they follow. */
+  protected readonly goodsOutcome = new FormControl<string | null>(null, Validators.required);
+  protected readonly goodsReference = new FormControl('', { nonNullable: true, validators: goodsReferenceShape });
+  private readonly goodsChoice = toSignal(this.goodsOutcome.valueChanges, { initialValue: this.goodsOutcome.value });
+  protected readonly goodsOptions = computed<RadioOption[]>(() => [
+    ...GOODS_OUTCOMES.map((value) => ({ value, label: this.t(`goodsOutcome.${value}`) })),
+    { value: GOODS_WITH_CUSTOMER, label: this.t('noteForm.goods.withCustomer') }
+  ]);
+  /** The customer still has units: the form stops (BR-SAL-044). */
+  protected readonly withCustomer = computed(() => this.takesBack() && this.goodsChoice() === GOODS_WITH_CUSTOMER);
+  protected readonly referenceRequired = computed(() => goodsReferenceRequired(this.refundValue(), this.goodsChoice()));
+  /** Why "Solicitar nota" is disabled: the causes the page knows before the server does. */
+  protected readonly sendBlock = computed(() => {
+    if (this.withCustomer()) return 'sales.noteForm.goods.withCustomerBlock';
+    return this.isCash() && this.refundValue() === 'EFECTIVO' && this.cashMissing() ? 'sales.noteForm.noSession' : null;
+  });
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly detail = signal<Detail>({ state: 'idle' });
   protected readonly saving = signal(false);
@@ -326,6 +360,11 @@ export class SaleNoteFormPage implements OnInit {
       ];
     });
   });
+  /** Whether the note takes units back, so the goods are asked about (UC-SAL-036 E11). */
+  protected readonly takesBack = computed(() => {
+    this.groupChanges();
+    return takesGoodsBack(this.rooms(), this.reasonKind.value as SaleNoteReasonKind, this.drafts());
+  });
   protected readonly total = computed(() => creditTotal(this.rooms(), this.reasonKind.value as SaleNoteReasonKind, this.drafts()));
   protected readonly annulmentFits = computed(() => annulmentFits(this.rooms(), this.open()));
   protected readonly returnsStock = computed(() => annulmentReturnsStock(this.rooms()));
@@ -364,6 +403,14 @@ export class SaleNoteFormPage implements OnInit {
     this.destroy.onDestroy(() => (this.destroyed = true));
     this.saleId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.selectSale(id));
     this.reasonKind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.reasonChanged());
+    // Another outcome or refund form changes whether the receipt is required: what was said of it no longer holds.
+    merge(this.goodsOutcome.valueChanges, this.refundForm.valueChanges)
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe(() => this.goodsReference.updateValueAndValidity());
+    // Clearing the quantities leaves nothing to say about the goods.
+    this.group.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
+      if (!this.takesBack()) this.dropGoods();
+    });
     void this.start();
   }
 
@@ -389,6 +436,7 @@ export class SaleNoteFormPage implements OnInit {
     const generation = ++this.generation;
     this.failure.set(null);
     this.lines.clear();
+    this.dropGoods();
     if (!id) {
       this.detail.set({ state: 'idle' });
       return;
@@ -441,8 +489,32 @@ export class SaleNoteFormPage implements OnInit {
   /** Another reason takes another input per line: what was typed under the first does not carry over. */
   private reasonChanged(): void {
     for (const row of this.lines.controls) row.reset({ quantity: '', amount: null }, { emitEvent: false });
+    this.dropGoods();
     this.failure.set(null);
     this.group.updateValueAndValidity({ emitEvent: true });
+  }
+
+  private dropGoods(): void {
+    this.goodsOutcome.reset(null);
+    this.goodsReference.reset('');
+  }
+
+  /**
+   * What the bodies say of the goods: `undefined` when no units come back, null when the answers are incomplete (marked on their
+   * fields).
+   */
+  private goodsOf(): NoteGoods | null | undefined {
+    if (!this.takesBack()) return undefined;
+    const outcome = this.goodsOutcome;
+    const reference = this.goodsReference;
+    for (const control of [outcome, reference]) {
+      control.updateValueAndValidity();
+      control.markAsTouched();
+    }
+    const text = reference.value.trim();
+    if (text === '' && this.referenceRequired()) reference.setErrors({ required: true });
+    if (outcome.invalid || reference.invalid || outcome.value === GOODS_WITH_CUSTOMER) return null;
+    return { outcome: outcome.value as GoodsOutcome, reference: text };
   }
 
   /** "Devolver todo": every unit still to take back of each goods line; amounts typed on services stay. */
@@ -546,7 +618,7 @@ export class SaleNoteFormPage implements OnInit {
    * authorises it (UC-SAL-038). The request sends the body the review was made of.
    */
   protected async save(): Promise<void> {
-    if (this.saving()) return;
+    if (this.saving() || this.sendBlock()) return;
     const sale = this.sale();
     if (!sale) return;
     this.failure.set(null);
@@ -559,8 +631,10 @@ export class SaleNoteFormPage implements OnInit {
       control.updateValueAndValidity({ emitEvent: false });
     }
     this.group.markAllAsTouched();
+    const goods = this.goodsOf();
     const kind = this.reasonKind.value as SaleNoteReasonKind;
-    if (this.reasonKind.invalid || this.noteDate.invalid || this.reason.invalid || this.lines.controls.some((row) => row.invalid)) {
+    const rowInvalid = this.lines.controls.some((row) => row.invalid);
+    if (this.reasonKind.invalid || this.noteDate.invalid || this.reason.invalid || rowInvalid || goods === null) {
       this.failure.set({ key: 'sales.noteForm.invalid', params: {} });
       return;
     }
@@ -616,7 +690,7 @@ export class SaleNoteFormPage implements OnInit {
       return;
     }
     const header = { saleId: sale.id, reasonKind: kind, reason: this.reason.value, noteDate: this.noteDate.value };
-    const { body, rows } = noteBody({ ...header, refund }, drafts);
+    const { body, rows } = noteBody({ ...header, refund, goods }, drafts);
     this.sentRows = rows;
     const generation = this.generation;
     // Gone: the user left the page, or chose another sale while the server answered.
@@ -630,7 +704,8 @@ export class SaleNoteFormPage implements OnInit {
         refundForm: body.refundForm,
         sale: sale.number,
         customer: sale.receiver.name,
-        reason: this.label(`noteReason.${kind}`, kind).toLowerCase()
+        reason: this.label(`noteReason.${kind}`, kind).toLowerCase(),
+        goods
       });
       if (!confirmed || gone()) return;
       let request = body;
@@ -669,6 +744,8 @@ export class SaleNoteFormPage implements OnInit {
         control.markAsTouched();
       }
     }
+    // A refusal about the goods may mean the rooms on screen are old: what comes back is read again (UC-SAL-036 E11).
+    if (error.fieldErrors.some((item) => item.field === 'goodsOutcome' || item.field === 'goodsReference')) await this.refreshNotes();
     const say = (key: string, raw: string) => this.label(key, raw);
     const params = noteRefusalParams(error, say);
     switch (error.code) {
@@ -726,6 +803,8 @@ export class SaleNoteFormPage implements OnInit {
 
   /** The control an API field error names (`reason`, `noteDate`, `lines[1].amount`); a line's index maps to its row. */
   private controlOf(path: string): AbstractControl | null {
+    if (path === 'goodsOutcome') return this.goodsOutcome;
+    if (path === 'goodsReference') return this.goodsReference;
     const { index, field } = linePath(path);
     if (index === null) return field === 'lines' ? null : (this.group.get(field) ?? null);
     const row = this.sentRows[index];
