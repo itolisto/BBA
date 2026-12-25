@@ -21,6 +21,8 @@
 
 **Web, ADR-0028 amendment 1 (2026-12-19, V338):** the rail has 17 groups (V338's "Atención al asociado", `associates`, after Nóminas, empty in the catalogue and shown only to who holds an entry that names it). Nóminas lists V338's ten entries in V338's order under its labels (`rail.ts`'s overrides: "Grabación de nóminas", "Reportes e impresión", "Lotes de pago", "Rubros y tablas"); the first, "Proceso de grabación de nóminas", is a submenu whose entries open in a second panel beside the first ("Altas", "Bajas", "Suspensiones del IGSS", "Control de personal" and "Grabación de nóminas"; the first four "Próximamente" until T-PRL-HR builds them). The trigger shows only when one of its entries does, each by its permission codes (BR-APR-005); `ASTRA338 L14561` gates by profile name (`NominaGT.allow`, L36149, L36505), which stays a recorded difference. Keys and focus follow V338 (Escape, ArrowLeft or "‹ Menú de nóminas" close only the second panel); below md the second panel is a third drill-in level.
 
+**Web, V344 (R-90; T-TILL stage 3, 2026-12-24):** the menu search also finds "Notas de crédito y débito" by "ajustes de facturas", V344's name for its notes module (a keyword, `web.menu.keywords`; `menu.rail.spec.ts`).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |

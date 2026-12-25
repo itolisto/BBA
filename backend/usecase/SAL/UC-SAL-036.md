@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Primary Actor | Holder of `sale_note.create` |
-| Trigger | "Nueva nota de crédito" on a sale's page (web stage) |
+| Trigger | "Crear nota de crédito" on a sale's page; "Devoluciones y notas" at the counter's header (T-TILL stage 3); "Nueva nota de crédito" on the list of notes |
 
 **Preconditions:** Permission `sale_note.create`; the sale is `EMITIDA` and `CERTIFICADO` and not to the consumer final (V344:R-74); an open period holds the note's date (checked at authorisation).
 
@@ -48,6 +48,15 @@
 
 **E10: The reference is taken** [api] `TRE_REFERENCE_DUPLICATE` (409, BR-TRE-018) with `params.documentType` and `params.documentId`: another live document of the bank account holds the `BANCO` reference as a `TRANSFERENCIA` (compared upper-cased without spaces). No number is taken.
 
+**A4: The form opened with no sale, from the counter or the list** (at Step 1) (BR-SAL-002, V344:R-74; V344 N-113; T-TILL stage 3, web only)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | A holder of `sale_note.create` presses "Devoluciones y notas" in the counter's header; with an open ticket the counter asks first (UC-SAL-003 A11 step 6). The form's "Volver a Punto de venta" goes back |
+| 2 | Web | "Cliente" offers every customer but the consumer final (it needs `customer.read`) |
+| 3 | Web | "Factura" offers the chosen customer's certified sales a note may be requested on, newest first: on credit with a balance, and cash of the last 60 days (`GET /api/v1/sales`, `condition` `CONTADO`, `from` today less 60 days) as "{number} · {date} · contado Q {total}". A cash sale leads to the refund forms of A1 and A2 |
+| 4 | Web | Opened by its address on a sale to the consumer final (`?venta=`), it shows why the sale takes no note (with the date and who voids it while it can be, UC-SAL-002 A5), no form, and "Volver" |
+
 #### API Endpoint
 
 `POST /api/v1/sale-notes/credit`: synchronous, idempotent. `@RequiresPermission("sale_note.create")`.
@@ -80,3 +89,5 @@
 | TC-SAL-036-32 | The database: the advance's debit account and balance (A3) | An advance with an authorised note of 4 480, a pending one, and an application of 6 720 | Owner SQL: the pending note authorised with the returns account; the application raised by 2 000, then `sale_advance_holds` and `sale_note_caps` | The guard's text for the account; `sale_advance_holds` and `sale_note_caps` each refuse by their own text | Nothing changed | api |
 | TC-SAL-036-33 | A cash refund of an advance at the till (A3, A1) | An advance of 11 200 received in cash; a cashier with an open session of 10 000 and a supervisor's proof for 4 480 | `POST /sale-notes/credit` `EFECTIVO`, `ERROR` | `201` `AUTORIZADA` at once; the session's expected cash 5 520; the entry debits `CUSTOMER_ADVANCES` 4 000 and the IVA 480 and credits the cash 4 480; the advance's balance 6 720 | No drift | api |
 | TC-SAL-036-40 | On screen: an advance's credit note (A3) | The seller issues an advance of Q 112.00; its page | "Crear nota de crédito"; the form | Offers two reasons, an error and a discount, and an open balance of Q 112.00 | The advance voided in `finally` | e2e |
+| TC-SAL-036-50 | On screen: from the counter to the form (A4) | The seeded cashier with a session and a line in the ticket; a cash sale to a named customer | "Devoluciones y notas", "Descartar y salir"; the customer and the sale; "Volver a Punto de venta" | No consumer final among the customers; the sale offered with its total; the cash refund (the cashier holds no `bank.read`); back on the counter | BR-SAL-002, BR-SAL-040 | e2e |
+| TC-SAL-036-51 | On screen: the form on a sale to the consumer final (A4) | A cash sale to the consumer final | Open the form by its address; "Volver a la factura" | The text with `voidableUntil`, no form | BR-SAL-002 | e2e |

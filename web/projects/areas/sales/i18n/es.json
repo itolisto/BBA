@@ -189,6 +189,11 @@
       "trail": "Emitida por {{name}} el {{created}}.",
       "voidTrail": "Anulación pedida por {{name}} el {{when}}.",
       "windowClosed": "El plazo para anular el DTE venció el {{date}}: corresponde una nota de crédito.",
+      "finalConsumer": {
+        "noNote": "Consumidor Final: no admite notas de crédito ni de débito; solo se puede anular, hasta el {{date}}. La anula el supervisor de tienda si se pagó toda en efectivo y esa caja sigue abierta, y si no, Finanzas; nunca quien la emitió.",
+        "windowClosed": "Consumidor Final: el plazo para anular el DTE venció el {{date}}.",
+        "cancelRefused": "El certificador rechazó la última anulación (código {{code}}). La factura sigue vigente."
+      },
       "voidedToast": "Se anuló la factura {{number}} y se canceló su DTE.",
       "voidPendingToast": "La anulación de {{number}} quedó pendiente del certificador; se completará automáticamente.",
       "note": {
@@ -1042,6 +1047,7 @@
       }
     },
     "counter": {
+      "notes": "Devoluciones y notas",
       "title": "Punto de venta",
       "subtitle": "Venta de contado en mostrador, con su caja abierta",
       "loading": "Cargando la caja, los clientes y los productos…",
@@ -2370,7 +2376,7 @@
       "void": "Anular nota",
       "decideBarred": "Usted solicitó esta nota: la decide otra persona.",
       "voidBarred": "La anula una persona que no la solicitó ni la autorizó.",
-      "windowClosed": "El plazo para anularla venció el {{date}}: corresponde otra nota.",
+      "windowClosed": "El plazo para anularla venció el {{date}}.",
       "periodClosed": "El mes {{period}} está cerrado: la nota no se puede anular.",
       "rejectedNote": "Rechazada el {{at}}: {{reason}}",
       "withdrawnNote": "Retirada por quien la solicitó el {{at}}.",
@@ -2451,13 +2457,15 @@
       "loadingSale": "Leyendo la factura y sus notas",
       "header": "Factura",
       "customer": "Cliente",
-      "sale": "Factura de crédito",
-      "chooseCustomer": "Elija el cliente para ver sus facturas al crédito.",
-      "noSales": "El cliente no tiene facturas certificadas al crédito con saldo.",
+      "sale": "Factura",
+      "chooseCustomer": "Elija el cliente para ver sus facturas al crédito con saldo y al contado de los últimos 60 días.",
+      "finalConsumer": "Consumidor Final: no admite notas de crédito ni de débito.",
+      "noSales": "El cliente no tiene facturas certificadas al crédito con saldo ni al contado de los últimos 60 días.",
       "saleOption": "{{number}} · {{date}} · saldo Q {{balance}}",
+      "saleOptionCash": "{{number}} · {{date}} · contado Q {{total}}",
       "saleInfo": "Factura {{number}} de {{receiver}} del {{date}}: total Q {{total}}, saldo Q {{balance}}.",
       "chooseSale": "Elija la factura sobre la que se emite la nota.",
-      "saleNotOffered": "Esta factura no admite una nota de crédito: debe estar certificada y ser una venta al crédito con saldo o una venta al contado.",
+      "saleNotOffered": "Esta factura no admite una nota de crédito: debe estar certificada y ser una venta a un cliente identificado, al crédito con saldo o al contado.",
       "bankAccount": "Cuenta bancaria del reintegro",
       "reference": "Referencia del reintegro",
       "cashRefundNote": "El reintegro sale de su sesión de caja abierta: un supervisor lo autoriza al enviar la nota y queda autorizada de inmediato.",

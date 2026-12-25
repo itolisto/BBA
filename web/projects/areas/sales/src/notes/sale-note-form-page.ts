@@ -11,7 +11,7 @@ import {
 } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
-import type { BankAccountResponse, CashSessionResponse, CustomerResponse, SaleNoteResponse, SaleResponse } from '@bba/api';
+import type { BankAccountResponse, CashSessionResponse, CustomerResponse, Params, SaleNoteResponse, SaleResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
 import { TreApi } from '@bba/api/tre';
 import { CliApi } from '@bba/api/cli';
@@ -49,8 +49,10 @@ import {
   type LineInput,
   type LineRoom,
   NOTE_REASON_LENGTH,
+  NOTE_WINDOW_DAYS,
   SALE_NOTE_REASONS,
   type SaleNoteReasonKind,
+  addDays,
   annulmentFits,
   annulmentReturnsStock,
   cashNoteOffered,
@@ -72,12 +74,16 @@ import {
   rowOfRefusal,
   windowClosed
 } from '../sale-note-rules';
+import { voidable } from '../sale-rules';
 import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog } from '../cosign/cosign-dialog';
 import { myOpenSessions } from '../cash/cash-choices';
 import { loadBankAccounts, loadCustomers } from '../sales/sale-choices';
 import { noteRefusalParams } from './note-errors';
 
 const PAGE_SIZE = 200;
+
+/** What `GET /sales` is filtered by. */
+type SaleFilters = NonNullable<NonNullable<Params<'listSales'>>['query']>;
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; customers: readonly CustomerResponse[] };
 type Detail =
@@ -113,7 +119,9 @@ type Line = ReturnType<typeof newLine>;
 
 /**
  * "Nueva nota de crédito" (UC-SAL-036, slice 15d; `/ventas/notas-de-credito-y-debito/nueva`, `?venta=` from a sale's page): the sale (its
- * page names it; from the list, the customer's certified credit sales are picked), the reason (devolución, descuento, error,
+ * page names it; from the list or the counter, the customer is picked, never the consumer final, and then one of its certified sales:
+ * on credit with a balance, or cash of the last 60 days; a sale to the consumer final named by the address takes no note and shows why
+ * in place of the form, V344:R-74), the reason (devolución, descuento, error,
  * anulación), the date (not before the sale, at most 60 days after it, not in the future, BR-TAX-003), the reason's text, and
  * the sale's lines with what each still allows after the live notes (BR-SAL-044). The refund goes to the sale's balance
  * (`SALDO`, the only form built, BR-SAL-040). What a line takes follows the reason: under `DEVOLUCION` goods take the quantity
@@ -209,7 +217,8 @@ export class SaleNoteFormPage implements OnInit {
   );
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly detail = signal<Detail>({ state: 'idle' });
-  protected readonly creditSales = signal<readonly SaleResponse[]>([]);
+  /** The chosen customer's sales a note may be requested on. */
+  private readonly customerSales = signal<readonly SaleResponse[]>([]);
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
@@ -248,18 +257,25 @@ export class SaleNoteFormPage implements OnInit {
   protected readonly customerOptions = computed<ComboOption[]>(() => {
     const load = this.load();
     return load.state === 'ready'
-      ? load.customers.map((customer) => ({ value: customer.id, code: customer.code, label: customer.legalName }))
+      ? load.customers
+          .filter((customer) => !customer.finalConsumer)
+          .map((customer) => ({ value: customer.id, code: customer.code, label: customer.legalName }))
       : [];
   });
   protected readonly saleOptions = computed<SelectOption[]>(() =>
-    this.creditSales().map((sale) => ({
+    this.customerSales().map((sale) => ({
       value: sale.id,
-      label: this.t('noteForm.saleOption', { number: sale.number, date: formatDate(sale.saleDate), balance: formatMoney(sale.balance) })
+      label: this.t(sale.condition === 'CONTADO' ? 'noteForm.saleOptionCash' : 'noteForm.saleOption', {
+        number: sale.number,
+        date: formatDate(sale.saleDate),
+        balance: formatMoney(sale.balance),
+        total: formatMoney(sale.total)
+      })
     }))
   );
   protected readonly saleHint = computed(() =>
     !this.canCustomers || this.customerId.value
-      ? this.creditSales().length === 0 && this.customerId.value
+      ? this.customerSales().length === 0 && this.customerId.value
         ? this.t('noteForm.noSales')
         : null
       : null
@@ -268,6 +284,16 @@ export class SaleNoteFormPage implements OnInit {
   protected readonly sale = computed(() => {
     const detail = this.detail();
     return detail.state === 'ready' ? detail.sale : null;
+  });
+  /** A sale to the consumer final takes no note (V344:R-74): the page says so and offers no form. */
+  protected readonly finalConsumerSale = computed(() => {
+    const sale = this.sale();
+    return sale?.receiver.idKind === 'CF' ? sale : null;
+  });
+  /** While that sale can still be voided the page says until when and who does it, as the sale's page does. */
+  protected readonly finalConsumerText = computed(() => {
+    const sale = this.finalConsumerSale();
+    return sale && voidable(sale, this.today) ? 'sales.page.finalConsumer.noNote' : 'sales.noteForm.finalConsumer';
   });
   private readonly notes = computed(() => {
     const detail = this.detail();
@@ -334,7 +360,7 @@ export class SaleNoteFormPage implements OnInit {
   });
 
   ngOnInit(): void {
-    this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.loadCreditSales(id));
+    this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.loadCustomerSales(id));
     this.saleId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.selectSale(id));
     this.reasonKind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.reasonChanged());
     void this.start();
@@ -357,34 +383,38 @@ export class SaleNoteFormPage implements OnInit {
     }
   }
 
-  /** The customer's certified credit sales with a balance, every page (a note is on those, UC-SAL-036 E3, E4). */
-  private async loadCreditSales(customer: string | null): Promise<void> {
-    this.creditSales.set([]);
+  /**
+   * The customer's certified sales a note may be requested on (UC-SAL-036 E3, E4, A1 to A3): on credit with a balance, and cash of the
+   * note's window (BR-SAL-002), newest first.
+   */
+  private async loadCustomerSales(customer: string | null): Promise<void> {
+    this.customerSales.set([]);
     this.saleId.setValue(null);
     if (!customer) return;
+    const certified = { customerId: customer, status: ['EMITIDA'], felStatus: ['CERTIFICADO'], sort: '-saleDate' } satisfies SaleFilters;
     try {
-      const items: SaleResponse[] = [];
-      for (let page = 1; ; page++) {
-        const answer = await firstValueFrom(
-          this.api.listSales({
-            query: {
-              customerId: customer,
-              condition: 'CREDITO',
-              status: ['EMITIDA'],
-              felStatus: ['CERTIFICADO'],
-              open: true,
-              sort: '-saleDate',
-              page,
-              size: PAGE_SIZE
-            }
-          })
-        );
-        items.push(...answer.items);
-        if (!answer.page.hasNext) break;
-      }
-      if (this.customerId.value === customer) this.creditSales.set(items.filter((sale) => sale.kind === 'VENTA' && !sale.assetSale));
+      const [credit, cash] = await Promise.all([
+        this.readSales({ ...certified, condition: 'CREDITO', open: true }),
+        this.readSales({ ...certified, condition: 'CONTADO', from: addDays(this.today, -NOTE_WINDOW_DAYS) })
+      ]);
+      if (this.customerId.value !== customer) return;
+      this.customerSales.set(
+        [...credit, ...cash]
+          .filter((sale) => creditNoteOffered(sale, true) || cashNoteOffered(sale, true))
+          .sort((a, b) => b.saleDate.localeCompare(a.saleDate) || b.number.localeCompare(a.number))
+      );
     } catch (error) {
       this.failure.set({ key: errorKey(toApiError(error).code), params: {} });
+    }
+  }
+
+  /** Every page of the sales [filters] name. */
+  private async readSales(filters: SaleFilters): Promise<SaleResponse[]> {
+    const items: SaleResponse[] = [];
+    for (let page = 1; ; page++) {
+      const answer = await firstValueFrom(this.api.listSales({ query: { ...filters, page, size: PAGE_SIZE } }));
+      items.push(...answer.items);
+      if (!answer.page.hasNext) return items;
     }
   }
 
@@ -401,6 +431,10 @@ export class SaleNoteFormPage implements OnInit {
     try {
       const [sale, notes] = await Promise.all([firstValueFrom(this.api.getSale({ path: { id } })), this.readNotes(id)]);
       if (generation !== this.generation) return;
+      if (sale.receiver.idKind === 'CF') {
+        this.detail.set({ state: 'ready', sale, notes });
+        return;
+      }
       for (const _line of sale.lines ?? []) this.lines.push(newLine());
       this.noteDate.setValue(noteDateMax(sale.saleDate, this.today));
       if (!noteReasonsFor(sale.kind).includes(this.reasonKind.value as SaleNoteReasonKind)) this.reasonKind.setValue('DESCUENTO');

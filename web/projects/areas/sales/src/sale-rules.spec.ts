@@ -34,7 +34,10 @@ import {
   tierPrice,
   usableProof,
   vatRateOn,
-  voidable
+  voidable,
+  type Voider,
+  coveredByTill,
+  voidOffer
 } from './sale-rules';
 
 const ID = '00000000-0000-7000-8000-000000000001';
@@ -625,5 +628,63 @@ describe('the counter at payment (UC-SAL-003 A11, E9)', () => {
     expect(finalConsumerNotice(true, 250_000, false)).toBe('limit');
     expect(finalConsumerNotice(true, 250_000, true)).toBe('limit');
     expect(finalConsumerNotice(false, 250_000, true)).toBeNull();
+  });
+});
+
+describe('voidOffer (UC-SAL-004 E15, A6, V344:R-74a)', () => {
+  /** The till's sale: cash, to the consumer final, counted in a session still open, issued by the cashier. */
+  const sale = {
+    status: 'EMITIDA',
+    felStatus: 'CERTIFICADO',
+    voidableUntil: '2026-12-31',
+    condition: 'CONTADO',
+    receiver: { nit: 'CF', name: 'Consumidor Final', idKind: 'CF' },
+    receivedIn: { kind: 'CASH' },
+    cashSession: { id: ID, number: 'CAJ-2026-000001', status: 'ABIERTA' },
+    createdBy: 'cashier',
+    balance: 0,
+    total: 500
+  } as const;
+  const supervisor: Voider = { all: false, till: true, userId: 'supervisor' };
+  const finance: Voider = { all: true, till: false, userId: 'finance' };
+  const TODAY = '2026-12-24';
+
+  it('offers the store supervisor a cash sale to the consumer final of an open session', () => {
+    expect(coveredByTill(sale)).toBe(true);
+    expect(voidOffer(sale, supervisor, TODAY)).toBe('ready');
+  });
+
+  it('offers nothing by sale.void_till on any other sale, while sale.void still does', () => {
+    const others = [
+      { ...sale, receivedIn: { kind: 'CARD' } },
+      { ...sale, receivedIn: { kind: 'MIXED' } },
+      { ...sale, receivedIn: { kind: 'BANK_ACCOUNT' }, cashSession: null },
+      { ...sale, condition: 'CREDITO', receivedIn: null, cashSession: null },
+      { ...sale, receiver: { ...sale.receiver, idKind: 'NIT' } },
+      { ...sale, cashSession: { ...sale.cashSession, status: 'EN_REVISION' } },
+      { ...sale, cashSession: { ...sale.cashSession, status: 'CERRADA' } },
+      { ...sale, cashSession: null }
+    ] as const;
+    for (const other of others) {
+      expect(coveredByTill(other)).toBe(false);
+      expect(voidOffer(other, supervisor, TODAY)).toBe('none');
+      expect(voidOffer(other, finance, TODAY)).not.toBe('none');
+    }
+  });
+
+  it('shows the issuer the button disabled, by either permission (BR-APR-007)', () => {
+    expect(voidOffer(sale, { ...supervisor, userId: 'cashier' }, TODAY)).toBe('issuer');
+    expect(voidOffer(sale, { ...finance, userId: 'cashier' }, TODAY)).toBe('issuer');
+  });
+
+  it('offers nothing after the term, on a sale that is not certified, or without either permission', () => {
+    expect(voidOffer(sale, supervisor, '2027-01-01')).toBe('none');
+    expect(voidOffer({ ...sale, felStatus: 'PENDIENTE' }, supervisor, TODAY)).toBe('none');
+    expect(voidOffer({ ...sale, status: 'ANULADA' }, finance, TODAY)).toBe('none');
+    expect(voidOffer(sale, { all: false, till: false, userId: 'x' }, TODAY)).toBe('none');
+  });
+
+  it('says a collected credit sale waits for its receipts (E6)', () => {
+    expect(voidOffer({ ...sale, condition: 'CREDITO', balance: 100 }, finance, TODAY)).toBe('collected');
   });
 });

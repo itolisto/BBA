@@ -88,7 +88,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Today is after the sale's cancellation deadline: **the last day of the month following the sale's month**, and for a sale to the consumer final the last day of the sale's own month (V344:R-76, R-76b, V344 T-REF stage 3; a-12, the sale's own month for every sale, reversed for the others; conflicts #65, #68; Draft, SAT's term is with the accountant). The sale's month must also still be open (E7). A sale note keeps its own month (BR-SAL-043). Answers `422` with `params.until` (ISO date) |
-| 2 | Web | Says the DTE can no longer be cancelled and a credit note is the route (UC-SAL-036, slice 15d; its text for a sale to the consumer final, which takes no note, is T-TILL's); "Anular venta" is not offered after `voidableUntil` |
+| 2 | Web | Says the DTE can no longer be cancelled ("El plazo para anular el DTE venció el {until}."; the refusal cannot know the customer, so it advises nothing). The sale's page adds, for a named customer, that a credit note is the route (UC-SAL-036, slice 15d); a sale to the consumer final takes none (UC-SAL-002 A5). "Anular venta" is not offered after `voidableUntil` |
 
 **E6: Collections applied** (at Step 4) [api] `SAL_HAS_COLLECTIONS` (BR-SAL-009), designed with 7b-1, live with 7b-2
 
@@ -135,7 +135,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | The certifier answers `REFUSED` (SAT's window over, or a DTE already in a filing). In one transaction: the sale back to `CERTIFICADO` with `fel_cancel_refusal_code`, the request fields cleared, the outbox row done, and the `audit_event` `sale.void_refused` (WARNING, with the code). Answers `422` with `params.felCode`; nothing is reversed |
-| 2 | Web | Says the certifier refused the cancellation, with its code; a credit note is the route (7c), except for a sale to the consumer final, which takes none (V344:R-74) |
+| 2 | Web | Says the certifier refused the cancellation, with its code, and that the sale stands. The sale's page adds, for a named customer only, that a credit note is the route (UC-SAL-002 A5) |
 
 **E13: No certifier** (at Step 3) `SAL_CERTIFIER_NOT_CONFIGURED` (BR-INT-006)
 
@@ -233,6 +233,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | 1 | System | The person holds `sale.void_till` and `sale.read` and not `sale.void`. The sale is covered when it is `CONTADO`, to the consumer final, received whole in Caja (cash, not card, not mixed, not a bank account), counted in a cash session, and that session is `ABIERTA`. The issuer is refused all the same (E15), and another company's sale is `404` (E2). A pending sale is checked before A3's `find`, so an uncovered one asks the certifier nothing |
 | 2 | System | At step 4, under the sale's lock, locks the session `FOR SHARE` and reads its state (a close in progress is waited for and the state read as it committed), then goes on as for anyone. Once `ANULACION_PENDIENTE` commits, the session cannot be closed or sent to review until the sale is reversed or certified again (BR-POS-006, `POS_SALES_PENDING_CERTIFICATION`), so the certifier's call holds no lock |
 | 3 | System | A sale already voided or with its void pending is answered by its state (E3), whatever its session is now; a replay with the same key gets the stored answer (E11), its session closed or not |
+| 4 | Web | T-TILL stage 3: "Anular venta" is offered to a holder of `sale.void_till` without `sale.void` only on a sale the till covers (`coveredByTill`, `sale-rules.ts`), disabled with its reason for the issuer. A session closed while the confirmation is open answers `403`: the dialog says "No tiene permiso para esta acción.", and cancelling it reads the page again, without the button (TC-SAL-002-21) |
 
 #### API Endpoint
 
