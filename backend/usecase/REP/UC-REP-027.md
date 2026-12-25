@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-TRE-024, BR-TRE-017, BR-TRE-021, BR-TRE-022, BR-TRE-023, BR-REP-008
+**Rules:** BR-TRE-024, BR-TRE-017, BR-TRE-021, BR-TRE-022, BR-TRE-023, BR-REP-008, BR-SAL-050
 
 **Prototype:** V231 `flow113` L26999, `flowModel` L26346, `baseSources111` L26322, `commitments111` L26923, stress L27049, `reserve110` L26382, `traffic110` L26383.
 

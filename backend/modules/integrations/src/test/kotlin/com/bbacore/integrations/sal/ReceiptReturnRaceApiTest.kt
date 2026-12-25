@@ -193,8 +193,8 @@ class ReceiptReturnRaceApiTest : SaleTestBase() {
             assertTrue(statuses == listOf(200, 422) || statuses == listOf(422, 201), "$statuses ${voided.body()} ${recorded.body()}")
             assertEquals("SAL_RECEIPT_ABOVE_BALANCE", code(if (statuses[0] == 422) voided else recorded))
             assertEquals(0L, r.saleBalance(sale))
-            // S's return void and S's sale's void (UC-SAL-004) at once: the return's void first (the sale has a posted receipt again)
-            // or the sale's void request first (the sale is no longer collectable).
+            // S's return void and S's sale's void (UC-SAL-004) at once: the return's void first (both pass, and the sale's void moves
+            // its receipt to what is owed) or the sale's void request first (the sale is no longer collectable).
             val other = r.sale(80_000)
             val second = r.cheque(listOf(other to 80_000L))
             r.returned(second)
@@ -205,15 +205,18 @@ class ReceiptReturnRaceApiTest : SaleTestBase() {
                     { r.voidReturn(second, version = receiptVersion) },
                     { c.void(other, version = saleVersion) },
                 )
-            assertTrue(
-                (returnVoid.httpStatus() == 200 && saleVoid.httpStatus() == 409 && code(saleVoid) == "SAL_HAS_COLLECTIONS") ||
-                    (
-                        saleVoid.httpStatus() == 200 &&
-                            returnVoid.httpStatus() == 409 &&
-                            code(returnVoid) == "SAL_SALE_NOT_COLLECTABLE"
-                    ),
-                "return void ${returnVoid.body()}, sale void ${saleVoid.body()}",
-            )
+            assertEquals(200, saleVoid.httpStatus(), saleVoid.body())
+            val owed =
+                c
+                    .query("SELECT coalesce(sum(amount), 0) AS n FROM customer_refund_movement WHERE sale_id = ?::uuid", other)
+                    .single()["n"]
+                    .long()
+            if (returnVoid.httpStatus() == 200) {
+                assertEquals(80_000L, owed)
+            } else {
+                assertEquals(409 to "SAL_SALE_NOT_COLLECTABLE", returnVoid.httpStatus() to code(returnVoid), returnVoid.body())
+                assertEquals(0L, owed)
+            }
             consistent(c)
         }
     }

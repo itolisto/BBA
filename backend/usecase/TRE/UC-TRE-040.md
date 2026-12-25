@@ -11,7 +11,7 @@
 
 **Postconditions (Success):** the document's one moved date set with its reason; an audit event `cash_flow_expected_date.set` with the old and new dates.
 
-**Rules:** BR-TRE-022
+**Rules:** BR-TRE-022, BR-SAL-050
 
 **Prototype:** V231 `changeDate` L26343.
 

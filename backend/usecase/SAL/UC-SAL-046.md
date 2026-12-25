@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-BIL-012, BR-APR-005
+**Rules:** BR-BIL-012, BR-APR-005, BR-SAL-050
 
 **Prototype:** V231 `btBillingPanel` L16708 reads a free-text `contrato`; none lists a contract's sales.
 

@@ -11,7 +11,7 @@
 
 **Postconditions (Success):** `CUMPLIDO` with the document's type, id and number, or `CANCELADO` with the reason; who and when; an audit event `cash_flow_commitment.close`.
 
-**Rules:** BR-TRE-021
+**Rules:** BR-TRE-021, BR-SAL-050
 
 **Prototype:** V231 `replacePlan`/`confirmReplace` L26344-26345.
 

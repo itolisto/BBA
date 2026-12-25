@@ -15,7 +15,7 @@
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005
+**Rules:** BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005, BR-SAL-050
 
 **Prototype:** `VISTAS.cartera` L1933-1973. Deliberate differences: the parity table "Cuentas por cobrar".
 

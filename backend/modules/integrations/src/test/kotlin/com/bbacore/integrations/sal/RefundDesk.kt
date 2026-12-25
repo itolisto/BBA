@@ -143,7 +143,7 @@ internal class RefundDesk(
             .query("SELECT kind, amount FROM customer_refund_movement WHERE sale_id = ?::uuid ORDER BY created_at, id", sale)
             .map { it["kind"] to it["amount"].long() }
 
-    private data class Figures(
+    data class Figures(
         val id: UUID,
         val customerId: UUID,
         val total: Long,
@@ -211,19 +211,12 @@ internal class RefundDesk(
         label: String,
         receivables: String = Codes.RECEIVABLES,
     ) {
-        val all = sales()
+        val all = books(label, receivables)
         all.forEach { s ->
-            assertEquals(s.owed, s.moved, "$label: the movements of ${s.id} are P less the refunds ($s)")
-            assertTrue(s.balance >= 0, "$label: the balance of ${s.id} is never below 0 ($s)")
-            assertTrue(s.owed <= s.money, "$label: never more owed than the money received ($s)")
             val shown = figures(s.id.toString())
             assertEquals(s.balance to s.owed, shown.first to shown.second, "$label: what UC-SAL-002 answers for ${s.id} ($s)")
         }
-        assertEquals(all.sumOf { it.balance }, ledger(receivables), "$label: the receivable account equals the open balances")
-        assertEquals(all.sumOf { it.owed }, -ledger(Codes.REFUNDS_PAYABLE), "$label: the payable equals what is owed")
-        if (all.any { it.withheld > 0 && it.moved > 0 }) withheldAndOwed = true
-        all.groupBy { it.customerId }.forEach { (customer, theirs) ->
-            assertEquals(theirs.sumOf { it.balance }, c.balance(customer), "$label: the stored balance of $customer")
+        all.groupBy { it.customerId }.forEach { (customer, _) ->
             val aged =
                 reader
                     .get(RECEIVABLES, "asOf" to c.today().toString(), "customerId" to customer.toString())
@@ -231,7 +224,27 @@ internal class RefundDesk(
                     .sumOf { it.toLong() }
             assertEquals(c.balance(customer), aged, "$label: the aging at today of $customer")
         }
+    }
+
+    /** The same invariants of the documents, the ledger, the movements and the stored balances, without what the API's reads answer. */
+    fun books(
+        label: String,
+        receivables: String = Codes.RECEIVABLES,
+    ): List<Figures> {
+        val all = sales()
+        all.forEach { s ->
+            assertEquals(s.owed, s.moved, "$label: the movements of ${s.id} are P less the refunds ($s)")
+            assertTrue(s.balance >= 0, "$label: the balance of ${s.id} is never below 0 ($s)")
+            assertTrue(s.owed <= s.money, "$label: never more owed than the money received ($s)")
+        }
+        assertEquals(all.sumOf { it.balance }, ledger(receivables), "$label: the receivable account equals the open balances")
+        assertEquals(all.sumOf { it.owed }, -ledger(Codes.REFUNDS_PAYABLE), "$label: the payable equals what is owed")
+        if (all.any { it.withheld > 0 && it.moved > 0 }) withheldAndOwed = true
+        all.groupBy { it.customerId }.forEach { (customer, theirs) ->
+            assertEquals(theirs.sumOf { it.balance }, c.balance(customer), "$label: the stored balance of $customer")
+        }
         assertEquals(emptyList<Any>(), c.drift(), "$label: no drift")
         neverBelowZero(label)
+        return all
     }
 }

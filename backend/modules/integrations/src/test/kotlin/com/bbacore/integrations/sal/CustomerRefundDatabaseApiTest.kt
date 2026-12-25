@@ -322,11 +322,21 @@ class CustomerRefundDatabaseApiTest : SaleTestBase() {
                 "SELECT gen_random_uuid(), tenant_id, bank_account_id, voucher_kind, 'OTRA', document_type, document_id " +
                 "FROM bank_reference WHERE $own",
         )
+
+        // A second claim beside its own, while it is pending and once it is posted; and one that names no refund.
+        fun added(document: String) =
+            "INSERT INTO bank_reference (id, tenant_id, bank_account_id, voucher_kind, reference_key, document_type, document_id) " +
+                "SELECT gen_random_uuid(), tenant_id, bank_account_id, voucher_kind, 'SEGUNDA', document_type, $document " +
+                "FROM bank_reference WHERE $own"
+        w.refused("BR-TRE-018", added("document_id"))
+        w.d.approved(id)
+        w.refused("BR-TRE-018", added("document_id"))
+        w.refused("BR-JRN-014", added("gen_random_uuid()"))
         assertEquals(1L, w.d.claims(id))
     }
 
     @Test
-    fun `TC-SAL-067-27 a refund is prepared, approved and held only in a read committed transaction`() {
+    fun `TC-SAL-067-27 a refund is prepared, approved, voided and held only in a read committed transaction`() {
         val w = world()
         val user = UUID.randomUUID()
         val unconfirm =
@@ -364,6 +374,14 @@ class CustomerRefundDatabaseApiTest : SaleTestBase() {
             }
         }
         assertEquals("PENDIENTE", w.d.status(id))
+        w.d.approved(id)
+        for (level in listOf(Connection.TRANSACTION_REPEATABLE_READ, Connection.TRANSACTION_SERIALIZABLE)) {
+            w.atIsolation(level) { connection ->
+                val message = refusal(connection, w.void(id, user))
+                assertTrue(message?.contains("READ COMMITTED") == true, "refused otherwise: $message")
+            }
+        }
+        assertEquals("CONTABILIZADO", w.d.status(id))
     }
 
     @Test

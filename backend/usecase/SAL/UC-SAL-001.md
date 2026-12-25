@@ -15,7 +15,7 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-SAL-010, BR-SAL-017, BR-SAL-031, BR-APR-005
+**Rules:** BR-SAL-010, BR-SAL-017, BR-SAL-031, BR-APR-005, BR-SAL-050
 
 **Prototype:** `VISTAS.ventas` (the wrapper L11081 over L3120), `tablaVentas` L3377. Deliberate differences: the parity table "Facturación y Ventas".
 

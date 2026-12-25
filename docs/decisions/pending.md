@@ -379,11 +379,11 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** BR-SAL-053, UC-SAL-068, UC-SAL-012 A3; `receipt_guard`; the profiles' seed.
 - **Links.** V344:Q3f, Q3g, Q3h; `docs/decisions/lists/v344/T-REF.md`, "Taken provisionally".
 
-### V344: the void of a collected credit sale, when it owes again or a month was forced closed
-- **Question.** For the user: a sale is voided, its money refunded, and then the customer's cheque bounces, so the voided sale owes again (V344:Q3g). (1) May a nota de abono write that debt off? (2) For an associate's sale, does the payroll batch collect it? Also two departures from the approved T-REF list, told to the user on 2026-12-25: (3) the date of the transfer to the payable, (4) the two customer-balance functions.
-- **Options.** (1) (a) No, only a money receipt; a bad debt goes by a manual entry. (b) An abono too. (2) (a) No, by hand. (b) Back into the monthly batch. (3) (a) The later of the sale's reversal and the receipt's entry date. (b) The later of the sale's and the receipt's dates, as the list says. (4) (a) Unchanged. (b) Restated, as the list says.
-- **Recommendation.** (a) in all four. (3) equals (b) unless a month was closed by force or the receipt was posted late, where (b) would put the payable before the money. (4) both functions already give the right figure for a voided sale.
-- **Provisional, to build so** (V344 T-REF stage 6): (a) in all four. Technical choices with them: a transfer's event date is the day of the void; a receipt on a voided sale is dated no earlier than the void and the cheque's return; if the payable's role loses its account after the DTE was cancelled, the sale stays `ANULACION_PENDIENTE` and the worker finishes once it is named.
+### V344: the void of a collected credit sale, two departures from the approved list
+- **Question.** Two departures from the approved T-REF list, told to the user on 2026-12-25: (1) the date of the transfer to the payable, (2) the two customer-balance functions. (Who settles a voided sale that owes again was answered the same day: V344:R-79b, R-79c.)
+- **Options.** (1) (a) The later of the sale's reversal and the receipt's entry date. (b) The later of the sale's and the receipt's dates, as the list says. (2) (a) Unchanged. (b) Restated, as the list says.
+- **Recommendation.** (a) in both. (1) equals (b) unless a month was closed by force or the receipt was posted late, where (b) would put the payable before the money. (2) both functions already give the right figure for a voided sale.
+- **Provisional, to build so** (V344 T-REF stage 6): (a) in both. Technical choices with them: a transfer's event date is the day of the void; a receipt on a voided sale is dated no earlier than the void and the cheque's return; if the payable's role loses its account after the DTE was cancelled, the sale stays `ANULACION_PENDIENTE` and the worker finishes once it is named.
 - **Links.** V344:R-79, R-79a, R-86, Q3g; BR-SAL-009, BR-SAL-050; `docs/decisions/lists/v344/T-REF.md` "REF-C".
 
 ### Accountant's recommended-option cards

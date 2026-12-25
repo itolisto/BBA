@@ -151,15 +151,16 @@ internal class ReceiptService(
         val felNumber: String?,
         val entryId: UUID,
         val debitAccountId: UUID,
+        val voidedAt: Instant?,
     ) {
+        /** Voided by the cancellation of its DTE (not a rejected one): what a receipt applied to it is owed back (BR-SAL-050). */
+        val voided: Boolean get() = status == SaleStatus.ANULADA && felStatus == FelStatus.ANULADO
+
+        /** BR-SAL-050: a voided sale's total counts 0. */
+        val effectiveTotal: Long get() = if (voided) 0 else total
+
         fun balance(settled: Long): Long =
-            if (status == SaleStatus.EMITIDA &&
-                condition == SaleCondition.CREDITO
-            ) {
-                total - settled
-            } else {
-                0
-            }
+            if (condition == SaleCondition.CREDITO && (status == SaleStatus.EMITIDA || voided)) effectiveTotal - settled else 0
     }
 
     // ---- UC-SAL-007, UC-SAL-008 ---------------------------------------------------------------------------------------------------
@@ -352,11 +353,13 @@ internal class ReceiptService(
                 cashSessions.shareOpen(session.userId, it.id)
                     ?: throw ApiException(PosErrorCode.POS_SESSION_REQUIRED, mapOf("branch" to it.code))
             }
-        // Step 4, E6 (BR-SAL-011): each sale a live certified one, read under its lock.
+        // Step 4, E6 (BR-SAL-011): each sale a live certified one, or (A9) a voided one that owes again, read under its lock.
+        val settled = collections.settled(sales.keys)
         command.applications.forEachIndexed { index, application ->
             if (application.saleId == null) return@forEachIndexed
             val sale = sales.getValue(application.saleId)
-            if (sale.status != SaleStatus.EMITIDA || sale.felStatus != FelStatus.CERTIFICADO) {
+            val live = sale.status == SaleStatus.EMITIDA && sale.felStatus == FelStatus.CERTIFICADO
+            if (!live && !(sale.voided && sale.balance(settled[sale.id] ?: 0) > 0)) {
                 throw ApiException(
                     SalErrorCode.SAL_SALE_NOT_COLLECTABLE,
                     mapOf("line" to index + 1, "sale" to sale.number, "status" to sale.status.name, "felStatus" to sale.felStatus.name),
@@ -383,8 +386,11 @@ internal class ReceiptService(
                 )
             }
         }
-        // Step 4, E3: not dated before the latest of its sales, cargos and debit notes.
-        val latest = (sales.values.map { it.saleDate } + notes.values.map { it.noteDate } + debits.values.map { it.noteDate }).max()
+        // Step 4, E3: not dated before the latest of its sales, cargos and debit notes; nor, for a voided sale that owes again (A9),
+        // before its void and its returned cheques: before those days it did not owe.
+        val owingSince = owingSince(sales.values.filter { it.voided })
+        val latest =
+            (sales.values.map { it.saleDate } + notes.values.map { it.noteDate } + debits.values.map { it.noteDate } + owingSince).max()
         if (command.receiptDate.isBefore(latest)) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
@@ -395,7 +401,6 @@ internal class ReceiptService(
         if (withheld > 0) checkWithholdings(command, sales, customer.vatWithholdingAgent, customer.status)
 
         // Step 6, E7 (BR-SAL-017): each application within its sale's balance, read under the sales' locks.
-        val settled = collections.settled(sales.keys)
         val noteCollected = noteRows.collected(notes.keys)
         val debitCollected = debitRows.collected(debits.keys)
         // BR-SAL-050: the credit notes, the IVA withheld and the abonos never pass a sale's total. A receipt with no withholding cannot
@@ -421,7 +426,7 @@ internal class ReceiptService(
                         mapOf("line" to index + 1, "sale" to sale.number, "balance" to balance, "amount" to application.amount),
                     )
                 }
-                val room = maxOf(0L, sale.total - (noteTaken[sale.id] ?: 0))
+                val room = maxOf(0L, sale.effectiveTotal - (noteTaken[sale.id] ?: 0))
                 if ((application.vatWithheld?.amount ?: 0L) > room) {
                     val field = "$APPLICATIONS[$index].$VAT_WITHHELD.amount"
                     throw ApiException(
@@ -802,6 +807,23 @@ internal class ReceiptService(
     /** The sales among [ids], locked `FOR NO KEY UPDATE` in id order; an id that is not a sale of the tenant is missing. */
     private fun lockSales(ids: Collection<UUID>): Map<UUID, SaleRow> = saleRows(ids, lock = true)
 
+    /** The days from which each of the voided [sales] may owe: its void's and its returned cheques' (UC-SAL-009 A9). */
+    private fun owingSince(sales: List<SaleRow>): List<LocalDate> {
+        if (sales.isEmpty()) return emptyList()
+        val returned =
+            jdbc
+                .sql(
+                    "SELECT max(t.return_date) FROM receipt_return t JOIN receipt_application x " +
+                        "ON x.tenant_id = t.tenant_id AND x.receipt_id = t.receipt_id " +
+                        "WHERE t.tenant_id = :tenant AND x.sale_id = ANY(:ids) AND t.status = 'REGISTRADA' " +
+                        "GROUP BY x.sale_id ORDER BY x.sale_id",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *sales.map { it.id }.toTypedArray()))
+                .query { rs, _ -> rs.getObject(1, LocalDate::class.java) }
+                .list()
+        return sales.mapNotNull { it.voidedAt?.atZone(BusinessDate.ZONE)?.toLocalDate() } + returned
+    }
+
     private fun saleRows(
         ids: Collection<UUID>,
         lock: Boolean,
@@ -810,7 +832,7 @@ internal class ReceiptService(
         return jdbc
             .sql(
                 "SELECT id, number, customer_id, condition, status, fel_status, sale_date, due_date, total, vat_total, fel_series, " +
-                    "fel_number, entry_id, debit_account_id FROM sale WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id" +
+                    "fel_number, entry_id, debit_account_id, voided_at FROM sale WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id" +
                     if (lock) " FOR NO KEY UPDATE" else "",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
@@ -830,6 +852,7 @@ internal class ReceiptService(
                     felNumber = rs.getString("fel_number"),
                     entryId = rs.getObject("entry_id", UUID::class.java),
                     debitAccountId = rs.getObject("debit_account_id", UUID::class.java),
+                    voidedAt = rs.getTimestamp("voided_at")?.toInstant(),
                 )
             }.list()
             .associateBy { it.id }
