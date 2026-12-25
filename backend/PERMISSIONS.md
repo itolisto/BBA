@@ -354,7 +354,7 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 | `sale.void_till` | Without `sale.void`: void only a cash sale to the consumer final counted in a cash session still open, never one the person issued; needs `sale.read` too (UC-SAL-004 A6, BR-POS-005; V344:R-74a) |
 | `sale_note.authorize` | Authorise or reject a sale's fiscal credit note, which posts it (UC-SAL-038, UC-SAL-039; slice 15d); never its requester (BR-SAL-002, BR-APR-002) |
 | `sale_note.create` | Request a fiscal credit or debit note on a sale and withdraw one's own pending note (UC-SAL-036, UC-SAL-037, UC-SAL-040; slice 15d); the lists and pages need `sale.read`; a note's void needs `sale.void`, never its requester or its authoriser (BR-SAL-043) |
-| `store_credit.post` | Apply RR.HH.'s return, which records one receipt per associate (UC-SAL-056; BR-SAL-048); never the person who emitted the batch, an administrator included (R-36); a bank form needs `bank.read` too (BR-SAL-018). Declared by `sales`. V270 build, track T-AR, slice A2 (designed 2026-12-14) |
+| `store_credit.post` | Apply RR.HH.'s return, which records one receipt per associate (UC-SAL-056; BR-SAL-048); never the person who emitted the batch, an administrator included (R-36); a bank form needs `bank.read` too (BR-SAL-018); the close without deductions records no receipt and needs this code only (UC-SAL-056 A6). Declared by `sales`. V270 build, track T-AR, slice A2 (designed 2026-12-14) |
 | `store_credit.prepare` | Emit the month's batch for RR.HH., load its return and reconcile a held invoice (UC-SAL-053, UC-SAL-055, UC-SAL-057; BR-SAL-047, BR-SAL-048). Declared by `sales`. Slice A2 |
 
 ### SUP

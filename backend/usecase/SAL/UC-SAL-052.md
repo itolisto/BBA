@@ -35,7 +35,9 @@
 
 #### Alternative Flows
 
-**A1: Before a return** (at Step 3): `returnTotal`, and every associate's `returnedGroceries`, `returnedSouvenirs` and `shortfall`, are `null`; each line's `allocated` is 0. An associate the return does not list has `returnedGroceries` and `returnedSouvenirs` null and, once a return is loaded, the whole of what was sent as `shortfall`.
+**A1: Before a return** (at Step 3): `returnTotal`, and every associate's `returnedGroceries`, `returnedSouvenirs` and `shortfall`, are `null`; each line's `allocated` is 0. An associate the return does not list has `returnedGroceries` and `returnedSouvenirs` null and, once a return is loaded, the whole of what was sent as `shortfall`. A return of zeros stores no row, so the batch reads as here until it is closed.
+
+**A3: Closed without deductions** (at Step 3) (UC-SAL-056 A6): `status` `APLICADA` with `received` and `returnTotal` 0, every associate's `shortfall` what was sent, `receipts` empty and `reference`, `payDate` and `bankAccountId` `null`. The web shows it as "Cerrada sin descuentos", in the header and the history (UC-SAL-051).
 
 **A2: After the apply** (at Step 3) (BR-SAL-048): the return stays as loaded, `receipts` lists one entry per receipt (`receiptId`, `number`, `customerId`, `amount`, `status`), `reference`, `payDate`, `bankAccountId`, `received`, `appliedBy` and `appliedAt` are set and each line's `allocated` is what the application paid; a receipt's `status` is the receipt's (a voided one shows `ANULADO`, UC-SAL-010 A4) and the batch stays `APLICADA`.
 

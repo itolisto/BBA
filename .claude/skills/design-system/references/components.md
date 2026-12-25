@@ -362,6 +362,7 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Store-credit plan | `SOUVENIRS_PENDIENTES` (its Souvenirs have no instalment plan yet, BR-SAL-046) | warning | Souvenirs pendientes (UC-SAL-049) |
 | Store-credit batch (V270 build, slice A2) | `EMITIDA` (sent to RR.HH., waiting for its return and its application, BR-SAL-048) | warning | Emitida (UC-SAL-051, UC-SAL-052) |
 | Store-credit batch | `APLICADA` (the return applied: one receipt per associate) | success | Aplicada (UC-SAL-051, UC-SAL-052) |
+| Store-credit batch | `APLICADA` with `received` 0 (RR.HH. deducted nothing: no receipt, no entry) | neutral | Cerrada sin descuentos (UC-SAL-051, UC-SAL-052, UC-SAL-056) |
 | Store-credit hold (V270 build, slice A2) | each reason of a held invoice: `OTHER`, `OUTSIDE_PAYMENT`, `CHANGED`, `NO_MATRIX`, `OUT_OF_RANGE`, `THIRD_PURCHASE` (BR-SAL-047) | warning | Se cobra con cobros ordinarios, Pago fuera de la planilla, Factura modificada, Sin matriz vigente, Compra fuera de la matriz, Tercera compra (UC-SAL-050, UC-SAL-058) |
 | Pre-invoice (batch billing, slice 21a) | `BORRADOR` (waiting for its review) | warning | Borrador (UC-BIL-006, UC-BIL-013) |
 | Pre-invoice | `REVISADA` | info | Revisada (UC-BIL-006, UC-BIL-013) |

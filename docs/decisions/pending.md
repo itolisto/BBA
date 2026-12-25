@@ -141,6 +141,13 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** Nothing blocked. (b) needs the run to change with each save, so a migration of `payroll_run_guard` (BR-PRL-030), or a separate mark.
 - **Links.** Register GEN-11; UC-PRL-088, UC-PRL-089.
 
+### V344: closing a payroll batch at zero with no return loaded
+- **Question.** The user allowed closing a batch whose return deducts nothing (V344:zero-return, 2026-12-24). Must a return file of zeros be loaded first, or is the confirmation enough?
+- **Options.** (a) The confirmation is enough. (b) Require the file.
+- **Provisional, as built (2026-12-25).** (a): the system keeps a file of zeros as no row, so it cannot tell it from no file. A batch closed by mistake sends the same amounts again the next month, and it cannot be reopened.
+- **Blocks / if answered otherwise.** BR-SAL-048, UC-SAL-055, UC-SAL-056 A6: the batch would have to store that a return was loaded.
+- **Links.** `docs/decisions/register.md`, V344:zero-return.
+
 ## The accountant
 
 ### a-05: the sales notes' accounts
