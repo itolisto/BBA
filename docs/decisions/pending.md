@@ -379,6 +379,13 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** BR-SAL-053, UC-SAL-068, UC-SAL-012 A3; `receipt_guard`; the profiles' seed.
 - **Links.** V344:Q3f, Q3g, Q3h; `docs/decisions/lists/v344/T-REF.md`, "Taken provisionally".
 
+### V344: the warehouse receipt's number when a cash sale is voided at the till
+- **Question.** Voiding a sale asks what happened to the goods (V344:N-103b). Is the receipt's number required when a cash sale of a till session is voided and its goods came back? Told to the user on 2026-12-25.
+- **Options.** (a) Optional, as on a cash refund at the till (V344:N-103a). (b) Required, as on any other void.
+- **Recommendation.** (a): at the till the goods come back over the counter, with no warehouse receipt.
+- **Provisional, to build so** (V344 T-NOTE stage N4): (a).
+- **Links.** V344:N-103a, N-103b, N-103c; BR-SAL-009, BR-SAL-039; `docs/decisions/lists/v344/T-NOTE.md`.
+
 ### V344: the void of a collected credit sale, two departures from the approved list
 - **Question.** Two departures from the approved T-REF list, told to the user on 2026-12-25: (1) the date of the transfer to the payable, (2) the two customer-balance functions. (Who settles a voided sale that owes again was answered the same day: V344:R-79b, R-79c.)
 - **Options.** (1) (a) The later of the sale's reversal and the receipt's entry date. (b) The later of the sale's and the receipt's dates, as the list says. (2) (a) Unchanged. (b) Restated, as the list says.
