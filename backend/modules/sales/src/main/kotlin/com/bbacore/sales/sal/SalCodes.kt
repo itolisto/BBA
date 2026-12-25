@@ -75,6 +75,9 @@ internal object SalPermissions {
 
     /** Inventory's code (PERMISSIONS.md, "INV"): a line's cost is shown only with it (UC-SAL-002). */
     const val STOCK_COST_READ = "stock_cost.read"
+
+    /** The ledger's code (PERMISSIONS.md, "JRN"): a note's entry is shown before it posts only with it (V344:N-108a). */
+    const val JOURNAL_READ = "journal.read"
 }
 
 @Component

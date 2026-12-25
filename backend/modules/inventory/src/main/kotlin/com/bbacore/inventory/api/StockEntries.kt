@@ -186,6 +186,19 @@ interface StockEntries {
     ): List<Long>
 
     /**
+     * What [saleNoteReturn] would value each line at, in the order of [lines], reading only (V344 N-108, UC-SAL-070): the same VENTAs
+     * and the same database function the movement trigger calls (`stock_sale_return_value`), so the two cannot differ. It takes no
+     * lock, so it is as of this moment, and it may run in a read-only transaction. Each line names a different VENTA. It refuses as
+     * the write does, `INV_MOVEMENT_BEFORE_LAST`, without marking the caller's transaction for rollback.
+     */
+    fun saleNoteReturnValues(
+        sale: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockReturnLine>,
+    ): List<Long>
+
+    /**
      * BR-SAL-043: takes the goods of [document]'s `DEVOLUCION_VENTA` movements out again with `ANULACION_DEVOLUCION_VENTA` movements
      * dated [date], each of its return's quantity and value (the trigger takes the value), in product id order and, for one product,
      * newest return first. Refused, writing nothing, with `INV_INSUFFICIENT_STOCK` when the goods were sold since or

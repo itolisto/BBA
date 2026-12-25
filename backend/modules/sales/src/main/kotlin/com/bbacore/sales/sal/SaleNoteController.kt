@@ -121,7 +121,7 @@ internal class SaleNoteController(
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<SaleNoteResponse> = answer(notes.get(uuid(id), session))
+    ): ResponseEntity<SaleNoteResponse> = answer(notes.view(uuid(id), session))
 
     @RequiresPermission(SalPermissions.SALE_NOTE_CREATE)
     @PostMapping("$PATH/credit")
@@ -147,7 +147,7 @@ internal class SaleNoteController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
-        val command = parse(body)
+        val command = parse(body, coSigned = true)
         val answer =
             idempotency.run(key, "POST", "$PATH/credit", body, session.userId) {
                 val created = notes.requestCredit(command, session)
@@ -159,6 +159,18 @@ internal class SaleNoteController(
             }
         return answer.toResponseEntity()
     }
+
+    @RequiresPermission(SalPermissions.SALE_NOTE_CREATE)
+    @PostMapping("$PATH/credit/preview")
+    @Operation(
+        operationId = "previewSaleCreditNote",
+        summary = "UC-SAL-070: See what a credit note would post, before it is requested; nothing is written",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SaleNotePreviewRequest::class))])
+    fun previewCredit(
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): SaleNotePostingResponse = notes.previewCredit(parse(body, coSigned = false), session)
 
     @RequiresPermission(SalPermissions.SALE_NOTE_CREATE)
     @PostMapping("$PATH/debit")
@@ -274,22 +286,17 @@ internal class SaleNoteController(
         return checkNotNull(reason)
     }
 
-    /** UC-SAL-036 E1: every fault of the body in one answer. A total annulment sends no lines; any other note sends 1 to 50. */
-    private fun parse(body: JsonNode?): SaleNoteCommand {
+    /**
+     * UC-SAL-036 E1: every fault of the body in one answer. A total annulment sends no lines; any other note sends 1 to 50. The
+     * preview's body (UC-SAL-070) is the same without the co-signature ([coSigned] false), which it refuses as an unknown field.
+     */
+    private fun parse(
+        body: JsonNode?,
+        coSigned: Boolean,
+    ): SaleNoteCommand {
         val extra = mutableListOf<FieldError>()
-        val fields =
-            JsonBody.of(
-                body,
-                SALE_ID,
-                REASON_KIND,
-                REASON,
-                NOTE_DATE,
-                REFUND_FORM,
-                BANK_ACCOUNT_ID,
-                REFERENCE,
-                CO_SIGNATURE_ID,
-                LINES,
-            )
+        val names = listOf(SALE_ID, REASON_KIND, REASON, NOTE_DATE, REFUND_FORM, BANK_ACCOUNT_ID, REFERENCE, LINES)
+        val fields = JsonBody.of(body, *(if (coSigned) names + CO_SIGNATURE_ID else names).toTypedArray())
         val today = BusinessDate.today(clock)
         val saleId = fields.uuid(SALE_ID)
         val reasonKind = enumOf<SaleNoteReason>(fields.string(REASON_KIND, required = true, maxLength = MAX_ENUM), REASON_KIND, extra)
@@ -304,7 +311,7 @@ internal class SaleNoteController(
         if (refund == SaleNoteRefund.NINGUNO) extra += FieldError(REFUND_FORM, FieldErrorCode.NOT_ALLOWED_VALUE)
         val bankAccountId = fields.optionalUuid(BANK_ACCOUNT_ID)
         val reference = fields.string(REFERENCE, required = false, maxLength = MAX_REFERENCE, trim = true)
-        val coSignatureId = fields.optionalUuid(CO_SIGNATURE_ID)
+        val coSignatureId = if (coSigned) fields.optionalUuid(CO_SIGNATURE_ID) else null
         val annulment = reasonKind == SaleNoteReason.ANULACION
         val lines = parseLines(body, fields, annulment, extra)
         try {

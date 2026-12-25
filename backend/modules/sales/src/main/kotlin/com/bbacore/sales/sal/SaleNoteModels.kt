@@ -1,6 +1,8 @@
 package com.bbacore.sales.sal
 
 import com.bbacore.approval.api.Barred
+import com.bbacore.platform.api.error.FieldError
+import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -84,6 +86,53 @@ internal data class SaleNoteFelResponse(
     val cancelledAt: Instant?,
 )
 
+@Schema(description = "A line of the entry a note would post, in the order it would be posted")
+internal data class SaleNoteEntryLine(
+    val accountId: UUID,
+    val accountCode: String,
+    val accountName: String,
+    @field:Schema(description = "Cents") val debit: Long,
+    @field:Schema(description = "Cents") val credit: Long,
+)
+
+@Schema(description = "Why the note's entry could not be posted now: the code the authorisation would answer")
+internal data class SaleNoteRefusal(
+    val code: String,
+    val params: Map<String, Any?>,
+    val fieldErrors: List<FieldError>,
+)
+
+@Schema(
+    description =
+        "V344 N-108: what a note would post, before it posts (UC-SAL-035, UC-SAL-070). The figures are as of this moment. A figure " +
+            "that does not apply, or that the session may not see, is absent, never zero.",
+)
+@JsonInclude(JsonInclude.Include.NON_NULL)
+internal data class SaleNotePostingResponse(
+    @field:Schema(description = "Cents") val base: Long,
+    @field:Schema(description = "Cents") val vat: Long,
+    @field:Schema(description = "Cents, IVA included") val total: Long,
+    @field:Schema(
+        description =
+            "Cents: what lowers the sale's balance (BR-SAL-050); 0 on a cash or bank refund; absent on a debit note and when the " +
+                "refusal came before the split",
+    )
+    val balanceLowered: Long?,
+    @field:Schema(description = "Cents: what becomes owed back to the customer (BR-SAL-050); absent as balanceLowered")
+    val refundOwed: Long?,
+    @field:Schema(description = "The session may not see the accounts (`journal.read`): `entry` is absent")
+    val entryHidden: Boolean,
+    @field:Schema(
+        description =
+            "Goods come back and the session may not see their cost's entry (`journal.read` and `stock_cost.read`): `costEntry` is absent",
+    )
+    val costEntryHidden: Boolean,
+    @field:Schema(description = "The MAIN entry; absent when hidden or refused") val entry: List<SaleNoteEntryLine>?,
+    @field:Schema(description = "The COST entry, empty when no goods of any value come back; absent when hidden or refused")
+    val costEntry: List<SaleNoteEntryLine>?,
+    val refusal: SaleNoteRefusal?,
+)
+
 @Schema(description = "UC-SAL-035: a sale's fiscal note with its lines, its DTE and its entry")
 internal data class SaleNoteResponse(
     val id: UUID,
@@ -141,6 +190,9 @@ internal data class SaleNoteResponse(
         description = "BR-APR-008: why segregation of duties keeps the session from authorising this pending note; null when it does not",
     )
     val barred: Barred?,
+    @field:Schema(description = "V344 N-108: on `GET` of a pending note only, what it would post if authorised now; else absent")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val posting: SaleNotePostingResponse? = null,
 )
 
 @Schema(description = "A note's request: the sale, why, when, how it is refunded and the lines (none for a total annulment)")
@@ -154,6 +206,18 @@ internal data class SaleNoteRequest(
     @field:Schema(description = "BANCO: the bank's reference, 1 to 30 characters", maxLength = 30) val reference: String? = null,
     @field:Schema(description = "EFECTIVO: the supervisor's co-signature (purpose CREDIT_NOTE, BR-SAL-042); the note is authorised at once")
     val coSignatureId: UUID? = null,
+    val lines: List<SaleNoteLineRequest>?,
+)
+
+@Schema(description = "UC-SAL-070: a credit note's request without the co-signature, to see what it would post")
+internal data class SaleNotePreviewRequest(
+    val saleId: UUID,
+    @field:Schema(implementation = SaleNoteReason::class) val reasonKind: String,
+    @field:Schema(maxLength = 500) val reason: String,
+    @field:Schema(type = "string", format = "date") val noteDate: LocalDate,
+    @field:Schema(implementation = SaleNoteRefund::class) val refundForm: String,
+    @field:Schema(description = "BANCO: the bank account the refund leaves from") val bankAccountId: UUID? = null,
+    @field:Schema(description = "BANCO: the bank's reference, 1 to 30 characters", maxLength = 30) val reference: String? = null,
     val lines: List<SaleNoteLineRequest>?,
 )
 

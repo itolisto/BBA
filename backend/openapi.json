@@ -38175,6 +38175,33 @@
         "required" : [ "advanceShare", "amount", "base", "discount", "lineNo", "listPrice", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
+      "SaleNoteEntryLine" : {
+        "description" : "A line of the entry a note would post, in the order it would be posted",
+        "properties" : {
+          "accountCode" : {
+            "type" : "string"
+          },
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "credit" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accountCode", "accountId", "accountName", "credit", "debit" ],
+        "type" : "object"
+      },
       "SaleNoteFelResponse" : {
         "description" : "The DTE of a note (ADR-0018), as a sale's: absent until the note is authorised",
         "properties" : {
@@ -38267,6 +38294,110 @@
         "required" : [ "amount", "base", "lineNo", "quantityReturned", "saleLineNo", "vat" ],
         "type" : "object"
       },
+      "SaleNotePostingResponse" : {
+        "description" : "V344 N-108: what a note would post, before it posts (UC-SAL-035, UC-SAL-070). The figures are as of this moment. A figure that does not apply, or that the session may not see, is absent, never zero.",
+        "properties" : {
+          "balanceLowered" : {
+            "description" : "Cents: what lowers the sale's balance (BR-SAL-050); 0 on a cash or bank refund; absent on a debit note and when the refusal came before the split",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "base" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "costEntry" : {
+            "description" : "The COST entry, empty when no goods of any value come back; absent when hidden or refused",
+            "items" : {
+              "$ref" : "#/components/schemas/SaleNoteEntryLine"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "costEntryHidden" : {
+            "description" : "Goods come back and the session may not see their cost's entry (`journal.read` and `stock_cost.read`): `costEntry` is absent",
+            "type" : "boolean"
+          },
+          "entry" : {
+            "description" : "The MAIN entry; absent when hidden or refused",
+            "items" : {
+              "$ref" : "#/components/schemas/SaleNoteEntryLine"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "entryHidden" : {
+            "description" : "The session may not see the accounts (`journal.read`): `entry` is absent",
+            "type" : "boolean"
+          },
+          "refundOwed" : {
+            "description" : "Cents: what becomes owed back to the customer (BR-SAL-050); absent as balanceLowered",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "refusal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SaleNoteRefusal"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "total" : {
+            "description" : "Cents, IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vat" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "base", "costEntryHidden", "entryHidden", "total", "vat" ],
+        "type" : "object"
+      },
+      "SaleNotePreviewRequest" : {
+        "description" : "UC-SAL-070: a credit note's request without the co-signature, to see what it would post",
+        "properties" : {
+          "bankAccountId" : {
+            "description" : "BANCO: the bank account the refund leaves from",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SaleNoteLineRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "noteDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          },
+          "reasonKind" : {
+            "enum" : [ "DEVOLUCION", "DESCUENTO", "ERROR", "ANULACION", "AJUSTE" ],
+            "type" : "string"
+          },
+          "reference" : {
+            "description" : "BANCO: the bank's reference, 1 to 30 characters",
+            "maxLength" : 30,
+            "type" : [ "string", "null" ]
+          },
+          "refundForm" : {
+            "enum" : [ "SALDO", "EFECTIVO", "BANCO", "NINGUNO" ],
+            "type" : "string"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "noteDate", "reason", "reasonKind", "refundForm", "saleId" ],
+        "type" : "object"
+      },
       "SaleNoteReasonRequest" : {
         "description" : "A reason of 1 to 500 characters",
         "properties" : {
@@ -38276,6 +38407,26 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "SaleNoteRefusal" : {
+        "description" : "Why the note's entry could not be posted now: the code the authorisation would answer",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "fieldErrors" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            },
+            "type" : "array"
+          },
+          "params" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          }
+        },
+        "required" : [ "code", "fieldErrors", "params" ],
         "type" : "object"
       },
       "SaleNoteRequest" : {
@@ -38406,6 +38557,13 @@
           },
           "number" : {
             "type" : "string"
+          },
+          "posting" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SaleNotePostingResponse"
+            }, {
+              "type" : "null"
+            } ]
           },
           "reason" : {
             "type" : "string"
@@ -73064,6 +73222,35 @@
           }
         },
         "summary" : "UC-SAL-036: Request a credit note on a sale (partial by line, or a total annulment) for another person to authorise",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/sale-notes/credit/preview" : {
+      "post" : {
+        "operationId" : "previewSaleCreditNote",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaleNotePreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SaleNotePostingResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-070: See what a credit note would post, before it is requested; nothing is written",
         "tags" : [ "SAL" ]
       }
     },

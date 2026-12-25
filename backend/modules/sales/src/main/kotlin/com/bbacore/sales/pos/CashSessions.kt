@@ -43,6 +43,12 @@ internal data class CashTotals(
 internal class CashSessions(
     private val jdbc: JdbcClient,
 ) {
+    /** [shareOpen] read without a lock, for what writes nothing (UC-SAL-070's preview of a cash refund). */
+    fun open(
+        cashier: UUID,
+        branch: UUID,
+    ): CashSessionRef? = openOf(cashier, branch, "")
+
     /**
      * The open session of [cashier] at [branch], locked `FOR SHARE` (`cash_session_open_key`); null when there is none. A close in
      * progress is waited for, and the row is then read as it committed: a session closed meanwhile is not answered.
@@ -50,11 +56,17 @@ internal class CashSessions(
     fun shareOpen(
         cashier: UUID,
         branch: UUID,
+    ): CashSessionRef? = openOf(cashier, branch, " FOR SHARE")
+
+    private fun openOf(
+        cashier: UUID,
+        branch: UUID,
+        lock: String,
     ): CashSessionRef? =
         jdbc
             .sql(
                 "SELECT id, number, branch_id FROM cash_session WHERE tenant_id = :tenant AND cashier_id = :cashier " +
-                    "AND branch_id = :branch AND status = 'ABIERTA' FOR SHARE",
+                    "AND branch_id = :branch AND status = 'ABIERTA'" + lock,
             ).param("tenant", TenantContext.require())
             .param("cashier", cashier)
             .param("branch", branch)

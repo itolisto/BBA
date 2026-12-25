@@ -4,6 +4,8 @@
 
 **Description:** Designed and built with slice 15d stage 2. Answers the note's fields: `number`, `type`, `status`, the sale (`saleId`, `saleNumber`), the customer and the receiver copied from the sale, `reasonKind` and `reason`, `noteDate`, `base`, `vat`, `total`, `refundForm`, the `lines` (`saleLineNo`, `quantityReturned`, `amount`, `base`, `vat`), `fel` (`status`, `series`, `number`, `uuid`, `certifiedAt`, `bookDate`, `rejectCode`, `cancelRefusalCode`), who requested, authorised, rejected and cancelled it and when, `entryId` and `entryNumber`, `voidableUntil` (the last day of the note's month while it is cancellable) and `version`.
 
+**What a pending note would post** (V344 N-108, T-NOTE stage N2, decision V344:N-108a). While the note is `PENDIENTE`, and only on this `GET`, the answer carries `posting`, in the shape of UC-SAL-070: `base`, `vat`, `total`, `balanceLowered`, `refundOwed`, `entry`, `costEntry`, `entryHidden`, `costEntryHidden` and `refusal`. It is what `POST .../authorize` would post now, built by the same code, read with no lock: the figures are as of that moment, so a receipt recorded before the authorisation changes the split. When the authorisation would refuse, `refusal` carries its code and the note still opens (`200`). The amounts are every reader's; the accounts need `journal.read`, the cost entry also `stock_cost.read`; what is not shown is absent. A debit note shows its entry before authorising, with no split and no cost. The ledger's own checks of the entry (inactive account or dimension, required dimension, closed month) are not run here.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Holder of `sale.read` |
@@ -13,14 +15,14 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-SAL-038, BR-APR-005
+**Rules:** BR-SAL-038, BR-SAL-039, BR-SAL-050, BR-APR-005
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends `GET /api/v1/sale-notes/{id}` |
-| 2 | System | Reads the note, its lines and its entry |
+| 2 | System | Reads the note, its lines and its entry; for a pending note, what it would post (`posting`) |
 | 3 | System | Answers `200` with the note and `ETag` its version |
 
 #### Error Flows
@@ -38,3 +40,4 @@
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-SAL-035-01 | The page of an authorised note, and of another company's | An authorised note | `GET` as a reader; as company B | `200`; `404` | The sale, the entry number, the DTE (in TC-SAL-034-01) | api |
+| TC-SAL-035-02 | A pending note shows what it would post | A pending credit note and a pending debit note | `GET`, then withdraw one and authorise the other | `posting` while pending, none after | The debit note's posted entry equals the shown one | api |

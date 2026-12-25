@@ -44,6 +44,8 @@ internal class JdbcCustomers(
 
     override fun share(id: UUID): CustomerTerms? = terms(id, " FOR SHARE")
 
+    override fun terms(id: UUID): CustomerTerms? = terms(id, "")
+
     private fun terms(
         id: UUID,
         lock: String,
