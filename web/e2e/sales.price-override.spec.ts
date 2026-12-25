@@ -168,6 +168,11 @@ test.describe('UC-SAL-003 Issue a sale invoice (T-AR)', () => {
       await page.getByRole('combobox', { name: '¿Cómo paga el cliente?' }).click();
       await page.getByRole('option', { name: 'Crédito' }).click();
       await expect(page.getByTestId('counter-credit-note')).toBeVisible();
+      await expect(page.getByTestId('counter-credit-note')).toHaveText(
+        'Crédito del asociado, por descuento por planilla: los abarrotes se descuentan completos el mes siguiente; los souvenirs, ' +
+          'en cuotas mensuales desde el mes siguiente, según la matriz vigente. Si la venta lleva otros productos, queda fuera del ' +
+          'descuento y se cobra con recibo. No suma al efectivo ni a las tarjetas de su caja.'
+      );
       await expect(page.getByTestId('counter-associate')).toHaveText('− Q 1.90');
       await expect(page.getByTestId('counter-total')).toHaveText('Q 36.10');
       const issued = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');

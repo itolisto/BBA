@@ -296,7 +296,10 @@ export class ComboboxComponent implements DoCheck {
     this.control().markAsDirty();
   }
 
+  /** Puts the focus in the box with its text selected, so typing replaces a choice already made. */
   focus(): void {
-    this.host.nativeElement.querySelector('input')?.focus();
+    const input = this.host.nativeElement.querySelector('input');
+    input?.focus();
+    input?.select();
   }
 }

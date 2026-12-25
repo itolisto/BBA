@@ -8,6 +8,8 @@ import {
   dimensionField,
   discountProofKey,
   exemptionExpired,
+  finalConsumerNotice,
+  receiverOf,
   fieldPath,
   itemRequiredDimensions,
   lineAmount,
@@ -600,5 +602,28 @@ describe("a customer's advance and its application (UC-SAL-003 A18, A19; BR-SAL-
       kind: 'ANTICIPO',
       lines: [{ description: 'Anticipo contrato', amount: 11_200 }]
     });
+  });
+});
+
+describe('the counter at payment (UC-SAL-003 A11, E9)', () => {
+  const customer = { finalConsumer: false, idKind: 'NIT' as const, nit: '4455667K', legalName: 'Lucía Morales Ejemplo' };
+
+  it('shows the receiver the server freezes on the sale: CF, a NIT or a CUI', () => {
+    expect(receiverOf({ ...customer, finalConsumer: true, nit: 'CF', legalName: 'Otro nombre' })).toEqual({ kind: 'CF' });
+    expect(receiverOf(customer)).toEqual({ kind: 'NIT', name: 'Lucía Morales Ejemplo', number: '4455667K' });
+    expect(receiverOf({ ...customer, idKind: 'CUI', nit: '0123456789999' })).toEqual({
+      kind: 'CUI',
+      name: 'Lucía Morales Ejemplo',
+      number: '0123456789999'
+    });
+    expect(receiverOf(null)).toBeNull();
+  });
+
+  it('warns the consumer final from Q2,500.00, the limit itself included, and hints below it only at payment (BR-TAX-004)', () => {
+    expect(finalConsumerNotice(true, 249_999, false)).toBeNull();
+    expect(finalConsumerNotice(true, 249_999, true)).toBe('hint');
+    expect(finalConsumerNotice(true, 250_000, false)).toBe('limit');
+    expect(finalConsumerNotice(true, 250_000, true)).toBe('limit');
+    expect(finalConsumerNotice(false, 250_000, true)).toBeNull();
   });
 });

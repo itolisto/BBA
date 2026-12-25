@@ -66,6 +66,7 @@
             <bba-card [heading]="'sales.counter.ticket' | translate">
               <div class="pickers">
                 <bba-combobox
+                  #customerBox
                   class="customer"
                   data-testid="counter-customer"
                   [label]="'sales.sale.customer' | translate"
@@ -187,11 +188,26 @@
 
           <div class="pay-side">
             <bba-card [heading]="'sales.counter.payTitle' | translate">
+              @if (receiver(); as receiver) {
+                <p class="receiver" data-testid="counter-receiver">
+                  <span class="text-caption block">{{ 'sales.counter.receiver' | translate }}</span>
+                  @if (receiver.kind === 'CF') {
+                    <span>{{ 'sales.counter.receiverFinalConsumer' | translate }}</span>
+                  } @else {
+                    <span
+                      >{{ receiver.name }} ·
+                      {{ (receiver.kind === 'CUI' ? 'sales.sale.cui' : 'sales.sale.nit') | translate: { nit: receiver.number } }}</span
+                    >
+                  }
+                </p>
+              }
               <dl class="totals">
-                <div class="grand">
-                  <dt>{{ 'sales.counter.total' | translate }}</dt>
-                  <dd data-testid="counter-total">Q {{ money(total()) }}</dd>
-                </div>
+                @if (summary().totals.discount > 0) {
+                  <div>
+                    <dt class="text-secondary">{{ 'sales.counter.subtotal' | translate }}</dt>
+                    <dd class="text-secondary" data-testid="counter-subtotal">Q {{ money(summary().totals.subtotal) }}</dd>
+                  </div>
+                }
                 @if (segmentSaving(); as saving) {
                   <div>
                     <dt class="associate">
@@ -200,6 +216,10 @@
                     <dd class="associate" data-testid="counter-associate">− Q {{ money(summary().totals.discount) }}</dd>
                   </div>
                 }
+                <div class="grand">
+                  <dt>{{ 'sales.counter.total' | translate }}</dt>
+                  <dd data-testid="counter-total">Q {{ money(total()) }}</dd>
+                </div>
                 <div>
                   <dt class="text-secondary">{{ 'sales.counter.count' | translate }}</dt>
                   <dd class="text-secondary" data-testid="counter-count">
@@ -207,6 +227,46 @@
                   </dd>
                 </div>
               </dl>
+
+              @if (finalNotice(); as notice) {
+                <bba-banner
+                  class="final-consumer"
+                  data-testid="counter-final-consumer"
+                  [attr.data-notice]="notice"
+                  [tone]="notice === 'limit' ? 'warning' : 'info'"
+                >
+                  @if (notice === 'limit') {
+                    <span class="block">{{ 'sales.counter.finalConsumer.overLimit' | translate: { limit: finalConsumerLimit } }}</span>
+                    <span class="block">{{
+                      (canRequestCustomer ? 'sales.counter.finalConsumer.requestNote' : 'sales.counter.finalConsumer.askSales') | translate
+                    }}</span>
+                  } @else {
+                    <span>{{ 'sales.counter.finalConsumer.hint' | translate }}</span>
+                  }
+                  <div action class="notice-actions">
+                    <bba-button
+                      variant="text"
+                      icon="badge"
+                      data-testid="counter-identify"
+                      [label]="'sales.counter.finalConsumer.identify' | translate"
+                      [loading]="identifying()"
+                      [disabled]="saving()"
+                      (clicked)="identifyCustomer()"
+                    />
+                    @if (notice === 'limit' && canRequestCustomer) {
+                      <a
+                        class="link"
+                        data-testid="counter-request-customer"
+                        target="_blank"
+                        rel="noopener"
+                        routerLink="/socios/clientes"
+                        [queryParams]="{ nuevo: 'si' }"
+                        >{{ 'sales.counter.finalConsumer.request' | translate }}</a
+                      >
+                    }
+                  </div>
+                </bba-banner>
+              }
 
               @if (!paying()) {
                 <bba-button
@@ -297,11 +357,14 @@
                     [fullWidth]="true"
                     [label]="'sales.form.issue' | translate"
                     [loading]="saving()"
-                    [disabled]="saving() || noCustomer()"
+                    [disabled]="saving() || noCustomer() || overLimit()"
                     (clicked)="issue()"
                   />
                   @if (noCustomer()) {
                     <bba-reason data-testid="counter-no-customer" text="sales.counter.chooseCustomer" />
+                  }
+                  @if (overLimit()) {
+                    <bba-reason data-testid="counter-over-limit" text="sales.counter.finalConsumer.reason" />
                   }
                   <bba-button
                     variant="text"
