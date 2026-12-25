@@ -26,6 +26,7 @@ export * from './lib/key-value';
 export * from './lib/hero';
 export * from './lib/info-tip';
 export * from './lib/kpi-tile';
+export * from './lib/leave-guard';
 export * from './lib/money';
 export * from './lib/month-input';
 export * from './lib/money-input';

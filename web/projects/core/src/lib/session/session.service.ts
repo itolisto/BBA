@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import type { SignInRequest, SignInResponse, SwitchRequest } from '@bba/api';
 import { AuthApi } from '@bba/api/auth';
 import { Observable, firstValueFrom, tap } from 'rxjs';
+import { PageLeave } from '../navigation/page-leave';
 import { SessionStore } from './session.store';
 
 export const SIGN_IN_PATH = '/ingresar';
@@ -21,6 +22,7 @@ export class SessionService {
   private readonly api = inject(AuthApi);
   private readonly store = inject(SessionStore);
   private readonly router = inject(Router);
+  private readonly pageLeave = inject(PageLeave);
   private watching = false;
 
   /**
@@ -31,7 +33,10 @@ export class SessionService {
     if (!this.watching) {
       this.watching = true;
       this.watchCompanySwitch(() => {
-        if (this.store.status() === 'signedIn') location.assign('/');
+        if (this.store.status() !== 'signedIn') return;
+        // No question, and no browser prompt: staying would work in the new company from the old one's screen.
+        this.pageLeave.release();
+        location.assign('/');
       });
     }
     try {

@@ -203,8 +203,8 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | UC | Status |
 |---|---|
 | UC-AUTH-001 | Implemented (backend and web), except E6 |
-| UC-AUTH-002 | Implemented (backend and web) |
-| UC-AUTH-003 | Implemented (backend and web) |
+| UC-AUTH-002 | Implemented (backend and web); TC-AUTH-002-13 (an ended session never asks about an open ticket, 2026-12-24) |
+| UC-AUTH-003 | Implemented (backend and web); 2026-12-24 (T-TILL stage 1): the question carries an open counter ticket's warning, refused while a sale is being sent (TC-AUTH-003-09) |
 | UC-AUTH-004 | Implemented (backend and web); the menu is V270's side panel with its 16 groups, headings and "Próximamente" entries gated by codes since 2026-12-14 (T-UI U1, ADR-0028); 2026-12-21 (BR-AUTH-017): the cashier's menu (16 entries) has no "Plan de cuentas", "Dimensiones" or approvals tray; e2e TC-AUTH-004-11 and TC-AUTH-004-12 (`auth.cashier-menu.spec.ts`) |
 | UC-AUTH-005 | Implemented (backend and web) |
 | UC-AUTH-006 | Implemented (backend and web) |
@@ -221,7 +221,7 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | UC-AUTH-017 | Implemented (backend and web, 2026-12-11, slice 23b) |
 | UC-AUTH-018 | Implemented (backend and web, 2026-12-11, slice 23b) |
 | UC-AUTH-019 | Implemented (backend and web, 2026-12-11, slice 23b) |
-| UC-AUTH-020 | Backend implemented 2026-12-19 (V338 build, T-UI U2: `SwitchService`, `POST /auth/switch`, `me.companies`; `auth.SwitchApiTest`, TC-AUTH-020-01..08 and TC-AUTH-004-09); web: the rail's "Cambiar empresa" row (`bba-sidenav` `[company-switch]`), `ChangeCompanyDialog`, `SessionService.switchCompany`, the reload and the `BroadcastChannel`; e2e `auth.switch.spec.ts`, TC-AUTH-020-09, -10) |
+| UC-AUTH-020 | Backend implemented 2026-12-19 (V338 build, T-UI U2: `SwitchService`, `POST /auth/switch`, `me.companies`; `auth.SwitchApiTest`, TC-AUTH-020-01..08 and TC-AUTH-004-09); web: the rail's "Cambiar empresa" row (`bba-sidenav` `[company-switch]`), `ChangeCompanyDialog`, `SessionService.switchCompany`, the reload and the `BroadcastChannel`; e2e `auth.switch.spec.ts`, TC-AUTH-020-09, -10); 2026-12-24 (T-TILL stage 1): the warning line of an open counter ticket, the refusal while a sale is being sent and the release before the reload (TC-AUTH-020-18) |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 

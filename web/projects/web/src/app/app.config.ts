@@ -5,7 +5,7 @@ import {
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter, withComponentInputBinding, withRouterConfig } from '@angular/router';
 import { APP_VERSION, SessionService, Translations, provideApiHttp, provideI18n } from '@bba/core';
 import { provideTheme } from '@bba/ui/theme';
 import { version } from '../../../../package.json';
@@ -16,7 +16,9 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZoneChangeDetection({ eventCoalescing: true }),
-    provideRouter(routes, withComponentInputBinding()),
+    // A refused Back (a page that asks before it is left, UC-SAL-003 A11) puts the history back where it was instead of rewriting
+    // the entry, so the next Back still goes one page back and each entry keeps its "Volver" origin.
+    provideRouter(routes, withComponentInputBinding(), withRouterConfig({ canceledNavigationResolution: 'computed' })),
     provideApiHttp(),
     provideI18n(),
     provideTheme(),

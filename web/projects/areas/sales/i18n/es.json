@@ -1106,6 +1106,13 @@
       "clearTitle": "¿Vaciar el ticket actual?",
       "clearMessage": "Se quitarán los {{count}} producto(s) del ticket. No se emite ni se guarda nada.",
       "clearConfirm": "Vaciar ticket",
+      "leave": {
+        "title": "¿Descartar el ticket y salir?",
+        "message": "El ticket tiene {{count}} producto(s) sin facturar y se perderá.",
+        "confirm": "Descartar y salir",
+        "stay": "Seguir con el ticket",
+        "busy": "La factura se está emitiendo. Espere a que termine para salir."
+      },
       "chooseCustomer": "Elija el cliente.",
       "refusedGeneric": "Revise los datos de la venta.",
       "field": {

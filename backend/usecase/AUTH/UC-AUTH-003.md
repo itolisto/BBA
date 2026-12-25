@@ -21,7 +21,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Clicks "Salir". The web asks "¿Salir de BBA CORE?" (a confirmation, `destructive-actions.md`, with "Cancelar" focused first) and the user confirms with "Salir" |
+| 1 | User | Clicks "Salir". The web asks "¿Salir de BBA CORE?" (a confirmation, `destructive-actions.md`, with "Cancelar" focused first) and the user confirms with "Salir". With an open counter ticket (UC-SAL-003 A11) the same one question also says "El ticket tiene {n} producto(s) sin facturar y se perderá." |
 | 2 | Web | Sends `POST /api/v1/auth/sign-out` with `X-XSRF-TOKEN` |
 | 3 | System | Checks `Origin` and the XSRF header. Reads the access token and checks its signature; the session id is one of its claims. The refresh cookie does not reach this path (ADR-0006), so the access token is what names the session |
 | 4 | System | Binds the tenant and, in one transaction, revokes the session and inserts the `audit_event` `auth.sign_out` (actor: the user; entity: the session) |
@@ -57,6 +57,12 @@
 | 1 | User | Chooses "Cancelar", presses Escape or clicks outside the question |
 | 2 | Web | Closes it, sends nothing and returns the focus to "Salir". The session is untouched |
 
+**A4: The counter is sending a sale** (at Step 1) (web; UC-SAL-003 A11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Asks nothing and sends nothing: "La factura se está emitiendo. Espere a que termine para salir." |
+
 #### API Endpoint
 
 `POST /api/v1/auth/sign-out`: synchronous, no body, answers `204`. No `If-Match`, no `Idempotency-Key`. It is the one endpoint that accepts an expired access token.
@@ -77,3 +83,4 @@
 | TC-AUTH-003-06 | Missing XSRF header | Signed in | No header | `403 CSRF_TOKEN_INVALID` | Session still valid | api |
 | TC-AUTH-003-07 | Only the own session ends | Sessions of two users, tenants A and B | User of A signs out | `204` | The session of B's user still renews | api |
 | TC-AUTH-003-08 | Cancelling keeps the session | Signed in | Click "Salir", then Enter on the focused button, then Escape the second time | The question closes both times, focus returns to "Salir" | The user is still signed in after a reload; no request to the sign-out endpoint | e2e |
+| TC-AUTH-003-09 | Signing out with an open ticket | The seeded cashier with AB-002 in the counter's ticket | "Cerrar sesión", "Cancelar"; again, "Salir" | One question with the ticket's warning; cancelling keeps the ticket; then sign-in, with no second question | | e2e |

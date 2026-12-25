@@ -24,6 +24,16 @@ The side menu (ADR-0028) is the rail's group headers plus one panel beside the r
 
 Back is origin-aware (UX-2, 2026-12-21; replaces the hierarchy-only rule; a top-level list or report that others link into, such as Pagos, Pagos SAT, Comprobantes de caja chica and Libro mayor, passes `OriginNav.arrived()`: the origin when a page sent the person there, null from the menu): a record or sub-page offers **"Volver a <the page the user came from>"** (its title, with its filters), and the record's parent list on a direct link, a bookmark or an emailed link; top-level pages (a sidenav entry) have no back. The page that opens a record puts `OriginNav.from()` in the router's navigation state (`[state]="origin.from()"` on a link, or `origin.open(url)`), the record page reads `OriginNav.back({ url, label })` once when it is built and hands it to `<bba-page-header [back]="back">`, which draws the link; the origin travels in the history state, never in the address, and the router goes there with `navigateByUrl`, never `history.back()` (`projects/core/src/lib/navigation/origin-nav.ts`). The old trail of crumbs from the nav root (and the `showBack` input) are not built and not required: where a page wants to say where it sits, its lead says it.
 
+## Leaving with unsaved work
+
+For a page whose work is lost by leaving it and costs real effort to type again. Built on the counter's ticket (UC-SAL-003 A11, 2026-12-24); no other form uses it yet.
+
+- **The page** holds a computed state in `PageLeave` (`@bba/core`) while it exists: `this.destroy.onDestroy(this.pageLeave.hold(this.leaveState))`. `free` with nothing to lose; `open` with the question ("¿Descartar el ticket y salir?"), what is lost, and the two verbs; `busy` while the work is being sent. Its route adds `canDeactivate: [leaveGuard]` (`@bba/ui/leave-guard`).
+- **The order:** an ended session passes without a question; then busy refuses with a toast; then open asks (`warn`, "Seguir con…" focused, "Descartar y salir"). A change of the query string alone does not ask.
+- **The other ways out** read the same state: closing or reloading the tab shows the browser's own prompt (its text is not ours, and while sending it only warns); "Cerrar sesión" and "Cambiar empresa" add what is lost as a warning line of their own question, never a second dialog, and are refused while busy. A reload the app orders calls `PageLeave.release()` first, so the browser never asks about it.
+- The router runs with `canceledNavigationResolution: 'computed'`, so a refused Back keeps the history and the next Back goes one page back.
+- Nothing is saved in the browser: an ended session or a switch made in another tab loses the work.
+
 ## Forms and validation
 
 - Fields use `bba-field` with a label, never a placeholder as label. Required is the `required` validator, shown by the field as an asterisk after the label; `bba-field`, `bba-money-input`, `bba-date-input`, `bba-select` and `bba-combobox` all show it, and take `[required]="true"` when the rule is not a validator on the control (a date range, a field required only in one mode). A form marks the required fields, not the optional ones.

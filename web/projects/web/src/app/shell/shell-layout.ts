@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, Injector, computed, inj
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatSidenav, MatSidenavContainer, MatSidenavContent } from '@angular/material/sidenav';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { SessionService, SessionStore } from '@bba/core';
+import { PageLeave, SessionService, SessionStore } from '@bba/core';
 import { BREAKPOINTS } from '@bba/ui/breakpoints';
 import { ButtonComponent } from '@bba/ui/button';
 import { SidenavComponent } from '@bba/ui/sidenav';
@@ -41,6 +41,7 @@ export class ShellLayout {
   private readonly session = inject(SessionService);
   private readonly injector = inject(Injector);
   private readonly pendingCount = inject(PendingCount);
+  private readonly pageLeave = inject(PageLeave);
   /** When the count of "Por atender" was last read, so coming back to the tab reads it again at most once in three minutes. */
   private countedAt = 0;
 
@@ -107,9 +108,21 @@ export class ShellLayout {
     void this.drawer().toggle();
   }
 
+  /** The page on show is sending and may not be left (UC-SAL-003 A11): the person is told why, and nothing else opens. */
+  private async sayBusy(): Promise<void> {
+    const state = this.pageLeave.state();
+    if (state.kind !== 'busy') return;
+    const { ToastService } = await import('@bba/ui/toast');
+    this.injector.get(ToastService).error(state.message, state.params);
+  }
+
   /** UC-AUTH-020: the dialog switches the session; the app then reloads at `/`, so nothing of the old company survives. */
   protected async changeCompany(): Promise<void> {
     if (this.dialogOpen) return;
+    if (this.pageLeave.state().kind === 'busy') {
+      await this.sayBusy();
+      return;
+    }
     this.dialogOpen = true;
     try {
       const [{ MatDialog }, { dialogSize }, { ChangeCompanyDialog }] = await Promise.all([
@@ -127,7 +140,12 @@ export class ShellLayout {
           .afterClosed()
       );
       // The new company starts as a sign-in does (UX-4): "Por atender" when something waits for the person there, else the splash.
-      if (switched) location.assign((await this.pendingCount.refresh()) ? '/por-atender' : '/');
+      if (switched) {
+        const waiting = await this.pendingCount.refresh();
+        // The dialog already said what the reload loses: the browser does not ask again.
+        this.pageLeave.release();
+        location.assign(waiting ? '/por-atender' : '/');
+      }
     } finally {
       this.dialogOpen = false;
     }
@@ -136,7 +154,14 @@ export class ShellLayout {
   /** UC-AUTH-003 step 1: the user is asked first; cancelling keeps the session. */
   protected async signOut(): Promise<void> {
     if (this.signingOut() || this.dialogOpen) return;
+    if (this.pageLeave.state().kind === 'busy') {
+      await this.sayBusy();
+      return;
+    }
     this.dialogOpen = true;
+    // One question, not two: what the page would lose is its warning line, and the guard passes once signed out.
+    const leave = this.pageLeave.state();
+    const open = leave.kind === 'open' ? leave : null;
     let confirmed: boolean;
     try {
       // Loaded when asked, like the password dialog: the confirmation's reason field is not part of the initial bundle.
@@ -145,7 +170,8 @@ export class ShellLayout {
         this.injector.get(ConfirmDialogService).confirm({
           title: 'web.shell.signOutConfirm.title',
           message: 'web.shell.signOutConfirm.message',
-          params: { company: this.me()?.tenant.name },
+          warning: open?.message,
+          params: { ...open?.params, company: this.me()?.tenant.name },
           tone: 'warn',
           confirmLabel: 'web.shell.signOutConfirm.confirm',
           icon: 'logout'
