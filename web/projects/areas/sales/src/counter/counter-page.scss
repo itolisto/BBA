@@ -91,6 +91,22 @@
   margin: 0;
 }
 
+.receiver {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.final-consumer {
+  margin-bottom: var(--space-4);
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
 .product-cell {
   font-weight: var(--font-weight-regular);
 }

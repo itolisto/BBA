@@ -1051,6 +1051,18 @@
       "noSessionTitle": "Abra su caja antes de facturar",
       "noSessionBody": "Las ventas del mostrador se cuentan en su caja abierta de la sucursal.",
       "ticket": "Productos en ticket",
+      "receiver": "Receptor",
+      "receiverFinalConsumer": "Consumidor Final · CF",
+      "subtotal": "Subtotal",
+      "finalConsumer": {
+        "hint": "Consumidor Final: esta factura no admitirá nota de crédito; solo otra persona podrá anularla, hasta fin de mes. Para admitir devoluciones, identifique al cliente.",
+        "overLimit": "Consumidor Final solo se permite en montos menores a Q {{limit}}. Identifique al cliente para emitir esta factura.",
+        "reason": "Falta identificar al cliente.",
+        "identify": "Identificar al cliente",
+        "request": "Solicitar cliente nuevo",
+        "requestNote": "Un cliente nuevo necesita la aprobación de otras personas antes de facturarle, así que no resuelve esta venta.",
+        "askSales": "Si el cliente no está registrado, alguien de Ventas debe solicitarlo; otras personas lo aprueban antes de facturarle."
+      },
       "quantity": "Cantidad",
       "searchProduct": "Buscar producto",
       "searchHint": "Código o nombre; al elegirlo se agrega al ticket (un lector de código de barras escribe el código y Enter)",
@@ -1135,7 +1147,7 @@
       "repricedTitle": "¿Cobrar el nuevo total?",
       "repricedMessage": "Con los precios de lista de hoy, el total pasó de Q {{before}} a Q {{after}}. Confirme el nuevo total con el cliente.",
       "repricedConfirm": "Cobrar nuevo total",
-      "creditNote": "Venta al crédito del asociado: queda como cuenta por cobrar, con su vencimiento; se anota en su caja abierta, pero no suma al efectivo ni a las tarjetas."
+      "creditNote": "Crédito del asociado, por descuento por planilla: los abarrotes se descuentan completos el mes siguiente; los souvenirs, en cuotas mensuales desde el mes siguiente, según la matriz vigente. Si la venta lleva otros productos, queda fuera del descuento y se cobra con recibo. No suma al efectivo ni a las tarjetas de su caja."
     },
     "returnStatus": {
       "REGISTRADA": "Registrada",

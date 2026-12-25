@@ -88,6 +88,10 @@ const PASSWORD_MAX = 128;
       color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
+    /* Room for the password field's floating label, which stands above its box. */
+    bba-field {
+      margin-top: var(--space-5);
+    }
     .companies {
       display: flex;
       flex-direction: column;
