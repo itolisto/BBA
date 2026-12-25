@@ -42,6 +42,17 @@ internal class SaleNoteDesk(
     fun lines(vararg lines: Pair<Int, Long>): String =
         lines.joinToString(",", "[", "]") { (no, amount) -> """{"saleLineNo":$no,"amount":$amount}""" }
 
+    /** The goods fields of a note's body (V344 N-103, BR-SAL-039); a null one is left out. */
+    fun goods(
+        outcome: String? = "RECIBIDA",
+        reference: String? = "REC-001",
+    ): String =
+        listOfNotNull(outcome?.let { """"goodsOutcome":"$it"""" }, reference?.let { """"goodsReference":"$it"""" }).joinToString(",")
+
+    /**
+     * A credit note's body. Lines that name a quantity take units back, so they say what happened to the goods; an annulment of a
+     * sale with goods passes [goods] itself.
+     */
     fun body(
         sale: String,
         lines: String? = lines(1 to 50_000L),
@@ -50,9 +61,11 @@ internal class SaleNoteDesk(
         form: String = "SALDO",
         reason: String = "Descuento pactado",
         extra: String = "",
+        goods: String = if (lines?.contains("quantityReturned") == true) goods() else "",
     ): String =
         """{"saleId":"$sale","reasonKind":"$reasonKind","reason":"$reason","noteDate":"$date","refundForm":"$form"""" +
-            (lines?.let { ""","lines":$it""" } ?: "") + (if (extra.isEmpty()) "" else ",$extra") + "}"
+            (lines?.let { ""","lines":$it""" } ?: "") + (if (extra.isEmpty()) "" else ",$extra") +
+            (if (goods.isEmpty()) "" else ",$goods") + "}"
 
     fun request(
         body: String,

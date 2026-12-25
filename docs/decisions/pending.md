@@ -15,6 +15,13 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 
 ## The user
 
+### V344: the warehouse receipt when the goods never left
+- **Question.** The user requires the warehouse receipt's number whenever goods come back, except on a cash refund at the till (V344:N-103a, 2026-12-25). Also when the note says the goods never left (`NO_SALIO`)?
+- **Options.** (a) Required for both. (b) Optional when they never left.
+- **Provisional, as built (2026-12-25).** (a). A whole return of goods that never left is accepted too, where V344 asks to void the sale.
+- **Blocks / if answered otherwise.** BR-SAL-039, UC-SAL-036 E11, UC-SAL-070, `sale_note_goods_shape_ck`.
+- **Links.** `docs/decisions/register.md`, V344:N-103a; `docs/decisions/lists/v344/T-NOTE.md`, N-103.
+
 ### Conflict 1: close the legacy 4-digit account map
 - **Question.** BR-COA-001 (the official 9-digit V41 chart) and BR-COA-002 (the prototype's legacy 4-digit and 6-digit codes) are still an open conflict. Verified 2026-12-12: no production code in `backend/modules` or `backend/app`, and no seed or migration in `db/`, reads a legacy account code (2106, 2118, 1101.. or a MAP41 table); the only "legacy" hits are the business line's `legacy_code` dimension field. The ISR-withheld part was decided on 2026-12-02 (a-01 c: 211020204). BR-FIN-006 reads families 3 to 6 only. So the conflict is a cleanup: close it with BR-COA-001 winning and BR-COA-002 `Superseded by BR-COA-001` (or kept as a historical note).
 - **Options.** (a) close: BR-COA-001 wins, BR-COA-002 superseded (recommended); (b) keep it open.

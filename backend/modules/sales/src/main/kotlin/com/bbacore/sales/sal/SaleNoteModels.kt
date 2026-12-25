@@ -20,6 +20,9 @@ internal enum class SaleNoteReason { DEVOLUCION, DESCUENTO, ERROR, ANULACION, AJ
 /** `sale_note.refund_form` (BR-SAL-040): where a credit note's money goes; `NINGUNO` is a debit note's, which refunds nothing. */
 internal enum class SaleNoteRefund { SALDO, EFECTIVO, BANCO, NINGUNO }
 
+/** `sale_note.goods_outcome` (V344 N-103, BR-SAL-039): the warehouse received the units, or they never left. */
+internal enum class SaleNoteGoodsOutcome { RECIBIDA, NO_SALIO }
+
 /** One line of a credit note as the client sends it: a sale line and its credit, IVA included (cents), and the goods it returns. */
 internal data class SaleNoteLineCommand(
     val saleLineNo: Int,
@@ -40,6 +43,9 @@ internal data class SaleNoteCommand(
     val reference: String? = null,
     /** EFECTIVO (BR-SAL-042): the supervisor's co-signature at the till, purpose `CREDIT_NOTE`. */
     val coSignatureId: UUID? = null,
+    /** BR-SAL-039: what happened to the units the note takes back, and the warehouse's receipt. */
+    val goodsOutcome: SaleNoteGoodsOutcome? = null,
+    val goodsReference: String? = null,
 )
 
 /** UC-SAL-037: a debit note's request, lines each a sale line and the amount it charges, IVA included. */
@@ -164,6 +170,14 @@ internal data class SaleNoteResponse(
     @field:Schema(description = "EFECTIVO: the cash session that counts the refund (BR-SAL-040, BR-POS-001)") val cashSessionId: UUID?,
     @field:Schema(description = "BANCO: the bank account the refund leaves from") val bankAccountId: UUID?,
     @field:Schema(description = "BANCO: the bank's reference of the refund") val reference: String?,
+    @field:Schema(
+        description =
+            "A credit note that takes units back: what happened to them (BR-SAL-039); null otherwise, and on a note from before " +
+                "it was asked",
+    )
+    val goodsOutcome: SaleNoteGoodsOutcome?,
+    @field:Schema(description = "The warehouse's receipt for those units; null on a cash refund at the till that named none")
+    val goodsReference: String?,
     val lines: List<SaleNoteLineResponse>,
     val fel: SaleNoteFelResponse,
     val authorisedBy: UUID?,
@@ -206,6 +220,19 @@ internal data class SaleNoteRequest(
     @field:Schema(description = "BANCO: the bank's reference, 1 to 30 characters", maxLength = 30) val reference: String? = null,
     @field:Schema(description = "EFECTIVO: the supervisor's co-signature (purpose CREDIT_NOTE, BR-SAL-042); the note is authorised at once")
     val coSignatureId: UUID? = null,
+    @field:Schema(
+        implementation = SaleNoteGoodsOutcome::class,
+        description = "Required when the note takes units back, refused otherwise (BR-SAL-039)",
+    )
+    val goodsOutcome: String? = null,
+    @field:Schema(
+        description =
+            "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, " +
+                "refused when none come back",
+        minLength = 3,
+        maxLength = 80,
+    )
+    val goodsReference: String? = null,
     val lines: List<SaleNoteLineRequest>?,
 )
 
@@ -218,6 +245,19 @@ internal data class SaleNotePreviewRequest(
     @field:Schema(implementation = SaleNoteRefund::class) val refundForm: String,
     @field:Schema(description = "BANCO: the bank account the refund leaves from") val bankAccountId: UUID? = null,
     @field:Schema(description = "BANCO: the bank's reference, 1 to 30 characters", maxLength = 30) val reference: String? = null,
+    @field:Schema(
+        implementation = SaleNoteGoodsOutcome::class,
+        description = "Required when the note takes units back, refused otherwise (BR-SAL-039)",
+    )
+    val goodsOutcome: String? = null,
+    @field:Schema(
+        description =
+            "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, " +
+                "refused when none come back",
+        minLength = 3,
+        maxLength = 80,
+    )
+    val goodsReference: String? = null,
     val lines: List<SaleNoteLineRequest>?,
 )
 

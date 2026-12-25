@@ -37,11 +37,11 @@
 | 3 | Web | Opens "Revise la nota de crédito": base, IVA and total from the server, "Baja el saldo" and "Por devolver al cliente" (a cash or bank refund shows what is paid back instead, since both answer 0), the entry and the cost's entry apart, the lines of one account summed by side (R-88). A hidden entry or cost says in one line that it needs another permission; a `refusal` says why the note could not be authorised today, and the note can still be requested |
 | 4 | User | "Volver" goes back to the form with everything typed; "Solicitar" requests that same body. A cash refund asks the supervisor's co-signature after this, for the previewed total |
 
-**E1: A bad body** (at Step 1) `VALIDATION_FAILED` (400), as UC-SAL-036 E1; `coSignatureId` is an unknown field here.
+**E1: A bad body** (at Step 1) `VALIDATION_FAILED` (400), as UC-SAL-036 E1; `coSignatureId` is an unknown field here. `goodsOutcome` and `goodsReference` are accepted and checked as the request's (UC-SAL-036 E11, BR-SAL-039): a preview that takes units back needs them too.
 
 **E2: No permission** `AUTH_FORBIDDEN` (403). A sale unknown or of another company: `400 VALIDATION_FAILED` on `saleId`.
 
-**E3: The request's refusals** (at Step 2) [api] as UC-SAL-036 E3 to E7 and E9, with the same codes and params (BR-SAL-039, BR-SAL-040, BR-SAL-044), except those of the co-signature (`CASH_NEEDS_COSIGN`, `SAL_COSIGNATURE_INVALID`) and a repeated bank reference (`TRE_REFERENCE_DUPLICATE`), which only the request answers. A cash refund with no open session: `POS_SESSION_REQUIRED` (409).
+**E3: The request's refusals** (at Step 2) [api] as UC-SAL-036 E3 to E7, E9 and E11, with the same codes and params (BR-SAL-039, BR-SAL-040, BR-SAL-044), except those of the co-signature (`CASH_NEEDS_COSIGN`, `SAL_COSIGNATURE_INVALID`) and a repeated bank reference (`TRE_REFERENCE_DUPLICATE`), which only the request answers. A cash refund with no open session: `POS_SESSION_REQUIRED` (409).
 
 **E4: The entry could not post** (at Step 3) [api] the role that names what is owed back is empty or names the sale's own account (`SAL_SYSTEM_ACCOUNT_MISSING`, BR-SAL-050, UC-SAL-038 E8), a role of the note's accounts is missing, or the stock refuses the return's date (`INV_MOVEMENT_BEFORE_LAST`): a note refunded to the balance or to a bank answers `200` with `refusal`, since it can still be requested; a cash note posts with its request, so the preview answers the error itself.
 

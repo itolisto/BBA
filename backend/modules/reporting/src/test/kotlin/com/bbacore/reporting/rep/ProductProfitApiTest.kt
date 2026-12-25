@@ -110,7 +110,8 @@ class ProductProfitApiTest : AbstractApiTest() {
                     .post(
                         "/api/v1/sale-notes/credit",
                         """{"saleId":"$sale","reasonKind":"DEVOLUCION","reason":"Producto devuelto","noteDate":"${today()}",""" +
-                            """"refundForm":"SALDO","lines":[{"saleLineNo":1,"quantityReturned":$quantity}]}""",
+                            """"refundForm":"SALDO","goodsOutcome":"RECIBIDA","goodsReference":"REC-001",""" +
+                            """"lines":[{"saleLineNo":1,"quantityReturned":$quantity}]}""",
                         key(),
                     ).andExpect(status().isCreated)
                     .andReturn()
