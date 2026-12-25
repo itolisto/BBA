@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.sql.SQLException
 import java.util.UUID
 
 /**
@@ -300,6 +301,11 @@ class StoreCreditZeroCloseApiTest : StoreCreditBatchFixture() {
             refusedWhileWriting(c, closing())
             writing.rollback()
         }
+        // A close that read before a return was committed would not see it: only a read committed transaction closes.
+        listOf("REPEATABLE READ", "SERIALIZABLE").forEach { level ->
+            val message = closedAt(level, c, closing())
+            assertTrue(message.orEmpty().contains("READ COMMITTED"), "$level: $message")
+        }
         c.close(batch).andExpect(status().isOk)
         refused("an applied batch never changes", "UPDATE store_credit_batch SET received = 1, version = version + 1 WHERE id = '$batch'")
         refused(
@@ -307,6 +313,28 @@ class StoreCreditZeroCloseApiTest : StoreCreditBatchFixture() {
             row,
         )
     }
+
+    /** The refusal of [closing] and its commit in an owner's transaction at [level], or null when it commits. */
+    private fun closedAt(
+        level: String,
+        c: SalesCompany,
+        closing: String,
+    ): String? =
+        PostgresTestContainer.ownerConnection().use { connection ->
+            connection.autoCommit = false
+            try {
+                connection.createStatement().use { st ->
+                    st.execute("SET TRANSACTION ISOLATION LEVEL $level")
+                    st.execute("SET LOCAL app.tenant_id = '${c.tenant}'")
+                    st.execute(closing)
+                }
+                connection.commit()
+                null
+            } catch (e: SQLException) {
+                connection.rollback()
+                e.message
+            }
+        }
 
     private fun refusedWhileWriting(
         c: SalesCompany,

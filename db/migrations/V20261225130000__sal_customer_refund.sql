@@ -165,17 +165,17 @@ BEGIN
   IF r.subject_type IS DISTINCT FROM 'CUSTOMER_REFUND' OR r.subject_id IS DISTINCT FROM NEW.id THEN
     RAISE EXCEPTION 'customer_refund %: the round is not this refund''s', NEW.number USING ERRCODE = 'check_violation';
   END IF;
+  -- A snapshot older than the locks would miss a return, a void or a note committed meanwhile: at the preparation and the approval, and at
+  -- a void, whose transfers give back only what is still due.
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'customer_refund %: written in a READ COMMITTED transaction only (BR-SAL-051)', NEW.number USING ERRCODE = 'check_violation';
+  END IF;
   -- What prepares or posts money is checked against the sale as it stands under its lock.
   paying := TG_OP = 'INSERT';
   IF TG_OP = 'UPDATE' THEN
     paying := OLD.status = 'PENDIENTE' AND NEW.status = 'CONTABILIZADO';
   END IF;
   IF paying THEN
-    -- A snapshot older than the sale's lock would miss a return, a void or a note committed meanwhile.
-    IF current_setting('transaction_isolation') <> 'read committed' THEN
-      RAISE EXCEPTION 'customer_refund %: prepared and approved in a READ COMMITTED transaction only (BR-SAL-051)', NEW.number
-        USING ERRCODE = 'check_violation';
-    END IF;
     SELECT number, condition, customer_id INTO s FROM public.sale WHERE tenant_id = NEW.tenant_id AND id = NEW.sale_id FOR NO KEY UPDATE;
     IF NOT FOUND OR s.condition IS DISTINCT FROM 'CREDITO' OR s.customer_id IS DISTINCT FROM NEW.customer_id THEN
       RAISE EXCEPTION 'customer_refund %: a refund is of a credit sale and its customer (BR-SAL-051)', NEW.number USING ERRCODE = 'check_violation';
@@ -373,8 +373,8 @@ $$;
 CREATE CONSTRAINT TRIGGER customer_refund_check_tg AFTER INSERT OR UPDATE OF status ON customer_refund DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION customer_refund_check();
 
--- A claim released by hand: the refund that holds it refuses at commit. Deferred, as a rejection, a withdrawal and a transfer's void
--- release before they write the refund's status.
+-- A claim released or added by hand: the refund that it names refuses at commit, or its absence does. Deferred, as a preparation claims
+-- before the refund's insert, and a rejection, a withdrawal and a transfer's void release before they write the refund's status.
 CREATE FUNCTION bank_reference_customer_refund_check() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
@@ -384,7 +384,7 @@ BEGIN
   RETURN NULL;
 END
 $$;
-CREATE CONSTRAINT TRIGGER bank_reference_customer_refund_tg AFTER UPDATE ON bank_reference DEFERRABLE INITIALLY DEFERRED
+CREATE CONSTRAINT TRIGGER bank_reference_customer_refund_tg AFTER INSERT OR UPDATE ON bank_reference DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW WHEN (NEW.document_type = 'CUSTOMER_REFUND') EXECUTE FUNCTION bank_reference_customer_refund_check();
 
 CREATE FUNCTION journal_entry_customer_refund_check() RETURNS trigger

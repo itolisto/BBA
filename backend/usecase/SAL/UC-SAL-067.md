@@ -83,8 +83,8 @@
 | TC-SAL-067-23 | The database refuses a hand-made void |  | By preparer, approver, with no reversal | Refused |  | api |
 | TC-SAL-067-24 | The database holds (BR-SAL-052) | A live refund | Void receipt, abono, note; remove the confirmation, by hand | Refused | The API does not cancel the note | api |
 | TC-SAL-067-25 | A live claim is not released by hand | Pending, posted and a voided cheque | `released_at` by hand | Refused at commit (BR-TRE-018) | The claim stays | api |
-| TC-SAL-067-26 | The claim is the refund's own | A pending refund | The claim replaced by one of another reference | Refused at commit (BR-TRE-018) |  | api |
-| TC-SAL-067-27 | Only in a read committed transaction | `REPEATABLE READ`, `SERIALIZABLE` | Prepare, approve, remove a confirmation by hand | Refused | A snapshot older than the refund does not remove its confirmation | api |
+| TC-SAL-067-26 | The claim is the refund's own | A pending refund, then posted | The claim replaced by one of another reference; a second claim added; a claim that names no refund | Refused at commit (BR-TRE-018) |  | api |
+| TC-SAL-067-27 | Only in a read committed transaction | `REPEATABLE READ`, `SERIALIZABLE` | Prepare, approve, void, remove a confirmation by hand | Refused | A snapshot older than the refund does not remove its confirmation | api |
 | TC-SAL-067-28 | The movement that gives it back is dated the reversal's day (BR-SAL-051) | A voided refund | The movement rewritten a day earlier | Refused | The same date passes | api |
 | TC-SAL-067-29 | An approval races its cheque's return | A pending refund | Both queued on the sale, either order | Return first: `422` on the approval; approval first: both pass | Sale figures hold | api |
 | TC-SAL-067-30 | An approval races the confirmation's removal | A pending refund | Both queued, either order | The approval passes; the removal is `409 SAL_HAS_REFUNDS` |  | api |
