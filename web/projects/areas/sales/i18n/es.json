@@ -1864,7 +1864,8 @@
       "cancel": "Cancelar",
       "batchStatus": {
         "EMITIDA": "Emitida",
-        "APLICADA": "Aplicada"
+        "APLICADA": "Aplicada",
+        "SIN_DESCUENTOS": "Cerrada sin descuentos"
       },
       "holdReason": {
         "OTHER": "Se cobra con cobros ordinarios",
@@ -1905,7 +1906,16 @@
         "download": "Descargar planilla emitida",
         "apply": "Aplicar pago",
         "applyBarred": "Quien emitió la planilla no puede aplicarla",
-        "applyNeedsReturn": "Cargue primero el retorno de RR. HH. para poder aplicar el pago.",
+        "applyNeedsReturn": "Para aplicar el pago, cargue primero el retorno de RR. HH. Si RR. HH. no descontó nada, cierre la planilla sin descuentos.",
+        "closeZero": {
+          "button": "Cerrar sin descuentos",
+          "title": "¿Cerrar la planilla de {{month}} sin descuentos?",
+          "message": "Confirme que Recursos Humanos no descontó nada de los Q {{total}} enviados. No se registra ningún cobro ni partida: todo sigue pendiente y entra como mora en la siguiente planilla.",
+          "warning": "Una planilla cerrada no se puede reabrir ni aplicar después.",
+          "confirm": "Cerrar sin descuentos"
+        },
+        "closedZero": "Cerrada sin descuentos el {{at}}: no hubo cobro ni partida. Lo enviado sigue pendiente y entra como mora en la siguiente planilla.",
+        "closedZeroTotal": "Devuelto por RR. HH.: Q {{total}}",
         "loadReturn": "Cargar retorno de RR. HH.",
         "loadReturnHint": "El archivo .xlsx devuelto por RR. HH. (hoja PLANILLA). Se lee en este navegador; no se sube.",
         "returnPreview": "Retorno por revisar",
@@ -1960,6 +1970,8 @@
         "done": {
           "emitted": "Se emitió la planilla de {{month}} por Q {{total}}.",
           "returnLoaded": "Se cargó el retorno por Q {{total}}.",
+          "returnLoadedZero": "El retorno no descuenta nada: la planilla se puede cerrar sin descuentos.",
+          "closedZero": "Se cerró la planilla de {{month}} sin descuentos.",
           "applied": "Se aplicó el pago: {{count}} cobros por Q {{total}}.",
           "reconciled": "Se concilió la factura {{sale}}."
         },

@@ -7,6 +7,7 @@ answers live in their rules (`backend/rules/`, look for "provisional" and the `a
 
 ## Now
 
+- **A store-credit batch with nothing deducted closes at zero (2026-12-25, V344:zero-return; track `zero-v344`):** another person than the emitter confirms; no receipt and no entry, all stays in arrears and the next month can be emitted (BR-SAL-048, UC-SAL-056 A6, `V20261225120000`; web).
 - **V344 T-REF stage 1 (2026-12-24, backend; track `ref-v344`):** no credit note to the consumer final, at the request, at the authorisation and in the database (V344:R-74, `V20261224100000`); the store supervisor voids a cash sale to CF of an open cash session with `sale.void_till` (V344:R-74a, UC-SAL-004 A6); `cashSession.status` in the sale's answer. The web button and note screens are T-TILL's.
 - **V344 T-REF stage 2 (2026-12-24, track `ref-v344`):** the V344 codes registered (`V20261224110000`, ADR-0017 amendment 28 Accepted); a bank-refunded sale note claims its reference (BR-TRE-018); the treasury tray lists note refunds (`SALE_NOTE_REFUND`, `sale.read`), backend and web.
 - **V344 T-REF stage 3 (2026-12-24, backend; track `ref-v344`):** a sale is voided until the end of the following month while its month is open, a consumer-final sale until the end of its own (V344:R-76, R-76b, conflict #65; UC-SAL-004); a sale in a store-credit batch not yet applied is not voided (`SAL_IN_STORE_CREDIT_BATCH`, UC-SAL-004 E21, provisional). The CF texts that offer a credit note after the window are T-TILL's.

@@ -1,11 +1,11 @@
--- What happened to the goods of a credit note (V344 N-103, T-NOTE stage N3, 2026-12-25; decisions V344:N-103a). Owning module: sales
+-- What happened to the goods of a credit note (V344 N-103, T-NOTE stage N3, 2026-12-25; decisions V344:N-103a, N-103c). Owning module: sales
 -- (sales.sal). Implements: UC-SAL-036 E11, UC-SAL-070, BR-SAL-039.
 --
 -- 1. sale_note gains goods_outcome (RECIBIDA, NO_SALIO) and goods_reference (the warehouse's receipt, 3 to 80 characters). Written
 --    with the note's insert and never changed: bba_app has no UPDATE grant on them, and sale_note_guard (V20261224120000) refuses any
 --    column it does not list, for the owner too, so it is not restated.
--- 2. The row's own rules are plain CHECKs: a debit note has neither; a reference comes with an outcome; an outcome comes with a
---    reference except on a cash refund at the till. Every note from before has both columns NULL, so each CHECK holds for it and is
+-- 2. The row's own rules are plain CHECKs: a debit note has neither; a reference comes with an outcome; goods the
+--    warehouse received come with a reference, except on a cash refund at the till; goods that never left may name one. Every note from before has both columns NULL, so each CHECK holds for it and is
 --    added validated (no NOT VALID, no backfill).
 -- 3. "An outcome exactly when the note takes units back" reads the lines, which are written after the note: a new deferred constraint
 --    trigger AFTER INSERT on sale_note. INSERT only, so a note from before that takes goods back with nothing said is still authorised,
@@ -24,7 +24,7 @@ ALTER TABLE sale_note
       AND char_length(goods_reference) BETWEEN 3 AND 80 AND goods_reference !~ '[\x01-\x1f\x7f-\x9f]'),
   ADD CONSTRAINT sale_note_goods_shape_ck CHECK (
     (goods_outcome IS NULL AND goods_reference IS NULL)
-    OR (goods_outcome IS NOT NULL AND type = 'NCV' AND (goods_reference IS NOT NULL OR refund_form = 'EFECTIVO')));
+    OR (goods_outcome IS NOT NULL AND type = 'NCV' AND (goods_reference IS NOT NULL OR goods_outcome = 'NO_SALIO' OR refund_form = 'EFECTIVO')));
 
 GRANT INSERT (goods_outcome, goods_reference) ON sale_note TO bba_app;
 

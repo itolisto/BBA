@@ -60,7 +60,7 @@
         } @else if (detail(); as batch) {
           <div class="head">
             <div class="tags">
-              <bba-status-tag data-testid="batch-status" [tone]="tone[batch.status]" [label]="statusLabel(batch.status)" />
+              <bba-status-tag data-testid="batch-status" [tone]="tone[shown(batch)]" [label]="statusLabel(shown(batch))" />
               <span class="text-secondary" data-testid="batch-emitted">
                 {{ 'sales.storeCredit.batch.emittedAt' | translate: { at: instant(batch.emittedAt) } }}
               </span>
@@ -74,6 +74,17 @@
                 [loading]="downloading()"
                 (clicked)="download(batch)"
               />
+              @if (apply() === 'no-return' && !pending()) {
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="block"
+                  data-testid="close-zero"
+                  [label]="'sales.storeCredit.batch.closeZero.button' | translate"
+                  [disabled]="dialogLock.running()"
+                  (clicked)="closeAtZero()"
+                />
+              }
               @if (apply() !== 'hidden') {
                 <bba-button
                   variant="filled"
@@ -146,16 +157,32 @@
           @if (returnedLines().length > 0 && !pending()) {
             <section [attr.aria-label]="'sales.storeCredit.batch.returnLoaded' | translate">
               <h3 class="subheading" data-testid="return-loaded">
-                {{ 'sales.storeCredit.batch.returnLoadedTotal' | translate: { total: money(batch.returnTotal ?? 0) } }}
+                {{
+                  (shown(batch) === 'SIN_DESCUENTOS'
+                    ? 'sales.storeCredit.batch.closedZeroTotal'
+                    : 'sales.storeCredit.batch.returnLoadedTotal'
+                  ) | translate: { total: money(batch.returnTotal ?? 0) }
+                }}
               </h3>
               <ng-container
                 [ngTemplateOutlet]="linesTable"
-                [ngTemplateOutletContext]="{ lines: returnedLines(), total: batch.returnTotal, testid: 'loaded-line' }"
+                [ngTemplateOutletContext]="{
+                  lines: returnedLines(),
+                  total: batch.returnTotal,
+                  testid: 'loaded-line',
+                  noFile: shown(batch) === 'SIN_DESCUENTOS'
+                }"
               />
             </section>
           }
 
-          @if (batch.status === 'APLICADA') {
+          @if (shown(batch) === 'SIN_DESCUENTOS') {
+            <p class="note" data-testid="closed-zero">
+              {{ 'sales.storeCredit.batch.closedZero' | translate: { at: batch.appliedAt ? instant(batch.appliedAt) : '—' } }}
+            </p>
+          }
+
+          @if (shown(batch) === 'APLICADA') {
             <section [attr.aria-label]="'sales.storeCredit.batch.receipts' | translate">
               <h3 class="subheading">
                 {{
@@ -382,7 +409,7 @@
                     >{{ monthShown(item.month) }}</a
                   >
                 </th>
-                <td><bba-status-tag [tone]="tone[item.status]" [label]="statusLabel(item.status)" /></td>
+                <td><bba-status-tag [tone]="tone[shown(item)]" [label]="statusLabel(shown(item))" /></td>
                 <td class="num">{{ money(item.total) }}</td>
                 <td class="num hide-sm">{{ item.associateCount }}</td>
                 <td class="cell-nowrap hide-sm">{{ instant(item.emittedAt) }}</td>
@@ -398,7 +425,7 @@
 </bba-card>
 
 <!-- One table of associates against what was sent and returned, for the file waiting to be sent and the return already loaded. -->
-<ng-template #linesTable let-lines="lines" let-total="total" let-testid="testid">
+<ng-template #linesTable let-lines="lines" let-total="total" let-testid="testid" let-noFile="noFile">
   <bba-table [attr.data-testid]="testid + 's'" [label]="'sales.storeCredit.batch.returnTable' | translate">
     <thead>
       <tr>
@@ -421,5 +448,8 @@
       }
     </tbody>
   </bba-table>
-  <p class="note" data-testid="return-total">{{ 'sales.storeCredit.batch.returnTotal' | translate: { total: money(total ?? 0) } }}</p>
+  <!-- A batch closed without deductions may have had no file at all: its heading already says Q 0.00. -->
+  @if (!noFile) {
+    <p class="note" data-testid="return-total">{{ 'sales.storeCredit.batch.returnTotal' | translate: { total: money(total ?? 0) } }}</p>
+  }
 </ng-template>

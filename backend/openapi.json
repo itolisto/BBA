@@ -38369,7 +38369,7 @@
             "type" : [ "string", "null" ]
           },
           "goodsReference" : {
-            "description" : "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, refused when none come back",
+            "description" : "The warehouse's receipt for the units taken back, trimmed: required with `RECIBIDA` except on an `EFECTIVO` refund, optional with `NO_SALIO`, refused when none come back",
             "maxLength" : 80,
             "minLength" : 3,
             "type" : [ "string", "null" ]
@@ -38459,7 +38459,7 @@
             "type" : [ "string", "null" ]
           },
           "goodsReference" : {
-            "description" : "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, refused when none come back",
+            "description" : "The warehouse's receipt for the units taken back, trimmed: required with `RECIBIDA` except on an `EFECTIVO` refund, optional with `NO_SALIO`, refused when none come back",
             "maxLength" : 80,
             "minLength" : 3,
             "type" : [ "string", "null" ]
@@ -38569,7 +38569,7 @@
             "type" : [ "string", "null" ]
           },
           "goodsReference" : {
-            "description" : "The warehouse's receipt for those units; null on a cash refund at the till that named none",
+            "description" : "The warehouse's receipt for those units; null when none was named",
             "type" : [ "string", "null" ]
           },
           "id" : {
@@ -42543,24 +42543,30 @@
       "StoreCreditApplyRequest" : {
         "properties" : {
           "bankAccountId" : {
+            "description" : "Required with money received; absent when `received` is 0",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
+          },
+          "closeWithoutDeductions" : {
+            "description" : "`true`, and only then, to close the batch without deductions (`received` 0)",
+            "type" : [ "boolean", "null" ]
           },
           "payDate" : {
+            "description" : "Required with money received; absent when `received` is 0",
             "format" : "date",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "received" : {
-            "description" : "Cents received; equal to the return's total",
+            "description" : "Cents received; equal to the return's total, 0 when RR.HH. deducted nothing",
             "format" : "int64",
             "type" : "integer"
           },
           "reference" : {
-            "description" : "RR.HH.'s one bank reference, claimed once by the batch",
-            "type" : "string"
+            "description" : "RR.HH.'s one bank reference, claimed once by the batch; absent when `received` is 0",
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "bankAccountId", "payDate", "received", "reference" ],
+        "required" : [ "received" ],
         "type" : "object"
       },
       "StoreCreditBatchAssociate" : {
@@ -42949,7 +42955,7 @@
             "type" : [ "string", "null" ]
           },
           "returnTotal" : {
-            "description" : "The sum of the return rows loaded, null while none is",
+            "description" : "The sum of the return rows loaded, null while none is; 0 for a batch closed without deductions",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },

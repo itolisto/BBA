@@ -82,11 +82,11 @@ class SaleNoteGoodsApiTest : SaleTestBase() {
         return """"coSignatureId":"${JsonPath.read<String>(body, "$.id")}""""
     }
 
-    private val both = arrayOf("goodsOutcome" to "REQUIRED", "goodsReference" to "REQUIRED")
+    private val unsaid = "goodsOutcome" to "REQUIRED"
     private val neither = arrayOf("goodsOutcome" to "NOT_ALLOWED_VALUE", "goodsReference" to "NOT_ALLOWED_VALUE")
 
     @Test
-    fun `TC-SAL-036-62 units that come back need the outcome and the warehouse's receipt, on the balance and to a bank`() {
+    fun `TC-SAL-036-62 units that come back need the outcome, and the receipt when the warehouse got them, on the balance and to a bank`() {
         val c = company()
         val n = notes(c)
         val clerk = signedIn(c.tenant, SALE_NOTE_CREATE, "sale.read", "bank.read")
@@ -94,14 +94,13 @@ class SaleNoteGoodsApiTest : SaleTestBase() {
         val paid = cashGoodsSale(c)
         val bank = """"bankAccountId":"${c.bank}","reference":"TRF-1""""
         listOf(Triple(sale, "SALDO", ""), Triple(paid, "BANCO", bank)).forEach { (on, form, extra) ->
-            n.refusedBoth(n.oneBack(on, "", form, extra), *both, by = clerk)
+            n.refusedBoth(n.oneBack(on, "", form, extra), unsaid, by = clerk)
             n.refusedBoth(n.oneBack(on, n.goods(reference = null), form, extra), "goodsReference" to "REQUIRED", by = clerk)
-            n.refusedBoth(n.oneBack(on, n.goods("NO_SALIO", null), form, extra), "goodsReference" to "REQUIRED", by = clerk)
             n.refusedBoth(n.oneBack(on, n.goods(outcome = null), form, extra), "goodsOutcome" to "REQUIRED", by = clerk)
             n.refusedBoth(n.oneBack(on, n.goods("FUERA"), form, extra), "goodsOutcome" to "NOT_ALLOWED_VALUE", by = clerk)
         }
         // An annulment takes the units back too.
-        n.refusedBoth(n.body(sale, lines = null, reasonKind = "ANULACION"), *both, by = clerk)
+        n.refusedBoth(n.body(sale, lines = null, reasonKind = "ANULACION"), unsaid, by = clerk)
         assertEquals(0L, n.count())
         assertNull(c.counter("NCV"))
 
@@ -110,6 +109,11 @@ class SaleNoteGoodsApiTest : SaleTestBase() {
             val id = n.requested(n.oneBack(sale, n.goods(outcome, "REC-$outcome")), clerk)
             assertEquals(outcome to "REC-$outcome", n.goodsOf(id))
         }
+        // Goods that never left may have no receipt, on every form (V344:N-103c).
+        val nameless = n.requested(n.oneBack(sale, n.goods("NO_SALIO", null)), clerk)
+        assertEquals("NO_SALIO" to null, n.goodsOf(nameless))
+        n.authorized(nameless)
+        n.preview(n.oneBack(paid, n.goods("NO_SALIO", null), "BANCO", bank), clerk).andExpect(status().isOk)
         val byBank = n.requested(n.oneBack(paid, n.goods("NO_SALIO", "ACTA-7"), "BANCO", bank), clerk)
         assertEquals("NO_SALIO" to "ACTA-7", n.goodsOf(byBank))
         n.preview(n.body(sale, lines = null, reasonKind = "ANULACION", goods = n.goods()), clerk).andExpect(status().isOk)
@@ -345,17 +349,18 @@ class SaleNoteGoodsApiTest : SaleTestBase() {
         c.refused("sale_note_goods_shape_ck", free, set(goods, "goods_reference = NULL"))
         c.refused("sale_note_goods_shape_ck", free, set(discount, "goods_reference = 'REC-1'"))
         c.refused("sale_note_goods_shape_ck", free, set(debit, "goods_outcome = 'RECIBIDA', goods_reference = 'REC-1'"))
-        // Only a cash refund goes without a receipt.
+        // Goods the warehouse received go without a receipt on a cash refund only; goods that never left, on any form.
         c.refused("sale_note_goods_shape_ck", free, set(goods, "refund_form = 'BANCO', goods_reference = NULL"))
 
         // An outcome exactly when the note takes units back, at its insert: the copy unchanged is taken, so the refusals are the check's.
         val said = "what happened to the goods is said exactly when the note takes units back"
         assertNull(copied(c, goods, null))
+        assertNull(copied(c, goods, "goods_outcome = 'NO_SALIO', goods_reference = NULL"))
         // Units back with nothing said: refused by the line itself, so running the deferred checks early opens no way round it.
-        val unsaid = "a note says what happened to the goods before it takes units back"
+        val silent = "a note says what happened to the goods before it takes units back"
         val nothing = "goods_outcome = NULL, goods_reference = NULL"
-        assertTrue(checkNotNull(copied(c, goods, nothing)).contains(unsaid))
-        assertTrue(checkNotNull(copied(c, goods, nothing, "SET CONSTRAINTS sale_note_goods_tg IMMEDIATE")).contains(unsaid))
+        assertTrue(checkNotNull(copied(c, goods, nothing)).contains(silent))
+        assertTrue(checkNotNull(copied(c, goods, nothing, "SET CONSTRAINTS sale_note_goods_tg IMMEDIATE")).contains(silent))
         assertNull(copied(c, discount, null))
         assertTrue(checkNotNull(copied(c, discount, "goods_outcome = 'RECIBIDA', goods_reference = 'REC-1'")).contains(said))
 

@@ -176,7 +176,7 @@ internal data class SaleNoteResponse(
                 "it was asked",
     )
     val goodsOutcome: SaleNoteGoodsOutcome?,
-    @field:Schema(description = "The warehouse's receipt for those units; null on a cash refund at the till that named none")
+    @field:Schema(description = "The warehouse's receipt for those units; null when none was named")
     val goodsReference: String?,
     val lines: List<SaleNoteLineResponse>,
     val fel: SaleNoteFelResponse,
@@ -227,8 +227,8 @@ internal data class SaleNoteRequest(
     val goodsOutcome: String? = null,
     @field:Schema(
         description =
-            "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, " +
-                "refused when none come back",
+            "The warehouse's receipt for the units taken back, trimmed: required with `RECIBIDA` except on an `EFECTIVO` " +
+                "refund, optional with `NO_SALIO`, refused when none come back",
         minLength = 3,
         maxLength = 80,
     )
@@ -252,8 +252,8 @@ internal data class SaleNotePreviewRequest(
     val goodsOutcome: String? = null,
     @field:Schema(
         description =
-            "The warehouse's receipt for the units taken back, trimmed: required with them except on an `EFECTIVO` refund, " +
-                "refused when none come back",
+            "The warehouse's receipt for the units taken back, trimmed: required with `RECIBIDA` except on an `EFECTIVO` " +
+                "refund, optional with `NO_SALIO`, refused when none come back",
         minLength = 3,
         maxLength = 80,
     )
