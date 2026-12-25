@@ -4,7 +4,7 @@ import { closeOpenSessions, openSession, sessionOf } from './support/cash';
 import { branchId, productByCode } from './support/inventory';
 import { setCostCenterSettings, watchApi } from './support/lookups';
 import { COST_CENTER, SALE_BRANCH, dimensionId, money, saleOf, voidSales } from './support/sales';
-import { USERS, signIn } from './support/session';
+import { USERS, expireAccessToken, fillSignIn, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
 import { freeTerminal } from './support/terminals';
@@ -12,7 +12,8 @@ import { freeTerminal } from './support/terminals';
 /**
  * The counter "Punto de venta" (UC-SAL-003 A11 over UC-POS-003) as the seeded cashier of the first demo company (`cajero@`). Each
  * test starts and ends by closing whatever session the cashier left open, balanced; the sales it issues are voided afterwards by the
- * finance manager, which gives the stock back (a sale is never deleted).
+ * finance manager, which gives the stock back (a sale is never deleted). "Leaving with an open ticket" (UC-SAL-003 A11) lives here
+ * with its sign-out and ended-session cases (UC-AUTH-003, UC-AUTH-002): they all need a ticket.
  */
 
 const expectedCash = (page: Page) => page.getByTestId('counter-expected');
@@ -26,6 +27,24 @@ async function addProduct(page: Page, code: string): Promise<void> {
     .first()
     .click();
   await expect(search).toHaveValue('');
+}
+
+const ticketRows = (page: Page) => page.getByTestId('ticket-lines').locator('tbody tr');
+
+/** The seeded cashier, a session open and, reached from the menu, the counter with one line in the ticket. */
+async function counterWithTicket(page: Page): Promise<void> {
+  await signIn(page, USERS.cashier);
+  await closeOpenSessions(page);
+  await openSession(page);
+  await openMenuEntry(page, 'counter');
+  await addProduct(page, 'AB-002');
+  await expect(ticketRows(page)).toHaveCount(1);
+}
+
+/** "Cobrar" in cash with Q10.00 received: "Emitir factura" is ready. */
+async function readyToIssue(page: Page): Promise<void> {
+  await page.getByTestId('counter-pay').getByRole('button').click();
+  await page.getByTestId('counter-tendered').locator('input').fill('10.00');
 }
 
 test.describe('UC-POS-003 Open a cash session', () => {
@@ -424,6 +443,193 @@ test.describe('UC-SAL-003 Review a price from the counter (G-43)', () => {
     } finally {
       await closeOpenSessions(page);
       await closeOpenSessions(cashier);
+    }
+  });
+});
+
+test.describe('UC-SAL-003 Leaving with an open ticket (A11)', () => {
+  const QUESTION = '¿Descartar el ticket y salir?';
+  const BUSY = 'La factura se está emitiendo. Espere a que termine para salir.';
+  const COUNTER = /\/ventas\/punto-de-venta/;
+  const RECEIPTS = /\/ventas\/cobros$/;
+
+  test('TC-SAL-003-97 a menu link and Back with a ticket ask first', async ({ page }) => {
+    await signIn(page, USERS.cashier);
+    await closeOpenSessions(page);
+    try {
+      await openSession(page);
+      // Three pages of the app, so Back has a page behind the counter and one more behind that.
+      await openMenuEntry(page, 'sale-invoices');
+      await openMenuEntry(page, 'receipts');
+      await expect(page).toHaveURL(RECEIPTS);
+      await openMenuEntry(page, 'counter');
+      await addProduct(page, 'AB-002');
+      const question = page.getByRole('dialog', { name: QUESTION });
+
+      // A menu link: staying keeps the ticket.
+      await openMenuEntry(page, 'receipts');
+      await expect(question).toContainText('El ticket tiene 1 producto(s) sin facturar y se perderá.');
+      await question.getByRole('button', { name: 'Seguir con el ticket' }).click();
+      await expect(question).toHaveCount(0);
+      await expect(page).toHaveURL(COUNTER);
+      await expect(ticketRows(page)).toHaveCount(1);
+
+      // Back, refused: the counter and its ticket stay.
+      await page.goBack();
+      await question.getByRole('button', { name: 'Seguir con el ticket' }).click();
+      await expect(question).toHaveCount(0);
+      await expect(page).toHaveURL(COUNTER);
+      await expect(ticketRows(page)).toHaveCount(1);
+
+      // Back again while the question is open: it never stacks a second one; it closes, and the person stays.
+      await page.goBack();
+      await expect(question).toBeVisible();
+      await page.goBack();
+      await expect(question).toHaveCount(0);
+      await expect(page).toHaveURL(COUNTER);
+      await expect(ticketRows(page)).toHaveCount(1);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+
+      // A second Back still works: it goes one page back, not two.
+      await page.goBack();
+      await question.getByRole('button', { name: 'Descartar y salir' }).click();
+      // The page itself, not the address: after a Back the browser shows the address before the router has finished.
+      await expect(page.getByRole('heading', { name: 'Cobros', level: 1 })).toBeVisible();
+      await expect(page).toHaveURL(RECEIPTS);
+
+      // The ticket is gone, and an empty one asks nothing, whoever is chosen.
+      await openMenuEntry(page, 'counter');
+      await expect(page.getByTestId('ticket-lines')).toHaveCount(0);
+      await openMenuEntry(page, 'receipts');
+      await expect(page).toHaveURL(RECEIPTS);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    } finally {
+      await closeOpenSessions(page);
+    }
+  });
+
+  test('TC-SAL-003-98 reloading with a ticket brings the prompt of the browser', async ({ page }) => {
+    try {
+      await counterWithTicket(page);
+      const asked = page.waitForEvent('dialog');
+      // Not awaited: the reload waits for the prompt's answer.
+      const reload = page.evaluate(() => location.reload());
+      const prompt = await asked;
+      expect(prompt.type()).toBe('beforeunload');
+      await prompt.dismiss();
+      await reload;
+      await expect(ticketRows(page)).toHaveCount(1);
+
+      // With the ticket emptied the browser asks nothing.
+      await page.getByTestId('ticket-clear').getByRole('button').click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Vaciar ticket' }).click();
+      await expect(page.getByTestId('ticket-lines')).toHaveCount(0);
+      const prompts: string[] = [];
+      page.on('dialog', (dialog) => {
+        prompts.push(dialog.type());
+        void dialog.accept();
+      });
+      await page.reload();
+      await expect(page.getByTestId('counter-product')).toBeVisible();
+      expect(prompts).toEqual([]);
+    } finally {
+      await closeOpenSessions(page);
+    }
+  });
+
+  test('TC-SAL-003-99 the counter cannot be left while the sale is being sent', async ({ page, browser }) => {
+    const finance = await personPage(browser, USERS.finance);
+    const ids: string[] = [];
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    try {
+      await counterWithTicket(page);
+      // A state the seeds do not have, made with `page.route` (web/CLAUDE.md, "Tests"): the sale is slow to answer.
+      await page.route('**/api/v1/sales', async (route) => {
+        if (route.request().method() === 'POST') await held;
+        await route.continue();
+      });
+      await readyToIssue(page);
+      const sent = page.waitForRequest((request) => request.url().endsWith('/api/v1/sales') && request.method() === 'POST');
+      const issued = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
+      await page.getByTestId('counter-issue').getByRole('button').click();
+      await sent;
+
+      await openMenuEntry(page, 'receipts');
+      await expect(page.getByText(BUSY)).toBeVisible();
+      await expect(page).toHaveURL(COUNTER);
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await expect(page.getByText(BUSY)).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+
+      release();
+      const sale = (await (await issued).json()) as { id: string; number: string };
+      ids.push(sale.id);
+      await expect(page.getByTestId('counter-issued')).toContainText(`Se emitió la factura ${sale.number}`);
+      await openMenuEntry(page, 'receipts');
+      await expect(page).toHaveURL(RECEIPTS);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await closeOpenSessions(page);
+      await voidSales(finance, ids);
+    }
+  });
+});
+
+test.describe('UC-AUTH-003 Sign out with an open ticket', () => {
+  test('TC-AUTH-003-09 one question, with the ticket as its warning', async ({ page }) => {
+    try {
+      await counterWithTicket(page);
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      const dialog = page.getByRole('dialog', { name: '¿Salir de BBA CORE?' });
+      await expect(dialog).toContainText('El ticket tiene 1 producto(s) sin facturar y se perderá.');
+      await expect(page.getByRole('dialog')).toHaveCount(1);
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(ticketRows(page)).toHaveCount(1);
+
+      // Signing out closes no session, so the cashier's is closed by signing in again (`finally`).
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await dialog.getByRole('button', { name: 'Salir' }).click();
+      await expect(page).toHaveURL(/\/ingresar$/);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    } finally {
+      await signIn(page, USERS.cashier);
+      await closeOpenSessions(page);
+    }
+  });
+});
+
+test.describe('UC-AUTH-002 A session that ends with an open ticket', () => {
+  test('TC-AUTH-002-13 the session expires: sign-in with no question', async ({ page }) => {
+    try {
+      await counterWithTicket(page);
+      await readyToIssue(page);
+      await expireAccessToken(page.context());
+      // As TC-AUTH-002-10: the renewal is refused, a state the seeds cannot make.
+      await page.route('**/api/v1/auth/refresh', (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'AUTH_SESSION_EXPIRED', params: {}, fieldErrors: [], traceId: 't' })
+        })
+      );
+      // The call that finds the session ended is the sale itself, so the counter is sending when it is taken away.
+      await page.getByTestId('counter-issue').getByRole('button').click();
+      await expect(page).toHaveURL(/\/ingresar\?volver=/);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByText(/La factura se está emitiendo/)).toHaveCount(0);
+
+      await page.unroute('**/api/v1/auth/refresh');
+      await fillSignIn(page, USERS.cashier);
+      await expect(page).toHaveURL(/\/ventas\/punto-de-venta/);
+      await expect(page.getByTestId('counter-product')).toBeVisible();
+      await expect(page.getByTestId('ticket-lines')).toHaveCount(0);
+    } finally {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await closeOpenSessions(page);
     }
   });
 });

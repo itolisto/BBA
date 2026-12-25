@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { SessionService, SessionStore, errorKey, toApiError } from '@bba/core';
+import { PageLeave, SessionService, SessionStore, errorKey, toApiError } from '@bba/core';
 import { ButtonComponent } from '@bba/ui/button';
 import { FieldComponent } from '@bba/ui/field';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -13,7 +13,7 @@ const PASSWORD_MAX = 128;
 
 /**
  * "Cambiar empresa" from the rail (UC-AUTH-020, BR-AUTH-014): the person's other companies and their password again (V338:Q12).
- * The company buttons are enabled once the password is typed; the first click sends it. Closes with `true` once switched, and the
+ * The company buttons are enabled once the password is typed; the first click sends it. An open page's unsaved work is a line of it. Closes with `true` once switched, and the
  * caller reloads the app at `/`; Escape and "Cancelar" close it with `false` and Material returns the focus to the rail row.
  */
 @Component({
@@ -34,6 +34,9 @@ const PASSWORD_MAX = 128;
     <mat-dialog-content>
       <p class="session" data-testid="switch-session">{{ 'web.changeCompany.session' | translate: { name: userName() } }}</p>
       <p class="text-caption">{{ 'web.changeCompany.intro' | translate }}</p>
+      @if (unsaved(); as unsaved) {
+        <p class="text-caption unsaved" data-testid="switch-unsaved">{{ unsaved.message | translate: unsaved.params }}</p>
+      }
       <bba-field
         data-testid="switch-password"
         [label]="'web.changeCompany.password' | translate"
@@ -80,6 +83,11 @@ const PASSWORD_MAX = 128;
       margin: 0 0 var(--space-2);
       font-weight: var(--font-weight-bold);
     }
+    .unsaved {
+      margin: var(--space-3) 0;
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
     .companies {
       display: flex;
       flex-direction: column;
@@ -96,6 +104,7 @@ const PASSWORD_MAX = 128;
 export class ChangeCompanyDialog {
   private readonly session = inject(SessionService);
   private readonly store = inject(SessionStore);
+  private readonly pageLeave = inject(PageLeave);
   private readonly ref = inject<MatDialogRef<ChangeCompanyDialog, boolean>>(MatDialogRef);
 
   protected readonly password = new FormControl('', {
@@ -106,6 +115,12 @@ export class ChangeCompanyDialog {
   protected readonly typed = toSignal(this.password.valueChanges.pipe(map((value) => value.length > 0)), { initialValue: false });
   protected readonly switching = signal<string | null>(null);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+
+  /** What the page behind would lose by switching (an open counter ticket, UC-SAL-003 A11): said here, never asked twice. */
+  protected readonly unsaved = computed(() => {
+    const state = this.pageLeave.state();
+    return state.kind === 'open' ? state : null;
+  });
 
   protected userName(): string {
     return this.store.me()?.user.name ?? '';

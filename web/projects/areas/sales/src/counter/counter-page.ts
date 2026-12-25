@@ -20,7 +20,18 @@ import { OrgApi } from '@bba/api/org';
 import { PosApi } from '@bba/api/pos';
 import { SalApi } from '@bba/api/sal';
 import { TreApi } from '@bba/api/tre';
-import { ActionLock, type ApiError, IdempotencyKey, OriginNav, SessionStore, errorKey, runFromTrigger, toApiError } from '@bba/core';
+import {
+  ActionLock,
+  type ApiError,
+  IdempotencyKey,
+  OriginNav,
+  PageLeave,
+  type PageLeaveState,
+  SessionStore,
+  errorKey,
+  runFromTrigger,
+  toApiError
+} from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -139,7 +150,8 @@ interface TicketProof {
  * and "Vuelto", Tarjeta, or Transferencia for `bank.read`; "Emitir factura" is disabled while the cash received is below the total.
  * The sale is issued at the session's branch, today, with the dimensions proposed as on "Nueva factura" (the customer's defaults,
  * else the sales account's). The answer's FEL state chooses the notice, with the change to give; the ticket starts again. A refusal
- * keeps the ticket.
+ * keeps the ticket. Leaving with lines in the ticket asks first, and is refused while the sale is being sent (`leaveGuard` on the
+ * route, `PageLeave`; UC-SAL-003 A11).
  */
 @Component({
   selector: 'bba-counter-page',
@@ -187,6 +199,7 @@ export class CounterPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly store = inject(SessionStore);
   private readonly destroy = inject(DestroyRef);
+  private readonly pageLeave = inject(PageLeave);
   private readonly key = new IdempotencyKey();
 
   protected readonly canBanks = this.store.can('bank.read');
@@ -210,6 +223,20 @@ export class CounterPage implements OnInit {
   /** The button and the ticket, from the account lookup on: not during the question, so "Cancelar" gives the button its focus back. */
   private readonly issueLock = new ActionLock();
   protected readonly saving = this.issueLock.running;
+  /** What leaving the counter would cost now (UC-SAL-003 A11): a chosen customer with no lines is not a ticket. */
+  private readonly leaveState = computed<PageLeaveState>(() => {
+    const count = this.ticket().length;
+    if (count === 0) return { kind: 'free' };
+    if (this.saving()) return { kind: 'busy', message: 'sales.counter.leave.busy' };
+    return {
+      kind: 'open',
+      title: 'sales.counter.leave.title',
+      message: 'sales.counter.leave.message',
+      confirmLabel: 'sales.counter.leave.confirm',
+      cancelLabel: 'sales.counter.leave.stay',
+      params: { count }
+    };
+  });
   /** "Abrir caja", from the press until the sessions are read again (GEN-10). */
   protected readonly openLock = new ActionLock();
   protected readonly issued = signal<Issued | null>(null);
@@ -356,6 +383,7 @@ export class CounterPage implements OnInit {
   protected readonly noCustomer = computed(() => this.customer() === null);
 
   ngOnInit(): void {
+    this.destroy.onDestroy(this.pageLeave.hold(this.leaveState));
     this.branch.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       this.chosenBranch.set(value);
       // Slice 12d (BR-INV-024): prices are per branch, so the ticket takes the new branch's list prices.

@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { requireAnyPermission, requirePermission } from '@bba/core';
+import { leaveGuard } from '@bba/ui/leave-guard';
 import { BatchBillingPage } from './billing/batch-billing-page';
 import { BillPage } from './billing/bill-page';
 import { CashDeskPage } from './cash/cash-desk-page';
@@ -85,6 +86,12 @@ export const SALES_ROUTES: Routes = [
     canActivate: [requirePermission('sale_note.create')]
   },
   { path: 'notas-de-credito-y-debito/:id', component: SaleNotePage, canActivate: canRead },
-  { path: 'punto-de-venta', component: CounterPage, canActivate: [requirePermission('sale.create'), requirePermission('cash.operate')] },
+  // UC-SAL-003 A11: leaving with lines in the ticket asks first.
+  {
+    path: 'punto-de-venta',
+    component: CounterPage,
+    canActivate: [requirePermission('sale.create'), requirePermission('cash.operate')],
+    canDeactivate: [leaveGuard]
+  },
   { path: ':id', component: SalePage, canActivate: canRead }
 ];

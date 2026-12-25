@@ -1007,6 +1007,8 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 - **Margins** (UC-REP-020, UC-REP-021): a debit note's base counts as a negative credit, raising the sales base of its lines.
 - **Not built**: the cash-flow plan's expected collections do not include a debit note's receivable (treasury's api enum would change).
 
+**T-TILL stage 1** (built 2026-12-24, web only; `docs/decisions/lists/v344/T-TILL.md` 4.1): UC-SAL-003 A11 steps 6 and 7, leaving the counter with an open ticket. `PageLeave` (`@bba/core`) holds the state of the page on show (free, open, busy) and the browser's prompt; `leaveGuard` (`@bba/ui/leave-guard`) is on the counter's route; the shell's sign-out and company switch read the same state; the router restores the history after a refused Back (`canceledNavigationResolution: 'computed'`, app-wide). No other form uses it yet. Specs: `page-leave.spec.ts`, `leave-guard.spec.ts`; e2e TC-SAL-003-97..99.
+
 ## Error Codes Used
 
 | Code | HTTP | Used by |

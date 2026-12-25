@@ -21,7 +21,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Clicks "Cambiar empresa" in the rail, picks a company in the dialog and types their password |
+| 1 | User | Clicks "Cambiar empresa" in the rail, picks a company in the dialog and types their password. With an open counter ticket the dialog says it will be lost (UC-SAL-003 A11); while the counter is sending a sale the dialog does not open and the web says to wait |
 | 2 | Web | Sends `POST /api/v1/auth/switch` with `tenantId` and `password` |
 | 3 | System | Runs checks 1 to 3 of "Every authenticated request" and validates the body |
 | 4 | System | Reads the person's active companies (the person behind the session's user) |
@@ -30,7 +30,7 @@
 | 7 | System | In one transaction across both companies, each step with its own tenant bound: first revokes the old session only if it is still live (`REPLACED`, one `UPDATE ... WHERE revoked_at IS NULL`, its row count checked) and writes `auth.session_revoked` in the old company |
 | 8 | System | In the same transaction, in the target company: starts a session and writes `auth.sign_in` (`SWITCH`). Either both happen or neither |
 | 9 | System | Sets both cookies and answers `200` `{ status: "SIGNED_IN", me, tenants: null }`, UC-AUTH-001's shape |
-| 10 | Web | Reloads at `/` (the old company's state must not survive) |
+| 10 | Web | Reloads at `/` (the old company's state must not survive), or at `/por-atender`; neither this reload nor another tab's brings the browser's prompt of an open ticket, and the other tab never asks: staying would sell in the new company from the old one's screen |
 
 #### Error Flows
 
@@ -125,3 +125,4 @@
 | TC-AUTH-020-17 | A deactivation in the target company commits while the switch waits | The owner locks B's user row and deactivates it, uncommitted | The switch to B, then the commit | `400` `REFERENCE_NOT_FOUND` | No session in B; A's session stays live | api |
 | TC-AUTH-020-10 | No row for one company | `admin@example.test` | Sign in | No "Cambiar empresa" in the rail | | e2e |
 | TC-AUTH-020-09 | Switch on screen | `externo@example.test`, a user of both demo companies | "Cambiar empresa", the other company, the password | The rail shows the new company and profile | No password in browser storage; the old session's token is refused | e2e |
+| TC-AUTH-020-18 | The switch with an open page (UC-SAL-003 A11) | The counter's state open, then busy | "Cambiar empresa"; another tab's switch | The dialog's warning line; refused while busy; the page is released before the reload, in this tab and in another | | unit |
