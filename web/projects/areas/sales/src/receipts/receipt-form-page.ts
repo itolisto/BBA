@@ -49,6 +49,7 @@ import {
   applicationPath,
   applicationSummary,
   collectableNow,
+  earliestCollection,
   daysOverdue,
   isBankForm,
   minimumReceiptDate,
@@ -119,6 +120,8 @@ function withinCap(cap: number) {
  */
 function newLine(sale: SaleResponse, amount: number | null = null, agent = false) {
   const collectable = collectableNow(sale);
+  // A voided sale that owes again takes money only (UC-SAL-009 A9).
+  const withholds = collectable && agent && sale.status !== 'ANULADA';
   const cap = vatWithholdingCap(sale.vat);
   return new FormGroup({
     sale: new FormControl<SaleResponse>(sale, { nonNullable: true }),
@@ -126,7 +129,7 @@ function newLine(sale: SaleResponse, amount: number | null = null, agent = false
       { value: collectable ? amount : null, disabled: !collectable },
       { validators: [positive, withinBalance(sale.balance)] }
     ),
-    withheld: new FormControl<number | null>(collectable && agent ? suggestedVatWithholding(sale) : null, {
+    withheld: new FormControl<number | null>(withholds ? suggestedVatWithholding(sale) : null, {
       validators: [positive, withinCap(cap)]
     }),
     certificateNumber: new FormControl('', { nonNullable: true, validators: Validators.maxLength(WITHHOLDING_CERTIFICATE_LENGTH) }),
@@ -330,7 +333,7 @@ export class ReceiptFormPage implements OnInit {
         rows.map((row) => row.amount),
         rows.map((row) => (agent ? row.withheld : null))
       ),
-      minDate: minimumReceiptDate(chosen.map((row) => row.sale.saleDate))
+      minDate: minimumReceiptDate(chosen.map((row) => earliestCollection(row.sale)))
     };
   });
 
@@ -535,6 +538,12 @@ export class ReceiptFormPage implements OnInit {
     return ok;
   }
 
+  /** What "no earlier than" means: a sale's date or, with a voided sale among those collected, the day it owes from (A9). */
+  private dateFloorKey(): string {
+    const voided = this.lines.controls.some((row) => row.controls.amount.value && row.controls.sale.value.status === 'ANULADA');
+    return voided ? 'sales.collect.dateBeforeOwed' : 'sales.collect.dateBeforeSale';
+  }
+
   private fill(amounts: (number | null)[] | null): void {
     if (amounts === null) return;
     this.lines.controls.forEach((row, index) => {
@@ -600,7 +609,7 @@ export class ReceiptFormPage implements OnInit {
       return;
     }
     if (this.receiptDate.value < summary.minDate) {
-      this.receiptDate.setErrors(serverError('sales.collect.dateBeforeSale', { date: formatDate(summary.minDate) }));
+      this.receiptDate.setErrors(serverError(this.dateFloorKey(), { date: formatDate(summary.minDate) }));
       this.failure.set({ key: 'sales.collect.invalid', params: {} });
       return;
     }
@@ -761,7 +770,7 @@ export class ReceiptFormPage implements OnInit {
   private fieldError(field: string, code: string, params: Record<string, unknown> | undefined) {
     if (field === 'receiptDate' && code === 'OUT_OF_RANGE') {
       const min = params?.['min'];
-      if (typeof min === 'string') return serverError('sales.collect.dateBeforeSale', { date: formatDate(min) });
+      if (typeof min === 'string') return serverError(this.dateFloorKey(), { date: formatDate(min) });
       if (typeof params?.['max'] === 'string') return serverError('sales.collect.dateAfterToday', {});
     }
     if (field.endsWith('.vatWithheld.amount') && code === 'OUT_OF_RANGE' && typeof params?.['max'] === 'number') {

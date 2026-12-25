@@ -37,7 +37,7 @@
 
 **E3: Not planned** `TRE_COMMITMENT_STATUS_INVALID` (409) with `status`.
 
-**E4: No such live document** `VALIDATION_FAILED` (400) with `documentId` `REFERENCE_NOT_FOUND`: unknown, another company's, voided, rejected or awaiting approval.
+**E4: No such live document** `VALIDATION_FAILED` (400) with `documentId` `REFERENCE_NOT_FOUND`: unknown, another company's, voided, rejected or awaiting approval. A voided sale that owes again (BR-SAL-050) is live.
 
 #### API Endpoint
 

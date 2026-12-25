@@ -30,7 +30,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { RECEIPT_TONE } from '../receipt-rules';
 import { SALE_NOTE_TONE, cashNoteOffered, creditNoteOffered, debitNoteOffered } from '../sale-note-rules';
-import { FEL_TONE, VOID_REASON_LENGTH, collectable, dteOf, isPaid, voidOffer, voidable } from '../sale-rules';
+import { FEL_TONE, VOID_REASON_LENGTH, collectable, dteOf, isPaid, owesAgain, voidOffer, voidable } from '../sale-rules';
 import { SaleTicketComponent, type TicketIssuer } from './sale-ticket';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sale: SaleResponse };
@@ -152,9 +152,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             @if (offer() === 'issuer') {
               <!-- UC-SAL-004 E15 (BR-APR-007): the issuer cannot void it; said in words beside the action (UX-1). -->
               <div class="note" data-testid="void-barred"><bba-reason text="sales.page.voidBarred" /></div>
-            } @else if (offer() === 'collected') {
-              <!-- UC-SAL-004 E6 (7b-2): a posted receipt applies; the reason is said in words, never only in a tooltip. -->
-              <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.hasCollections" /></div>
+            } @else if (offer() === 'withheld') {
+              <!-- UC-SAL-004 E6: a receipt withheld its IVA; the reason is said in words, never only in a tooltip. -->
+              <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.voidWithheld" /></div>
+            } @else if (offer() === 'abono') {
+              <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.voidAbono" /></div>
             }
             @if (s.quote; as quote) {
               <!-- 15a (UC-SAL-003 A13): the quote the sale converted. -->
@@ -185,6 +187,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   'sales.page.note.ANULADO'
                     | translate: { date: instant(s.voidedAt), name: s.voidedBy?.name ?? '—', reason: s.voidReason ?? '' }
                 }}</bba-banner>
+                @if (owing()) {
+                  <!-- UC-SAL-009 A9 (BR-SAL-050): a voided sale whose refunded cheque was returned. -->
+                  <bba-banner tone="warning" data-testid="voided-owes">{{
+                    'sales.page.voidedOwes' | translate: { amount: money(s.balance) }
+                  }}</bba-banner>
+                }
               }
               @case ('CERTIFICADO') {
                 @if (s.fel.cancelRefusalCode) {
@@ -800,7 +808,7 @@ export class SalePage {
     const s = this.sale();
     return !!s && voidable(s, todayInGuatemala());
   });
-  /** 7b-2: "Pagada" (a live credit sale collected in full), and a sale a posted receipt applies to cannot be voided (UC-SAL-004 E6). */
+  /** 7b-2: "Pagada" (a live credit sale collected in full). */
   protected readonly paid = computed(() => {
     const s = this.sale();
     return !!s && isPaid(s);
@@ -818,7 +826,11 @@ export class SalePage {
     const voider = { all: this.canVoid, till: this.canVoidTill, userId: this.session.me()?.user.id ?? null };
     return voidOffer(s, voider, todayInGuatemala());
   });
-  /** UC-SAL-002 (7b-2): "Registrar cobro" on a certified credit sale with a balance. */
+  protected readonly owing = computed(() => {
+    const s = this.sale();
+    return !!s && owesAgain(s);
+  });
+  /** UC-SAL-002 (7b-2): "Registrar cobro" on a certified credit sale with a balance, or a voided one that owes again. */
   protected readonly collectableNow = computed(() => {
     const s = this.sale();
     return !!s && collectable(s);
@@ -1046,6 +1058,8 @@ export class SalePage {
    * stays as annulled. One key for this sale's void, kept after a failure, a second confirmation included.
    */
   protected async voidSale(s: SaleResponse): Promise<void> {
+    // UC-SAL-004 A7: what was collected on it is owed to the customer once it is voided.
+    const owed = s.voidWouldOwe ?? 0;
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'sales.page.confirm.title',
@@ -1057,8 +1071,9 @@ export class SalePage {
             : (s.lines ?? []).some((line) => line.product?.kind === 'PRODUCTO')
               ? 'sales.page.confirm.messageStock'
               : 'sales.page.confirm.message',
-        warning: 'sales.page.confirm.warning',
+        warning: owed > 0 ? 'sales.page.confirm.warningOwed' : 'sales.page.confirm.warning',
         params: {
+          amount: formatMoney(owed),
           number: s.number,
           dte: dteOf(s) ?? '—',
           entry: s.entry.number,
@@ -1071,6 +1086,8 @@ export class SalePage {
         reason: { label: 'sales.page.confirm.reason', maxLength: VOID_REASON_LENGTH },
         // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
         errorLink: reconciledVoidLink(this.session.can('bank.read')),
+        // E6 says why in `reason`; the same code without it (a debit note with a receipt) keeps its general text.
+        errorKey: (error) => (error.code === 'SAL_HAS_COLLECTIONS' && error.params['reason'] ? 'sales.page.hasCollectionsRefusal' : null),
         errorParams: (error) => ({
           ...error.params,
           ...(typeof error.params['until'] === 'string' ? { until: formatDate(error.params['until'] as string) } : {})

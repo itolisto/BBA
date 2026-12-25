@@ -479,8 +479,8 @@ internal class CashFlowProjectionService(
 
         /**
          * The receivables aging's open sales at today (BR-SAL-021 at `asOf` today, by sale, so no later void or return applies): the
-         * live credit sales (`sale_credit_customer_idx`) less what the company's live receipts apply to them, summed once per sale in
-         * one pass, not a sublink per sale: costed per row, the sublinks crossed `jit_above_cost` at 6 000 credit sales and JIT took
+         * live credit sales (`sale_credit_customer_idx`), and the voided ones that owe again (their total counts 0, BR-SAL-050),
+         * less what the company's live receipts apply to them, summed once per sale in one pass, not a sublink per sale: costed per row, the sublinks crossed `jit_above_cost` at 6 000 credit sales and JIT took
          * half the read (`CashFlowProjectionPlanTest`, as `fin.SalesBook`'s summary). Only the open ones are answered.
          */
         const val OPEN_SALES_SQL =
@@ -501,9 +501,11 @@ internal class CashFlowProjectionService(
                 "UNION ALL SELECT m.sale_id, -m.amount FROM customer_refund_movement m WHERE m.tenant_id = :tenant " +
                 "AND m.kind IN ('NOTA', 'NOTA_ANULADA', 'TRASLADO')) y GROUP BY y.sale_id) " +
                 "SELECT s.id, s.number, s.receiver_name AS party, s.due_date, s.debit_account_id AS account_id, " +
-                "s.total - coalesce(c.amount, 0) AS open FROM sale s LEFT JOIN collected c ON c.sale_id = s.id " +
-                "WHERE s.tenant_id = :tenant AND s.condition = 'CREDITO' AND s.status = 'EMITIDA' AND s.fel_status <> 'RECHAZADO' " +
-                "AND s.sale_date <= :today AND s.total > coalesce(c.amount, 0) ORDER BY s.id"
+                "CASE WHEN s.status = 'EMITIDA' THEN s.total ELSE 0 END - coalesce(c.amount, 0) AS open " +
+                "FROM sale s LEFT JOIN collected c ON c.sale_id = s.id " +
+                "WHERE s.tenant_id = :tenant AND s.condition = 'CREDITO' AND (s.status = 'EMITIDA' OR s.fel_status = 'ANULADO') " +
+                "AND s.sale_date <= :today AND CASE WHEN s.status = 'EMITIDA' THEN s.total ELSE 0 END > coalesce(c.amount, 0) " +
+                "ORDER BY s.id"
 
         /**
          * The payables aging's open invoices at today (BR-PAY-007, BR-PAY-032 at `asOf` today, by invoice): the posted invoices

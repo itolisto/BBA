@@ -86,7 +86,8 @@ internal class SaleController(
     @Parameter(
         name = OPEN,
         `in` = ParameterIn.QUERY,
-        description = "`true`: the live credit sales with a balance above 0 (\"Con saldo\"); `false`: the others",
+        description =
+            "`true`: the credit sales with a balance above 0 (\"Con saldo\"), a voided one that owes again among them; `false`: the others",
         schema = Schema(type = "boolean"),
     )
     @Parameter(

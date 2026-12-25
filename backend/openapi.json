@@ -11850,7 +11850,7 @@
       "ContractSaleItem" : {
         "properties" : {
           "balance" : {
-            "description" : "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 otherwise",
+            "description" : "Cents: a credit sale's total, 0 once annulled, less what its posted receipts collected (BR-SAL-017, BR-SAL-050); 0 otherwise",
             "format" : "int64",
             "type" : "integer"
           },
@@ -11946,7 +11946,7 @@
       "ContractSalesTotals" : {
         "properties" : {
           "balance" : {
-            "description" : "Cents: the same sales' balances",
+            "description" : "Cents: the same sales' balances, and what a voided sale of the range owes again",
             "format" : "int64",
             "type" : "integer"
           },
@@ -39567,7 +39567,7 @@
             "type" : [ "integer", "null" ]
           },
           "balance" : {
-            "description" : "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 for cash or annulled",
+            "description" : "Cents: a credit sale's total, 0 once annulled, less what its posted receipts collected (BR-SAL-017, BR-SAL-050); 0 for cash. Above 0 on an annulled sale only when it owes again",
             "format" : "int64",
             "type" : "integer"
           },
@@ -74670,7 +74670,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "`true`: the live credit sales with a balance above 0 (\"Con saldo\"); `false`: the others",
+          "description" : "`true`: the credit sales with a balance above 0 (\"Con saldo\"), a voided one that owes again among them; `false`: the others",
           "in" : "query",
           "name" : "open",
           "schema" : {

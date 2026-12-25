@@ -660,30 +660,30 @@ export interface Voider {
 }
 
 /**
- * "Anular venta" on the sale's page: `none` shows no button, `ready` offers it, `issuer` (BR-APR-007, UC-SAL-004 E15) and `collected`
- * (E6) show it disabled with the reason. The API decides.
+ * "Anular venta" on the sale's page: `none` shows no button, `ready` offers it, `issuer` (BR-APR-007, UC-SAL-004 E15), `withheld` and
+ * `abono` (E6) show it disabled with the reason. The API decides. A money receipt does not stop a void (A7).
  */
-export type VoidOffer = 'none' | 'ready' | 'issuer' | 'collected';
+export type VoidOffer = 'none' | 'ready' | 'issuer' | 'withheld' | 'abono';
 
 export function voidOffer(
   sale: Pick<
     SaleResponse,
-    'status' | 'felStatus' | 'voidableUntil' | 'condition' | 'receiver' | 'receivedIn' | 'cashSession' | 'createdBy' | 'balance' | 'total'
+    'status' | 'felStatus' | 'voidableUntil' | 'condition' | 'receiver' | 'receivedIn' | 'cashSession' | 'createdBy' | 'voidBlockedBy'
   >,
   voider: Voider,
   today: string
 ): VoidOffer {
   if (!voidable(sale, today) || !(voider.all || (voider.till && coveredByTill(sale)))) return 'none';
   if (voider.userId !== null && sale.createdBy === voider.userId) return 'issuer';
-  return collected(sale) ? 'collected' : 'ready';
+  if (sale.voidBlockedBy === 'VAT_WITHHELD') return 'withheld';
+  return sale.voidBlockedBy === 'ABONO' ? 'abono' : 'ready';
 }
 
 /**
- * 7b-2, UC-SAL-002 / UC-SAL-004 E6: a live credit sale a posted receipt applies to (its balance below its total, BR-SAL-017) cannot
- * be voided until its receipts are; read from the balance, which every `sale.read` holder sees (the receipts only `receipt.read`).
+ * BR-SAL-050, UC-SAL-009 A9: a voided sale that owes again (its money was refunded and the customer's cheque then returned).
  */
-export function collected(sale: Pick<SaleResponse, 'status' | 'condition' | 'balance' | 'total'>): boolean {
-  return sale.status === 'EMITIDA' && sale.condition === 'CREDITO' && sale.balance < sale.total;
+export function owesAgain(sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'balance'>): boolean {
+  return sale.status === 'ANULADA' && sale.felStatus === 'ANULADO' && sale.condition === 'CREDITO' && sale.balance > 0;
 }
 
 /** "Pagada" (UC-SAL-001, UC-SAL-002, 7b-2): a live credit sale collected in full; no stored status (BR-SAL-017). */
@@ -692,9 +692,11 @@ export function isPaid(sale: Pick<SaleResponse, 'status' | 'condition' | 'balanc
 }
 
 /**
- * UC-SAL-002 (7b-2): "Registrar cobro" for a certified credit sale with a balance, for who holds `receipt.create`; the API decides.
+ * UC-SAL-002 (7b-2): "Registrar cobro" for a certified credit sale with a balance, or a voided one that owes again, for who holds
+ * `receipt.create`; the API decides.
  */
 export function collectable(sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'balance'>): boolean {
+  if (owesAgain(sale)) return true;
   return sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO' && sale.condition === 'CREDITO' && sale.balance > 0;
 }
 

@@ -52,14 +52,17 @@ internal data class ContractSaleItem(
     val status: SaleStatus,
     val felStatus: FelStatus,
     @field:Schema(description = "Cents") val total: Long,
-    @field:Schema(description = "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 otherwise")
+    @field:Schema(
+        description =
+            "Cents: a credit sale's total, 0 once annulled, less what its posted receipts collected (BR-SAL-017, BR-SAL-050); 0 otherwise",
+    )
     val balance: Long,
     val bill: ContractSaleBill?,
 )
 
 internal data class ContractSalesTotals(
     @field:Schema(description = "Cents: the live sales' totals of the range") val billed: Long,
-    @field:Schema(description = "Cents: the same sales' balances") val balance: Long,
+    @field:Schema(description = "Cents: the same sales' balances, and what a voided sale of the range owes again") val balance: Long,
 )
 
 internal data class ContractSalesResponse(
@@ -155,19 +158,21 @@ internal class ContractSalesController(
         val live =
             jdbc
                 .sql(
-                    "SELECT s.id, s.total, s.condition FROM sale s WHERE $window AND s.status = 'EMITIDA' ORDER BY s.id",
+                    "SELECT s.id, s.status, s.total, s.condition FROM sale s WHERE $window " +
+                        "AND (s.status = 'EMITIDA' OR s.fel_status = 'ANULADO') ORDER BY s.id",
                 ).param("tenant", tenant)
                 .param("contract", contractId)
                 .param("from", low)
                 .param("to", high)
                 .query { rs, _ ->
-                    Triple(
+                    Totalled(
                         rs.getObject("id", UUID::class.java),
+                        SaleStatus.valueOf(rs.getString("status")),
                         rs.getLong("total"),
                         rs.getString("condition") == SaleCondition.CREDITO.name,
                     )
                 }.list()
-        val liveSettled = collections.settled(live.filter { it.third }.map { it.first })
+        val liveSettled = collections.settled(live.filter { it.credit }.map { it.id })
         return ContractSalesResponse(
             ContractSalesContract(
                 contract.id,
@@ -175,7 +180,8 @@ internal class ContractSalesController(
                 ContractSalesCustomer(contract.customerId, contract.customerCode, contract.customerLegalName),
             ),
             page.map {
-                val open = it.status == SaleStatus.EMITIDA && it.credit
+                // A voided sale may owe again (BR-SAL-050): the same figure, its total counting 0.
+                val open = it.credit && (it.status == SaleStatus.EMITIDA || it.felStatus == FelStatus.ANULADO)
                 ContractSaleItem(
                     it.id,
                     it.number,
@@ -183,17 +189,30 @@ internal class ContractSalesController(
                     it.status,
                     it.felStatus,
                     it.total,
-                    if (open) it.total - (settled[it.id] ?: 0) else 0,
+                    if (open) counted(it.status, it.total) - (settled[it.id] ?: 0) else 0,
                     it.bill,
                 )
             },
             PageInfo(list.size, rows.size > list.size),
             ContractSalesTotals(
-                live.sumOf { it.second },
-                live.filter { it.third }.sumOf { it.second - (liveSettled[it.first] ?: 0) },
+                live.sumOf { counted(it.status, it.total) },
+                live.filter { it.credit }.sumOf { counted(it.status, it.total) - (liveSettled[it.id] ?: 0) },
             ),
         )
     }
+
+    /** What a sale's total counts: 0 once annulled. */
+    private fun counted(
+        status: SaleStatus,
+        total: Long,
+    ): Long = if (status == SaleStatus.EMITIDA) total else 0
+
+    private class Totalled(
+        val id: UUID,
+        val status: SaleStatus,
+        val total: Long,
+        val credit: Boolean,
+    )
 
     private class Row(
         val id: UUID,

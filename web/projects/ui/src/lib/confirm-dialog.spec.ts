@@ -183,6 +183,24 @@ describe('ConfirmDialogService (destructive-actions.md)', () => {
     expect(document.querySelector('mat-dialog-content [role="alert"]')?.textContent).toContain('Línea 2: Agua');
   });
 
+  it("says a refusal under the screen's own key when it names one", async () => {
+    TestBed.inject(TranslateService).setTranslation('es', {
+      core: { errors: { PAY_STOCK_MOVED: 'General' } },
+      x: { own: 'Propia {{line}}' }
+    });
+    TestBed.inject(TranslateService).use('es');
+    open({
+      ...options,
+      action: () =>
+        Promise.reject(new HttpErrorResponse({ status: 409, error: { code: 'PAY_STOCK_MOVED', params: { line: 2 }, traceId: 't' } })),
+      errorKey: (error) => (error.params['line'] ? 'x.own' : null)
+    });
+    await settle();
+    button('x.confirm').click();
+    await settle();
+    expect(document.querySelector('mat-dialog-content [role="alert"]')?.textContent).toContain('Propia 2');
+  });
+
   it('links a refusal to where it is resolved, and following the link closes the dialog and navigates', async () => {
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);

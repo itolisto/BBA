@@ -533,7 +533,8 @@ class SaleRefundPayablePlanTest : SaleTestBase() {
 
         /** `SaleCollections.OPEN`, as the list's query holds it. */
         const val OPEN =
-            "(condition = 'CREDITO' AND status = 'EMITIDA' AND total > coalesce((SELECT sum(x.amount) FROM receipt_application x " +
+            "(condition = 'CREDITO' AND (status = 'EMITIDA' OR fel_status = 'ANULADO') " +
+                "AND CASE WHEN status = 'EMITIDA' THEN total ELSE 0 END > coalesce((SELECT sum(x.amount) FROM receipt_application x " +
                 "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id WHERE x.tenant_id = sale.tenant_id " +
                 "AND x.sale_id = sale.id AND r.status = 'CONTABILIZADO'), 0) " +
                 "+ coalesce((SELECT sum(a.amount) FROM customer_note_application a " +

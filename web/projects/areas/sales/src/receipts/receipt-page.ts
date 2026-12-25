@@ -745,7 +745,12 @@ export class ReceiptPage {
       if ('saved' in result) {
         const saved = result.saved;
         if (mode === 'record') {
-          this.toast.success('sales.return.done', { number: saved.number, entry: saved.return?.entry.number ?? '—' });
+          // A voided sale among them does not necessarily owe again (BR-SAL-050), so the notice does not say it.
+          const voided = (saved.applications ?? []).some((application) => application.sale?.status === 'ANULADA');
+          this.toast.success(voided ? 'sales.return.doneVoidedSale' : 'sales.return.done', {
+            number: saved.number,
+            entry: saved.return?.entry.number ?? '—'
+          });
         } else {
           this.toast.success('sales.returnVoid.done', { number: saved.number });
         }
@@ -789,12 +794,19 @@ export class ReceiptPage {
    */
   protected async voidReceipt(r: ReceiptResponse): Promise<void> {
     const stopped = r.customer.status === 'INACTIVO' || r.customer.status === 'BLOQUEADO';
+    // A voided sale's balance does not follow its receipts as a live one's does (BR-SAL-050), so the text says so.
+    const voided = (r.applications ?? []).some((application) => application.sale?.status === 'ANULADA');
     const answer: { saved: ReceiptResponse | null; refused: ApiError | null } = { saved: null, refused: null };
     this.advice.set(null);
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'sales.receiptPage.confirm.title',
-        message: stopped ? 'sales.receiptPage.confirm.messageStopped' : 'sales.receiptPage.confirm.message',
+        // UC-SAL-010 A3 keeps its own text for a stopped customer, voided sales or not.
+        message: stopped
+          ? 'sales.receiptPage.confirm.messageStopped'
+          : voided
+            ? 'sales.receiptPage.confirm.messageVoidedSale'
+            : 'sales.receiptPage.confirm.message',
         warning: 'sales.receiptPage.confirm.warning',
         params: {
           number: r.number,

@@ -356,13 +356,15 @@ test.describe('UC-SAL-009 Record a receipt', () => {
       await expect(treasury.getByTestId('receivables-balance')).toHaveText(`Q ${money(before - 12_000)}`);
       await expect(treasury.getByTestId('latest-receipts').locator(`tr[data-number="${number}"]`)).toHaveCount(1);
 
-      // The first sale reads "Pagada", lists the receipt, and cannot be voided while it applies (UC-SAL-004 E6).
+      // The first sale reads "Pagada" and lists the receipt; it can be voided, and the confirmation says what would be owed back.
       await treasury.goto(`/ventas/${first.id}`);
       await expect(treasury.getByTestId('sale-paid')).toHaveText('Pagada');
       await expect(treasury.getByTestId('sale-receipts').locator(`tr[data-number="${number}"]`)).toHaveCount(1);
       await finance.goto(`/ventas/${first.id}`);
-      await expect(finance.getByTestId('void-sale').getByRole('button')).toBeDisabled();
-      await expect(finance.getByTestId('void-blocked')).toContainText('Tiene cobros aplicados: anúlelos primero.');
+      await expect(finance.getByTestId('void-blocked')).toHaveCount(0);
+      await finance.getByTestId('void-sale').getByRole('button').click();
+      await expect(finance.getByRole('dialog')).toContainText(`Q ${money(first.total)} cobrados quedarán por devolver al cliente.`);
+      await finance.getByRole('dialog').getByRole('button', { name: 'Cancelar', exact: true }).click();
 
       // "Facturas de venta": the first "Pagada", the second with the rest as "Saldo".
       await treasury.goto(`/ventas?cliente=${customer.id}`);

@@ -78,6 +78,11 @@ export interface ConfirmOptions {
    */
   readonly errorParams?: (error: ApiError) => Record<string, unknown>;
   /**
+   * The key of a refusal's text when the screen says more than the code's own, or null for the code's: a code whose meaning its
+   * `params` narrow (UC-SAL-004's `SAL_HAS_COLLECTIONS` with its `reason`).
+   */
+  readonly errorKey?: (error: ApiError) => string | null;
+  /**
    * A link under a refusal's text to where it is resolved (the month's bank reconciliation of `TRE_ENTRY_RECONCILED`), or null for
    * none. Following it closes the dialog, answering `false`, and navigates.
    */
@@ -254,7 +259,7 @@ export class ConfirmDialogComponent {
         this.reasonControl.markAsTouched();
       }
       this.failure.set({
-        key: errorKey(failure.code),
+        key: this.data.errorKey?.(failure) ?? errorKey(failure.code),
         params: this.data.errorParams?.(failure) ?? { ...failure.params },
         link: this.data.errorLink?.(failure) ?? null
       });

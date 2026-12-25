@@ -180,6 +180,8 @@ class AccountStatementPlanTest : SaleTestBase() {
                 "from" to LocalDate.of(2026, 1, 1),
                 "to" to LocalDate.of(2026, 12, 31),
             )
+        val saleTotal =
+            "CASE WHEN s.status = 'EMITIDA' OR (s.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf THEN s.total ELSE 0 END"
         val open =
             plan(
                 t,
@@ -196,11 +198,10 @@ class AccountStatementPlanTest : SaleTestBase() {
                     "GROUP BY x.sale_id" +
                     "), open AS (" +
                     "SELECT s.id, s.number, s.sale_date, s.due_date, s.total, s.customer_id, " +
-                    "s.total - coalesce(pd.amount, 0) AS balance, " +
+                    "$saleTotal - coalesce(pd.amount, 0) AS balance, " +
                     ":asOf - s.due_date AS days FROM sale s LEFT JOIN paid pd ON pd.sale_id = s.id " +
                     "WHERE s.tenant_id = :tenant AND s.condition = 'CREDITO' AND s.sale_date <= :asOf AND s.fel_status <> 'RECHAZADO' " +
-                    "AND (s.status = 'EMITIDA' OR (s.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
-                    "AND s.total - coalesce(pd.amount, 0) > 0 AND s.customer_id = :customer " +
+                    "AND $saleTotal - coalesce(pd.amount, 0) > 0 AND s.customer_id = :customer " +
                     ") SELECT id, number, sale_date, due_date, total, balance, days FROM open ORDER BY due_date, number, id",
                 report,
                 "customer" to customer,

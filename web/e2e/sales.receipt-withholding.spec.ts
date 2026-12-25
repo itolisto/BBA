@@ -103,6 +103,11 @@ test.describe('UC-SAL-009 Record a receipt', () => {
       await expect(page.getByTestId('applications-total')).toHaveText(`Q ${money(sale.total)}`);
       // The sale is collected in full: its balance is 0.
       await expect(applied.getByTestId('line-balance')).toHaveText(money(0));
+
+      // A receipt that withheld IVA stops the sale's void until it is voided (UC-SAL-004 E6).
+      await finance.goto(`/ventas/${sale.id}`);
+      await expect(finance.getByTestId('void-sale').getByRole('button')).toBeDisabled();
+      await expect(finance.getByTestId('void-blocked')).toContainText('Un cobro retuvo IVA de esta factura: anule primero ese cobro.');
     } finally {
       receiptId ??= (await receiptByReference(finance, reference))?.id ?? null;
       await voidReceipts(finance, [receiptId]);

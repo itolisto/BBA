@@ -176,6 +176,62 @@ test.describe('UC-SAL-060 to UC-SAL-067 A refund to a customer', () => {
     }
   });
 
+  test('TC-SAL-064-12 collect, void the sale and refund what was collected', async ({ page, browser }) => {
+    test.slow();
+    await signIn(page, USERS.treasury);
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const accountant = await personPage(browser, USERS.contador);
+    let sale: SaleJson | null = null;
+    let receipt: ReceiptJson | null = null;
+    let refundId: string | null = null;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      sale = await issueSale(seller, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_SERVICE, units: 2 }] });
+      receipt = await recordReceipt(page, { customerId: customer.id, applications: [{ saleId: sale.id, amount: sale.total }] });
+
+      // Voiding a collected sale says what stays owed to the customer (UC-SAL-004 A7).
+      await finance.goto(`/ventas/${sale.id}`);
+      await finance.getByTestId('void-sale').getByRole('button').click();
+      await expect(finance.getByRole('dialog')).toContainText(`Q ${money(sale.total)} cobrados quedarán por devolver al cliente.`);
+      await confirmDialog(finance, 'Anular venta', 'Servicio no prestado (prueba e2e).');
+      await expect(finance.getByText(`Se anuló la factura ${sale.number} y se canceló su DTE.`)).toBeVisible();
+      await expect(finance.getByTestId('refund-owed')).toHaveText(`Q ${money(sale.total)}`);
+
+      // The receipt stays posted, and the whole of it is prepared and approved as any refund.
+      const prepared = await page.request.post(REFUNDS, {
+        data: {
+          saleId: sale.id,
+          amount: sale.total,
+          refundDate: today(),
+          method: 'TRANSFERENCIA',
+          bankAccountId: await payingBankId(page),
+          reference: `RCL-E2E-${Date.now()}`
+        },
+        headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+      });
+      expect(prepared.status(), await prepared.text()).toBe(201);
+      refundId = ((await prepared.json()) as DocumentJson).id;
+      await act(finance, `${REFUNDS}/${refundId}`, 'approve');
+
+      await page.goto(`/ventas/${sale.id}`);
+      await expect(page.getByTestId('refund-owed')).toHaveCount(0);
+      await page.goto(`/ventas/reembolsos?vista=porReembolsar&q=${sale.number}`);
+      await expect(page.getByRole('heading', { name: 'Reembolsos a clientes', level: 1 })).toBeVisible();
+      await expect(page.getByTestId('refund-payables').locator(`tbody tr[data-number="${sale.number}"]`)).toHaveCount(0);
+    } finally {
+      if (refundId) {
+        const refund = await read(page, `${REFUNDS}/${refundId}`);
+        if (refund.status === 'PENDIENTE') await act(page, `${REFUNDS}/${refundId}`, 'withdraw');
+        if (refund.status === 'CONTABILIZADO') await act(accountant, `${REFUNDS}/${refundId}`, 'void', { reason: 'Limpieza e2e' });
+      }
+      // Before part of the path ran the sale may still be live: the receipt first, then the sale.
+      await voidReceipts(finance, [receipt?.id ?? null]);
+      await voidSales(finance, [sale?.id ?? null]);
+      for (const person of [seller, finance, accountant]) await person.context().close();
+    }
+  });
+
   test('TC-SAL-064-11 "Aprobar" is disabled, with the reason, for the preparer and for who confirmed its cheque', async ({
     page,
     browser

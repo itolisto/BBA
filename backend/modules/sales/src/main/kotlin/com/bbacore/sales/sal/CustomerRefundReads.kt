@@ -448,7 +448,7 @@ internal class CustomerRefundReads(
         number = sale.number,
         saleDate = sale.saleDate,
         total = sale.total,
-        balance = if (sale.status == SaleStatus.ANULADA) 0 else sale.total - settled,
+        balance = (if (sale.status == SaleStatus.ANULADA) 0 else sale.total) - settled,
         status = sale.status,
     )
 

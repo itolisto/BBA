@@ -3,6 +3,8 @@ import {
   agingSeries,
   applicationPath,
   balancesAfterReturn,
+  collectableNow,
+  earliestCollection,
   returnOffered,
   returnVoidBarred,
   applicationSummary,
@@ -26,7 +28,7 @@ import {
   vatWithholdingCap,
   withholdingProblem
 } from './receipt-rules';
-import { collectable, collected, isPaid, saleListQuery } from './sale-rules';
+import { collectable, isPaid, saleListQuery } from './sale-rules';
 
 const ID = '0193c1a0-2b00-7a10-8c01-000000000c02';
 
@@ -219,7 +221,7 @@ describe('receivablesQuery (UC-SAL-006)', () => {
 describe('the sale and its receipts (7b-2, UC-SAL-001, UC-SAL-002, UC-SAL-004 E6)', () => {
   const sale = { status: 'EMITIDA' as const, felStatus: 'CERTIFICADO' as const, condition: 'CREDITO' as const, total: 649_600 };
 
-  it('reads "Pagada", collectable and collected from the balance', () => {
+  it('reads "Pagada" and collectable from the balance', () => {
     expect(isPaid({ ...sale, balance: 0 })).toBe(true);
     expect(isPaid({ ...sale, balance: 1 })).toBe(false);
     expect(isPaid({ ...sale, condition: 'CONTADO', balance: 0 })).toBe(false);
@@ -227,8 +229,6 @@ describe('the sale and its receipts (7b-2, UC-SAL-001, UC-SAL-002, UC-SAL-004 E6
     expect(collectable({ ...sale, balance: 349_600 })).toBe(true);
     expect(collectable({ ...sale, balance: 0 })).toBe(false);
     expect(collectable({ ...sale, felStatus: 'PENDIENTE', balance: 649_600 })).toBe(false);
-    expect(collected({ ...sale, balance: 349_600 })).toBe(true);
-    expect(collected({ ...sale, balance: 649_600 })).toBe(false);
   });
 
   it('sends "Con saldo" to the sales list', () => {
@@ -247,6 +247,29 @@ describe("a cheque's return and its void (UC-SAL-011, UC-SAL-012)", () => {
   it('raises each balance by its application once returned, and lowers it once the return is voided', () => {
     expect(balancesAfterReturn(applications, 'record').map((row) => row.after)).toEqual([1_100_000, 550_000]);
     expect(balancesAfterReturn(applications, 'void').map((row) => row.after)).toEqual([-1_100_000, -50_000]);
+  });
+
+  it('gives no balance after the write for a voided sale, which follows what was refunded (BR-SAL-050)', () => {
+    const application = { lineNo: 1, amount: 500, sale: { number: 'VTA-1', dueDate: '2026-12-01', balance: 0, status: 'ANULADA' } };
+    expect(balancesAfterReturn([application], 'record').map((row) => row.after)).toEqual([null]);
+    expect(balancesAfterReturn([application], 'void').map((row) => row.after)).toEqual([null]);
+  });
+
+  it('collects a voided sale only while it owes, from the day of its void (UC-SAL-009 A9)', () => {
+    const voided = {
+      status: 'ANULADA',
+      felStatus: 'ANULADO',
+      balance: 500,
+      saleDate: '2026-11-10',
+      voidedAt: '2026-12-11T03:00:00Z'
+    } as const;
+    expect(collectableNow(voided)).toBe(true);
+    expect(collectableNow({ ...voided, balance: 0 })).toBe(false);
+    expect(collectableNow({ ...voided, felStatus: 'RECHAZADO' })).toBe(false);
+    expect(collectableNow({ ...voided, status: 'EMITIDA', felStatus: 'PENDIENTE' })).toBe(false);
+    // 03:00 UTC is still the 10th of December in Guatemala.
+    expect(earliestCollection(voided)).toBe('2026-12-10');
+    expect(earliestCollection({ ...voided, status: 'EMITIDA', voidedAt: null })).toBe('2026-11-10');
   });
 
   it('offers the return on a posted cheque receipt only, and bars its void to its author', () => {

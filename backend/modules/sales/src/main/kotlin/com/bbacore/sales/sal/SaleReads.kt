@@ -95,10 +95,12 @@ internal class SaleRow(
     val contractId: UUID? = null,
 ) {
     /**
-     * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a live credit sale's total less what counts against it ([settled]: what
-     * was collected less what was moved to what is owed to the customer, BR-SAL-050; `SaleCollections.settled`), else 0.
+     * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a credit sale's total, 0 once annulled, less what counts against it
+     * ([settled]: what was collected less what was moved to what is owed to the customer, BR-SAL-050; `SaleCollections.settled`); a
+     * cash sale's is 0. An annulled sale owes again only when its money was refunded and its cheque then returned.
      */
-    fun balance(settled: Long): Long = if (status == SaleStatus.EMITIDA && condition == SaleCondition.CREDITO) total - settled else 0
+    fun balance(settled: Long): Long =
+        if (condition == SaleCondition.CREDITO) (if (status == SaleStatus.EMITIDA) total else 0) - settled else 0
 
     /** BR-SAL-006 as revised (slice 12d): a sale issued before states no kind; its discount was a manual one. */
     val discountKind: String

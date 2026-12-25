@@ -23,7 +23,7 @@
 |---|---|---|
 | 1 | Web | Sends `GET /api/v1/customer-contracts/{id}/sales?from=&to=` |
 | 2 | System | Finds the contract of the tenant (E2); validates the range (E3); reads the page of its sales in one read-only transaction |
-| 3 | System | Answers `200` with `contract` `{ id, reference, customer }`, `items` (`id`, `number`, `saleDate`, `status`, `felStatus`, `total`, `balance`, `bill` `{ id, periodStart, periodEnd }` or `null`) and `page`, and `totals` (`billed`, `balance`) of the live sales of the range |
+| 3 | System | Answers `200` with `contract` `{ id, reference, customer }`, `items` (`id`, `number`, `saleDate`, `status`, `felStatus`, `total`, `balance`, `bill` `{ id, periodStart, periodEnd }` or `null`) and `page`, and `totals`: `billed` of the live sales of the range, `balance` of those and of a voided one that owes again (its `balance` above 0; BR-SAL-050) |
 
 #### Error Flows
 

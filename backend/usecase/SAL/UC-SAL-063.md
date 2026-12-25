@@ -53,7 +53,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The amount is above `max(N + confirmed M + W + B - T, 0)` less the live refunds: `422` with `available` (BR-SAL-051) |
+| 1 | System | The amount is above `max(N + confirmed M + W + B - T, 0)` less the live refunds (T is 0 once the sale is voided): `422` with `available` (BR-SAL-051) |
 
 **E5: A cheque not confirmed** (at Step 4) [api] `SAL_REFUND_CHEQUE_UNCONFIRMED`
 

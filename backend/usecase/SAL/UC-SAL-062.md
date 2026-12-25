@@ -2,7 +2,7 @@
 
 **Goal:** See, sale by sale, what is owed back to customers and how much a new refund may pay.
 
-**Description:** The "Por reembolsar" tab: every credit sale on which something is owed (BR-SAL-050), with what pending refunds reserve, what a new one may pay now, the cheques that wait for treasury, the credit notes that wait for the certifier, the earliest date a refund may carry and what the customer owes overall.
+**Description:** The "Por reembolsar" tab: every credit sale on which something is owed (BR-SAL-050), a voided one too (UC-SAL-004 A7), with what pending refunds reserve, what a new one may pay now, the cheques that wait for treasury, the credit notes that wait for the certifier, the earliest date a refund may carry and what the customer owes overall.
 
 | Field | Value |
 |---|---|

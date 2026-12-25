@@ -239,6 +239,13 @@ internal class ReceivablesService(
         const val REPORT = "RECEIVABLES_AGING"
 
         /**
+         * BR-SAL-021, BR-SAL-050: what a sale's total counts at `:asOf`: 0 from the day of its annulment. A voided sale stays in the
+         * open sales, since it owes again when its money was refunded and its cheque then returned.
+         */
+        private const val SALE_TOTAL_AT =
+            "CASE WHEN s.status = 'EMITIDA' OR (s.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf THEN s.total ELSE 0 END"
+
+        /**
          * The customers with a balance at `:asOf`, one row each: their credit sales with a balance at `:asOf` (the total less the
          * applications of the receipts dated on or before `:asOf` and posted, or voided after it; BR-SAL-021; 10a-2: and not returned
          * at `:asOf`, by a return dated on or before it and not voided by then, BR-SAL-022), summed by bucket of
@@ -280,11 +287,10 @@ internal class ReceivablesService(
                 ") y GROUP BY doc_id" +
                 "), open AS (" +
                 "SELECT s.customer_id, s.id, s.number, s.sale_date AS doc_date, s.due_date, s.total, " +
-                "s.total - coalesce(pd.amount, 0) AS balance, :asOf - s.due_date AS days, 'SALE' AS doc_type FROM sale s " +
+                "$SALE_TOTAL_AT - coalesce(pd.amount, 0) AS balance, :asOf - s.due_date AS days, 'SALE' AS doc_type FROM sale s " +
                 "LEFT JOIN paid pd ON pd.doc_id = s.id " +
                 "WHERE s.tenant_id = :tenant AND s.condition = 'CREDITO' AND s.sale_date <= :asOf AND s.fel_status <> 'RECHAZADO' " +
-                "AND (s.status = 'EMITIDA' OR (s.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
-                "AND s.total - coalesce(pd.amount, 0) > 0 " +
+                "AND $SALE_TOTAL_AT - coalesce(pd.amount, 0) > 0 " +
                 "SALE_FILTER" +
                 "UNION ALL " +
                 // Slice 15c (BR-SAL-036): a posted cargo is an open document of its amount, due on its date.

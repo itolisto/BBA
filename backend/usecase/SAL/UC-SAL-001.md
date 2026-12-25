@@ -58,7 +58,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends `open=true` (the chip "Con saldo"), alone or with the other filters |
-| 2 | System | Keeps the `EMITIDA` `CREDITO` sales whose balance is above 0, in any FEL state (a sale pending certification has a balance but cannot be collected yet: the receipt page shows it disabled with its state); `open=false` keeps the others |
+| 2 | System | Keeps the `CREDITO` sales whose balance is above 0: live ones in any FEL state (a sale pending certification has a balance but cannot be collected yet: the receipt page shows it disabled with its state), and a voided one that owes again, which only a money receipt settles (V344:R-79b; BR-SAL-050, UC-SAL-009 A9); `open=false` keeps the others |
 
 **A3: Still creditable** (at Step 2) (BR-SAL-050), T-REF stage 4
 

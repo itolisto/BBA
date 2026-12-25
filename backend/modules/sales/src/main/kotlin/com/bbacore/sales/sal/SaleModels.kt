@@ -362,7 +362,9 @@ internal data class SaleResponse(
     @field:Schema(description = "Cents: the bases of the PRODUCTO and ACTIVO_FIJO lines") val goodsBase: Long,
     @field:Schema(description = "Cents: the bases of the SERVICIO lines and of an advance's line (slice 14f)") val servicesBase: Long,
     @field:Schema(
-        description = "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 for cash or annulled",
+        description =
+            "Cents: a credit sale's total, 0 once annulled, less what its posted receipts collected (BR-SAL-017, BR-SAL-050); 0 for " +
+                "cash. Above 0 on an annulled sale only when it owes again",
     )
     val balance: Long,
     @field:Schema(

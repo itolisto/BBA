@@ -12,7 +12,8 @@ import java.util.UUID
 /**
  * `treasury.api.CashFlowOpenItems` for the sales and receipts (slice 14g): a credit sale is an open item of the projection, its
  * balance at today BR-SAL-021's (the total less the applications of posted receipts not returned, BR-SAL-022), the aging's
- * formula at today; a live sale or receipt may fulfil a commitment (UC-TRE-039).
+ * formula at today; a live sale or receipt may fulfil a commitment (UC-TRE-039). A voided sale is one again, open and live, only
+ * while it owes (BR-SAL-050).
  */
 @Component
 internal class SaleCashFlowItems(
@@ -37,7 +38,8 @@ internal class SaleCashFlowItems(
         val sale =
             jdbc
                 .sql(
-                    "SELECT number, due_date, status = 'EMITIDA' AND fel_status <> 'RECHAZADO' AS live, total FROM sale " +
+                    "SELECT number, due_date, status = 'EMITIDA' OR fel_status = 'ANULADO' AS live, " +
+                        "CASE WHEN status = 'EMITIDA' THEN total ELSE 0 END AS total FROM sale " +
                         "WHERE tenant_id = :tenant AND id = :id AND condition = 'CREDITO' FOR SHARE",
                 ).param("tenant", tenant)
                 .param("id", id)
@@ -104,8 +106,7 @@ internal class SaleCashFlowItems(
         val sql =
             when (type) {
                 CashFlowDocumentType.SALE ->
-                    "SELECT number FROM sale WHERE tenant_id = :tenant AND id = :id AND status = 'EMITIDA' AND fel_status <> 'RECHAZADO' " +
-                        "FOR SHARE"
+                    "SELECT number FROM sale WHERE tenant_id = :tenant AND id = :id AND status = 'EMITIDA' FOR SHARE"
                 CashFlowDocumentType.RECEIPT ->
                     "SELECT number FROM receipt WHERE tenant_id = :tenant AND id = :id AND status = 'CONTABILIZADO' FOR SHARE"
                 else -> return null
@@ -116,6 +117,9 @@ internal class SaleCashFlowItems(
             .param("id", id)
             .query(String::class.java)
             .optional()
-            .orElse(null)
+            .orElseGet { if (type == CashFlowDocumentType.SALE) owingVoided(id) else null }
     }
+
+    /** A voided sale that owes again (BR-SAL-050): [open] locks it shared and reads what it owes. */
+    private fun owingVoided(id: UUID): String? = open(CashFlowDocumentType.SALE, id)?.takeIf { it.open > 0 }?.number
 }
