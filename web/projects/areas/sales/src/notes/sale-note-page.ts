@@ -28,7 +28,7 @@ import {
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { NOTE_REASON_LENGTH, SALE_NOTE_TONE, noteOffers } from '../sale-note-rules';
+import { NOTE_REASON_LENGTH, SALE_NOTE_TONE, noteOffers, voidTermAdvice } from '../sale-note-rules';
 import { FEL_TONE } from '../sale-rules';
 import { noteRefusalParams } from './note-errors';
 
@@ -163,6 +163,12 @@ type Load =
               text="sales.saleNote.windowClosed"
               [params]="{ date: date(n.voidableUntil) }"
             />
+          }
+          <!-- UC-SAL-041: past its term the note stays; a named customer's is corrected by the opposite note while the sale's days run. -->
+          @if (offers().void && offers().voidWindowClosed && lateAdvice(); as late) {
+            <bba-banner tone="info" class="no-print" data-testid="void-late-advice">{{
+              'sales.noteLate.' + late.other | translate: { date: date(late.deadline) }
+            }}</bba-banner>
           }
           @if (advice(); as advised) {
             <bba-banner tone="warning" class="no-print" data-testid="refusal-advice">{{
@@ -465,6 +471,11 @@ export class SaleNotePage {
   private readonly sale = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.sale : null;
+  });
+  protected readonly lateAdvice = computed(() => {
+    const note = this.note();
+    const sale = this.sale();
+    return note && sale ? voidTermAdvice(note, sale, todayInGuatemala()) : null;
   });
   protected readonly tone = computed(() => {
     const n = this.note();

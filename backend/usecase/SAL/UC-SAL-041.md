@@ -27,6 +27,14 @@
 
 **E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`). **E7: The returned goods were sold since** (BR-SAL-043 terminal outcome): refused before the certifier is asked, the note stands (`200`, `fel.cancelRefusalCode` `STOCK_SOLD`); when the certifier's own cancellation arrives after that, the worker ends the note `ANULADA` / `ANULADO` with `stockKept` true, as UC-SAL-038 E6 does for a rejection. **E8: A debit note a receipt applies to** (slice 15d stage 5, BR-SAL-041) [api] `SAL_HAS_COLLECTIONS` (409, `params.balance`, `params.total`): an `NDV` with a posted receipt applied is not cancelled until the receipt is voided; the certifier is not asked.
 
+#### Alternative Flows
+
+**A1: A note past its term** (BR-TAX-003, BR-SAL-002; T-NOTE stage N1, web only)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | The page of an authorised note whose month ended says so to who could have cancelled it (E4). For a named customer's sale, while the sale's 60 days run and it takes the opposite note, it also advises it: a debit note for a credit note, a credit note for a debit note. The consumer final gets no advice |
+
 #### API Endpoint
 
 `POST /api/v1/sale-notes/{id}/void`: `@RequiresPermission("sale.void")`; `If-Match`.
@@ -44,6 +52,7 @@
 | TC-SAL-041-05 | Goods sold since stay (E: `INV_INSUFFICIENT_STOCK`) | The same, then the shelf emptied by another sale | The cancellation | `422 INV_INSUFFICIENT_STOCK`, checked at the request | The note, its entries and its movements as they were | api |
 | TC-SAL-041-06 | A note's returned goods and a purchase's void (BR-INV-012) | A purchase of a product, a sale after it, a return of the sale's goods by a note | The purchase's void; then the note cancelled, the sale voided and the purchase's void again | `409 PAY_STOCK_MOVED` while the return stands; `200` once every movement after the purchase is undone | The stock as before the purchase | api |
 | TC-SAL-041-09 | A bank refund's reference follows the note (BR-TRE-018) | `BANCO` notes of one reference, one after the other | A cancellation the certifier refuses, then accepts; a rejection by the certifier at once, and one by the worker | The claim kept after the refusal and while the answer is pending; freed by the cancellation and by each rejection | No drift | api |
+| TC-SAL-041-20 | On screen: the advice past the term (A1) | A pending note, received by the browser as authorised, certified and past its term | Its page as the administrator: a credit note; a debit note; a sale to `CF`; a sale 61 days old | The debit note's advice; the credit note's; none; none | No clock change: the answers are rewritten in the browser | e2e |
 | TC-SAL-004-18 | A sale with a live note is not voided | An authorised note | The sale's void; the note cancelled; the sale's void | `409 SAL_HAS_COLLECTIONS`; `200`; `200` | | api |
 | TC-SAL-004-19 | A note that kept its goods holds the sale (E20) | A credit sale, a return authorised, the goods sold again, the certifier rejecting the note | The sale's void | `409 SAL_HAS_NOTES` with `params.notes` | The sale stays `CERTIFICADO`; the certifier is not asked | api |
 | TC-SAL-041-10 | Cancel the note that owes (BR-SAL-050) | A note on a paid sale | Cancel, also after the receipt's void | The payable is given back and the split settled | Ledger and balances agree | api |

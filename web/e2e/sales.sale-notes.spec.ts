@@ -1,8 +1,19 @@
 import { type Page, expect, test } from '@playwright/test';
 import { headers, today } from './support/api';
 import { openMenuEntry } from './support/menu';
-import { confirmDialog } from './support/purchase-orders';
-import { CREDIT_CUSTOMER, SALE_SERVICE, type SaleJson, customerByName, issueSale, money, saleOf, voidSales } from './support/sales';
+import { confirmDialog, pick } from './support/purchase-orders';
+import { recordReceipt, voidReceipts } from './support/receipts';
+import {
+  CREDIT_CUSTOMER,
+  SALE_PRODUCT,
+  SALE_SERVICE,
+  type SaleJson,
+  customerByName,
+  issueSale,
+  money,
+  saleOf,
+  voidSales
+} from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
@@ -11,7 +22,7 @@ import { personPage } from './support/suppliers';
 // sale_note.authorize and sale.void) authorises; the administrator (admin@, sale.void) voids an authorised note, a person other than
 // its requester and its authoriser (BR-APR-007); the finance manager voids the sale last. No seed is changed: a note is never deleted,
 // it keeps its number, and a withdrawn or voided one frees its credit. The certifier of the e2e stack is the simulated one, which
-// certifies. The debit note is not built (UC-SAL-037), so there is no screen for it.
+// certifies.
 
 const SALE_NOTES = '/api/v1/sale-notes';
 
@@ -176,6 +187,175 @@ test.describe('UC-SAL-036 Request a credit note', () => {
     } finally {
       await voidSales(finance, [sale?.id ?? null]);
       await finance.context().close();
+    }
+  });
+});
+
+test.describe('UC-SAL-036 Find the invoice and return everything', () => {
+  test('TC-SAL-036-60 on screen: the invoice is found by NIT and by its FEL number, one that takes no note says why', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const ids: string[] = [];
+    try {
+      const sale = await creditSale(page, 2);
+      ids.push(sale.id);
+      const voided = await creditSale(page, 1);
+      await voidSales(finance, [voided.id]);
+
+      // From the list, with no customer chosen: the NIT finds the customer's invoices.
+      await page.goto('/ventas/notas-de-credito-y-debito/nueva');
+      const search = page.getByTestId('note-search').getByRole('searchbox');
+      const results = page.getByTestId('note-sale');
+      await search.fill(sale.receiver.nit);
+      await expect(results.locator(`tr[data-number="${sale.number}"]`).getByTestId('pick-sale')).toBeVisible();
+
+      // The DTE's series and number find that one alone.
+      await search.fill(`${sale.fel.series}-${sale.fel.number}`);
+      await expect(results.locator('tbody tr')).toHaveCount(1);
+      await results.locator(`tr[data-number="${sale.number}"]`).getByTestId('pick-sale').click();
+      await expect(page.getByTestId('sale-info')).toContainText(sale.number);
+      await expect(page.getByTestId('note-reason-kind')).toBeVisible();
+
+      // "Cambiar factura": a voided invoice is listed with its reason and cannot be chosen.
+      await page.getByTestId('change-sale').click();
+      await expect(page.getByTestId('note-reason-kind')).toHaveCount(0);
+      await search.fill(`${voided.fel.series}-${voided.fel.number}`);
+      const row = results.locator(`tr[data-number="${voided.number}"]`);
+      await expect(row.getByTestId('sale-block')).toHaveText(/Sin nota: está anulada\./);
+      await expect(row.getByTestId('pick-sale')).toHaveCount(0);
+
+      // The customer alone lists only the invoices that take a note.
+      await search.fill('');
+      await pick(page, page.getByTestId('note-customer'), 'Cliente', CREDIT_CUSTOMER);
+      await expect(results.locator(`tr[data-number="${sale.number}"]`)).toBeVisible();
+      await expect(results.locator(`tr[data-number="${voided.number}"]`)).toHaveCount(0);
+    } finally {
+      await voidSales(finance, ids);
+      await finance.context().close();
+    }
+  });
+
+  test('TC-SAL-036-61 on screen: a paid sale takes a note, "Devolver todo" and what is owed to the customer', async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    const admin = await personPage(browser, USERS.admin);
+    let saleId: string | null = null;
+    let receiptId: string | null = null;
+    let noteId: string | null = null;
+    try {
+      const customer = await customerByName(page, CREDIT_CUSTOMER);
+      const sale = await issueSale(page, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_PRODUCT, units: 2 }] });
+      saleId = sale.id;
+      receiptId = (await recordReceipt(treasury, { customerId: customer.id, applications: [{ saleId: sale.id, amount: sale.total }] })).id;
+
+      // Paid in full, and the sale's page still offers the note.
+      await page.goto(`/ventas/${sale.id}`);
+      await expect(page.getByTestId('sale-paid')).toBeVisible();
+      await page.getByTestId('create-credit-note').click();
+      await expect(page.getByTestId('open-balance')).toHaveText(`Q ${money(sale.total)}`);
+
+      const quantity = page.getByTestId('line-quantity').first().getByRole('textbox');
+      await page.getByTestId('line-all').first().click();
+      await expect(quantity).toHaveValue('2');
+      await expect(page.getByTestId('note-tally')).toHaveText(`Líneas: 1 · Unidades: 2 · Crédito: Q ${money(sale.total)}`);
+      await page.getByTestId('clear-quantities').click();
+      await expect(quantity).toHaveValue('');
+      await expect(page.getByTestId('note-tally')).toHaveText('Líneas: 0 · Unidades: 0 · Crédito: Q 0.00');
+      await expect(page.getByTestId('note-split')).toHaveCount(0);
+      await page.getByTestId('return-all').click();
+      await expect(quantity).toHaveValue('2');
+      await expect(page.getByTestId('credit-total')).toHaveText(`Q ${money(sale.total)}`);
+      // Nothing left to lower: the whole note would be owed to the customer.
+      await expect(page.getByTestId('note-lowers')).toHaveText('Q 0.00');
+      await expect(page.getByTestId('note-owed')).toHaveText(`Q ${money(sale.total)}`);
+
+      await page.getByTestId('note-reason').getByRole('textbox').fill('El cliente devolvió toda la mercadería');
+      await page.getByTestId('send-note').click();
+      await confirmDialog(page, 'Solicitar');
+      await expect(page).toHaveURL(/\/ventas\/notas-de-credito-y-debito\/[0-9a-f-]{36}$/);
+      noteId = page.url().split('/').pop() ?? null;
+
+      // Authorised, the sale's page says what is owed.
+      const authorised = await finance.request.post(`${SALE_NOTES}/${noteId}/authorize`, {
+        headers: await headers(finance, { 'If-Match': `"${(await noteOf(finance, noteId!)).version}"` })
+      });
+      expect(authorised.ok()).toBe(true);
+      await page.goto(`/ventas/${sale.id}`);
+      await expect(page.getByTestId('sale-refund-owed')).toHaveText(`Q ${money(sale.total)}`);
+    } finally {
+      await withdrawNotes(page, [noteId]);
+      if (noteId) await voidNote(admin, noteId);
+      await voidReceipts(finance, [receiptId]);
+      await voidSales(finance, [saleId]);
+      for (const person of [finance, treasury, admin]) await person.context().close();
+    }
+  });
+});
+
+test.describe('UC-SAL-041 A note past its void term', () => {
+  test('TC-SAL-041-20 the advice: a named customer, never the consumer final, not past 60 days', async ({ page, browser }) => {
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const admin = await personPage(browser, USERS.admin);
+    let sale: SaleJson | null = null;
+    let noteId: string | null = null;
+    try {
+      sale = await creditSale(page, 2);
+      const note = await requestDiscountNote(page, sale, 500);
+      noteId = note.id;
+      const ago = (days: number): string => new Date(Date.parse(`${today()}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+
+      // The seeds hold no note past its month, nor a note of the consumer final (it takes none), and the stack's clock is the real one:
+      // the browser receives the pending note as an authorised, certified one whose term ended yesterday, and the sale as each case needs.
+      const seen = { type: 'NCV', idKind: 'NIT', saleAge: 0 };
+      await admin.route(`**${SALE_NOTES}/${note.id}`, async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { fel: object };
+        await route.fulfill({
+          response: answer,
+          json: { ...body, type: seen.type, status: 'AUTORIZADA', fel: { ...body.fel, status: 'CERTIFICADO' }, voidableUntil: ago(1) }
+        });
+      });
+      await admin.route(`**/api/v1/sales/${sale.id}`, async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { receiver: object; saleDate: string };
+        await route.fulfill({
+          response: answer,
+          json: {
+            ...body,
+            receiver: { ...body.receiver, idKind: seen.idKind },
+            saleDate: seen.saleAge ? ago(seen.saleAge) : body.saleDate
+          }
+        });
+      });
+      const advice = admin.getByTestId('void-late-advice');
+      const open = async (): Promise<void> => {
+        await admin.goto(`/ventas/notas-de-credito-y-debito/${note.id}`);
+        await expect(admin.getByTestId('window-closed')).toBeVisible();
+      };
+
+      await open();
+      await expect(advice).toContainText('solicite una nota de débito sobre la factura');
+      seen.type = 'NDV';
+      await open();
+      await expect(advice).toContainText('solicite una nota de crédito sobre la factura');
+      seen.idKind = 'CF';
+      await open();
+      await expect(advice).toHaveCount(0);
+      seen.idKind = 'NIT';
+      seen.saleAge = 61;
+      await open();
+      await expect(advice).toHaveCount(0);
+    } finally {
+      await withdrawNotes(page, [noteId]);
+      await voidSales(finance, [sale?.id ?? null]);
+      await finance.context().close();
+      await admin.context().close();
     }
   });
 });

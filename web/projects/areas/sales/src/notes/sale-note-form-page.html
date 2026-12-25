@@ -17,26 +17,7 @@
       <form class="form-stack" [formGroup]="group" (ngSubmit)="save()" novalidate>
         <section class="header" [attr.aria-label]="'sales.noteForm.header' | translate">
           @if (!fixedSale()) {
-            <div class="form-row">
-              @if (canCustomers) {
-                <bba-combobox
-                  class="customer"
-                  data-testid="note-customer"
-                  [label]="'sales.noteForm.customer' | translate"
-                  [control]="customerId"
-                  [options]="customerOptions()"
-                  [required]="true"
-                />
-              }
-              <bba-select
-                class="sale"
-                data-testid="note-sale"
-                [label]="'sales.noteForm.sale' | translate"
-                [control]="saleId"
-                [options]="saleOptions()"
-                [hint]="canCustomers && !customerId.value ? ('sales.noteForm.chooseCustomer' | translate) : saleHint()"
-              />
-            </div>
+            <bba-note-sale-finder type="NCV" [saleId]="saleId" [customers]="customers()" [canCustomers]="canCustomers" />
           }
           @if (sale(); as s) {
             <p class="sale-info text-secondary" data-testid="sale-info">
@@ -166,6 +147,24 @@
                   }}</bba-banner>
                 }
               }
+              @if (canReturnAll()) {
+                <div class="tools">
+                  <bba-button size="sm" data-testid="return-all" [label]="'sales.noteReturn.all' | translate" (clicked)="returnAll()" />
+                  <bba-button
+                    size="sm"
+                    variant="text"
+                    data-testid="clear-quantities"
+                    [label]="'sales.noteReturn.clear' | translate"
+                    (clicked)="clearQuantities()"
+                  />
+                </div>
+              }
+              <p class="note tally" data-testid="note-tally" aria-live="polite">
+                {{
+                  'sales.noteReturn.tally'
+                    | translate: { lines: tally().lines, units: quantity(tally().units), total: formatMoney(tally().total) }
+                }}
+              </p>
               <div class="table-wrap">
                 <table class="data-table lines" data-testid="note-lines">
                   <caption class="sr-only">
@@ -224,6 +223,14 @@
                                 [hint]="estimateHint(i)"
                                 [inputMode]="'decimal'"
                               />
+                              <bba-button
+                                size="sm"
+                                variant="text"
+                                data-testid="line-all"
+                                [label]="'sales.noteReturn.allLine' | translate"
+                                [ariaLabel]="'sales.noteReturn.allLineOf' | translate: { line: room.lineNo }"
+                                (clicked)="returnLine(i)"
+                              />
                             } @else {
                               <bba-money-input
                                 data-testid="line-amount"
@@ -249,6 +256,20 @@
                   </tfoot>
                 </table>
               </div>
+              @if (split(); as parts) {
+                <!-- BR-SAL-050, as of now: a receipt or a note recorded before the authorisation changes the split. -->
+                <dl class="split" data-testid="note-split">
+                  <div>
+                    <dt>{{ 'sales.noteReturn.lowers' | translate }}</dt>
+                    <dd data-testid="note-lowers">Q {{ formatMoney(parts.lowers) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'sales.noteReturn.owed' | translate }}</dt>
+                    <dd data-testid="note-owed">Q {{ formatMoney(parts.owed) }}</dd>
+                  </div>
+                </dl>
+                <p class="text-secondary note">{{ 'sales.noteReturn.asOfNow' | translate }}</p>
+              }
               @if (hasEstimate()) {
                 <p class="text-secondary note" data-testid="estimate-note">{{ 'sales.noteForm.estimateNote' | translate }}</p>
               }

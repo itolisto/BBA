@@ -51,7 +51,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends any of `customerId`, `status`, `felStatus` (both repeatable), `condition`, `branchId`, `from` and `to` (the sale date, inclusive), `q`; they are kept in the URL |
-| 2 | System | Keeps the sales matching all of them. `q` matches the VTA number, the DTE's number or the receiver's name anywhere, ignoring case and accents, and the receiver's NIT when `q` normalises to one. An id of another tenant matches nothing |
+| 2 | System | Keeps the sales matching all of them. `q` matches the VTA number, the DTE's series, number or "series-number" or the receiver's name anywhere, ignoring case (and, for the name, accents), and the receiver's NIT when `q` normalises to one. A `q` that is a whole UUID is the DTE's authorisation number and matches only that (V344 N-107, T-NOTE stage N1). An id of another tenant matches nothing |
 
 **A2: Con saldo** (at Step 2) (BR-SAL-017), 7b-2
 
@@ -75,7 +75,7 @@
 - **7b-2:** `balance` is computed per row of the page through `receipt_application_sale_idx`; `open` with `customerId` and `sort=dueDate` reads `sale_credit_customer_idx` (with the default sort, `sale_customer_idx`), alone a scan of the tenant's sales by date (plans with the migration `sal_receipt`).
 - **T-REF stage 4** (`SaleRefundPayablePlanTest`, 2026-12-25, 20 000 certified credit sales, all collected, all but 20 credited in full): for one customer, as the forms ask, `open` 3.4 ms and `creditable` 2.8 ms; the whole company is a scan of its sales, `creditable=true` 108 ms (nearly every sale fully credited) and `open=true` 135 ms (every sale paid; about a fifth of its buffers from the movements' subquery, through `customer_refund_movement_sale_idx`).
 - **Sortable fields:** `saleDate`, `number`, `total`, `dueDate`; default `-saleDate` (sale date descending, then number descending, then `id`).
-- **Indexes:** `saleDate` is served by `sale_date_idx`, `number` by `sale_number_key`, `total` by `sale_total_idx`, `dueDate` by `sale_due_idx`. The customer filter uses `sale_customer_idx`, the branch filter `sale_branch_idx`, and `felStatus=PENDIENTE` or `ANULACION_PENDIENTE` alone `sale_fel_open_idx`. `q` scans the tenant's rows (plans with the migration `sal_sale`).
+- **Indexes:** `saleDate` is served by `sale_date_idx`, `number` by `sale_number_key`, `total` by `sale_total_idx`, `dueDate` by `sale_due_idx`. The customer filter uses `sale_customer_idx`, the branch filter `sale_branch_idx`, and `felStatus=PENDIENTE` or `ANULACION_PENDIENTE` alone `sale_fel_open_idx`. `q` scans the tenant's rows (plans with the migration `sal_sale`); an authorisation number (a UUID) reads `sale_fel_uuid_key`. N-107, measured 2026-12-25 on `SaleRefundPayablePlanTest`'s load of 20 000 sales (a temporary run, not kept): a series and number over the whole company 13 ms with one match and 15 ms with none, within one customer 0.4 ms, a UUID 0.02 ms; no index added.
 
 **Counts:** none (`hasNext`): the list grows with the company and its filters are free (`backend/CLAUDE.md`, "Counts").
 
@@ -109,3 +109,4 @@
 | TC-SAL-001-04 | Filters | Sales of two customers and two branches, credit and cash, one pending (the simulated certifier unreachable), one rejected, one voided, on three dates | `customerId`; `status=ANULADA`; `felStatus=PENDIENTE`; `felStatus=RECHAZADO&felStatus=ANULADO`; `condition=CONTADO`; `branchId`; `from`/`to`; `q` with part of the receiver's name in lower case and without accents; `q` with the DTE number; `size=1` | The matching rows each time | `hasNext` true with `size=1` and more rows | api |
 | TC-SAL-001-05 | Invalid parameters | none | `status=PAGADA`; `felStatus=DEMO`; `condition=X`; `customerId=abc`; `from=2026-13-01`; `from` after `to`; `q` of 51 characters; `size=201`; `foo=1` | `400` with the code of E2 | `params.param` names the parameter | api |
 | TC-SAL-001-06 | Tenant isolation and no permission | Sales in tenants A and B; a user without `sale.read` | `GET` as a user of B; with A's customer as `customerId`; as the user without the permission | Only B's; no rows; `403 AUTH_FORBIDDEN` with `params.permission` `sale.read` | A's numbers do not show | api |
+| TC-SAL-001-07 | The DTE's series and authorisation (N-107) | Certified sales of two companies | `q` with a sale's series, its "series-number", its authorisation number; another company's authorisation number and series | The sale each time; no rows for the other company's | An authorisation number matches that DTE only | api |
