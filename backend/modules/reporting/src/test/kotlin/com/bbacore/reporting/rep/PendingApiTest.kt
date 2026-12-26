@@ -100,6 +100,165 @@ class PendingApiTest : AbstractApiTest() {
         path: String,
     ): Number = JsonPath.read(client.get(path).json(), "$.version")
 
+    /**
+     * A certified credit sale of 11,200 cents paid by [receipts] and then lowered by an authorised credit note of [noted] cents, so the
+     * company owes the customer that much (BR-SAL-050). The receipts are answered beside the sale's id.
+     */
+    private fun Dash.owedSale(
+        noted: Long,
+        receipts: (String) -> List<String>,
+    ): Pair<String, List<String>> {
+        for ((role, code) in listOf("SALES_RETURNS" to Dash.DISCOUNT, "CUSTOMER_REFUNDS_PAYABLE" to "211020110")) {
+            owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', '$role', '${id(code)}')")
+        }
+        val sale = sale(11_200)
+        val paid = receipts(sale)
+        val note: String =
+            JsonPath.read(
+                client("sale.read", "sale_note.create")
+                    .post(
+                        "/api/v1/sale-notes/credit",
+                        """{"saleId":"$sale","reasonKind":"DESCUENTO","reason":"Descuento pactado","noteDate":"${today()}",""" +
+                            """"refundForm":"SALDO","lines":[{"saleLineNo":1,"amount":$noted}]}""",
+                        key(),
+                    ).andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString,
+                "$.id",
+            )
+        val noteVersion = query("SELECT version FROM sale_note WHERE id = ?::uuid", note).single().getValue("version")!!
+        client("sale.read", "sale_note.authorize")
+            .post("/api/v1/sale-notes/$note/authorize", "{}", ifMatch(noteVersion))
+            .andExpect(status().isOk)
+        return sale to paid
+    }
+
+    private fun Dash.refund(
+        sale: String,
+        cents: Long,
+        by: TestClient,
+        reference: String,
+    ): String =
+        JsonPath.read(
+            by
+                .post(
+                    "/api/v1/customer-refunds",
+                    """{"saleId":"$sale","amount":$cents,"refundDate":"${today()}","method":"TRANSFERENCIA",""" +
+                        """"bankAccountId":"$bank","reference":"$reference"}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString,
+            "$.id",
+        )
+
+    private fun Dash.refundStep(
+        refund: String,
+        step: String,
+        by: TestClient,
+        body: String? = null,
+    ) {
+        val version = query("SELECT version FROM customer_refund WHERE id = ?::uuid", refund).single().getValue("version")!!
+        by.post("/api/v1/customer-refunds/$refund/$step", body, ifMatch(version)).andExpect(status().isOk)
+    }
+
+    private fun Dash.receiptStep(
+        receipt: String,
+        step: String,
+        by: TestClient,
+        body: String,
+    ) {
+        val version = query("SELECT version FROM receipt WHERE id = ?::uuid", receipt).single().getValue("version")!!
+        by.post("/api/v1/receipts/$receipt/$step", body, ifMatch(version) + key()).andExpect(status().isOk)
+    }
+
+    /** How many pending refunds the list (UC-SAL-060) leaves unmarked for this person, whose `barred` is BR-APR-008's. */
+    private fun TestClient.unbarredRefunds(): Long =
+        JsonPath
+            .read<List<Map<String, Any?>>>(get("/api/v1/customer-refunds", "status" to "PENDIENTE").json(), "$.items")
+            .count { it["barred"] == null }
+            .toLong()
+
+    @Test
+    fun `TC-REP-004-36 the refunds line bars the preparer and whoever confirmed a counted cheque, as the list does`() {
+        val c = company()
+        val approve = arrayOf("customer_refund.read", "customer_refund.approve", "sale.read")
+        val confirm = arrayOf(*approve, "receipt.read", "receipt.confirm_cheque", "bank.read")
+        val preparer = c.client(*approve, "customer_refund.prepare", "bank.read")
+        val first = c.client(*confirm)
+        val second = c.client(*confirm)
+        val approver = c.client(*approve)
+        val funds = """{"fundsReleasedOn":"${today()}"}"""
+        assertEquals(0L to 0L, approver.count("CUSTOMER_REFUND_APPROVAL"), "nothing pending")
+
+        // Two cheques: the first confirmed before the refund is prepared, so counted in it, the second still waiting.
+        val (sale, cheques) =
+            c.owedSale(8_000) { sale ->
+                listOf(6_000L to "CHQ-1", 5_200L to "CHQ-2").map { (cents, number) ->
+                    JsonPath.read(
+                        c.treasurer
+                            .post(
+                                "/api/v1/receipts",
+                                """{"customerId":"${c.customer}","receiptDate":"${today()}","form":"CHEQUE",""" +
+                                    """"bankAccountId":"${c.bank}","reference":"$number","amount":$cents,""" +
+                                    """"applications":[{"saleId":"$sale","amount":$cents}]}""",
+                                key(),
+                            ).andExpect(status().isCreated)
+                            .andReturn()
+                            .response.contentAsString,
+                        "$.id",
+                    )
+                }
+            }
+        c.receiptStep(cheques[0], "confirm-cheque", first, funds)
+        c.refund(sale, 2_000, preparer, "TRF-RCL-1")
+
+        fun counts() =
+            listOf(preparer, first, second, approver).map { person ->
+                val line = person.count("CUSTOMER_REFUND_APPROVAL")
+                assertEquals(person.unbarredRefunds(), line.first, "as the list marks them")
+                line
+            }
+        val barred = 0L to 1L
+        val free = 1L to 1L
+        assertEquals(listOf(barred, barred, free, free), counts(), "the preparer and the counted cheque's confirmer")
+        assertEquals(today().toString(), approver.line("CUSTOMER_REFUND_APPROVAL")["oldest"])
+        assertNull(first.line("CUSTOMER_REFUND_APPROVAL")["oldest"], "nothing counted")
+        assertEquals(1, JsonPath.read<Int>(approver.get(PATH).json(), "$.total"), "work to decide, in the badge")
+
+        // Confirmed after the preparation: the second person confirmed a cheque counted in it now.
+        c.receiptStep(cheques[1], "confirm-cheque", second, funds)
+        assertEquals(listOf(barred, barred, barred, free), counts(), "the confirmer now")
+
+        // The first cheque comes back: its confirmer is barred by what the refund kept at its preparation.
+        val teller = c.client("receipt.read", "receipt.return", "sale.read", "bank.read")
+        c.receiptStep(cheques[0], "return", teller, """{"reason":"El banco devolvió el cheque"}""")
+        assertEquals(listOf(barred, barred, barred, free), counts(), "the confirmer at the preparation")
+    }
+
+    @Test
+    fun `TC-REP-004-37 the refunds line needs both codes, is the company's own and empties on each decision`() {
+        val c = company()
+        val preparer = c.client("customer_refund.read", "customer_refund.prepare", "bank.read", "sale.read")
+        val approver = c.client("customer_refund.read", "customer_refund.approve", "sale.read")
+        val (sale) = c.owedSale(3_000) { listOf(c.receipt(it, 11_200)) }
+        val refunds = (1..3).map { c.refund(sale, 1_000, preparer, "TRF-RCL-$it") }
+        assertEquals(3L to 3L, approver.count("CUSTOMER_REFUND_APPROVAL"))
+        for (codes in listOf(listOf("customer_refund.read"), listOf("customer_refund.approve"), listOf("customer_refund.prepare"))) {
+            val without = c.client(*codes.toTypedArray()).kinds()
+            assertEquals(emptyList<String>(), without.filter { it == "CUSTOMER_REFUND_APPROVAL" }, "$codes")
+        }
+        val stranger = company().client("customer_refund.read", "customer_refund.approve")
+        assertEquals(0L to 0L, stranger.count("CUSTOMER_REFUND_APPROVAL"), "another company's refunds never count")
+
+        c.refundStep(refunds[0], "approve", approver)
+        assertEquals(2L to 2L, approver.count("CUSTOMER_REFUND_APPROVAL"), "approved")
+        c.refundStep(refunds[1], "reject", approver, """{"reason":"No corresponde"}""")
+        assertEquals(1L to 1L, approver.count("CUSTOMER_REFUND_APPROVAL"), "rejected")
+        c.refundStep(refunds[2], "withdraw", preparer)
+        assertEquals(0L to 0L, approver.count("CUSTOMER_REFUND_APPROVAL"), "withdrawn")
+    }
+
     @Test
     fun `TC-REP-004-02 supplier and customer approvals respect segregation of duties`() {
         val c = company()
@@ -495,6 +654,7 @@ class PendingApiTest : AbstractApiTest() {
                             listOf(
                                 "PAYMENT_APPROVAL",
                                 "SAT_PAYMENT_APPROVAL",
+                                "CUSTOMER_REFUND_APPROVAL",
                                 "IMPORT_CLOSE_APPROVAL",
                                 "SUPPLIER_REGULARISATION_APPROVAL",
                                 "EXPENSE_REPORT_APPROVAL",

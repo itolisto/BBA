@@ -184,7 +184,7 @@ internal class CustomerRefundService(
         approvals.approve(row.roundId, session.userId) // BR-APR-002: not the preparer
         val room = checkAmount(sale, row.amount, excluding = id)
         // BR-SAL-053 (V344:Q3h): who confirmed a cheque counted in it, at its preparation or now, does not approve it.
-        if (session.userId in row.chequeConfirmers || session.userId in room.confirmedBy) {
+        if (row.countsChequeConfirmedBy(session.userId, room.confirmedBy)) {
             throw segregationOfDuties(StepKind.APPROVE, RoundRole.CONFIRMER)
         }
         checkDate(sale, row.amount, row.refundDate, room)

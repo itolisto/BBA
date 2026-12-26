@@ -427,6 +427,7 @@
         "SUPPLIER_INVOICE_AUTHORIZATION": "Facturas de proveedor por autorizar",
         "PAYMENT_APPROVAL": "Pagos por aprobar",
         "SAT_PAYMENT_APPROVAL": "Pagos a SAT por aprobar",
+        "CUSTOMER_REFUND_APPROVAL": "Reembolsos a clientes por aprobar",
         "IMPORT_CLOSE_APPROVAL": "Cierres de importación por aprobar",
         "SUPPLIER_REGULARISATION_APPROVAL": "Regularizaciones de proveedor por aprobar",
         "EXPENSE_REPORT_APPROVAL": "Liquidaciones de gastos por aprobar",

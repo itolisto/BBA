@@ -2,7 +2,7 @@
 
 Multi-tenant cloud ERP for Guatemalan companies (accounting, partners, purchasing, sales/FEL, treasury, inventory, assets, payroll, SAT/Banguat integrations, reporting, audit). ASTRA (security-guard services) is the launch tenant. Stack: Angular · Kotlin/Spring Boot · PostgreSQL · Redis · S3 on AWS.
 
-**Phase: implementation; parity with prototype V338 reached in release 0.338.0 (2026-12-21; V270's in 0.270.0, V231's in 0.231.0).** What is built: each module's "Implementation Status" in `backend/usecase/UseCase-<MOD>.md`; a summary, the ADR states and the history in `docs/status.md` (read on demand). New work follows the skills; each stage stops for the user's review, and `scripts/verify.sh` passes before each commit request. A module outside the slice gets code only after its use case is written.
+**Phase: implementation; parity with prototype V344 reached in release 0.344.0 (2026-12-25; V338's in 0.338.0, V270's in 0.270.0, V231's in 0.231.0).** What is built: each module's "Implementation Status" in `backend/usecase/UseCase-<MOD>.md`; a summary, the ADR states and the history in `docs/status.md` (read on demand). New work follows the skills; each stage stops for the user's review, and `scripts/verify.sh` passes before each commit request. A module outside the slice gets code only after its use case is written.
 
 **CLAUDE.md files hold rules and routing, never history.** What a slice built goes to its use cases' "Implementation Status" and one line of `docs/status.md`; what a module's `api` offers to `backend/MODULE_API.md`; schema facts by table to `db/SCHEMA_NOTES.md`.
 
@@ -81,7 +81,7 @@ Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
 
 ## Docs that drift
 
-`docs/architecture/arquitectura-tecnica.md` (client-facing, Spanish; v1.45, 2026-12-15) drifts behind the code. A decision that contradicts it gets an ADR and a revision of the document in the same change; what each version added is listed in `docs/status.md`.
+`docs/architecture/arquitectura-tecnica.md` (client-facing, Spanish; v1.49, 2026-12-23) drifts behind the code. A decision that contradicts it gets an ADR and a revision of the document in the same change; what each version added is listed in `docs/status.md`.
 
 ## Directory access
 

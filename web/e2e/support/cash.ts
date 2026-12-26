@@ -69,16 +69,31 @@ export async function openSession(page: Page, float = 0, branch?: string): Promi
   return (await answer.json()) as CashSessionJson;
 }
 
-/** Closes a session of [page]'s user through the API with the count equal to its expected cash (UC-POS-005 A1: no entry). */
+/** How long a close waits for a sale of the session that the certifier has not answered yet (BR-SAL-010's worker finishes it). */
+const CERTIFICATION_WAIT_MS = 20_000;
+
+/**
+ * Closes a session of [page]'s user through the API with the count equal to its expected cash (UC-POS-005 A1: no entry). A sale the
+ * certifier has not answered yet refuses the close (`POS_SALES_PENDING_CERTIFICATION`); on a busy machine that lasts a moment, so only
+ * that answer is tried again, for a limited time.
+ */
 export async function closeBalanced(page: Page, id: string): Promise<void> {
-  const session = await sessionOf(page, id);
-  if (session.status !== 'ABIERTA') return;
-  if (session.expectedCash < 0) throw new Error(`${session.number} expects ${session.expectedCash}: it cannot close balanced`);
-  const answer = await page.request.post(`/api/v1/cash-sessions/${id}/close`, {
-    data: { countedCash: session.expectedCash, expectedCash: session.expectedCash },
-    headers: await headers(page, { 'If-Match': `"${session.version}"`, 'Idempotency-Key': crypto.randomUUID() })
-  });
-  if (!answer.ok()) throw new Error(`closing ${session.number} answered ${answer.status()}: ${await answer.text()}`);
+  const until = Date.now() + CERTIFICATION_WAIT_MS;
+  for (;;) {
+    const session = await sessionOf(page, id);
+    if (session.status !== 'ABIERTA') return;
+    if (session.expectedCash < 0) throw new Error(`${session.number} expects ${session.expectedCash}: it cannot close balanced`);
+    const answer = await page.request.post(`/api/v1/cash-sessions/${id}/close`, {
+      data: { countedCash: session.expectedCash, expectedCash: session.expectedCash },
+      headers: await headers(page, { 'If-Match': `"${session.version}"`, 'Idempotency-Key': crypto.randomUUID() })
+    });
+    if (answer.ok()) return;
+    const text = await answer.text();
+    if (!text.includes('"POS_SALES_PENDING_CERTIFICATION"') || Date.now() > until) {
+      throw new Error(`closing ${session.number} answered ${answer.status()}: ${text}`);
+    }
+    await page.waitForTimeout(500);
+  }
 }
 
 /**
