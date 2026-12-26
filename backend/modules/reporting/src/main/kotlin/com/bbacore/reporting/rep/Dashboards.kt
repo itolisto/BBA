@@ -37,6 +37,7 @@ internal object RepCodes {
     const val SALE_CREATE = "sale.create"
     const val SALE_VOID = "sale.void"
     const val CUSTOMER_REFUND_READ = "customer_refund.read"
+    const val CUSTOMER_REFUND_APPROVE = "customer_refund.approve"
     const val SUPPLIER_INVOICE_READ = "supplier_invoice.read"
     const val SUPPLIER_INVOICE_APPROVE = "supplier_invoice.approve"
     const val PAYMENT_READ = "payment.read"
@@ -148,6 +149,9 @@ internal enum class Part(
     /** Slice 14a (BR-PAY-027): the payments to SAT another holder of `payment.approve` decides. */
     SAT_PAYMENT_APPROVAL(setOf(RepCodes.PAYMENT_APPROVE, RepCodes.PAYMENT_READ)),
 
+    /** V344 (BR-SAL-051): the refunds to customers another holder of `customer_refund.approve` decides. */
+    CUSTOMER_REFUND_APPROVAL(setOf(RepCodes.CUSTOMER_REFUND_APPROVE, RepCodes.CUSTOMER_REFUND_READ)),
+
     /** Slice 16e (BR-PUR-019): the import files whose close another holder of `import_file.approve` than its requester decides. */
     IMPORT_CLOSE_APPROVAL(setOf(RepCodes.IMPORT_FILE_APPROVE, RepCodes.IMPORT_FILE_READ)),
 
@@ -255,6 +259,9 @@ internal enum class Part(
     ROUNDS_PURCHASE_ORDER(setOf(RepCodes.PURCHASE_ORDER_READ)),
     ROUNDS_PAYMENT(setOf(RepCodes.PAYMENT_READ)),
     ROUNDS_SAT_PAYMENT(setOf(RepCodes.PAYMENT_READ)),
+
+    /** V344: the refunds to customers waiting for their approval. */
+    ROUNDS_CUSTOMER_REFUND(setOf(RepCodes.CUSTOMER_REFUND_READ)),
     ROUNDS_SUPPLIER_REGULARISATION(setOf(RepCodes.SUPPLIER_INVOICE_READ)),
     ROUNDS_EXPENSE_REPORT(setOf(RepCodes.ADVANCE_READ)),
     ROUNDS_STOCK_TRANSFER(setOf(RepCodes.STOCK_TRANSFER_READ)),

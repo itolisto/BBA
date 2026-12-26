@@ -18,6 +18,7 @@ import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.purchasing.api.PurchaseOrderApprovals
 import com.bbacore.purchasing.api.WaitingSupplierInvoices
 import com.bbacore.sales.api.BillsToReview
+import com.bbacore.sales.api.CustomerRefundsToApprove
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Schema
@@ -47,6 +48,7 @@ internal enum class PendingKind {
     SUPPLIER_INVOICE_AUTHORIZATION,
     PAYMENT_APPROVAL,
     SAT_PAYMENT_APPROVAL,
+    CUSTOMER_REFUND_APPROVAL,
     IMPORT_CLOSE_APPROVAL,
     SUPPLIER_REGULARISATION_APPROVAL,
     EXPENSE_REPORT_APPROVAL,
@@ -136,6 +138,7 @@ internal class PendingService(
     private val invoices: WaitingSupplierInvoices,
     private val dteAlerts: ReceivedDteAlerts,
     private val billsToReview: BillsToReview,
+    private val refunds: CustomerRefundsToApprove,
     private val staffDocuments: StaffDocumentsToDecide,
     private val lotsToPay: PayrollLotsToPay,
     private val heldCases: HeldCasesToDecide,
@@ -212,6 +215,8 @@ internal class PendingService(
                     }
                     PendingKind.SUPPLIER_INVOICE_AUTHORIZATION -> round(kind, invoices.toAuthorize(session.userId))
                     PendingKind.CASH_CLOSE_REVIEW -> cashReviews(kind, session.userId)
+                    // BR-SAL-053: sales counts them, since the engine does not know the cheque's confirmer (V344:Q3h).
+                    PendingKind.CUSTOMER_REFUND_APPROVAL -> round(kind, refunds.toApprove(session.userId))
                     PendingKind.PAYROLL_NOVELTIES_TO_VALIDATE -> noveltiesToValidate(kind, session.userId)
                     PendingKind.PAYROLL_LOT_TO_PAY -> {
                         // UC-REP-004 (RUN-1): the lots to pay; counted for the person who is none of the run's people (BR-PRL-040).

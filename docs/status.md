@@ -7,6 +7,7 @@ answers live in their rules (`backend/rules/`, look for "provisional" and the `a
 
 ## Now
 
+- **V344 refund alert (2026-12-25, B-075; track `alert-v344`):** a refund to a customer waiting for approval is a line of "Por atender" for who may approve it (never its preparer nor a counted cheque's confirmer) and a row of "Centro de control" (UC-REP-004, UC-REP-006).
 - **A store-credit batch with nothing deducted closes at zero (2026-12-25, V344:zero-return; track `zero-v344`):** another person than the emitter confirms; no receipt and no entry, all stays in arrears and the next month can be emitted (BR-SAL-048, UC-SAL-056 A6, `V20261225120000`; web).
 - **V344 T-REF stage 1 (2026-12-24, backend; track `ref-v344`):** no credit note to the consumer final, at the request, at the authorisation and in the database (V344:R-74, `V20261224100000`); the store supervisor voids a cash sale to CF of an open cash session with `sale.void_till` (V344:R-74a, UC-SAL-004 A6); `cashSession.status` in the sale's answer. The web button and note screens are T-TILL's.
 - **V344 T-REF stage 2 (2026-12-24, track `ref-v344`):** the V344 codes registered (`V20261224110000`, ADR-0017 amendment 28 Accepted); a bank-refunded sale note claims its reference (BR-TRE-018); the treasury tray lists note refunds (`SALE_NOTE_REFUND`, `sale.read`), backend and web.

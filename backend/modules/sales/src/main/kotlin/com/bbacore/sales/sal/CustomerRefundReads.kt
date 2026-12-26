@@ -1,10 +1,13 @@
 package com.bbacore.sales.sal
 
 import com.bbacore.approval.api.Approvals
-import com.bbacore.approval.api.Barred
+import com.bbacore.approval.api.OpenRound
+import com.bbacore.approval.api.PendingCount
 import com.bbacore.approval.api.RoundRole
-import com.bbacore.approval.api.RoundStatus
+import com.bbacore.approval.api.StepKind
+import com.bbacore.approval.api.SubjectType
 import com.bbacore.approval.api.barredFor
+import com.bbacore.approval.api.pending
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.kernel.SortKey
 import com.bbacore.ledger.api.Accounts
@@ -18,6 +21,7 @@ import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.sales.api.CustomerRefundsToApprove
 import com.bbacore.sales.rec.SaleMoneyReceived
 import com.bbacore.treasury.api.BankAccounts
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -58,7 +62,16 @@ internal class RefundRow(
     val createdBy: UUID,
     val updatedAt: Instant,
     val updatedBy: UUID,
-)
+) {
+    /**
+     * BR-SAL-053 (V344:Q3h): [userId] confirmed a cheque counted in the refund, at its preparation or now ([confirmedNow], its sale's),
+     * and so never approves it. The one rule of the approval, the list's `barred` and "Por atender"'s count.
+     */
+    fun countsChequeConfirmedBy(
+        userId: UUID,
+        confirmedNow: Set<UUID>,
+    ): Boolean = userId in chequeConfirmers || userId in confirmedNow
+}
 
 /** What a refund reads of its sale. */
 internal class RefundSale(
@@ -104,7 +117,37 @@ internal class CustomerRefundReads(
     private val approvals: Approvals,
     private val postings: Postings,
     private val actors: ActorDirectory,
-) {
+) : CustomerRefundsToApprove {
+    override fun toApprove(userId: UUID): PendingCount {
+        val pending =
+            jdbc
+                // A literal status, so that customer_refund_pending_idx (a partial index) is read.
+                .sql("SELECT $COLUMNS FROM customer_refund WHERE tenant_id = :tenant AND status = 'PENDIENTE' ORDER BY id")
+                .param("tenant", TenantContext.require())
+                .query { rs, _ -> row(rs) }
+                .list()
+        return openRounds(pending, userId).values.toList().pending(SubjectType.CUSTOMER_REFUND, StepKind.APPROVE)
+    }
+
+    /**
+     * BR-APR-002, BR-SAL-053: the open rounds of the refunds [pending] as [userId] sees them: the engine's bars, then the module's own,
+     * whoever confirmed a cheque counted in the refund. Three reads, whatever the number of refunds.
+     */
+    private fun openRounds(
+        pending: List<RefundRow>,
+        userId: UUID,
+    ): Map<UUID, OpenRound> {
+        if (pending.isEmpty()) return emptyMap()
+        val confirmers = money.of(pending.map { it.saleId }.distinct()).mapValues { it.value.confirmedBy }
+        val open = approvals.openAmong(pending.map { it.roundId }, userId)
+        return pending
+            .mapNotNull { row ->
+                val round = open[row.roundId] ?: return@mapNotNull null
+                val confirmed = row.countsChequeConfirmedBy(userId, confirmers[row.saleId].orEmpty())
+                row.roundId to round.copy(barredAs = round.barredAs ?: RoundRole.CONFIRMER.takeIf { confirmed })
+            }.toMap()
+    }
+
     fun find(
         id: UUID,
         lock: Boolean,
@@ -382,12 +425,10 @@ internal class CustomerRefundReads(
             if (SalPermissions.BANK_READ in session.permissions) bankAccounts.find(rows.map { it.bankAccountId }.distinct()) else emptyMap()
         val entries = postings.states(rows.mapNotNull { it.entryId })
         val rounds = approvals.summaries(rows.map { it.roundId })
-        // BR-APR-008: a refund waiting for an approval the session may give, from which segregation bars it: the engine's bars, then the
-        // module's own, whoever confirmed a cheque counted in it (BR-SAL-053).
-        val open = approvals.openAmong(rounds.values.filter { it.status == RoundStatus.OPEN }.map { it.id }, session.userId)
+        // BR-APR-008: a refund waiting for an approval the session may give, from which segregation bars it (`openRounds`).
         val mayApprove = SalPermissions.CUSTOMER_REFUND_APPROVE in session.permissions
-        val pendingSales = rows.filter { it.status == CustomerRefundStatus.PENDIENTE }.map { it.saleId }.distinct()
-        val confirmers = if (mayApprove) money.of(pendingSales).mapValues { it.value.confirmedBy } else emptyMap()
+        val pending = rows.filter { it.status == CustomerRefundStatus.PENDIENTE }
+        val open = if (mayApprove) openRounds(pending, session.userId) else emptyMap()
         val people =
             actors.namesOf(
                 (rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy } + rounds.values.mapNotNull { it.closedBy }).toSet(),
@@ -400,10 +441,6 @@ internal class CustomerRefundReads(
             val account = accountMap.getValue(row.payableAccountId)
             val round = checkNotNull(rounds[row.roundId]) { "a refund's round exists (a foreign key)" }
             val entry = row.entryId?.let { checkNotNull(entries[it]) { "a refund's entry exists (a foreign key)" } }
-            val confirmed =
-                row.status == CustomerRefundStatus.PENDIENTE &&
-                    mayApprove &&
-                    (session.userId in row.chequeConfirmers || session.userId in confirmers[row.saleId].orEmpty())
             CustomerRefundResponse(
                 id = row.id,
                 number = row.number,
@@ -425,7 +462,7 @@ internal class CustomerRefundReads(
                         decidedAt = round.closedAt,
                         reason = round.reason,
                     ),
-                barred = open.barredFor(row.roundId) { mayApprove } ?: if (confirmed) Barred(RoundRole.CONFIRMER) else null,
+                barred = open.barredFor(row.roundId) { mayApprove },
                 entry = entry?.let { RefundEntryRef(it.id, it.number, it.status) },
                 reversal = entry?.reversalId?.let { RefundEntryRef(it, checkNotNull(entry.reversalNumber), "POSTED") },
                 voidReason = row.voidReason,

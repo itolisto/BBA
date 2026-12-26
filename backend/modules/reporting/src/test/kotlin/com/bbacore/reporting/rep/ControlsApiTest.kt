@@ -238,6 +238,7 @@ class ControlsApiTest : AbstractApiTest() {
                 "PURCHASE_ORDER",
                 "PAYMENT",
                 "SAT_PAYMENT",
+                "CUSTOMER_REFUND",
                 "SUPPLIER_REGULARISATION",
                 "STOCK_TRANSFER",
                 "BUDGET",
@@ -248,7 +249,7 @@ class ControlsApiTest : AbstractApiTest() {
         assertEquals(
             // dteBatches since slice T-SUP (dte_import.read for TESORERIA, the user's answers of 2026-12-08).
             listOf("balanceCheck", "sales", "cashReviews", "bankStatements", "dteBatches") to
-                listOf("SUPPLIER", "CUSTOMER", "PAYMENT", "SAT_PAYMENT", "SUPPLIER_REGULARISATION"),
+                listOf("SUPPLIER", "CUSTOMER", "PAYMENT", "SAT_PAYMENT", "CUSTOMER_REFUND", "SUPPLIER_REGULARISATION"),
             shown(*Profiles.TESORERIA),
             "TESORERIA",
         )
@@ -259,6 +260,7 @@ class ControlsApiTest : AbstractApiTest() {
                     "PURCHASE_ORDER",
                     "PAYMENT",
                     "SAT_PAYMENT",
+                    "CUSTOMER_REFUND",
                     "SUPPLIER_REGULARISATION",
                     "EXPENSE_REPORT",
                     "STOCK_TRANSFER",
@@ -338,6 +340,7 @@ class ControlsApiTest : AbstractApiTest() {
                 "PURCHASE_ORDER",
                 "PAYMENT",
                 "SAT_PAYMENT",
+                "CUSTOMER_REFUND",
                 "SUPPLIER_REGULARISATION",
                 "EXPENSE_REPORT",
                 "STOCK_TRANSFER",
@@ -348,10 +351,22 @@ class ControlsApiTest : AbstractApiTest() {
             ),
             rounds.map { it["subject"] },
         )
-        assertEquals(listOf(2, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0), rounds.map { it["open"] })
+        assertEquals(listOf(2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0), rounds.map { it["open"] })
         val oldest = c.query("SELECT min(opened_at) AS at FROM approval_round WHERE subject_type = 'SUPPLIER' AND status = 'OPEN'")
         assertEquals((oldest.single()["at"] as java.sql.Timestamp).toInstant().toString(), rounds[0]["oldestOpenedAt"])
         assertNull(rounds[1]["oldestOpenedAt"])
+    }
+
+    @Test
+    fun `TC-REP-006-09 the customer refunds in approval are counted for who reads them`() {
+        val c = company()
+        c.openRound("CUSTOMER_REFUND", UUID.randomUUID())
+
+        fun refunds(vararg codes: String): List<Int> =
+            JsonPath.read(c.client(*codes).controls(), "$.approvalRounds[?(@.subject=='CUSTOMER_REFUND')].open")
+        assertEquals(listOf(1), refunds("report.read", "customer_refund.read"))
+        assertEquals(emptyList<Int>(), refunds("report.read", "customer_refund.approve"), "without the code that reads them")
+        assertEquals(emptyList<Int>(), refunds("report.read", "sale.read"))
     }
 
     @Test

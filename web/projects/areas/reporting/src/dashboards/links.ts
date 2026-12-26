@@ -38,6 +38,9 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
     case 'SAT_PAYMENT_APPROVAL':
       return link('/compras/pagos-sat', { estado: 'PENDIENTE_APROBACION' });
+    // V344 (UC-SAL-060): the refunds to customers waiting for their approval.
+    case 'CUSTOMER_REFUND_APPROVAL':
+      return link('/ventas/reembolsos', { estado: 'PENDIENTE' });
     case 'IMPORT_CLOSE_APPROVAL':
       return link('/compras/importaciones', { estado: 'CIERRE_SOLICITADO' });
     // Slice 14d-2 (UC-PAY-057): the regularisation notes waiting for their approval.

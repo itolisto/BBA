@@ -69,6 +69,7 @@ internal object Profiles {
         )
     val CONTADOR =
         arrayOf(
+            "customer_refund.read",
             "budget.prepare",
             "budget.read",
             "cash.operate",
@@ -93,6 +94,7 @@ internal object Profiles {
         )
     val TESORERIA =
         arrayOf(
+            "customer_refund.read",
             "bank.read",
             "cash.operate",
             "cash.read",
@@ -106,6 +108,8 @@ internal object Profiles {
         )
     val FIN_GER =
         arrayOf(
+            "customer_refund.approve",
+            "customer_refund.read",
             "bank.read",
             "budget.approve",
             "budget.read",
@@ -135,6 +139,7 @@ internal object Profiles {
         )
     val AUDITOR =
         arrayOf(
+            "customer_refund.read",
             "bank.read",
             "budget.read",
             "cash.read",
@@ -154,6 +159,8 @@ internal object Profiles {
         )
     val ADMIN =
         arrayOf(
+            "customer_refund.approve",
+            "customer_refund.read",
             "bank.read",
             "billing.read",
             "billing.review",

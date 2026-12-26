@@ -82,7 +82,7 @@ async function prepareRefund(page: Page, sale: SaleJson): Promise<string> {
 }
 
 test.describe('UC-SAL-060 to UC-SAL-067 A refund to a customer', () => {
-  test('TC-SAL-064-10 TC-SAL-060-02 prepare, approve, print and void a refund on screen', async ({ page, browser }) => {
+  test('TC-SAL-064-10 TC-SAL-060-02 TC-REP-004-38 prepare, approve, print and void a refund on screen', async ({ page, browser }) => {
     test.slow();
     await signIn(page, USERS.treasury);
     const seller = await personPage(browser, USERS.sales);
@@ -140,8 +140,22 @@ test.describe('UC-SAL-060 to UC-SAL-067 A refund to a customer', () => {
       await expect(page.getByTestId('approve-refund')).toHaveCount(0);
       const number = (await read(page, `${REFUNDS}/${refundId}`)).number;
 
+      // "Por atender" tells the finance manager, and its line opens the pending refunds (UC-REP-004); the control
+      // centre counts it among the documents in approval (UC-REP-006).
+      await finance.goto('/reportes/centro-de-control');
+      const inApproval = finance.getByTestId('waiting').locator('li[data-row="approvals-CUSTOMER_REFUND"]');
+      await expect(inApproval).toContainText('Reembolsos a clientes por aprobar');
+      await expect(inApproval.getByTestId('waiting-count')).toHaveText('1');
+      await finance.goto('/por-atender');
+      const waiting = finance.getByTestId('pending').locator('li[data-kind="CUSTOMER_REFUND_APPROVAL"]');
+      await expect(waiting.getByTestId('pending-link')).toHaveText('Reembolsos a clientes por aprobar');
+      await expect(waiting.getByTestId('pending-count')).toHaveText('1');
+      await waiting.getByTestId('pending-link').click();
+      await expect(finance).toHaveURL(/\/ventas\/reembolsos\?estado=PENDIENTE$/);
+      await finance.getByTestId('refunds').locator(`tbody tr[data-number="${number}"]`).getByTestId('refund-link').click();
+
       // Another person approves it: it posts, and the sale owes nothing back.
-      await finance.goto(`/ventas/reembolsos/${refundId}`);
+      await expect(finance).toHaveURL(new RegExp(`/ventas/reembolsos/${refundId}$`));
       await finance.getByTestId('approve-refund').click();
       await confirmDialog(finance, 'Aprobar');
       await expect(finance.getByText(`Se aprobó y contabilizó el reembolso ${number}.`)).toBeVisible();
@@ -153,6 +167,12 @@ test.describe('UC-SAL-060 to UC-SAL-067 A refund to a customer', () => {
       await expect(finance.getByTestId('print-head')).toContainText(number);
       await expect(finance.getByText('Recibí conforme')).toBeVisible();
       await finance.emulateMedia({ media: 'screen' });
+      // Decided, it no longer waits.
+      await finance.goto('/por-atender');
+      await expect(
+        finance.getByTestId('pending-nothing').or(finance.getByTestId('pending').locator('li[data-kind]').first())
+      ).toBeVisible();
+      await expect(finance.locator('li[data-kind="CUSTOMER_REFUND_APPROVAL"]')).toHaveCount(0);
 
       // Fully refunded, the sale's page no longer says anything is owed and still lists the refund (UC-SAL-002).
       await page.goto(`/ventas/${sale.id}`);
