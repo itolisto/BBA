@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Primary Actor | Holder of `sale_note.create` |
-| Trigger | "Crear nota de crédito" on a sale's page; "Devoluciones y notas" at the counter's header (T-TILL stage 3); "Nueva nota de crédito" on the list of notes |
+| Trigger | "Crear nota de crédito" on a sale's page (disabled there with its reason when the sale takes none, UC-SAL-002 A6); "Devoluciones y notas" at the counter's header (T-TILL stage 3); "Nueva nota de crédito" on the list of notes |
 
 **Preconditions:** Permission `sale_note.create`; the sale is `EMITIDA` and `CERTIFICADO` and not to the consumer final (V344:R-74); an open period holds the note's date (checked at authorisation).
 

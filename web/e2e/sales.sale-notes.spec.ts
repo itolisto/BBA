@@ -4,12 +4,18 @@ import { closeOpenSessions, openSession } from './support/cash';
 import { openMenuEntry } from './support/menu';
 import { confirmDialog, pick } from './support/purchase-orders';
 import { recordReceipt, voidReceipts } from './support/receipts';
+import { branchId } from './support/inventory';
 import {
+  BUSINESS_LINE,
+  COST_CENTER,
   CREDIT_CUSTOMER,
+  SALE_BRANCH,
   SALE_PRODUCT,
   SALE_SERVICE,
   type SaleJson,
   customerByName,
+  dimensionId,
+  ensureCashSession,
   issueSale,
   money,
   saleOf,
@@ -1069,6 +1075,157 @@ test.describe('UC-SAL-040 Withdraw a credit note', () => {
     } finally {
       await voidSales(finance, [sale?.id ?? null]);
       await finance.context().close();
+    }
+  });
+});
+
+/**
+ * The page's next readings of the sale carry [patch]: the seeds hold no sale that waits for the certifier, is past a term or sells an
+ * asset, and the simulated certifier has no HTTP control. The server's data is not touched.
+ */
+async function readAs(page: Page, id: string, patch: Record<string, unknown>): Promise<void> {
+  const url = `**/api/v1/sales/${id}`;
+  await page.unroute(url);
+  await page.route(url, async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...((await answer.json()) as object), ...patch } });
+  });
+  await page.goto(`/ventas/${id}`);
+}
+
+/** An advance of Q112.00 to the seeded credit customer, received in cash (UC-SAL-003 A18). */
+async function issueAdvance(page: Page): Promise<string> {
+  const customer = await customerByName(page, CREDIT_CUSTOMER);
+  const branch = await branchId(page, SALE_BRANCH);
+  await ensureCashSession(page, branch);
+  const answer = await page.request.post('/api/v1/sales', {
+    data: {
+      kind: 'ANTICIPO',
+      customerId: customer.id,
+      saleDate: today(),
+      branchId: branch,
+      costCenterId: await dimensionId(page, 'cost-centers', COST_CENTER.code),
+      businessLineId: await dimensionId(page, 'business-lines', BUSINESS_LINE.code),
+      condition: 'CONTADO',
+      receivedIn: { kind: 'CASH' },
+      lines: [{ description: 'Anticipo de evento e2e', amount: 11200 }]
+    },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`issuing an advance answered ${answer.status()}: ${await answer.text()}`);
+  return ((await answer.json()) as { id: string }).id;
+}
+
+const NOTE_BUTTONS = ['create-credit-note', 'create-debit-note'] as const;
+const ACTIONS = [...NOTE_BUTTONS, 'void-sale'] as const;
+const LINES = ['credit-note-blocked', 'debit-note-blocked', 'notes-blocked', 'note-late', 'actions-blocked'] as const;
+const VOID_LINES = ['window-closed', 'void-barred', 'void-blocked'] as const;
+
+test.describe('UC-SAL-002 Why an action is not available (V344 N-110)', () => {
+  test('TC-SAL-002-30 the sale page keeps the action, disabled, with its reason', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const admin = await personPage(browser, USERS.admin);
+    const auditor = await personPage(browser, USERS.auditor);
+    let saleId: string | null = null;
+    let ownId: string | null = null;
+    let advanceId: string | null = null;
+    let noteId: string | null = null;
+    const button = (id: (typeof ACTIONS)[number]) => admin.getByTestId(id).getByRole('button');
+    const none = async (on: Page, ids: readonly string[]) => {
+      for (const id of ids) await expect(on.getByTestId(id)).toHaveCount(0);
+    };
+    try {
+      const sale = await creditSale(page, 1);
+      saleId = sale.id;
+
+      // Available: every button, and no line.
+      await admin.goto(`/ventas/${sale.id}`);
+      for (const id of ACTIONS) await expect(button(id)).toBeEnabled();
+      await none(admin, [...LINES, ...VOID_LINES, 'balance-cuts']);
+
+      // Not certified yet.
+      await readAs(admin, sale.id, { felStatus: 'PENDIENTE', voidableUntil: null });
+      for (const id of ACTIONS) await expect(button(id)).toBeDisabled();
+      await expect(admin.getByTestId('notes-blocked')).toHaveText(/Notas de crédito y de débito: la factura aún no está certificada\./);
+      await expect(admin.getByTestId('void-blocked')).toHaveText(/Anular venta: la factura aún no está certificada\./);
+
+      // Being voided: said once.
+      await readAs(admin, sale.id, { felStatus: 'ANULACION_PENDIENTE', voidableUntil: null });
+      for (const id of ACTIONS) await expect(button(id)).toBeDisabled();
+      await expect(admin.getByTestId('actions-blocked')).toContainText('La anulación está pendiente del certificador');
+      await none(admin, ['notes-blocked', ...VOID_LINES]);
+
+      // A sale of fixed assets takes no note; it can be voided.
+      await readAs(admin, sale.id, { assetSale: true });
+      for (const id of NOTE_BUTTONS) await expect(button(id)).toBeDisabled();
+      await expect(admin.getByTestId('notes-blocked')).toContainText('la factura es una venta de activos fijos');
+      await expect(button('void-sale')).toBeEnabled();
+
+      // Past the 60 days a note is still requested, dated within them; past the void's term it is not voided.
+      const old = { saleDate: '2026-01-02', voidableUntil: '2026-01-31' };
+      await readAs(admin, sale.id, old);
+      for (const id of NOTE_BUTTONS) await expect(button(id)).toBeEnabled();
+      await expect(admin.getByTestId('note-late')).toContainText('solo se puede fechar hasta el 03/03/2026');
+      await expect(button('void-sale')).toBeDisabled();
+      await expect(admin.getByTestId('window-closed')).toHaveText(
+        /El plazo para anular el DTE venció el 31\/01\/2026: corresponde una nota de crédito\./
+      );
+      await readAs(admin, sale.id, { ...old, assetSale: true });
+      await expect(admin.getByTestId('window-closed')).toHaveText(/El plazo para anular el DTE venció el 31\/01\/2026\.$/);
+      await admin.unroute(`**/api/v1/sales/${sale.id}`);
+
+      // Fully credited: said with the note still pending, which does not stop the void.
+      noteId = (await requestDiscountNote(page, sale, sale.total)).id;
+      await admin.goto(`/ventas/${sale.id}`);
+      await expect(button('create-credit-note')).toBeDisabled();
+      await expect(admin.getByTestId('credit-note-blocked')).toContainText('Nota de crédito: no queda nada por acreditar.');
+      await expect(button('create-debit-note')).toBeEnabled();
+      await expect(button('void-sale')).toBeEnabled();
+
+      // Authorised, the note stands: no void, and the balance says what lowered it, not "Pagada".
+      const authorised = await finance.request.post(`${SALE_NOTES}/${noteId}/authorize`, {
+        headers: await headers(finance, { 'If-Match': `"${(await noteOf(finance, noteId)).version}"` })
+      });
+      expect(authorised.ok()).toBe(true);
+      const { number } = await noteOf(finance, noteId);
+      await admin.goto(`/ventas/${sale.id}`);
+      await expect(button('void-sale')).toBeDisabled();
+      await expect(admin.getByTestId('void-blocked')).toContainText(`la factura tenga notas vigentes (${number}).`);
+      await expect(admin.getByTestId('sale-balance')).toHaveText('Q 0.00');
+      await expect(admin.getByTestId('balance-cuts')).toHaveText('Rebajado por notas de crédito.');
+      await expect(admin.getByTestId('sale-paid')).toHaveCount(0);
+
+      // Without the permission no button and no line.
+      await auditor.goto(`/ventas/${sale.id}`);
+      await expect(auditor.getByTestId('balance-cuts')).toBeVisible();
+      await none(auditor, [...ACTIONS, ...LINES, ...VOID_LINES]);
+
+      // Voided, the state's banner says it: no button and no line.
+      await voidNote(admin, noteId);
+      await voidSales(finance, [sale.id]);
+      await admin.goto(`/ventas/${sale.id}`);
+      await expect(admin.getByTestId('state-note')).toContainText('Anulada el');
+      await none(admin, [...ACTIONS, ...LINES, ...VOID_LINES]);
+
+      // An advance takes a credit note and no debit note.
+      advanceId = await issueAdvance(page);
+      await admin.goto(`/ventas/${advanceId}`);
+      await expect(button('create-credit-note')).toBeEnabled();
+      await expect(button('create-debit-note')).toBeDisabled();
+      await expect(admin.getByTestId('debit-note-blocked')).toContainText('la factura es un anticipo o aplica anticipos');
+
+      // Its issuer does not void it (BR-APR-007).
+      ownId = (await creditSale(admin, 1)).id;
+      await admin.goto(`/ventas/${ownId}`);
+      await expect(button('void-sale')).toBeDisabled();
+      await expect(admin.getByTestId('void-barred')).toContainText('debe anularla otra persona');
+    } finally {
+      await withdrawNotes(page, [noteId]);
+      if (noteId) await voidNote(admin, noteId);
+      await voidSales(finance, [saleId, ownId, advanceId]);
+      for (const person of [finance, admin, auditor]) await person.context().close();
     }
   });
 });

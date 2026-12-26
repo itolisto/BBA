@@ -1,4 +1,4 @@
-import type { PriceTier, SaleRequest, SaleResponse } from '@bba/api';
+import type { PriceTier, SaleRequest, SaleResponse, SaleNoteResponse } from '@bba/api';
 import { type StatusTone, parseQuantity } from '@bba/ui';
 
 export type FelStatus = SaleResponse['felStatus'];
@@ -660,21 +660,33 @@ export interface Voider {
 }
 
 /**
- * "Anular venta" on the sale's page: `none` shows no button, `ready` offers it, `issuer` (BR-APR-007, UC-SAL-004 E15), `withheld` and
- * `abono` (E6) show it disabled with the reason. The API decides. A money receipt does not stop a void (A7).
+ * "Anular venta" on the sale's page (V344 N-110): `none` shows no button, `ready` offers it, and the rest show it disabled with one
+ * reason, the most final first: `voiding` (a cancellation waits for the certifier), `window` (past `voidableUntil`), `issuer`
+ * (BR-APR-007, UC-SAL-004 E15), `uncertified`, `notes` (E20), then `withheld` and `abono` (E6). The API decides.
  */
-export type VoidOffer = 'none' | 'ready' | 'issuer' | 'withheld' | 'abono';
+export type VoidOffer = 'none' | 'ready' | 'voiding' | 'window' | 'issuer' | 'uncertified' | 'notes' | 'withheld' | 'abono';
 
+/**
+ * `none` without the permission that reaches the sale, on an annulled one (its state says it) and on a sale to the consumer final
+ * past its term (its own text says it, V344:R-74). [notesStanding] is whether a note stands on the sale (`standingNoteNumbers`).
+ */
 export function voidOffer(
   sale: Pick<
     SaleResponse,
     'status' | 'felStatus' | 'voidableUntil' | 'condition' | 'receiver' | 'receivedIn' | 'cashSession' | 'createdBy' | 'voidBlockedBy'
   >,
   voider: Voider,
-  today: string
+  today: string,
+  notesStanding: boolean
 ): VoidOffer {
-  if (!voidable(sale, today) || !(voider.all || (voider.till && coveredByTill(sale)))) return 'none';
+  if (sale.status !== 'EMITIDA' || !(voider.all || (voider.till && coveredByTill(sale)))) return 'none';
+  if (sale.felStatus === 'ANULACION_PENDIENTE') return 'voiding';
+  // The term is the server's `voidableUntil`, sent only for a certified sale: the web computes none.
+  if (sale.voidableUntil && today > sale.voidableUntil) return sale.receiver.idKind === 'CF' ? 'none' : 'window';
   if (voider.userId !== null && sale.createdBy === voider.userId) return 'issuer';
+  if (sale.felStatus !== 'CERTIFICADO') return 'uncertified';
+  if (!voidable(sale, today)) return 'none';
+  if (notesStanding) return 'notes';
   if (sale.voidBlockedBy === 'VAT_WITHHELD') return 'withheld';
   return sale.voidBlockedBy === 'ABONO' ? 'abono' : 'ready';
 }
@@ -689,6 +701,37 @@ export function owesAgain(sale: Pick<SaleResponse, 'status' | 'felStatus' | 'con
 /** "Pagada" (UC-SAL-001, UC-SAL-002, 7b-2): a live credit sale collected in full; no stored status (BR-SAL-017). */
 export function isPaid(sale: Pick<SaleResponse, 'status' | 'condition' | 'balance'>): boolean {
   return sale.status === 'EMITIDA' && sale.condition === 'CREDITO' && sale.balance === 0;
+}
+
+/**
+ * "Pagada" on the sale's page: its balance is 0 and its collections cover its total. A sale a credit note or an abono brought to 0
+ * was not paid. `voidWouldOwe` is what the posted receipts apply to a live, certified credit sale; with none sent, `isPaid`.
+ */
+export function paidByCollections(sale: Pick<SaleResponse, 'status' | 'condition' | 'balance' | 'total' | 'voidWouldOwe'>): boolean {
+  const collected = sale.voidWouldOwe;
+  return isPaid(sale) && (collected === null || collected === undefined || collected >= sale.total);
+}
+
+/** What lowered a credit sale's balance. */
+export type BalanceCut = 'RECEIPTS' | 'CREDIT_NOTES' | 'ABONOS';
+
+/**
+ * What the sale's page says lowered the balance of a live credit sale below its total (BR-SAL-017, BR-SAL-050): only what the
+ * answers show. Receipts from `voidWouldOwe` or the receipts listed, credit notes from the sale's notes, an abono from
+ * `voidBlockedBy` (an IVA withholding hides it). Never split by amount.
+ */
+export function balanceCuts(
+  sale: Pick<SaleResponse, 'status' | 'condition' | 'balance' | 'total' | 'voidWouldOwe' | 'voidBlockedBy' | 'receipts'>,
+  notes: readonly Pick<SaleNoteResponse, 'type' | 'status'>[]
+): BalanceCut[] {
+  if (sale.status !== 'EMITIDA' || sale.condition !== 'CREDITO' || sale.balance >= sale.total) return [];
+  const cuts: BalanceCut[] = [];
+  const collected = sale.voidWouldOwe ?? 0;
+  if (collected > 0 || (sale.receipts ?? []).some((receipt) => receipt.status === 'CONTABILIZADO')) cuts.push('RECEIPTS');
+  // Collections that cover the total left a credit note nothing to lower: it is owed to the customer (BR-SAL-050).
+  if (collected < sale.total && notes.some((note) => note.type === 'NCV' && note.status === 'AUTORIZADA')) cuts.push('CREDIT_NOTES');
+  if (sale.voidBlockedBy === 'ABONO') cuts.push('ABONOS');
+  return cuts;
 }
 
 /**

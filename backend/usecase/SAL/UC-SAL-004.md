@@ -90,7 +90,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Today is after the sale's cancellation deadline: **the last day of the month following the sale's month**, and for a sale to the consumer final the last day of the sale's own month (V344:R-76, R-76b, V344 T-REF stage 3; a-12, the sale's own month for every sale, reversed for the others; conflicts #65, #68; Draft, SAT's term is with the accountant). The sale's month must also still be open (E7). A sale note keeps its own month (BR-SAL-043). Answers `422` with `params.until` (ISO date) |
-| 2 | Web | Says the DTE can no longer be cancelled ("El plazo para anular el DTE venció el {until}."; the refusal cannot know the customer, so it advises nothing). The sale's page adds, for a named customer, that a credit note is the route (UC-SAL-036, slice 15d); a sale to the consumer final takes none (UC-SAL-002 A5). "Anular venta" is not offered after `voidableUntil` |
+| 2 | Web | Says the DTE can no longer be cancelled ("El plazo para anular el DTE venció el {until}."; the refusal cannot know the customer, so it advises nothing). The sale's page adds, for a named customer, that a credit note is the route (UC-SAL-036, slice 15d); a sale to the consumer final takes none (UC-SAL-002 A5). After `voidableUntil` the page shows "Anular venta" disabled with that date (UC-SAL-002 A6); the consumer final's has no button (A5) |
 
 **E6: IVA withheld or an abono applied** (at Step 4) [api] `SAL_HAS_COLLECTIONS` (BR-SAL-009), live with 7b-2, narrowed by V344 T-REF stage 6
 
@@ -186,6 +186,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Beside E6, under the sale's lock: a note of the sale `AUTORIZADA` (refunded to the balance too), or `ANULADA` with `stock_kept` (its returned goods stay in stock, so the sale's own exit cannot be returned): `409` with `params.notes` (their numbers); nothing changes and the certifier is not asked. A note's void frees it (a kept one never does: a correcting amount-only note is the path) |
+| 2 | Web | The sale's page shows "Anular venta" disabled with the standing notes' numbers (UC-SAL-002 A6) |
 
 **E22: No payable account** (at Step 4, V344 T-REF stage 6) `SAL_SYSTEM_ACCOUNT_MISSING` (BR-SAL-050, BR-COA-007)
 

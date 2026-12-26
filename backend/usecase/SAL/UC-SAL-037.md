@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Primary Actor | Holder of `sale_note.create` |
-| Trigger | "Nueva nota de débito" |
+| Trigger | "Nueva nota de débito"; "Crear nota de débito" on a sale's page (disabled there with its reason when the sale takes none, UC-SAL-002 A6) |
 
 **Preconditions:** Permission `sale_note.create`.
 

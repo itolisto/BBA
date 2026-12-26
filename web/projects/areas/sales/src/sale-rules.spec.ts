@@ -1,3 +1,4 @@
+import type { SaleResponse } from '@bba/api';
 import {
   counterCreditAllowed,
   counterCustomers,
@@ -38,6 +39,8 @@ import {
   type Voider,
   coveredByTill,
   voidOffer,
+  balanceCuts,
+  paidByCollections,
   collectable,
   owesAgain
 } from './sale-rules';
@@ -650,9 +653,15 @@ describe('voidOffer (UC-SAL-004 E15, A6, V344:R-74a)', () => {
   const finance: Voider = { all: true, till: false, userId: 'finance' };
   const TODAY = '2026-12-24';
 
+  /** No note stands on the sale unless a case says so. */
+  const offer = (of: Parameters<typeof voidOffer>[0], voider: Voider, today = TODAY, standing = false) =>
+    voidOffer(of, voider, today, standing);
+  const named = { ...sale, receiver: { ...sale.receiver, idKind: 'NIT' } } as const;
+  const pending = { ...sale, felStatus: 'PENDIENTE', voidableUntil: null } as const;
+
   it('offers the store supervisor a cash sale to the consumer final of an open session', () => {
     expect(coveredByTill(sale)).toBe(true);
-    expect(voidOffer(sale, supervisor, TODAY)).toBe('ready');
+    expect(offer(sale, supervisor)).toBe('ready');
   });
 
   it('offers nothing by sale.void_till on any other sale, while sale.void still does', () => {
@@ -668,30 +677,95 @@ describe('voidOffer (UC-SAL-004 E15, A6, V344:R-74a)', () => {
     ] as const;
     for (const other of others) {
       expect(coveredByTill(other)).toBe(false);
-      expect(voidOffer(other, supervisor, TODAY)).toBe('none');
-      expect(voidOffer(other, finance, TODAY)).not.toBe('none');
+      expect(offer(other, supervisor)).toBe('none');
+      expect(offer(other, finance)).not.toBe('none');
     }
   });
 
   it('shows the issuer the button disabled, by either permission (BR-APR-007)', () => {
-    expect(voidOffer(sale, { ...supervisor, userId: 'cashier' }, TODAY)).toBe('issuer');
-    expect(voidOffer(sale, { ...finance, userId: 'cashier' }, TODAY)).toBe('issuer');
+    expect(offer(sale, { ...supervisor, userId: 'cashier' })).toBe('issuer');
+    expect(offer(sale, { ...finance, userId: 'cashier' })).toBe('issuer');
   });
 
-  it('offers nothing after the term, on a sale that is not certified, or without either permission', () => {
-    expect(voidOffer(sale, supervisor, '2027-01-01')).toBe('none');
-    expect(voidOffer({ ...sale, felStatus: 'PENDIENTE' }, supervisor, TODAY)).toBe('none');
-    expect(voidOffer({ ...sale, status: 'ANULADA' }, finance, TODAY)).toBe('none');
-    expect(voidOffer(sale, { all: false, till: false, userId: 'x' }, TODAY)).toBe('none');
+  it('shows no button on an annulled sale or without either permission', () => {
+    expect(offer({ ...sale, status: 'ANULADA', felStatus: 'ANULADO' }, finance)).toBe('none');
+    expect(offer({ ...pending, status: 'ANULADA', felStatus: 'RECHAZADO' }, finance)).toBe('none');
+    expect(offer(sale, { all: false, till: false, userId: 'x' })).toBe('none');
+    expect(offer(pending, { all: false, till: false, userId: 'x' })).toBe('none');
+  });
+
+  it('says a cancellation is pending, or that the sale is not certified yet (V344 N-110)', () => {
+    expect(offer({ ...sale, felStatus: 'ANULACION_PENDIENTE', voidableUntil: null }, finance)).toBe('voiding');
+    expect(offer(pending, finance)).toBe('uncertified');
+    expect(offer(pending, supervisor)).toBe('uncertified');
+  });
+
+  it('says the term has ended, before anything else; the consumer final has its own text (V344:R-74)', () => {
+    expect(offer(named, finance, '2026-12-31')).toBe('ready');
+    expect(offer(named, finance, '2027-01-01')).toBe('window');
+    expect(offer({ ...named, voidBlockedBy: 'ABONO' }, { ...finance, userId: 'cashier' }, '2027-01-01', true)).toBe('window');
+    expect(offer(sale, finance, '2027-01-01')).toBe('none');
+    expect(offer(sale, supervisor, '2027-01-01')).toBe('none');
+  });
+
+  it('says a note stands on the sale (E20), after the issuer and before the receipt or the abono', () => {
+    expect(offer(named, finance, TODAY, true)).toBe('notes');
+    expect(offer({ ...named, voidBlockedBy: 'ABONO' }, finance, TODAY, true)).toBe('notes');
+    expect(offer(named, { ...finance, userId: 'cashier' }, TODAY, true)).toBe('issuer');
   });
 
   it('says what has to be voided first: a receipt that withheld IVA, or an abono (E6); a money receipt stops nothing', () => {
     const credit = { ...sale, condition: 'CREDITO' } as const;
-    expect(voidOffer({ ...credit, voidBlockedBy: 'VAT_WITHHELD' }, finance, TODAY)).toBe('withheld');
-    expect(voidOffer({ ...credit, voidBlockedBy: 'ABONO' }, finance, TODAY)).toBe('abono');
-    expect(voidOffer(credit, finance, TODAY)).toBe('ready');
+    expect(offer({ ...credit, voidBlockedBy: 'VAT_WITHHELD' }, finance)).toBe('withheld');
+    expect(offer({ ...credit, voidBlockedBy: 'ABONO' }, finance)).toBe('abono');
+    expect(offer(credit, finance)).toBe('ready');
     // The issuer is told first: the sale is not theirs to void whatever is applied to it.
-    expect(voidOffer({ ...credit, voidBlockedBy: 'ABONO' }, { ...finance, userId: 'cashier' }, TODAY)).toBe('issuer');
+    expect(offer({ ...credit, voidBlockedBy: 'ABONO' }, { ...finance, userId: 'cashier' })).toBe('issuer');
+  });
+});
+
+describe('what the sale page says of its balance (BR-SAL-017, BR-SAL-050)', () => {
+  const sale = {
+    status: 'EMITIDA' as const,
+    condition: 'CREDITO' as const,
+    total: 10_000,
+    balance: 0,
+    voidWouldOwe: 10_000,
+    voidBlockedBy: null,
+    receipts: null
+  };
+  const creditNote = { type: 'NCV' as const, status: 'AUTORIZADA' as const };
+
+  it('reads "Pagada" only when its collections cover the total', () => {
+    expect(paidByCollections(sale)).toBe(true);
+    expect(paidByCollections({ ...sale, voidWouldOwe: 0 })).toBe(false);
+    expect(paidByCollections({ ...sale, voidWouldOwe: 6_000 })).toBe(false);
+    expect(paidByCollections({ ...sale, balance: 1 })).toBe(false);
+    expect(paidByCollections({ ...sale, voidWouldOwe: null })).toBe(true);
+  });
+
+  it('names what lowered it, only as the answers show it', () => {
+    expect(balanceCuts(sale, [])).toEqual(['RECEIPTS']);
+    expect(balanceCuts({ ...sale, voidWouldOwe: 0 }, [creditNote])).toEqual(['CREDIT_NOTES']);
+    expect(balanceCuts({ ...sale, voidWouldOwe: 0, voidBlockedBy: 'ABONO' }, [])).toEqual(['ABONOS']);
+    expect(balanceCuts({ ...sale, voidWouldOwe: 6_000 }, [creditNote])).toEqual(['RECEIPTS', 'CREDIT_NOTES']);
+    // Paid in full, then credited: the note lowered nothing, all of it is owed to the customer.
+    expect(balanceCuts(sale, [creditNote])).toEqual(['RECEIPTS']);
+    // A pending cancellation sends no `voidWouldOwe`: the receipts listed, for who holds receipt.read.
+    const listed = [{ status: 'CONTABILIZADO' }] as unknown as NonNullable<SaleResponse['receipts']>;
+    expect(balanceCuts({ ...sale, voidWouldOwe: null, receipts: listed }, [])).toEqual(['RECEIPTS']);
+  });
+
+  it('counts neither a debit note nor a note that does not stand, and says nothing of a whole or annulled balance', () => {
+    const others = [
+      { type: 'NDV' as const, status: 'AUTORIZADA' as const },
+      { type: 'NCV' as const, status: 'PENDIENTE' as const },
+      { type: 'NCV' as const, status: 'ANULADA' as const }
+    ];
+    expect(balanceCuts({ ...sale, voidWouldOwe: 0 }, others)).toEqual([]);
+    expect(balanceCuts({ ...sale, balance: 10_000 }, [creditNote])).toEqual([]);
+    expect(balanceCuts({ ...sale, status: 'ANULADA' }, [creditNote])).toEqual([]);
+    expect(balanceCuts({ ...sale, condition: 'CONTADO' }, [creditNote])).toEqual([]);
   });
 });
 

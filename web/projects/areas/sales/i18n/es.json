@@ -248,7 +248,29 @@
       "notes": "Notas de la factura",
       "refundOwed": "Por devolver al cliente",
       "prepareRefund": "Preparar reembolso",
-      "saleRefunds": "Ver los reembolsos de la factura"
+      "saleRefunds": "Ver los reembolsos de la factura",
+      "windowClosedNoNote": "El plazo para anular el DTE venció el {{date}}.",
+      "voidUncertified": "Anular venta: la factura aún no está certificada.",
+      "voidNotes": "Anular venta: no se puede mientras la factura tenga notas vigentes ({{numbers}}).",
+      "voiding": "La anulación está pendiente del certificador: no se emiten notas ni se pide otra anulación.",
+      "noteWhat": {
+        "credit": "Nota de crédito",
+        "debit": "Nota de débito",
+        "both": "Notas de crédito y de débito"
+      },
+      "noteReason": {
+        "ASSET_SALE": "{{what}}: la factura es una venta de activos fijos.",
+        "ADVANCE": "{{what}}: la factura es un anticipo o aplica anticipos.",
+        "NOT_CERTIFIED": "{{what}}: la factura aún no está certificada.",
+        "NOTHING_LEFT": "{{what}}: no queda nada por acreditar.",
+        "LATE": "{{what}}: pasaron los 60 días de la factura; solo se puede fechar hasta el {{date}}."
+      },
+      "lowered": "Rebajado por {{sources}}.",
+      "loweredBy": {
+        "RECEIPTS": "cobros",
+        "CREDIT_NOTES": "notas de crédito",
+        "ABONOS": "notas de abono"
+      }
     },
     "form": {
       "title": "Nueva factura",
