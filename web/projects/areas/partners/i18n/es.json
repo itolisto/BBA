@@ -538,6 +538,8 @@
       "sales": {
         "title": "Ventas y cuentas por cobrar",
         "balance": "Saldo por cobrar",
+        "refundsOwed": "Por devolver al cliente",
+        "refunds": "Reembolsos a clientes",
         "available": "Disponible",
         "loading": "Cargando sus ventas…",
         "error": "No se pudieron cargar sus ventas. Recargue la página para intentarlo de nuevo.",

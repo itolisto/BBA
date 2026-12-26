@@ -11,6 +11,7 @@ import {
   customerAccountOptions,
   missingQualifications,
   normaliseCui,
+  owedBack,
   rejectionOf,
   restartsApproval,
   sensitiveChange,
@@ -244,5 +245,14 @@ describe('customer rules', () => {
     expect(customerAccountOptions(accounts, 'VAT_DEBIT', system, new Set(), null)).toEqual([]);
     expect(customerAccountOptions(accounts, 'VAT_DEBIT', system, new Set(), '211020202')?.map((o) => o.value)).toEqual(['211020202']);
     expect(customerAccountOptions(accounts, 'VAT_DEBIT', null, new Set(), null)).toEqual([]);
+  });
+});
+
+describe('what is owed back to a customer (UC-CLI-002, BR-SAL-050)', () => {
+  it('shows only an amount above 0, and nothing when the API leaves it out', () => {
+    expect(owedBack({ refundsOwed: 30000 })).toBe(30000);
+    expect(owedBack({ refundsOwed: 0 })).toBeNull();
+    expect(owedBack({ refundsOwed: null })).toBeNull();
+    expect(owedBack({})).toBeNull();
   });
 });

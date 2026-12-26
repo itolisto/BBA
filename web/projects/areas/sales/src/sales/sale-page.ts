@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import type { SaleDimensionRef, SaleNoteResponse, SaleResponse } from '@bba/api';
+import type { CustomerRefundResponse, SaleDimensionRef, SaleNoteResponse, SaleResponse } from '@bba/api';
 import { OrgApi } from '@bba/api/org';
 import { SalApi } from '@bba/api/sal';
 import { type ApiError, IdempotencyKey, OriginNav, SessionStore, toApiError } from '@bba/core';
@@ -31,6 +31,7 @@ import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom, map } from 'rxjs';
 import { RECEIPT_TONE } from '../receipt-rules';
+import { REFUND_TONE } from '../refund-rules';
 import { SALE_NOTE_TONE, noteBlockOf, noteDeadline, pageNoteLines, pageNoteOf, standingNoteNumbers, voidBody } from '../sale-note-rules';
 import {
   FEL_TONE,
@@ -38,6 +39,7 @@ import {
   balanceCuts,
   collectable,
   dteOf,
+  listsRefunds,
   owesAgain,
   paidByCollections,
   voidOffer,
@@ -47,6 +49,14 @@ import { SaleTicketComponent, type TicketIssuer } from './sale-ticket';
 import { type VoidSaleDialogData, VoidSaleDialogComponent, type VoidSaleOptions } from './void-sale-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sale: SaleResponse };
+
+/** The sale's refunds as read for its card; `more` when they do not fit one page. */
+interface SaleRefunds {
+  readonly items: readonly CustomerRefundResponse[];
+  readonly more: boolean;
+}
+
+const NO_REFUNDS: SaleRefunds = { items: [], more: false };
 
 /**
  * A sale's page (UC-SAL-002): its FEL state with the note of each state, the DTE (authorisation, series, number, certification date),
@@ -67,6 +77,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * once on the first print; the ticket leaves the page when the print dialog closes.
  * A sale to the consumer final takes no note (V344:R-74): who may request one or void says so, with the date it can still be voided
  * and who does it, or only that the term ended.
+ * BR-SAL-050: "Por devolver al cliente" while `refundOwed` is above 0, with "Preparar reembolso" (UC-SAL-063). For who holds
+ * `customer_refund.read`, a credit sale's card "Reembolsos de la factura" lists its refunds (UC-SAL-060), also once nothing is owed.
  * V344 N-110: with the permission, a note button or "Anular venta" that is not available stays, disabled, with one reason in words
  * under the header (`pageNoteOf`, `voidOffer`); an annulled sale shows none, its state says it. "Saldo" says what lowered it.
  */
@@ -374,18 +386,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           >
                         </dd>
                       }
-                      @if (canRefunds) {
-                        <dd>
-                          <a
-                            class="link"
-                            data-testid="sale-refunds-link"
-                            routerLink="/ventas/reembolsos"
-                            [queryParams]="{ venta: s.id }"
-                            [state]="origin.from()"
-                            >{{ 'sales.page.saleRefunds' | translate }}</a
-                          >
-                        </dd>
-                      }
                     </div>
                   }
                   @if (s.condition === 'CREDITO') {
@@ -406,13 +406,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <div>
                       <dt class="text-caption">{{ 'sales.sale.dueDate' | translate }}</dt>
                       <dd data-testid="due-date">{{ date(s.dueDate) }}</dd>
-                    </div>
-                  }
-                  <!-- BR-SAL-050: what a credit note left owed to the customer on a paid sale. -->
-                  @if (s.refundOwed > 0) {
-                    <div>
-                      <dt class="text-caption">{{ 'sales.sale.refundOwed' | translate }}</dt>
-                      <dd class="amount" data-testid="sale-refund-owed">Q {{ money(s.refundOwed) }}</dd>
                     </div>
                   }
                 </dl>
@@ -452,6 +445,58 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     }
                   </tbody>
                 </bba-table>
+              </bba-card>
+            }
+
+            @if (refunds().items.length > 0) {
+              <!-- UC-SAL-060: the sale's refunds, each linking to its page; they stay listed once nothing is owed. -->
+              <bba-card data-testid="sale-refunds" [heading]="'sales.page.refunds' | translate">
+                <bba-table [label]="'sales.page.refunds' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'sales.customerRefunds.number' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'sales.customerRefunds.date' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'sales.customerRefunds.method' | translate }}</th>
+                      <th scope="col" class="num">{{ 'sales.customerRefunds.amount' | translate }}</th>
+                      <th scope="col">{{ 'sales.customerRefunds.status' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (refund of refunds().items; track refund.id) {
+                      <tr [attr.data-number]="refund.number">
+                        <th scope="row" class="cell-nowrap">
+                          <a
+                            class="mono link"
+                            data-testid="sale-refund-link"
+                            [routerLink]="['/ventas/reembolsos', refund.id]"
+                            [state]="origin.from()"
+                            >{{ refund.number }}</a
+                          >
+                        </th>
+                        <td class="cell-nowrap hide-xs">{{ date(refund.refundDate) }}</td>
+                        <td class="hide-xs">{{ label('customerRefundMethod.' + refund.method, refund.method) }}</td>
+                        <td class="num cell-nowrap" data-testid="sale-refund-amount">{{ money(refund.amount) }}</td>
+                        <td>
+                          <bba-status-tag
+                            data-testid="sale-refund-status"
+                            [tone]="refundTone(refund.status)"
+                            [label]="label('customerRefundStatus.' + refund.status, refund.status)"
+                          />
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+                @if (refunds().more) {
+                  <a
+                    class="link all-refunds"
+                    data-testid="sale-refunds-link"
+                    routerLink="/ventas/reembolsos"
+                    [queryParams]="{ venta: s.id }"
+                    [state]="origin.from()"
+                    >{{ 'sales.page.saleRefunds' | translate }}</a
+                  >
+                }
               </bba-card>
             }
 
@@ -745,6 +790,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: inline-block;
       margin-top: var(--space-3);
     }
+    .all-refunds {
+      display: inline-block;
+      margin-top: var(--space-3);
+    }
     .item {
       min-width: 14rem;
     }
@@ -834,6 +883,8 @@ export class SalePage {
   protected readonly explainsFinalConsumer = this.canNote || this.canVoid || this.canVoidTill;
   /** Slice 15d: the sale's fiscal notes (UC-SAL-035), read after the sale; a failure leaves the section out. */
   protected readonly notes = signal<readonly SaleNoteResponse[]>([]);
+  /** UC-SAL-060: read after the sale, for a credit sale and `customer_refund.read`; a failure leaves the card out. */
+  protected readonly refunds = signal<SaleRefunds>(NO_REFUNDS);
   protected readonly load = signal<Load>({ state: 'loading' });
   /** The ticket's heading (slice 15b stage 6): the company's name in the system until its profile is read on the first print. */
   private readonly company = signal<TicketIssuer | null>(null);
@@ -1123,6 +1174,10 @@ export class SalePage {
     return s.receiver.idKind === 'CF';
   }
 
+  protected refundTone(status: CustomerRefundResponse['status']) {
+    return REFUND_TONE[status] ?? 'neutral';
+  }
+
   protected noteTone(status: SaleNoteResponse['status']) {
     return SALE_NOTE_TONE[status] ?? 'neutral';
   }
@@ -1136,12 +1191,22 @@ export class SalePage {
     );
     try {
       const sale = await firstValueFrom(this.api.getSale({ path: { id: this.id() } }));
+      const refunds = await this.readRefunds(sale);
       this.notes.set(await notes);
+      this.refunds.set(refunds);
       this.load.set({ state: 'ready', sale });
       this.focusReturned();
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
+  }
+
+  private async readRefunds(sale: SaleResponse): Promise<SaleRefunds> {
+    if (!listsRefunds(sale, this.canRefunds)) return NO_REFUNDS;
+    return firstValueFrom(this.api.listCustomerRefunds({ query: { saleId: sale.id, sort: 'refundDate', page: 1, size: 50 } })).then(
+      (answer) => ({ items: answer.items, more: answer.page.hasNext }),
+      () => NO_REFUNDS
+    );
   }
 
   /**

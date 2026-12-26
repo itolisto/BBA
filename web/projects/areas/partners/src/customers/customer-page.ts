@@ -47,7 +47,16 @@ import { ContractLinesDialog, type ContractLinesDialogData } from './contract-li
 import { ContractRateDialog, type ContractRateDialogData } from './contract-rate-dialog';
 import { ContractsDialog, type ContractsDialogData } from './contracts-dialog';
 import { CustomerDialog, type CustomerDialogData } from './customer-dialog';
-import { ACCOUNT_ROLES, STATUS_TONE, actionsOf, currentRound, missingQualifications, rejectionOf, timelineOf } from './customer-rules';
+import {
+  ACCOUNT_ROLES,
+  STATUS_TONE,
+  actionsOf,
+  currentRound,
+  missingQualifications,
+  owedBack,
+  rejectionOf,
+  timelineOf
+} from './customer-rules';
 import { StopDialog, type StopDialogData } from './stop-dialog';
 import { CustomerValidateDialog, type ValidateDialogData } from './validate-dialog';
 
@@ -265,6 +274,25 @@ const REASON_LENGTH = 500;
                   <dt class="text-caption">{{ 'partners.customers.sales.balance' | translate }}</dt>
                   <dd class="amount" data-testid="receivables-balance">Q {{ money(c.receivablesBalance) }}</dd>
                 </div>
+                @if (owedBack(c); as owed) {
+                  <!-- BR-SAL-050: owed back on its sales, apart from the balance; the link is a route of the sales area. -->
+                  <div>
+                    <dt class="text-caption">{{ 'partners.customers.sales.refundsOwed' | translate }}</dt>
+                    <dd class="amount" data-testid="refunds-owed">Q {{ money(owed) }}</dd>
+                    @if (can('customer_refund.read')) {
+                      <dd>
+                        <a
+                          class="link"
+                          data-testid="customer-refunds-link"
+                          routerLink="/ventas/reembolsos"
+                          [queryParams]="{ vista: 'porReembolsar', cliente: c.id }"
+                          [state]="origin.from()"
+                          >{{ 'partners.customers.sales.refunds' | translate }}</a
+                        >
+                      </dd>
+                    }
+                  </div>
+                }
                 @if (c.creditEnabled) {
                   <div>
                     <dt class="text-caption">{{ 'partners.customers.sales.available' | translate }}</dt>
@@ -711,6 +739,7 @@ export class CustomerPage {
   private readonly router = inject(Router);
   protected readonly origin = inject(OriginNav);
   private readonly session = inject(SessionStore);
+  protected readonly owedBack = owedBack;
   /** UX-2: back to the page the customer was opened from, else the customer list. */
   protected readonly backTo = this.origin.back({
     url: '/socios/clientes',

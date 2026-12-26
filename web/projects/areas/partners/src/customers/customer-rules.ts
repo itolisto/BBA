@@ -184,3 +184,10 @@ export function customerAccountOptions(
 ): ComboOption[] | null {
   return roleSiblingOptions(accounts, role, systemAccounts, bankLedgerIds, current);
 }
+
+/**
+ * UC-CLI-002 (BR-SAL-050): what the company owes back to the customer, or null when it owes nothing or the API does not say (no
+ * `sale.read`). Shown apart from the receivables balance, never netted against it.
+ */
+export const owedBack = (customer: Pick<CustomerResponse, 'refundsOwed'>): number | null =>
+  customer.refundsOwed && customer.refundsOwed > 0 ? customer.refundsOwed : null;
