@@ -379,6 +379,13 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** BR-SAL-053, UC-SAL-068, UC-SAL-012 A3; `receipt_guard`; the profiles' seed.
 - **Links.** V344:Q3f, Q3g, Q3h; `docs/decisions/lists/v344/T-REF.md`, "Taken provisionally".
 
+### V344: the note buttons of a sale past its 60 days
+- **Question.** The approved T-NOTE list (N-110) disables a sale's note buttons past 60 days. BR-TAX-003 limits the note's date, not the day it is made: on day 65 a note dated day 60 is still taken while that month is open. Disable them all the same? Told to the user on 2026-12-25.
+- **Options.** (a) Enabled, with a warning that names the last date. (b) Disabled past day 60, as the list says.
+- **Recommendation.** (a): (b) would take away a note the rule allows today.
+- **Provisional, built so** (V344 T-NOTE stage N4): (a).
+- **Links.** BR-TAX-003, conflict #69 (the note's window, with the accountant); UC-SAL-002, UC-SAL-036.
+
 ### V344: the warehouse receipt's number when a cash sale is voided at the till
 - **Question.** Voiding a sale asks what happened to the goods (V344:N-103b). Is the receipt's number required when a cash sale of a till session is voided and its goods came back? Told to the user on 2026-12-25.
 - **Options.** (a) Optional, as on a cash refund at the till (V344:N-103a). (b) Required, as on any other void.
