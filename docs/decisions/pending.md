@@ -365,6 +365,13 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** The role's account (a new account takes new sales; balances already on 211020114 would need a manual entry); the refund's cap (BR-SAL-040, BR-SAL-050).
 - **Links.** Conflict #36; V344:Q3; review V344 R-81, R-93; a-39, a-63; BR-SAL-050.
 
+### BR-TAX-003: the 60 days of a note are fixed in the code
+- **Question.** The Confirmed rule says a configurable number of days, 60 by default; the system applies 60 and no screen or setting changes it (found by the V344 parity check, told to the user on 2026-12-25). Build the setting, or reword the rule?
+- **Options.** (a) Leave 60 fixed until the accountant answers conflict #69 (the note's window), then decide. (b) Build the setting. (c) Reword the rule to 60 days.
+- **Recommendation.** (a).
+- **Provisional, as built.** 60 days, fixed (`SaleNoteService`).
+- **Links.** BR-TAX-003, BR-TAX-007, conflict #69; UC-SAL-036.
+
 ### V344: notes on an IVA-exempt sale
 - **Question.** May a credit or debit note be issued on a sale exempt from IVA? V344 refuses every one until the exemption certificate is reviewed.
 - **Options.** (a) Yes, with IVA 0. (b) No.
