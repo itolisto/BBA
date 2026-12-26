@@ -342,7 +342,9 @@ test.describe('UC-SAL-036 Find the invoice and return everything', () => {
       });
       expect(authorised.ok()).toBe(true);
       await page.goto(`/ventas/${sale.id}`);
-      await expect(page.getByTestId('sale-refund-owed')).toHaveText(`Q ${money(sale.total)}`);
+      await expect(page.getByTestId('refund-owed')).toHaveText(`Q ${money(sale.total)}`);
+      // Said once on the page (BR-SAL-050).
+      await expect(page.getByText('Por devolver al cliente', { exact: true })).toHaveCount(1);
     } finally {
       await withdrawNotes(page, [noteId]);
       if (noteId) await voidNote(admin, noteId);

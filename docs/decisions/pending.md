@@ -372,6 +372,13 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** BR-SAL-002, BR-SAL-007, UC-SAL-036, UC-SAL-037.
 - **Links.** Review V344 R-84.
 
+### V344: a tax id given at the payment
+- **Question.** For the accountant: may a sale to a registered customer without a NIT be invoiced to a NIT given at the payment? V344 lets the counter take one, unchecked.
+- **Options.** (a) No: the NIT is recorded on the customer first, where it is checked. (b) Yes, checked at the counter.
+- **Recommendation.** (a): an unchecked NIT would reach a DTE.
+- **Provisional, as built.** (a) (BR-CLI-002).
+- **Links.** Review V344 R-87; register V344:Q4.
+
 ### V344: who confirms a cheque, and what a voided return leaves
 - **Question.** (1) May the person who recorded a cheque receipt confirm its funds? (2) After a cheque's return is voided, is the earlier confirmation still good?
 - **Options.** (1) (a) Yes. (b) No, another person. (2) (a) No: it is confirmed again. (b) Yes: it stays.
@@ -390,14 +397,14 @@ Total 95. The accountant's minor cards, each with its option already built, are 
 - **Question.** Voiding a sale asks what happened to the goods (V344:N-103b). Is the receipt's number required when a cash sale of a till session is voided and its goods came back? Told to the user on 2026-12-25.
 - **Options.** (a) Optional, as on a cash refund at the till (V344:N-103a). (b) Required, as on any other void.
 - **Recommendation.** (a): at the till the goods come back over the counter, with no warehouse receipt.
-- **Provisional, to build so** (V344 T-NOTE stage N4): (a).
+- **Provisional, built so** (V344 T-NOTE stage N4): (a), only when the sale was received wholly in cash; a card or mixed one requires it.
 - **Links.** V344:N-103a, N-103b, N-103c; BR-SAL-009, BR-SAL-039; `docs/decisions/lists/v344/T-NOTE.md`.
 
 ### V344: the void of a collected credit sale, two departures from the approved list
 - **Question.** Two departures from the approved T-REF list, told to the user on 2026-12-25: (1) the date of the transfer to the payable, (2) the two customer-balance functions. (Who settles a voided sale that owes again was answered the same day: V344:R-79b, R-79c.)
 - **Options.** (1) (a) The later of the sale's reversal and the receipt's entry date. (b) The later of the sale's and the receipt's dates, as the list says. (2) (a) Unchanged. (b) Restated, as the list says.
 - **Recommendation.** (a) in both. (1) equals (b) unless a month was closed by force or the receipt was posted late, where (b) would put the payable before the money. (2) both functions already give the right figure for a voided sale.
-- **Provisional, to build so** (V344 T-REF stage 6): (a) in both. Technical choices with them: a transfer's event date is the day of the void; a receipt on a voided sale is dated no earlier than the void and the cheque's return; if the payable's role loses its account after the DTE was cancelled, the sale stays `ANULACION_PENDIENTE` and the worker finishes once it is named.
+- **Provisional, built so** (V344 T-REF stage 6): (a) in both. Technical choices with them: a transfer's event date is the day of the void; a receipt on a voided sale is dated no earlier than the void and the cheque's return; if the payable's role loses its account after the DTE was cancelled, the sale stays `ANULACION_PENDIENTE` and the worker finishes once it is named.
 - **Links.** V344:R-79, R-79a, R-86, Q3g; BR-SAL-009, BR-SAL-050; `docs/decisions/lists/v344/T-REF.md` "REF-C".
 
 ### Accountant's recommended-option cards

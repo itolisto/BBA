@@ -42,6 +42,7 @@ import {
   balanceCuts,
   paidByCollections,
   collectable,
+  listsRefunds,
   owesAgain
 } from './sale-rules';
 
@@ -783,5 +784,13 @@ describe('a voided sale that owes again (UC-SAL-009 A9, BR-SAL-050)', () => {
     expect(owesAgain({ ...sale, felStatus: 'RECHAZADO' })).toBe(false);
     expect(collectable({ ...sale, felStatus: 'RECHAZADO' })).toBe(false);
     expect(owesAgain({ ...sale, status: 'EMITIDA', felStatus: 'CERTIFICADO' })).toBe(false);
+  });
+});
+
+describe('the refunds on a sale page (UC-SAL-002, BR-SAL-051)', () => {
+  it('lists them on a credit sale only, for who may read refunds', () => {
+    expect(listsRefunds({ condition: 'CREDITO' }, true)).toBe(true);
+    expect(listsRefunds({ condition: 'CREDITO' }, false)).toBe(false);
+    expect(listsRefunds({ condition: 'CONTADO' }, true)).toBe(false);
   });
 });

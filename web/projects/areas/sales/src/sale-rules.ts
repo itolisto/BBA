@@ -908,3 +908,6 @@ export function finalConsumerNotice(finalConsumer: boolean, total: number, payin
   if (total >= FINAL_CONSUMER_LIMIT) return 'limit';
   return paying ? 'hint' : null;
 }
+
+/** UC-SAL-002: whether the sale's page lists its refunds (UC-SAL-060): only a credit sale is refunded (BR-SAL-051). */
+export const listsRefunds = (sale: Pick<SaleResponse, 'condition'>, canRead: boolean): boolean => canRead && sale.condition === 'CREDITO';

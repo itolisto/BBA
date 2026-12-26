@@ -29,7 +29,7 @@
 | 4 | System | Answers `200` with the customer's shape plus `rounds`, and `ETag` |
 | 5 | Web | Shows the page |
 
-**What is owed back** (BR-SAL-050, T-REF stage 4): the answer carries `refundsOwed`, the cents the company owes the customer on its sales, when the session holds `sale.read`; it is absent otherwise, and it is never netted against `receivablesBalance`.
+**What is owed back** (BR-SAL-050, T-REF stage 4): the answer carries `refundsOwed`, the cents the company owes the customer on its sales, when the session holds `sale.read`; it is absent otherwise, and it is never netted against `receivablesBalance`. The page shows it above 0 as "Por devolver al cliente" beside "Saldo por cobrar", in "Ventas y cuentas por cobrar", with a link "Reembolsos a clientes" to "Por reembolsar" filtered to the customer (`/ventas/reembolsos?vista=porReembolsar&cliente={id}`, UC-SAL-062) for a user with `customer_refund.read`; on screen in TC-SAL-064-10.
 
 #### Error Flows
 

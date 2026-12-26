@@ -31,6 +31,12 @@ async function read(page: Page, path: string): Promise<DocumentJson> {
   return (await (await page.request.get(path)).json()) as DocumentJson;
 }
 
+/** What the company owes the customer back, in cents, as UC-CLI-002 answers it for [page]'s user. */
+async function refundsOwed(page: Page, customerId: string): Promise<number> {
+  const answer = await page.request.get(`/api/v1/customers/${customerId}`);
+  return ((await answer.json()) as { refundsOwed?: number }).refundsOwed ?? 0;
+}
+
 /** A write on a document at its current version, as [page]'s user; a refusal stops the test with its body. */
 async function act(page: Page, path: string, action: string, data?: Record<string, unknown>): Promise<void> {
   const document = await read(page, path);
@@ -89,16 +95,27 @@ test.describe('UC-SAL-060 to UC-SAL-067 A refund to a customer', () => {
     let refundId: string | null = null;
     try {
       const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      // What the company already owes this customer on other sales, so that the figure on its page is checked over it (UC-CLI-002).
+      const owedBefore = await refundsOwed(page, customer.id);
       sale = await issueSale(seller, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_SERVICE, units: 2 }] });
       // The sale is collected in full first, so the whole of the note is owed back to the customer (BR-SAL-050).
       receipt = await recordReceipt(page, { customerId: customer.id, applications: [{ saleId: sale.id, amount: sale.total }] });
       noteId = await requestNote(seller, sale, OWED);
       await act(finance, `${SALE_NOTES}/${noteId}`, 'authorize');
 
-      // The sale's page says what is owed back and links to the form and to the sale's refunds.
+      // The customer's page says what is owed back to it, apart from the balance, and links to "Por reembolsar" for it.
+      await page.goto(`/socios/clientes/${customer.id}`);
+      await expect(page.getByTestId('refunds-owed')).toHaveText(`Q ${money(owedBefore + OWED)}`);
+      await expect(page.getByTestId('customer-refunds-link')).toHaveAttribute(
+        'href',
+        `/ventas/reembolsos?vista=porReembolsar&cliente=${customer.id}`
+      );
+
+      // The sale's page says what is owed back once and links to the form; with no refund yet it has no card for them.
       await page.goto(`/ventas/${sale.id}`);
       await expect(page.getByTestId('refund-owed')).toHaveText(`Q ${money(OWED)}`);
-      await expect(page.getByTestId('sale-refunds-link')).toHaveAttribute('href', `/ventas/reembolsos?venta=${sale.id}`);
+      await expect(page.getByText('Por devolver al cliente', { exact: true })).toHaveCount(1);
+      await expect(page.getByTestId('sale-refunds')).toHaveCount(0);
       await page.getByTestId('prepare-refund-link').click();
       await expect(page).toHaveURL(new RegExp(`/ventas/reembolsos/nuevo\\?venta=${sale.id}$`));
 
@@ -136,6 +153,21 @@ test.describe('UC-SAL-060 to UC-SAL-067 A refund to a customer', () => {
       await expect(finance.getByTestId('print-head')).toContainText(number);
       await expect(finance.getByText('Recibí conforme')).toBeVisible();
       await finance.emulateMedia({ media: 'screen' });
+
+      // Fully refunded, the sale's page no longer says anything is owed and still lists the refund (UC-SAL-002).
+      await page.goto(`/ventas/${sale.id}`);
+      const listed = page.getByTestId('sale-refunds').locator(`tbody tr[data-number="${number}"]`);
+      await expect(listed.getByTestId('sale-refund-status')).toHaveText('Contabilizado');
+      await expect(listed.getByTestId('sale-refund-amount')).toHaveText(money(OWED));
+      await expect(listed.getByTestId('sale-refund-link')).toHaveAttribute('href', `/ventas/reembolsos/${refundId}`);
+      await expect(page.getByTestId('refund-owed')).toHaveCount(0);
+      // One page of them: the card needs no link to the list.
+      await expect(page.getByTestId('sale-refunds-link')).toHaveCount(0);
+      // The customer is owed again only what it was before this sale.
+      await page.goto(`/socios/clientes/${customer.id}`);
+      await expect(page.getByTestId('receivables-balance')).toBeVisible();
+      if (owedBefore > 0) await expect(page.getByTestId('refunds-owed')).toHaveText(`Q ${money(owedBefore)}`);
+      else await expect(page.getByTestId('refunds-owed')).toHaveCount(0);
 
       // TC-SAL-060-02: the list shows it, and "Por reembolsar" no longer lists the sale.
       await page.goto('/ventas/reembolsos');
