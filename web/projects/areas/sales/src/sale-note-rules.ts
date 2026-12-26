@@ -6,7 +6,8 @@ import type {
   SaleNotePostingResponse,
   SaleNoteRequest,
   SaleNoteResponse,
-  SaleResponse
+  SaleResponse,
+  VoidSaleRequest
 } from '@bba/api';
 import type { StatusTone } from '@bba/ui';
 import { dateFilterOf, idFilterOf, pageOf } from './sale-rules';
@@ -390,6 +391,27 @@ export function takesGoodsBack(rooms: readonly LineRoom[], reasonKind: SaleNoteR
  */
 export function goodsReferenceRequired(refundForm: SaleNoteResponse['refundForm'], outcome: string | null): boolean {
   return outcome === ('RECIBIDA' satisfies GoodsOutcome) && refundForm !== 'EFECTIVO';
+}
+
+/**
+ * UC-SAL-004 E23 (V344:N-103a): a void's warehouse receipt is required with `RECIBIDA`, except on a cash-terms sale counted in a cash
+ * session, whatever its state now, and received whole in cash, whoever the customer is.
+ */
+export function voidReferenceRequired(
+  sale: Pick<SaleResponse, 'condition' | 'cashSession' | 'receivedIn'>,
+  outcome: string | null
+): boolean {
+  const cashAtTill = sale.condition === 'CONTADO' && !!sale.cashSession && sale.receivedIn?.kind === 'CASH';
+  return outcome === ('RECIBIDA' satisfies GoodsOutcome) && !cashAtTill;
+}
+
+/** `POST /api/v1/sales/{id}/void`'s body; [goods] only when the void puts units back (`voidReturnsGoods`). */
+export function voidBody(reason: string, goods?: NoteGoods): VoidSaleRequest {
+  return {
+    reason,
+    ...(goods ? { goodsOutcome: goods.outcome } : {}),
+    ...(goods?.reference.trim() ? { goodsReference: goods.reference.trim() } : {})
+  };
 }
 
 /** What is wrong with a typed receipt number's length, counted trimmed and in characters as the database counts them. */

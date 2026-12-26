@@ -116,7 +116,13 @@ An annulled or rejected sale shows none of the three: its banner says why (A1). 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | A live credit sale whose "Saldo" is below its total says under it "Rebajado por …" (BR-SAL-017, BR-SAL-050): "cobros" (`voidWouldOwe` or a listed posted receipt), "notas de crédito" (an authorised credit note of the sale, unless the collections cover the total: the note is then owed to the customer), "notas de abono" (`voidBlockedBy` `ABONO`) |
-| 2 | Web | "Pagada" shows only when the balance is 0 and the collections cover the total, never for a sale a credit note brought to 0 |
+| 2 | Web | "Pagada" shows only when the balance is 0 and the collections cover the total, never for a sale a credit note brought to 0 (nor in "Facturas de venta", UC-SAL-001) |
+
+**A8: A voided or voiding sale of goods** (at Step 5) (UC-SAL-004 E23; web)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | When the answer carries `goodsOutcome`, the sale's data says what happened to the goods ("Mercadería": "Bodega recibió las unidades" or "La mercadería nunca salió") and, when `goodsReference` is sent, "Recepción o acta" with its number |
 
 #### API Endpoint
 

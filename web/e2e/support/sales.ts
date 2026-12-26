@@ -25,6 +25,10 @@ export interface SaleJson {
   reversal: { id: string; number: string } | null;
   costReversal: { id: string; number: string } | null;
   lines?: { lineNo: number; amount: number; discount: number; base: number; vat: number }[];
+  /** UC-SAL-004 E23: whether a void asks what happened to the goods, and what the void's request said. */
+  voidReturnsGoods: boolean;
+  goodsOutcome: 'RECIBIDA' | 'NO_SALIO' | null;
+  goodsReference: string | null;
 }
 
 /**
@@ -173,11 +177,25 @@ export async function voidSales(page: Page, ids: readonly (string | null)[]): Pr
     const sale = await saleOf(page, id);
     if (sale.felStatus !== 'CERTIFICADO') continue;
     const answer = await page.request.post(`/api/v1/sales/${id}/void`, {
-      data: { reason: 'Limpieza de la prueba e2e' },
+      // A sale of goods says what happened to them (UC-SAL-004 E23); "never left" needs no warehouse receipt.
+      data: { reason: 'Limpieza de la prueba e2e', ...(sale.voidReturnsGoods ? { goodsOutcome: 'NO_SALIO' } : {}) },
       headers: await headers(page, { 'If-Match': `"${sale.version}"`, 'Idempotency-Key': crypto.randomUUID() })
     });
     if (!answer.ok()) throw new Error(`voiding ${sale.number} answered ${answer.status()}: ${await answer.text()}`);
   }
+}
+
+/**
+ * "Anular venta" of a sale of goods, on screen (UC-SAL-004 E23): the reason, what happened to the goods by its option's words, the
+ * warehouse's receipt when [reference] names one, and the confirm.
+ */
+export async function voidGoodsSale(page: Page, reason: string, outcome: string, reference?: string): Promise<void> {
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /Motivo de la anulación/ }).fill(reason);
+  await dialog.getByTestId('goods-outcome').getByRole('radio', { name: outcome }).check();
+  if (reference) await dialog.getByTestId('goods-reference').getByRole('textbox').fill(reference);
+  await dialog.getByRole('button', { name: 'Anular venta', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
 /**

@@ -704,8 +704,9 @@ export function isPaid(sale: Pick<SaleResponse, 'status' | 'condition' | 'balanc
 }
 
 /**
- * "Pagada" on the sale's page: its balance is 0 and its collections cover its total. A sale a credit note or an abono brought to 0
- * was not paid. `voidWouldOwe` is what the posted receipts apply to a live, certified credit sale; with none sent, `isPaid`.
+ * "Pagada" on the sale's page and in "Facturas de venta": its balance is 0 and its collections cover its total. A sale a credit
+ * note or an abono brought to 0 was not paid. `voidWouldOwe` is what the posted receipts apply to a live, certified credit sale; with
+ * none sent, `isPaid`.
  */
 export function paidByCollections(sale: Pick<SaleResponse, 'status' | 'condition' | 'balance' | 'total' | 'voidWouldOwe'>): boolean {
   const collected = sale.voidWouldOwe;

@@ -2864,6 +2864,12 @@
         "confirm": "Preparar"
       },
       "done": "Reembolso {{number}} preparado: queda pendiente de aprobación."
+    },
+    "voidDialog": {
+      "withCustomerNote": "La venta no se puede anular mientras el cliente tenga unidades. Si se queda con una parte, no anule: haga una nota de crédito con «Devolución de mercadería» solo por las cantidades que sí regresaron.",
+      "withCustomerNoNote": "Esta venta no admite nota de crédito: la mercadería debe regresar antes de anular la venta.",
+      "withCustomerBlock": "No se puede anular la venta por unidades que siguen con el cliente.",
+      "goodsReferenceTip": "La constancia de bodega: el número del recibo o acta con que la bodega confirma que recibió las unidades o que nunca salieron. De 3 a 80 caracteres. Puede dejarse vacío si la mercadería nunca salió, o al anular una venta al contado cobrada toda en efectivo en caja."
     }
   }
 }

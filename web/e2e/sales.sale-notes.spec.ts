@@ -1196,6 +1196,14 @@ test.describe('UC-SAL-002 Why an action is not available (V344 N-110)', () => {
       await expect(admin.getByTestId('sale-balance')).toHaveText('Q 0.00');
       await expect(admin.getByTestId('balance-cuts')).toHaveText('Rebajado por notas de crédito.');
       await expect(admin.getByTestId('sale-paid')).toHaveCount(0);
+      // "Facturas de venta" neither: the list reads what the receipts applied too.
+      const listed = admin.waitForResponse((response) => response.url().includes('/api/v1/sales?') && response.ok());
+      await admin.goto(`/ventas?cliente=${sale.customer.id}`);
+      await listed;
+      const row = admin.getByTestId('sales').locator(`tr[data-number="${sale.number}"]`);
+      await expect(row.getByTestId('sale-balance')).toHaveText('0.00');
+      await expect(row.getByTestId('sale-paid')).toHaveCount(0);
+      await admin.goto(`/ventas/${sale.id}`);
 
       // Without the permission no button and no line.
       await auditor.goto(`/ventas/${sale.id}`);

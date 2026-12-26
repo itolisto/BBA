@@ -37,6 +37,8 @@ import {
   saldoRefundOf,
   saleNoteListQuery,
   takesGoodsBack,
+  voidBody,
+  voidReferenceRequired,
   voidTermAdvice,
   pageNoteLines,
   pageNoteOf,
@@ -381,6 +383,37 @@ describe('what happened to the goods (UC-SAL-036 E11, BR-SAL-039)', () => {
     expect(goodsReferenceProblem(' ABC ')).toBeNull();
     expect(goodsReferenceProblem('x'.repeat(80))).toBeNull();
     expect(goodsReferenceProblem('x'.repeat(81))).toBe('maxlength');
+  });
+});
+
+describe('what a void says of the goods (UC-SAL-004 E23, V344:N-103a)', () => {
+  const atTill = { condition: 'CONTADO', cashSession: { id: 's1', number: 'CAJA-1', status: 'CERRADA' }, receivedIn: { kind: 'CASH' } };
+  const required = (sale: object, outcome: string | null = 'RECIBIDA') =>
+    voidReferenceRequired(sale as Parameters<typeof voidReferenceRequired>[0], outcome);
+
+  it('asks no receipt of a cash sale counted in a session, open or closed', () => {
+    expect(required(atTill)).toBe(false);
+    expect(required({ ...atTill, cashSession: { ...atTill.cashSession, status: 'ABIERTA' } })).toBe(false);
+  });
+
+  it('asks it of a sale paid any other way, on credit or outside a session', () => {
+    for (const kind of ['CARD', 'BANK_ACCOUNT', 'MIXED']) expect(required({ ...atTill, receivedIn: { kind } })).toBe(true);
+    expect(required({ ...atTill, cashSession: null })).toBe(true);
+    expect(required({ condition: 'CREDITO', cashSession: null, receivedIn: null })).toBe(true);
+  });
+
+  it('asks none when the goods never left or before an answer', () => {
+    for (const outcome of ['NO_SALIO', 'CON_CLIENTE', null]) expect(required({ ...atTill, cashSession: null }, outcome)).toBe(false);
+  });
+
+  it('sends the goods only when they are asked about, and the receipt only when named', () => {
+    expect(voidBody('Motivo')).toEqual({ reason: 'Motivo' });
+    expect(voidBody('Motivo', { outcome: 'NO_SALIO', reference: '  ' })).toEqual({ reason: 'Motivo', goodsOutcome: 'NO_SALIO' });
+    expect(voidBody('Motivo', { outcome: 'RECIBIDA', reference: ' REC-1 ' })).toEqual({
+      reason: 'Motivo',
+      goodsOutcome: 'RECIBIDA',
+      goodsReference: 'REC-1'
+    });
   });
 });
 
