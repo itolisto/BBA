@@ -187,16 +187,16 @@ class SaleVoidApiTest : SaleTestBase() {
         post("""{"reason":"   "}""").also { assertEquals(setOf("reason" to "REQUIRED"), it.fieldErrors()) }
         post("""{"reason":"${"x".repeat(501)}"}""").also { assertEquals(setOf("reason" to "TOO_LONG"), it.fieldErrors()) }
         post("""{"reason":"Error","foo":1}""").also { assertEquals(setOf("foo" to "UNKNOWN_FIELD"), it.fieldErrors()) }
-        post("""{"reason":"Error"}""", ifMatch(1) + key())
+        post("""{"reason":"Error"$NEVER_LEFT}""", ifMatch(1) + key())
             .expectError(412, "VERSION_CONFLICT")
             .also { assertEquals(2, it.read<Number>("$.params.current").toInt()) }
-        post("""{"reason":"Error"}""", key()).expectError(428, "VERSION_REQUIRED")
-        post("""{"reason":"Error"}""", ifMatch(2)).expectError(400, "VALIDATION_FAILED")
+        post("""{"reason":"Error"$NEVER_LEFT}""", key()).expectError(428, "VERSION_REQUIRED")
+        post("""{"reason":"Error"$NEVER_LEFT}""", ifMatch(2)).expectError(400, "VALIDATION_FAILED")
         certifier.reset()
         val k = key()
-        val first = post("""{"reason":"Se facturó al cliente equivocado"}""", ifMatch(2) + k).andExpect(status().isOk)
+        val first = post("""{"reason":"Se facturó al cliente equivocado"$NEVER_LEFT}""", ifMatch(2) + k).andExpect(status().isOk)
         assertEquals("ANULADO", first.read("$.felStatus"))
-        val replay = post("""{"reason":"Se facturó al cliente equivocado"}""", ifMatch(2) + k).andExpect(status().isOk)
+        val replay = post("""{"reason":"Se facturó al cliente equivocado"$NEVER_LEFT}""", ifMatch(2) + k).andExpect(status().isOk)
         assertEquals("ANULACION_PENDIENTE", replay.read("$.felStatus")) // E11: the stored answer of step 4
         assertEquals(1, certifier.cancelCalls.get())
         assertEquals(
@@ -441,7 +441,7 @@ class SaleVoidApiTest : SaleTestBase() {
             TestTenants.ownerAttempt(
                 c.tenant,
                 "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), " +
-                    "void_requested_by = $voider, updated_at = now(), updated_by = $voider, version = version + 1 WHERE id = '$id'",
+                    "void_requested_by = $voider, updated_at = now(), updated_by = $voider, ${GOODS_SAID}version = version + 1 WHERE id = '$id'",
             )
 
         val refused = request("created_by")

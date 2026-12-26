@@ -186,7 +186,7 @@ class ReceiptDatabaseApiTest : SaleTestBase() {
         // the rest of that proof: TC-SAL-004-37), and no receipt is forged onto a sale on its way out.
         refused(
             "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), " +
-                "void_requested_by = '$user', version = version + 1 WHERE id = '$early'",
+                "void_requested_by = '$user', ${GOODS_SAID}version = version + 1 WHERE id = '$early'",
             "UPDATE sale SET status = 'ANULADA', fel_status = 'ANULADO', fel_cancelled_at = now(), voided_at = now(), " +
                 "voided_by = '$user', version = version + 1 WHERE id = '$early'",
             "SET CONSTRAINTS sale_note_applications_tg IMMEDIATE",

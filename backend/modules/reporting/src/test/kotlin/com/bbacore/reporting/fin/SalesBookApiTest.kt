@@ -200,10 +200,13 @@ class SalesBookApiTest : AbstractApiTest() {
         fun goods(quantity: Long) = """{"productId":"$goods","quantity":$quantity}"""
 
         fun void(id: String): ResultActions {
-            val version = finance.get("/api/v1/sales/$id").read<Number>("$.version")
+            val page = finance.get("/api/v1/sales/$id")
+            val version = page.read<Number>("$.version")
+            // UC-SAL-004 E23: a void of goods says what happened to them.
+            val goods = if (page.read("$.voidReturnsGoods")) ",\"goodsOutcome\":\"NO_SALIO\"" else ""
             return finance.post(
                 "/api/v1/sales/$id/void",
-                """{"reason":"Error de facturación"}""",
+                """{"reason":"Error de facturación"$goods}""",
                 mapOf("If-Match" to "\"$version\"") + key(),
             )
         }
@@ -315,8 +318,11 @@ class SalesBookApiTest : AbstractApiTest() {
         val finance = signedIn(shop.tenant, "sale.read", "sale.void")
         val version = finance.get("/api/v1/sales/$sold").read<Number>("$.version")
         finance
-            .post("/api/v1/sales/$sold/void", """{"reason":"Error de facturación"}""", mapOf("If-Match" to "\"$version\"") + key())
-            .andExpect(status().isOk)
+            .post(
+                "/api/v1/sales/$sold/void",
+                """{"reason":"Error de facturación","goodsOutcome":"NO_SALIO"}""",
+                mapOf("If-Match" to "\"$version\"") + key(),
+            ).andExpect(status().isOk)
             .andExpect(jsonPath("$.felStatus").value("ANULADO"))
         val reader = signedIn(shop.tenant, "report.read", "sale.read")
         val october = reader.get(book, "year" to "2026", "month" to "10").andExpect(status().isOk)

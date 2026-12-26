@@ -416,7 +416,9 @@ def main():
     s_void = sale(ventas, hotel, TODAY.isoformat(), [("AB-002", 10)])
     s3 = sale(contador, hotel, ago(1), [("AB-004", 30), ("AB-005", 10), ("SV-001", 180)], quote=q_hotel)
     # The sale voided by another person (the one who issued it cannot void it, BR-APR-007).
-    finanzas.act("/sales/%s/void" % s_void["id"], {"reason": "Cliente equivocado: se emitió a nombre de otro cliente"})
+    finanzas.act("/sales/%s/void" % s_void["id"], {"reason": "Cliente equivocado: se emitió a nombre de otro cliente",
+                                                  # The goods of the wrong customer's invoice never left (UC-SAL-004 E23).
+                                                  "goodsOutcome": "NO_SALIO"})
     made["sales"] = [s["number"] for s in (s1, s5, s2, s_void, s3)]
     print("credit sales: %s (one voided)" % ", ".join(made["sales"]))
     made["quotes"] = [(q_open["number"], q_open["total"], "ABIERTA"), (q_hotel["number"], q_hotel["total"], "CONVERTIDA " + s3["number"])]

@@ -248,14 +248,22 @@ internal class SaleController(
         if (!fel.configured()) throw ApiException(SalErrorCode.SAL_CERTIFIER_NOT_CONFIGURED) // E13
         val saleId = uuid(id)
         val version = IfMatch.parse(ifMatch) // E10
-        val fields = JsonBody.of(body, REASON)
+        val fields = JsonBody.of(body, REASON, GOODS_OUTCOME, GOODS_REFERENCE)
         val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
-        fields.validate() // E8
+        val extra = mutableListOf<FieldError>()
+        val goods = goodsStatement(fields, extra)
+        try {
+            fields.validate() // E8
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
         val tenant = TenantContext.require()
-        // E1 (the till's reach) and E15 (BR-APR-007: the issuer cannot void it) first. A3: a sale still pending is resolved with find before the void's
-        // transaction (ADR-0018 amendment 1(c)).
+        // E1 (the till's reach) and E15 (BR-APR-007: the issuer cannot void it) first, then E23 (what happened to the goods), before the
+        // certifier is asked anything. A3: a sale still pending is resolved with find before the void's transaction (ADR-0018
+        // amendment 1(c)).
         val certifiedFrom =
-            if (sales.felStatusForVoid(saleId, session) ==
+            if (sales.felStatusForVoid(saleId, goods, session) ==
                 FelStatus.PENDIENTE
             ) {
                 fel.resolvePending(tenant, saleId, session.userId)
@@ -265,7 +273,7 @@ internal class SaleController(
         var requested: SaleResponse? = null
         val stored =
             idempotency.run(key, "POST", "$PATH/$saleId/void", body, session.userId) {
-                val marked = sales.requestVoid(saleId, version, certifiedFrom, checkNotNull(reason), session)
+                val marked = sales.requestVoid(saleId, version, certifiedFrom, checkNotNull(reason), goods, session)
                 requested = marked
                 Created(200, mapOf(HttpHeaders.ETAG to IfMatch.etag(marked.version)), marked)
             }

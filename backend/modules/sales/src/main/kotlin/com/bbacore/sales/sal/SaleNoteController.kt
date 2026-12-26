@@ -313,9 +313,7 @@ internal class SaleNoteController(
         val bankAccountId = fields.optionalUuid(BANK_ACCOUNT_ID)
         val reference = fields.string(REFERENCE, required = false, maxLength = MAX_REFERENCE, trim = true)
         val coSignatureId = if (coSigned) fields.optionalUuid(CO_SIGNATURE_ID) else null
-        val goodsOutcome =
-            enumOf<SaleNoteGoodsOutcome>(fields.string(GOODS_OUTCOME, required = false, maxLength = MAX_ENUM), GOODS_OUTCOME, extra)
-        val goodsReference = goodsReference(fields, extra)
+        val goods = goodsStatement(fields, extra)
         val annulment = reasonKind == SaleNoteReason.ANULACION
         val lines = parseLines(body, fields, annulment, extra)
         try {
@@ -334,32 +332,9 @@ internal class SaleNoteController(
             bankAccountId = bankAccountId,
             reference = reference,
             coSignatureId = coSignatureId,
-            goodsOutcome = goodsOutcome,
-            goodsReference = goodsReference,
+            goodsOutcome = goods.outcome,
+            goodsReference = goods.reference,
         )
-    }
-
-    /**
-     * BR-SAL-039: the warehouse's receipt, one trimmed line of 3 to 80 characters; blank is absent. The database counts characters,
-     * not UTF-16 units, so the minimum is checked in characters too.
-     */
-    private fun goodsReference(
-        fields: JsonBody,
-        extra: MutableList<FieldError>,
-    ): String? {
-        val text =
-            fields.string(
-                GOODS_REFERENCE,
-                required = false,
-                maxLength = MAX_GOODS_REFERENCE,
-                trim = true,
-                singleLine = true,
-                minLength = MIN_GOODS_REFERENCE,
-            )
-        if (text != null && text.codePointCount(0, text.length) < MIN_GOODS_REFERENCE) {
-            extra += FieldError(GOODS_REFERENCE, FieldErrorCode.TOO_SHORT, mapOf("min" to MIN_GOODS_REFERENCE))
-        }
-        return text
     }
 
     /** UC-SAL-037 E1: every fault of the body in one answer; a debit note has 1 to 50 lines, each with an amount, no goods. */
@@ -477,10 +452,6 @@ internal class SaleNoteController(
         const val REFERENCE = "reference"
         const val CO_SIGNATURE_ID = "coSignatureId"
         const val MAX_REFERENCE = 30
-        const val GOODS_OUTCOME = SaleNoteService.GOODS_OUTCOME
-        const val GOODS_REFERENCE = SaleNoteService.GOODS_REFERENCE
-        const val MIN_GOODS_REFERENCE = 3
-        const val MAX_GOODS_REFERENCE = 80
         const val LINES = "lines"
         const val SALE_LINE_NO = "saleLineNo"
         const val AMOUNT = "amount"
