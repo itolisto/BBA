@@ -125,8 +125,10 @@ class IntegrationsCentreApiTest : AbstractApiTest() {
                 .read("$.id")
 
         fun void(id: String): ResultActions {
-            val version = finance.get("/api/v1/sales/$id").read<Number>("$.version")
-            return finance.post("/api/v1/sales/$id/void", """{"reason":"Error"}""", mapOf("If-Match" to "\"$version\"") + key())
+            val page = finance.get("/api/v1/sales/$id")
+            val version = page.read<Number>("$.version")
+            val goods = if (page.read("$.voidReturnsGoods")) ",\"goodsOutcome\":\"NO_SALIO\"" else "" // UC-SAL-004 E23
+            return finance.post("/api/v1/sales/$id/void", """{"reason":"Error"$goods}""", mapOf("If-Match" to "\"$version\"") + key())
         }
 
         fun owner(vararg sql: String) {

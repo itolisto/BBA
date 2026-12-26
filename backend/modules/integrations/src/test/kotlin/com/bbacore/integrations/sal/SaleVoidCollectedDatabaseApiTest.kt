@@ -348,7 +348,7 @@ class SaleVoidCollectedDatabaseApiTest : SaleTestBase() {
             "INSERT INTO sale_fel_outbox (id, tenant_id, sale_id, action, next_attempt_at, created_at) VALUES " +
                 "('${UUID.randomUUID()}', '$t', '$sale', 'CANCEL', now(), now())",
             "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), " +
-                "void_requested_by = '$user', version = version + 1 WHERE id = '$sale'",
+                "void_requested_by = '$user', ${GOODS_SAID}version = version + 1 WHERE id = '$sale'",
             if (last == null) {
                 "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('$t', 'RV', ${date.year}, 1)"
             } else {

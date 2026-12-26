@@ -286,22 +286,12 @@ internal class SaleNotePosting(
         command: SaleNoteCommand,
         price: NotePrice,
     ) {
-        val back = price.lines.any { it.quantityReturned > 0 }
-        val errors = mutableListOf<FieldError>()
-        if (back) {
-            if (command.goodsOutcome == null) errors += FieldError(SaleNoteService.GOODS_OUTCOME, FieldErrorCode.REQUIRED)
-            val received = command.goodsOutcome == SaleNoteGoodsOutcome.RECIBIDA
-            if (received && command.goodsReference == null && command.refundForm != SaleNoteRefund.EFECTIVO) {
-                errors += FieldError(SaleNoteService.GOODS_REFERENCE, FieldErrorCode.REQUIRED)
-            }
-        } else {
-            if (command.goodsOutcome != null) {
-                errors += FieldError(SaleNoteService.GOODS_OUTCOME, FieldErrorCode.NOT_ALLOWED_VALUE)
-            }
-            if (command.goodsReference != null) {
-                errors += FieldError(SaleNoteService.GOODS_REFERENCE, FieldErrorCode.NOT_ALLOWED_VALUE)
-            }
-        }
+        val errors =
+            goodsErrors(
+                GoodsStatement(command.goodsOutcome, command.goodsReference),
+                unitsBack = price.lines.any { it.quantityReturned > 0 },
+                referenceOptional = command.refundForm == SaleNoteRefund.EFECTIVO,
+            )
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
     }
 

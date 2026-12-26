@@ -377,8 +377,11 @@ internal class Dash(
         )
 
     fun voidSale(id: String): ResultActions {
-        val version = JsonPath.read<Number>(finance.get("/api/v1/sales/$id").json(), "$.version")
-        return finance.post("/api/v1/sales/$id/void", """{"reason":"Error de facturación"}""", ifMatch(version) + key())
+        val page = finance.get("/api/v1/sales/$id").json()
+        val version = JsonPath.read<Number>(page, "$.version")
+        // UC-SAL-004 E23: a void of goods says what happened to them.
+        val goods = if (JsonPath.read(page, "$.voidReturnsGoods")) ",\"goodsOutcome\":\"NO_SALIO\"" else ""
+        return finance.post("/api/v1/sales/$id/void", """{"reason":"Error de facturación"$goods}""", ifMatch(version) + key())
     }
 
     /** A bank account on the ledger account [code], active or not, written as the owner role. */

@@ -37,7 +37,12 @@ import {
   saldoRefundOf,
   saleNoteListQuery,
   takesGoodsBack,
+  voidBody,
+  voidReferenceRequired,
   voidTermAdvice,
+  pageNoteLines,
+  pageNoteOf,
+  standingNoteNumbers,
   windowClosed
 } from './sale-note-rules';
 
@@ -381,6 +386,37 @@ describe('what happened to the goods (UC-SAL-036 E11, BR-SAL-039)', () => {
   });
 });
 
+describe('what a void says of the goods (UC-SAL-004 E23, V344:N-103a)', () => {
+  const atTill = { condition: 'CONTADO', cashSession: { id: 's1', number: 'CAJA-1', status: 'CERRADA' }, receivedIn: { kind: 'CASH' } };
+  const required = (sale: object, outcome: string | null = 'RECIBIDA') =>
+    voidReferenceRequired(sale as Parameters<typeof voidReferenceRequired>[0], outcome);
+
+  it('asks no receipt of a cash sale counted in a session, open or closed', () => {
+    expect(required(atTill)).toBe(false);
+    expect(required({ ...atTill, cashSession: { ...atTill.cashSession, status: 'ABIERTA' } })).toBe(false);
+  });
+
+  it('asks it of a sale paid any other way, on credit or outside a session', () => {
+    for (const kind of ['CARD', 'BANK_ACCOUNT', 'MIXED']) expect(required({ ...atTill, receivedIn: { kind } })).toBe(true);
+    expect(required({ ...atTill, cashSession: null })).toBe(true);
+    expect(required({ condition: 'CREDITO', cashSession: null, receivedIn: null })).toBe(true);
+  });
+
+  it('asks none when the goods never left or before an answer', () => {
+    for (const outcome of ['NO_SALIO', 'CON_CLIENTE', null]) expect(required({ ...atTill, cashSession: null }, outcome)).toBe(false);
+  });
+
+  it('sends the goods only when they are asked about, and the receipt only when named', () => {
+    expect(voidBody('Motivo')).toEqual({ reason: 'Motivo' });
+    expect(voidBody('Motivo', { outcome: 'NO_SALIO', reference: '  ' })).toEqual({ reason: 'Motivo', goodsOutcome: 'NO_SALIO' });
+    expect(voidBody('Motivo', { outcome: 'RECIBIDA', reference: ' REC-1 ' })).toEqual({
+      reason: 'Motivo',
+      goodsOutcome: 'RECIBIDA',
+      goodsReference: 'REC-1'
+    });
+  });
+});
+
 describe('noteBody (UC-SAL-036)', () => {
   const header = { saleId: ID, reasonKind: 'DESCUENTO' as const, reason: '  Descuento pactado ', noteDate: '2026-12-10' };
   const drafts: DraftNoteLine[] = [
@@ -669,5 +705,89 @@ describe('what a note would post (V344 N-108)', () => {
     );
     expect(body.refundForm).toBe('EFECTIVO');
     expect('coSignatureId' in body).toBe(false);
+  });
+});
+
+describe('the note buttons of a sale page (V344 N-110)', () => {
+  const sale = {
+    status: 'EMITIDA' as const,
+    felStatus: 'CERTIFICADO' as const,
+    condition: 'CREDITO' as const,
+    kind: 'VENTA' as const,
+    assetSale: false,
+    advanceApplied: 0,
+    advanceBalance: null,
+    creditNoteAvailable: 10_000,
+    receiver: { idKind: 'NIT' as const },
+    saleDate: '2026-12-01'
+  };
+  const TODAY = '2026-12-10';
+  const note = (other: Partial<Parameters<typeof pageNoteOf>[0]>, type: 'NCV' | 'NDV', today = TODAY) =>
+    pageNoteOf({ ...sale, ...other }, type, true, today);
+  const lines = (other: Partial<Parameters<typeof pageNoteOf>[0]>, today = TODAY) =>
+    pageNoteLines(note(other, 'NCV', today), note(other, 'NDV', today));
+  const blocked = (block: string) => ({ state: 'blocked', block });
+
+  it('offers both on a certified sale, and says nothing', () => {
+    expect(note({}, 'NCV')).toEqual({ state: 'ready', late: false });
+    expect(note({}, 'NDV')).toEqual({ state: 'ready', late: false });
+    expect(lines({})).toEqual([]);
+  });
+
+  it('hides them without the permission, for the consumer final and on an annulled or rejected sale', () => {
+    expect(pageNoteOf(sale, 'NCV', false, TODAY)).toEqual({ state: 'hidden' });
+    for (const other of [
+      { receiver: { idKind: 'CF' as const } },
+      { status: 'ANULADA' as const, felStatus: 'ANULADO' as const },
+      { status: 'ANULADA' as const, felStatus: 'RECHAZADO' as const }
+    ]) {
+      expect(note(other, 'NCV')).toEqual({ state: 'hidden' });
+      expect(note(other, 'NDV')).toEqual({ state: 'hidden' });
+    }
+  });
+
+  it('disables both with one reason: not certified, being voided, an asset sale, a sale that applied advances', () => {
+    expect(note({ felStatus: 'PENDIENTE' }, 'NCV')).toEqual(blocked('NOT_CERTIFIED'));
+    expect(lines({ felStatus: 'PENDIENTE' })).toEqual([{ what: 'both', reason: 'NOT_CERTIFIED' }]);
+    expect(note({ felStatus: 'ANULACION_PENDIENTE' }, 'NCV')).toEqual(blocked('VOIDING'));
+    // Said once by the page, for the void too.
+    expect(lines({ felStatus: 'ANULACION_PENDIENTE', assetSale: true })).toEqual([]);
+    expect(lines({ assetSale: true })).toEqual([{ what: 'both', reason: 'ASSET_SALE' }]);
+    expect(lines({ advanceApplied: 500 })).toEqual([{ what: 'both', reason: 'ADVANCE' }]);
+    // The most final first: an asset sale that waits for the certifier says it is an asset sale.
+    expect(lines({ assetSale: true, felStatus: 'PENDIENTE' })).toEqual([{ what: 'both', reason: 'ASSET_SALE' }]);
+  });
+
+  it('keeps the other note when one is out: an advance takes no debit note, a fully credited sale no credit note', () => {
+    const advance = { kind: 'ANTICIPO' as const, condition: 'CONTADO' as const, advanceBalance: 500, creditNoteAvailable: null };
+    expect(note(advance, 'NCV')).toEqual({ state: 'ready', late: false });
+    expect(lines(advance)).toEqual([{ what: 'debit', reason: 'ADVANCE' }]);
+    expect(lines({ ...advance, advanceBalance: 0 })).toEqual([
+      { what: 'credit', reason: 'NOTHING_LEFT' },
+      { what: 'debit', reason: 'ADVANCE' }
+    ]);
+    expect(lines({ creditNoteAvailable: 0 })).toEqual([{ what: 'credit', reason: 'NOTHING_LEFT' }]);
+  });
+
+  it('keeps them after the 60 days, which limit the note date and not the request (BR-TAX-003)', () => {
+    const late = '2027-01-31';
+    expect(note({}, 'NCV', '2027-01-30')).toEqual({ state: 'ready', late: false });
+    expect(note({}, 'NCV', late)).toEqual({ state: 'ready', late: true });
+    expect(lines({}, late)).toEqual([{ what: 'both', reason: 'LATE' }]);
+    expect(lines({ creditNoteAvailable: 0 }, late)).toEqual([
+      { what: 'credit', reason: 'NOTHING_LEFT' },
+      { what: 'debit', reason: 'LATE' }
+    ]);
+  });
+
+  it('counts the notes that keep a sale from being voided (E20)', () => {
+    const list = [
+      { number: 'A', status: 'AUTORIZADA' as const, stockKept: false },
+      { number: 'B', status: 'ANULADA' as const, stockKept: true },
+      { number: 'C', status: 'ANULADA' as const, stockKept: false },
+      { number: 'D', status: 'PENDIENTE' as const, stockKept: false },
+      { number: 'E', status: 'RECHAZADA' as const, stockKept: false }
+    ];
+    expect(standingNoteNumbers(list)).toEqual(['A', 'B']);
   });
 });

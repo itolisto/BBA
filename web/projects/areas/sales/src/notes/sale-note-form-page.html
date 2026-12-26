@@ -281,28 +281,13 @@
               <!-- V344 N-103: asked only while units come back; "con el cliente" stops the form and is never sent. -->
               <section class="header" data-testid="note-goods" [attr.aria-label]="'sales.noteForm.goods.section' | translate">
                 <div class="form-row">
-                  <bba-radio-group
+                  <bba-goods-question
                     class="goods-question"
-                    data-testid="goods-outcome"
-                    [label]="'sales.noteForm.goods.question' | translate"
-                    [control]="goodsOutcome"
-                    [options]="goodsOptions()"
+                    [controls]="goodsQuestion"
+                    [referenceRequired]="referenceRequired()"
+                    tip="sales.noteForm.tip.goodsReference"
+                    advice="sales.noteForm.goods.withCustomerAdvice"
                   />
-                  @if (withCustomer()) {
-                    <bba-banner class="goods-question" tone="warning" data-testid="goods-with-customer">{{
-                      'sales.noteForm.goods.withCustomerAdvice' | translate
-                    }}</bba-banner>
-                  } @else {
-                    <bba-field
-                      class="goods-reference"
-                      data-testid="goods-reference"
-                      [label]="'sales.noteForm.goods.reference' | translate"
-                      [control]="goodsReference"
-                      [required]="referenceRequired()"
-                      infoTip="sales.noteForm.tip.goodsReference"
-                      name="goodsReference"
-                    />
-                  }
                 </div>
               </section>
             }

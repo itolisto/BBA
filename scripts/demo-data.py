@@ -69,6 +69,14 @@ the result):
     upload live. No product has a photo
     after the load: the photo is a live act (manual, section 16).
 
+  * V344 (at the end, so no earlier number moves): three collected credit sales to the withholding agent, all on Banco
+    Industrial. A: by cheque, confirmed by treasury; a credit note with goods returned; one refund to the customer (RCL)
+    approved and one left pending (live: `finanzas@` approves). B: by transfer, then voided by `finanzas@`, its money left
+    "por devolver" (live: prepare and approve the refund). C: by cheque not yet confirmed, with a credit note (live:
+    `tesoreria@` confirms the cheque, then refunds). The store-credit batch closed at zero is not loaded: the month's only
+    batch is a live act, and "Cerrar sin descuentos" is its alternative (manual, section 19c.5). The association gets
+    nothing new (its chart has no refund account, by decision).
+
 Dates are computed from today (America/Guatemala): a sale can be dated at most five days back, stock never moves
 back in time, and documents recorded from a bank statement line cannot be dated after today. For that reason the
 script records sales first, and only then the purchases that bring stock in.
@@ -416,7 +424,9 @@ def main():
     s_void = sale(ventas, hotel, TODAY.isoformat(), [("AB-002", 10)])
     s3 = sale(contador, hotel, ago(1), [("AB-004", 30), ("AB-005", 10), ("SV-001", 180)], quote=q_hotel)
     # The sale voided by another person (the one who issued it cannot void it, BR-APR-007).
-    finanzas.act("/sales/%s/void" % s_void["id"], {"reason": "Cliente equivocado: se emitió a nombre de otro cliente"})
+    finanzas.act("/sales/%s/void" % s_void["id"], {"reason": "Cliente equivocado: se emitió a nombre de otro cliente",
+                                                  # The goods of the wrong customer's invoice never left (UC-SAL-004 E23).
+                                                  "goodsOutcome": "NO_SALIO"})
     made["sales"] = [s["number"] for s in (s1, s5, s2, s_void, s3)]
     print("credit sales: %s (one voided)" % ", ".join(made["sales"]))
     made["quotes"] = [(q_open["number"], q_open["total"], "ABIERTA"), (q_hotel["number"], q_hotel["total"], "CONVERTIDA " + s3["number"])]
@@ -1220,8 +1230,83 @@ def main():
     made["practice"] = (practice_sale["number"], practice_sale["total"], practice_session["id"])
     print("practice company: sale %s %s, session left open" % (practice_sale["number"], q(practice_sale["total"])))
 
+    # ---- 11e. V344 (after every numbered step of ASTRA's story, so no number the manuals cite moves) -----------------
+    customer_refunds_story(ventas, tesoreria, finanzas, sale, certified, agent["id"], bi, made)
+
     summary(admin, made, TODAY)
     print("done")
+
+
+def customer_refunds_story(ventas, tesoreria, finanzas, sale, certified, customer, bank_id, made):
+    """V344 (T-REF, T-NOTE): money owed back to a customer and its refund (UC-SAL-036, UC-SAL-060..069, UC-SAL-004 A7 and E23).
+
+    Three credit sales of AB-009 and AB-010 (goods nothing else in the story moves or counts) to the withholding agent, whose
+    balance the story leaves at Q0.00; every one is collected, so no receivable, aging or credit figure moves, and every new
+    bank movement is on Banco Industrial, which the live reconciliation does not use.
+
+      A: paid by cheque, the cheque's funds confirmed by treasury; a credit note with half of the goods back in the warehouse,
+         authorised, leaves the money owed; one refund (RCL) approved and one left pending for the presenter.
+      B: paid by transfer, then voided by the finance manager (the goods never left): all of it left owed, for the presenter
+         to refund live.
+      C: paid by cheque, a credit note authorised, the cheque not confirmed: the money waits for treasury's live confirmation
+         (BR-SAL-053) before a refund can be prepared."""
+    today = TODAY.isoformat()
+
+    def paid_sale(code, units, form, reference):
+        made_sale = certified(sale(ventas, customer, today, [(code, units)])["id"])
+        receipt = tesoreria.post("/receipts", {
+            "customerId": customer, "receiptDate": today, "form": form, "bankAccountId": bank_id, "reference": reference,
+            "amount": made_sale["total"], "applications": [{"saleId": made_sale["id"], "amount": made_sale["total"]}]})
+        return made_sale, receipt
+
+    def returned(made_sale, units, warehouse_receipt, reason):
+        note = ventas.post("/sale-notes/credit", {
+            "saleId": made_sale["id"], "reasonKind": "DEVOLUCION", "refundForm": "SALDO", "noteDate": today, "reason": reason,
+            "goodsOutcome": "RECIBIDA", "goodsReference": warehouse_receipt,
+            "lines": [{"saleLineNo": 1, "quantityReturned": units * 1000}]})
+        finanzas.act("/sale-notes/%s/authorize" % note["id"], version=note["version"])
+        for _ in range(40):  # a refund waits while a note of its sale is with the certifier (UC-SAL-063 E3)
+            shown = ventas.get("/sale-notes/" + note["id"])
+            if shown["fel"]["status"] == "CERTIFICADO":
+                return shown
+            time.sleep(0.25)
+        sys.exit("credit note %s was not certified" % note["id"])
+
+    def refund(made_sale, cents, method, reference):
+        return tesoreria.post("/customer-refunds", {"saleId": made_sale["id"], "amount": cents, "refundDate": today,
+                                                   "method": method, "bankAccountId": bank_id, "reference": reference})
+
+    sale_a, receipt_a = paid_sale("AB-010", 10, "CHEQUE", "55102")
+    tesoreria.act("/receipts/%s/confirm-cheque" % receipt_a["id"], {"fundsReleasedOn": today}, version=receipt_a["version"])
+    note_a = returned(sale_a, 5, "REC-BOD-0001", "Cinco libras devueltas por el cliente: no cumplían lo pedido")
+    refund_1 = refund(sale_a, money(100), "TRANSFERENCIA", "TRF-RCL-%s" % TODAY.strftime("%d%m"))
+    refund_1 = finanzas.act("/customer-refunds/%s/approve" % refund_1["id"], version=refund_1["version"])
+    refund_2 = refund(sale_a, note_a["total"] - money(100), "CHEQUE", "700101")
+
+    sale_b, receipt_b = paid_sale("AB-009", 8, "TRANSFERENCIA", "TRF-DV-%s" % TODAY.strftime("%d%m"))
+    finanzas.act("/sales/%s/void" % sale_b["id"], {"reason": "El cliente canceló el pedido antes de que saliera de bodega",
+                                                   "goodsOutcome": "NO_SALIO"})
+    for _ in range(40):
+        voided = ventas.get("/sales/" + sale_b["id"])
+        if voided["status"] == "ANULADA":
+            break
+        time.sleep(0.25)
+    else:
+        sys.exit("sale %s was not voided" % sale_b["number"])
+
+    sale_c, receipt_c = paid_sale("AB-009", 4, "CHEQUE", "55117")
+    note_c = returned(sale_c, 2, "REC-BOD-0002", "Dos libras devueltas: empaque dañado")
+
+    owed = {row["sale"]["number"]: row for row in items(tesoreria.get("/customer-refund-payables?size=50"))}
+    made["refunds"] = {
+        "sale_a": (sale_a["number"], sale_a["total"], receipt_a["number"], note_a["number"], note_a["total"]),
+        "refund_approved": (refund_1["number"], refund_1["amount"], refund_1["status"]),
+        "refund_pending": (refund_2["number"], refund_2["amount"], refund_2["status"]),
+        "voided_sale": (sale_b["number"], sale_b["total"], receipt_b["number"], voided["status"]),
+        "cheque_waiting": (sale_c["number"], sale_c["total"], receipt_c["number"], note_c["number"], note_c["total"]),
+        "payables": [(n, row["owed"], row["pending"], row["available"]) for n, row in sorted(owed.items())]}
+    for key, value in made["refunds"].items():
+        print("refunds %s = %s" % (key, value))
 
 
 def new_features(admin, finanzas, tesoreria, contador, ventas, comercial, accounts, branches, cost_centres, lines_of_business,
@@ -1675,14 +1760,14 @@ def summary(admin, made, today):
     tb = admin.get("/reports/trial-balance?from=%d-01-01&to=%s&level=6" % (today.year, today.isoformat()))
     wanted = {"111010101": "Caja Tienda", "111020101": "Banco Industrial", "111020102": "BAC", "111020115": "Depósitos en tránsito", "112010107": "Clientes",
               "112010103": "Clientes tarjetas", "112020101": "IVA crédito", "113010201": "Inventario", "211010101": "Proveedores",
-              "211020201": "IVA débito", "311010101": "Socios"}
+              "211020114": "Reembolsos por pagar", "211020201": "IVA débito", "311010101": "Socios"}
     for row in tb["rows"]:
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "repayment", "mixed_sale", "transit", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
                 "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "advance", "customer_advance", "agent_receipt",
-                "budget", "stock_adjustments", "matrix", "store_credit_batch", "association"):
+                "budget", "stock_adjustments", "matrix", "store_credit_batch", "association", "refunds"):
         print(key, "=", made.get(key))
     # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
     by_segment = {}

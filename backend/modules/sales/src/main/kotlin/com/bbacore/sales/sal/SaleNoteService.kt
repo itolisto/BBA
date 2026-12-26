@@ -1299,8 +1299,6 @@ internal class SaleNoteService(
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val REFERENCE = "reference"
         const val CO_SIGNATURE_ID = "coSignatureId"
-        const val GOODS_OUTCOME = "goodsOutcome"
-        const val GOODS_REFERENCE = "goodsReference"
         private val REFERENCE_PATTERN = Regex("^[A-Za-z0-9/ -]{1,30}$")
 
         /** BR-TAX-003 (Confirmed): the note is dated at most 60 days after its sale. */

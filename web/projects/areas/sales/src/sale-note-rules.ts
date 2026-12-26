@@ -6,7 +6,8 @@ import type {
   SaleNotePostingResponse,
   SaleNoteRequest,
   SaleNoteResponse,
-  SaleResponse
+  SaleResponse,
+  VoidSaleRequest
 } from '@bba/api';
 import type { StatusTone } from '@bba/ui';
 import { dateFilterOf, idFilterOf, pageOf } from './sale-rules';
@@ -392,6 +393,27 @@ export function goodsReferenceRequired(refundForm: SaleNoteResponse['refundForm'
   return outcome === ('RECIBIDA' satisfies GoodsOutcome) && refundForm !== 'EFECTIVO';
 }
 
+/**
+ * UC-SAL-004 E23 (V344:N-103a): a void's warehouse receipt is required with `RECIBIDA`, except on a cash-terms sale counted in a cash
+ * session, whatever its state now, and received whole in cash, whoever the customer is.
+ */
+export function voidReferenceRequired(
+  sale: Pick<SaleResponse, 'condition' | 'cashSession' | 'receivedIn'>,
+  outcome: string | null
+): boolean {
+  const cashAtTill = sale.condition === 'CONTADO' && !!sale.cashSession && sale.receivedIn?.kind === 'CASH';
+  return outcome === ('RECIBIDA' satisfies GoodsOutcome) && !cashAtTill;
+}
+
+/** `POST /api/v1/sales/{id}/void`'s body; [goods] only when the void puts units back (`voidReturnsGoods`). */
+export function voidBody(reason: string, goods?: NoteGoods): VoidSaleRequest {
+  return {
+    reason,
+    ...(goods ? { goodsOutcome: goods.outcome } : {}),
+    ...(goods?.reference.trim() ? { goodsReference: goods.reference.trim() } : {})
+  };
+}
+
 /** What is wrong with a typed receipt number's length, counted trimmed and in characters as the database counts them. */
 export function goodsReferenceProblem(text: string): 'minlength' | 'maxlength' | null {
   const length = [...text.trim()].length;
@@ -632,6 +654,62 @@ export function voidTermAdvice(
   const other: SaleNoteType = note.type === 'NCV' ? 'NDV' : 'NCV';
   const offered = other === 'NDV' ? debitNoteOffered(sale, true) : creditNoteOffered(sale, true) || cashNoteOffered(sale, true);
   return offered ? { other, deadline: noteDeadline(sale.saleDate) } : null;
+}
+
+// ---- The note buttons of a sale's page (V344 N-110) ----------------------------------------------------------------------------------
+
+/** Why the sale's page disables a note button: the finder's block, or a cancellation that waits for the certifier. */
+export type PageNoteBlock = NoteBlock | 'VOIDING';
+
+/** A note button of the sale's page. `late`: the sale's 60 days have passed, and a note dated within them is still taken. */
+export type PageNote =
+  | { readonly state: 'hidden' }
+  | { readonly state: 'ready'; readonly late: boolean }
+  | { readonly state: 'blocked'; readonly block: PageNoteBlock };
+
+/**
+ * The button for a note of [type]: offered as `creditNoteOffered`, `cashNoteOffered` and `debitNoteOffered` say, else disabled with
+ * `noteBlockOf`'s reason. Hidden without `sale_note.create`, for the consumer final (its own text says why, V344:R-74) and on an
+ * annulled sale (its state says it).
+ */
+export function pageNoteOf(
+  sale: NoteSale & Pick<SaleResponse, 'saleDate'>,
+  type: SaleNoteType,
+  canCreate: boolean,
+  today: string
+): PageNote {
+  if (!canCreate || sale.receiver.idKind === 'CF' || sale.status === 'ANULADA') return { state: 'hidden' };
+  if (sale.felStatus === 'ANULACION_PENDIENTE') return { state: 'blocked', block: 'VOIDING' };
+  const offered = type === 'NDV' ? debitNoteOffered(sale, true) : creditNoteOffered(sale, true) || cashNoteOffered(sale, true);
+  if (offered) return { state: 'ready', late: windowClosed(sale.saleDate, today) };
+  const block = noteBlockOf(sale, type);
+  return block ? { state: 'blocked', block } : { state: 'hidden' };
+}
+
+/** A line under the sale page's header: which note buttons it speaks of, and why. */
+export interface PageNoteLine {
+  readonly what: 'credit' | 'debit' | 'both';
+  readonly reason: NoteBlock | 'LATE';
+}
+
+/** The lines of the two note buttons, one for both when they say the same. `VOIDING` is said once for every action, by the page. */
+export function pageNoteLines(credit: PageNote, debit: PageNote): PageNoteLine[] {
+  const reasonOf = (note: PageNote): PageNoteLine['reason'] | null => {
+    if (note.state === 'ready') return note.late ? 'LATE' : null;
+    return note.state === 'blocked' && note.block !== 'VOIDING' ? note.block : null;
+  };
+  const first = reasonOf(credit);
+  const second = reasonOf(debit);
+  if (first && first === second) return [{ what: 'both', reason: first }];
+  return [...(first ? [{ what: 'credit' as const, reason: first }] : []), ...(second ? [{ what: 'debit' as const, reason: second }] : [])];
+}
+
+/**
+ * The notes that keep a sale from being voided (UC-SAL-004 E20, BR-SAL-043), as `SaleService.requestVoid` reads them: authorised, or
+ * cancelled with its returned goods kept in stock. A pending one does not.
+ */
+export function standingNoteNumbers(notes: readonly Pick<SaleNoteResponse, 'number' | 'status' | 'stockKept'>[]): string[] {
+  return notes.filter((note) => note.status === 'AUTORIZADA' || (note.status === 'ANULADA' && note.stockKept)).map((note) => note.number);
 }
 
 // ---- What a note would post (V344 N-108, UC-SAL-035, UC-SAL-070) -------------------------------------------------------------------

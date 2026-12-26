@@ -205,7 +205,12 @@ class ClosedMonthDocumentsApiTest : BankDocumentsTestBase() {
         assertEquals(documents.keys.associateWith { 200 }, answers.mapValues { it.value.first }, answers.toString())
         // A sale of a closed month is not voided (BR-JRN-019): its window runs to December 31 (V344:R-76), but November is closed,
         // so it stays certified and posted and only a credit note corrects it.
-        val saleVoid = void("/api/v1/sales/$sale/void", "sale", sale)()
+        val saleVoid =
+            voider.post(
+                "/api/v1/sales/$sale/void",
+                """{"reason":"Error","goodsOutcome":"NO_SALIO"}""",
+                ifMatch(c.version("sale", sale)) + key(),
+            )
         assertEquals(
             listOf(409, "JRN_PERIOD_CLOSED", 11),
             listOf(saleVoid.andReturn().response.status, saleVoid.read<String>("$.code"), saleVoid.read<Int>("$.params.month")),

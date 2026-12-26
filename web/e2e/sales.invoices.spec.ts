@@ -18,6 +18,7 @@ import {
   money,
   saleOf,
   supervisorSigns,
+  voidGoodsSale,
   voidSales
 } from './support/sales';
 import { USERS, signIn } from './support/session';
@@ -31,6 +32,10 @@ import { openMenuEntry } from './support/menu';
 // void-pending paths are covered by the api tests only (UseCase-SAL.md, TC-SAL-003-16/17/19, TC-SAL-004-05/06).
 
 const status = (page: Page) => page.getByTestId('sale-status');
+// UC-SAL-004 E23: the choices of "¿Qué pasó con la mercadería?".
+const RECEIVED = 'Bodega recibió las unidades';
+const NEVER_LEFT = 'La mercadería nunca salió';
+const WITH_CUSTOMER = 'Quedan unidades con el cliente';
 
 /** Fills the header of "Nueva factura" for a credit sale to the seeded credit customer, at 0101 with the required dimensions. */
 async function creditHeader(page: Page): Promise<void> {
@@ -275,7 +280,7 @@ test.describe('UC-SAL-004 Void a sale', () => {
       await page.goto(`/ventas/${sale.id}`);
       await page.getByTestId('void-sale').getByRole('button').click();
       await expect(page.getByRole('dialog')).toContainText(sale.fel.number!);
-      await confirmDialog(page, 'Anular venta', 'Se facturó al cliente equivocado; se emite de nuevo.');
+      await voidGoodsSale(page, 'Se facturó al cliente equivocado; se emite de nuevo.', NEVER_LEFT);
       await expect(page.getByText(`Se anuló la factura ${sale.number} y se canceló su DTE.`)).toBeVisible();
       await expect(status(page)).toHaveText('Anulada');
       await expect(page.getByTestId('state-note')).toContainText('Se facturó al cliente equivocado');
@@ -290,6 +295,126 @@ test.describe('UC-SAL-004 Void a sale', () => {
       expect((await stockByBranch(seller, SALE_PRODUCT))[SALE_BRANCH]).toBe(stockBefore);
     } finally {
       await voidSales(page, [id]);
+    }
+  });
+});
+
+test.describe('UC-SAL-004 A void says what happened to the goods', () => {
+  test('TC-SAL-004-47 a sale of goods voided with each outcome, and blocked while the customer has units', async ({ page, browser }) => {
+    const seller = await personPage(browser, USERS.sales);
+    await signIn(page, USERS.finance);
+    const ids: string[] = [];
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      const stockBefore = (await stockByBranch(seller, SALE_PRODUCT))[SALE_BRANCH];
+      const sold = (units: number) =>
+        issueSale(seller, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_PRODUCT, units }] });
+      const received = await sold(2);
+      ids.push(received.id);
+      const neverLeft = await sold(1);
+      ids.push(neverLeft.id);
+      expect(received.voidReturnsGoods).toBe(true);
+
+      await page.goto(`/ventas/${received.id}`);
+      await page.getByTestId('void-sale').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      const reason = dialog.getByRole('textbox', { name: /Motivo de la anulación/ });
+      const confirm = dialog.getByRole('button', { name: 'Anular venta', exact: true });
+      const reference = dialog.getByTestId('goods-reference');
+      await expect(reason).toBeFocused();
+
+      // Nothing answered: the reason and the goods are asked, and nothing is sent.
+      await confirm.click();
+      await expect(reason).toBeFocused();
+      await expect(dialog.getByTestId('goods-outcome')).toContainText('Este campo es obligatorio.');
+
+      // Units still with the customer: the void stops, and a partial credit note is the route.
+      await dialog.getByRole('radio', { name: WITH_CUSTOMER }).check();
+      await expect(dialog.getByTestId('goods-with-customer')).toContainText('haga una nota de crédito');
+      await expect(dialog.getByTestId('void-goods-blocked')).toContainText('unidades que siguen con el cliente');
+      await expect(confirm).toBeDisabled();
+      await expect(reference).toHaveCount(0);
+
+      // Received by the warehouse: a credit sale names the receipt.
+      await dialog.getByRole('radio', { name: RECEIVED }).check();
+      await expect(dialog.getByTestId('void-goods-blocked').locator('.text')).toHaveCount(0);
+      await reason.fill('El cliente devolvió todo el pedido.');
+      await confirm.click();
+      await expect(reference).toContainText('Este campo es obligatorio.');
+      await expect(reference.getByRole('textbox')).toBeFocused();
+      await reference.getByRole('textbox').fill('AB');
+      await confirm.click();
+      await expect(reference).toContainText('Escriba al menos 3 caracteres.');
+      expect((await saleOf(page, received.id)).felStatus).toBe('CERTIFICADO');
+
+      await reference.getByRole('textbox').fill('REC-E2E-47');
+
+      // The server's field errors show on their fields. The form does not let these faults be sent, so the answer is changed.
+      await page.route(`**/api/v1/sales/${received.id}/void`, (route) =>
+        route.fulfill({
+          status: 400,
+          json: {
+            code: 'VALIDATION_FAILED',
+            params: {},
+            fieldErrors: [
+              { field: 'reason', code: 'TOO_LONG', params: { max: 500 } },
+              { field: 'goodsOutcome', code: 'NOT_ALLOWED_VALUE', params: {} },
+              { field: 'goodsReference', code: 'NOT_ALLOWED_VALUE', params: {} }
+            ],
+            traceId: 'e2e'
+          }
+        })
+      );
+      await confirm.click();
+      await expect(dialog.getByText('Revise los datos marcados.')).toBeVisible();
+      await expect(dialog.getByText('Admite como máximo 500 caracteres.')).toBeVisible();
+      await expect(dialog.getByTestId('goods-outcome')).toContainText('El valor no está permitido.');
+      await expect(reference).toContainText('El valor no está permitido.');
+      await page.unroute(`**/api/v1/sales/${received.id}/void`);
+
+      // Edited fields lose the server's word, and the real request goes.
+      await reason.fill('El cliente devolvió todo el pedido, completo.');
+      await dialog.getByRole('radio', { name: NEVER_LEFT }).check();
+      await dialog.getByRole('radio', { name: RECEIVED }).check();
+      await reference.getByRole('textbox').fill('REC-E2E-47');
+      await confirm.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(status(page)).toHaveText('Anulada');
+      await expect(page.getByText(RECEIVED, { exact: true })).toBeVisible();
+      await expect(page.getByText('REC-E2E-47', { exact: true })).toBeVisible();
+      expect(await saleOf(page, received.id)).toMatchObject({
+        felStatus: 'ANULADO',
+        goodsOutcome: 'RECIBIDA',
+        goodsReference: 'REC-E2E-47',
+        voidReturnsGoods: false
+      });
+
+      // Never left the warehouse: no receipt needed.
+      await page.goto(`/ventas/${neverLeft.id}`);
+      await page.getByTestId('void-sale').getByRole('button').click();
+      await voidGoodsSale(page, 'La venta se facturó dos veces.', NEVER_LEFT);
+      await expect(status(page)).toHaveText('Anulada');
+      await expect(page.getByText(NEVER_LEFT, { exact: true })).toBeVisible();
+      await expect(page.getByText('Recepción o acta')).toHaveCount(0);
+      expect(await saleOf(page, neverLeft.id)).toMatchObject({ goodsOutcome: 'NO_SALIO', goodsReference: null });
+
+      expect((await stockByBranch(seller, SALE_PRODUCT))[SALE_BRANCH]).toBe(stockBefore);
+
+      // A cancellation that waits for the certifier shows them too. The e2e certifier cannot be made to wait, so the answer is changed.
+      await page.route(`**/api/v1/sales/${neverLeft.id}`, async (route) => {
+        const answer = await route.fetch();
+        await route.fulfill({
+          response: answer,
+          json: { ...(await answer.json()), status: 'EMITIDA', felStatus: 'ANULACION_PENDIENTE', goodsReference: 'ACTA-12' }
+        });
+      });
+      await page.reload();
+      await expect(page.getByTestId('state-note')).toContainText('Anulación pendiente');
+      await expect(page.getByText(NEVER_LEFT, { exact: true })).toBeVisible();
+      await expect(page.getByText('ACTA-12', { exact: true })).toBeVisible();
+    } finally {
+      await voidSales(page, ids);
+      await seller.context().close();
     }
   });
 });
@@ -402,7 +527,8 @@ test.describe('UC-SAL-002 A sale to the consumer final', () => {
 
       await openSale(page, first);
       await voidButton(page).getByRole('button').click();
-      await confirmDialog(page, 'Anular venta', 'Se cobró un producto que el cliente no llevó.');
+      // A cash sale counted in a session asks no warehouse receipt, even when the warehouse received the goods (V344:N-103a).
+      await voidGoodsSale(page, 'Se cobró un producto que el cliente no llevó.', RECEIVED);
       await expect(page.getByText(`Se anuló la factura ${first.number} y se canceló su DTE.`)).toBeVisible();
       await expect(page.getByTestId('sale-status')).toHaveText('Anulada');
       expect((await saleOf(page, first.id)).felStatus).toBe('ANULADO');
@@ -412,7 +538,12 @@ test.describe('UC-SAL-002 A sale to the consumer final', () => {
       await voidButton(page).getByRole('button').click();
       await closeOpenSessions(cashier);
       const dialog = page.getByRole('dialog');
-      await dialog.getByRole('textbox').fill('Se cobró un producto que el cliente no llevó.');
+      // The consumer final takes no note: units still with the customer stop the void, and they must come back first.
+      await dialog.getByRole('radio', { name: WITH_CUSTOMER }).check();
+      await expect(dialog.getByTestId('goods-with-customer')).toContainText('no admite nota de crédito: la mercadería debe regresar');
+      await expect(dialog.getByRole('button', { name: 'Anular venta', exact: true })).toBeDisabled();
+      await dialog.getByRole('radio', { name: RECEIVED }).check();
+      await dialog.getByRole('textbox', { name: /Motivo de la anulación/ }).fill('Se cobró un producto que el cliente no llevó.');
       await dialog.getByRole('button', { name: 'Anular venta', exact: true }).click();
       await expect(dialog.getByRole('alert')).toContainText('No tiene permiso para esta acción.');
       await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();

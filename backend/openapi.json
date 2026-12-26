@@ -39698,6 +39698,15 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "goodsOutcome" : {
+            "description" : "UC-SAL-004 (V344:N-103b): what the void's request said happened to the goods; null when no units come back, on a sale voided or asked before it was asked, on a rejected one and after a refused cancellation",
+            "enum" : [ "RECIBIDA", "NO_SALIO" ],
+            "type" : [ "string", "null" ]
+          },
+          "goodsReference" : {
+            "description" : "UC-SAL-004: the warehouse's receipt the void's request cited, else null",
+            "type" : [ "string", "null" ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -39850,6 +39859,10 @@
               "type" : "null"
             } ]
           },
+          "voidReturnsGoods" : {
+            "description" : "UC-SAL-004 E23: a void of this sale would put units back in stock, so it asks `goodsOutcome` and `goodsReference`: a live sale (`PENDIENTE` or `CERTIFICADO`) with product lines; false for any other",
+            "type" : "boolean"
+          },
           "voidWouldOwe" : {
             "description" : "Cents, UC-SAL-004: what the posted receipts of a live, certified credit sale apply to it, owed to its customer once it is voided (0 when none); null for any other sale",
             "format" : "int64",
@@ -39872,7 +39885,7 @@
             } ]
           }
         },
-        "required" : [ "advanceApplied", "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "kind", "lineCount", "number", "receiver", "refundOwed", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
+        "required" : [ "advanceApplied", "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "kind", "lineCount", "number", "receiver", "refundOwed", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version", "voidReturnsGoods" ],
         "type" : "object"
       },
       "SaleReversalRef" : {
@@ -47300,6 +47313,17 @@
       },
       "VoidSaleRequest" : {
         "properties" : {
+          "goodsOutcome" : {
+            "description" : "Required when the void puts units back in stock (`voidReturnsGoods`), refused otherwise (BR-SAL-039)",
+            "enum" : [ "RECIBIDA", "NO_SALIO" ],
+            "type" : [ "string", "null" ]
+          },
+          "goodsReference" : {
+            "description" : "The warehouse's receipt for those units, trimmed: required with `RECIBIDA` except on a cash sale counted in a cash session, optional with `NO_SALIO`, refused when none come back",
+            "maxLength" : 80,
+            "minLength" : 3,
+            "type" : [ "string", "null" ]
+          },
           "reason" : {
             "type" : "string"
           }

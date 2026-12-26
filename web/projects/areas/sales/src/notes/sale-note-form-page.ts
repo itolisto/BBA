@@ -29,8 +29,6 @@ import {
   InfoTipComponent,
   MoneyInputComponent,
   PageHeaderComponent,
-  RadioGroupComponent,
-  type RadioOption,
   ReasonComponent,
   type SelectOption,
   SelectComponent,
@@ -45,14 +43,10 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom, map, merge, startWith } from 'rxjs';
+import { firstValueFrom, map, startWith } from 'rxjs';
 import {
   type DraftNoteLine,
-  GOODS_OUTCOMES,
-  GOODS_REFERENCE_MAX,
-  GOODS_REFERENCE_MIN,
   GOODS_WITH_CUSTOMER,
-  type GoodsOutcome,
   type NoteGoods,
   type LineInput,
   type LineRoom,
@@ -68,7 +62,6 @@ import {
   REFERENCE_PATTERN,
   creditTotal,
   estimatedCredit,
-  goodsReferenceProblem,
   goodsReferenceRequired,
   lineInputOf,
   linePath,
@@ -87,6 +80,7 @@ import {
   takesGoodsBack,
   windowClosed
 } from '../sale-note-rules';
+import { GoodsQuestionComponent, goodsControls, readGoods } from '../goods-question';
 import { voidable } from '../sale-rules';
 import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog } from '../cosign/cosign-dialog';
 import { myOpenSessions } from '../cash/cash-choices';
@@ -118,13 +112,6 @@ function quantityTyped(control: AbstractControl<string>): ValidationErrors | nul
   if (text === '') return null;
   const value = parseQuantity(text);
   return value === null || value < 1 ? serverError('sales.noteForm.quantityInvalid') : null;
-}
-
-/** The receipt number's length, as the server counts it (UC-SAL-036 E11); whether it is required follows the refund form. */
-function goodsReferenceShape(control: AbstractControl<string>): ValidationErrors | null {
-  const problem = goodsReferenceProblem(control.value ?? '');
-  if (!problem) return null;
-  return { [problem]: { requiredLength: problem === 'minlength' ? GOODS_REFERENCE_MIN : GOODS_REFERENCE_MAX } };
 }
 
 function newLine() {
@@ -168,7 +155,7 @@ type Line = ReturnType<typeof newLine>;
     DateInputComponent,
     MoneyInputComponent,
     SaleFinder,
-    RadioGroupComponent,
+    GoodsQuestionComponent,
     SelectComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -246,13 +233,8 @@ export class SaleNoteFormPage implements OnInit {
     this.isCash() && this.refundValue() === 'EFECTIVO' ? 'sales.noteForm.subtitleCash' : 'sales.noteForm.subtitleOther'
   );
   /** V344 N-103: what happened to the units taken back and the warehouse's receipt; outside `group`, which they follow. */
-  protected readonly goodsOutcome = new FormControl<string | null>(null, Validators.required);
-  protected readonly goodsReference = new FormControl('', { nonNullable: true, validators: goodsReferenceShape });
-  private readonly goodsChoice = toSignal(this.goodsOutcome.valueChanges, { initialValue: this.goodsOutcome.value });
-  protected readonly goodsOptions = computed<RadioOption[]>(() => [
-    ...GOODS_OUTCOMES.map((value) => ({ value, label: this.t(`goodsOutcome.${value}`) })),
-    { value: GOODS_WITH_CUSTOMER, label: this.t('noteForm.goods.withCustomer') }
-  ]);
+  protected readonly goodsQuestion = goodsControls(inject(DestroyRef));
+  private readonly goodsChoice = toSignal(this.goodsQuestion.outcome.valueChanges, { initialValue: this.goodsQuestion.outcome.value });
   /** The customer still has units: the form stops (BR-SAL-044). */
   protected readonly withCustomer = computed(() => this.takesBack() && this.goodsChoice() === GOODS_WITH_CUSTOMER);
   protected readonly referenceRequired = computed(() => goodsReferenceRequired(this.refundValue(), this.goodsChoice()));
@@ -403,10 +385,10 @@ export class SaleNoteFormPage implements OnInit {
     this.destroy.onDestroy(() => (this.destroyed = true));
     this.saleId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.selectSale(id));
     this.reasonKind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.reasonChanged());
-    // Another outcome or refund form changes whether the receipt is required: what was said of it no longer holds.
-    merge(this.goodsOutcome.valueChanges, this.refundForm.valueChanges)
+    // Another refund form changes whether the receipt is required: what was said of it no longer holds.
+    this.refundForm.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
-      .subscribe(() => this.goodsReference.updateValueAndValidity());
+      .subscribe(() => this.goodsQuestion.reference.updateValueAndValidity());
     // Clearing the quantities leaves nothing to say about the goods.
     this.group.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
       if (!this.takesBack()) this.dropGoods();
@@ -495,8 +477,8 @@ export class SaleNoteFormPage implements OnInit {
   }
 
   private dropGoods(): void {
-    this.goodsOutcome.reset(null);
-    this.goodsReference.reset('');
+    this.goodsQuestion.outcome.reset(null);
+    this.goodsQuestion.reference.reset('');
   }
 
   /**
@@ -505,16 +487,7 @@ export class SaleNoteFormPage implements OnInit {
    */
   private goodsOf(): NoteGoods | null | undefined {
     if (!this.takesBack()) return undefined;
-    const outcome = this.goodsOutcome;
-    const reference = this.goodsReference;
-    for (const control of [outcome, reference]) {
-      control.updateValueAndValidity();
-      control.markAsTouched();
-    }
-    const text = reference.value.trim();
-    if (text === '' && this.referenceRequired()) reference.setErrors({ required: true });
-    if (outcome.invalid || reference.invalid || outcome.value === GOODS_WITH_CUSTOMER) return null;
-    return { outcome: outcome.value as GoodsOutcome, reference: text };
+    return readGoods(this.goodsQuestion, this.referenceRequired());
   }
 
   /** "Devolver todo": every unit still to take back of each goods line; amounts typed on services stay. */
@@ -803,8 +776,8 @@ export class SaleNoteFormPage implements OnInit {
 
   /** The control an API field error names (`reason`, `noteDate`, `lines[1].amount`); a line's index maps to its row. */
   private controlOf(path: string): AbstractControl | null {
-    if (path === 'goodsOutcome') return this.goodsOutcome;
-    if (path === 'goodsReference') return this.goodsReference;
+    if (path === 'goodsOutcome') return this.goodsQuestion.outcome;
+    if (path === 'goodsReference') return this.goodsQuestion.reference;
     const { index, field } = linePath(path);
     if (index === null) return field === 'lines' ? null : (this.group.get(field) ?? null);
     const row = this.sentRows[index];

@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { SaleDimensionRef, SaleNoteResponse, SaleResponse } from '@bba/api';
 import { OrgApi } from '@bba/api/org';
@@ -19,6 +20,7 @@ import {
   StatusTagComponent,
   TableComponent,
   ToastService,
+  dialogSize,
   formatDate,
   formatInstant,
   formatMoney,
@@ -27,11 +29,22 @@ import {
 } from '@bba/ui';
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
+import { type Observable, firstValueFrom, map } from 'rxjs';
 import { RECEIPT_TONE } from '../receipt-rules';
-import { SALE_NOTE_TONE, cashNoteOffered, creditNoteOffered, debitNoteOffered } from '../sale-note-rules';
-import { FEL_TONE, VOID_REASON_LENGTH, collectable, dteOf, isPaid, owesAgain, voidOffer, voidable } from '../sale-rules';
+import { SALE_NOTE_TONE, noteBlockOf, noteDeadline, pageNoteLines, pageNoteOf, standingNoteNumbers, voidBody } from '../sale-note-rules';
+import {
+  FEL_TONE,
+  VOID_REASON_LENGTH,
+  balanceCuts,
+  collectable,
+  dteOf,
+  owesAgain,
+  paidByCollections,
+  voidOffer,
+  voidable
+} from '../sale-rules';
 import { SaleTicketComponent, type TicketIssuer } from './sale-ticket';
+import { type VoidSaleDialogData, VoidSaleDialogComponent, type VoidSaleOptions } from './void-sale-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sale: SaleResponse };
 
@@ -42,7 +55,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * holds `stock_cost.read`, the cost; the totals, the balance and the due date. "Anular venta" (UC-SAL-004) for who holds `sale.void`
  * (or `sale.void_till`, only on the till's cash sales `coveredByTill` names, V344:R-74a) while the sale is certified and today is
  * within its cancellation window: a confirmation with a required reason that sends the
- * version on screen as `If-Match` and the sale's `Idempotency-Key`; the API decides, and a refusal is said in the dialog.
+ * version on screen as `If-Match` and the sale's `Idempotency-Key`; the API decides, and a refusal is said in the dialog. When the
+ * void puts units back (`voidReturnsGoods`) the confirmation is `VoidSaleDialogComponent`, which also asks what happened to the
+ * goods (UC-SAL-004 E23); the data of a voided or voiding sale shows the answer.
  * 7b-2: the balance is the total less the posted receipts, "Pagada" at 0; for who holds `receipt.read` the section "Cobros" lists
  * the receipts applied to the sale (links to UC-SAL-008); "Registrar cobro" for `receipt.create` on a certified credit sale with a
  * balance opens UC-SAL-009 with the customer and this sale filled; "Anular venta" is disabled, with the reason said beside it, while a
@@ -52,6 +67,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * once on the first print; the ticket leaves the page when the print dialog closes.
  * A sale to the consumer final takes no note (V344:R-74): who may request one or void says so, with the date it can still be voided
  * and who does it, or only that the term ended.
+ * V344 N-110: with the permission, a note button or "Anular venta" that is not available stays, disabled, with one reason in words
+ * under the header (`pageNoteOf`, `voidOffer`); an annulled sale shows none, its state says it. "Saldo" says what lowered it.
  */
 @Component({
   selector: 'bba-sale-page',
@@ -118,21 +135,23 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     (clicked)="collect(s)"
                   />
                 }
-                @if (creditNoteOffered(s, canNote) || cashNoteOffered(s, canNote)) {
+                @if (creditButton().state !== 'hidden') {
                   <bba-button
                     variant="outlined"
                     icon="swap_horiz"
                     data-testid="create-credit-note"
                     [label]="'sales.page.creditNote' | translate"
+                    [disabled]="creditButton().state !== 'ready'"
                     (clicked)="creditNote(s)"
                   />
                 }
-                @if (debitNoteOffered(s, canNote)) {
+                @if (debitButton().state !== 'hidden') {
                   <bba-button
                     variant="outlined"
                     icon="receipt"
                     data-testid="create-debit-note"
                     [label]="'sales.page.debitNote' | translate"
+                    [disabled]="debitButton().state !== 'ready'"
                     (clicked)="debitNote(s)"
                   />
                 }
@@ -149,14 +168,43 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 }
               </div>
             </bba-page-header>
-            @if (offer() === 'issuer') {
-              <!-- UC-SAL-004 E15 (BR-APR-007): the issuer cannot void it; said in words beside the action (UX-1). -->
-              <div class="note" data-testid="void-barred"><bba-reason text="sales.page.voidBarred" /></div>
-            } @else if (offer() === 'withheld') {
-              <!-- UC-SAL-004 E6: a receipt withheld its IVA; the reason is said in words, never only in a tooltip. -->
-              <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.voidWithheld" /></div>
-            } @else if (offer() === 'abono') {
-              <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.voidAbono" /></div>
+            <!-- V344 N-110: why an action is disabled, in words under the header; one reason each, the most final first. -->
+            @for (line of noteLines(); track line.testid) {
+              <div class="note" [attr.data-testid]="line.testid">
+                <bba-reason [text]="line.text" [params]="line.params" [tone]="line.tone" />
+              </div>
+            }
+            @if (voiding()) {
+              <div class="note" data-testid="actions-blocked"><bba-reason text="sales.page.voiding" /></div>
+            }
+            @switch (offer()) {
+              @case ('window') {
+                <div class="note" data-testid="window-closed">
+                  <bba-reason
+                    [text]="creditRoute() ? 'sales.page.windowClosed' : 'sales.page.windowClosedNoNote'"
+                    [params]="{ date: date(s.voidableUntil!) }"
+                  />
+                </div>
+              }
+              @case ('issuer') {
+                <!-- UC-SAL-004 E15 (BR-APR-007): the issuer cannot void it; said in words beside the action (UX-1). -->
+                <div class="note" data-testid="void-barred"><bba-reason text="sales.page.voidBarred" /></div>
+              }
+              @case ('uncertified') {
+                <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.voidUncertified" /></div>
+              }
+              @case ('notes') {
+                <div class="note" data-testid="void-blocked">
+                  <bba-reason text="sales.page.voidNotes" [params]="{ numbers: standingNotes().join(', ') }" />
+                </div>
+              }
+              @case ('withheld') {
+                <!-- UC-SAL-004 E6: a receipt withheld its IVA; the reason is said in words, never only in a tooltip. -->
+                <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.voidWithheld" /></div>
+              }
+              @case ('abono') {
+                <div class="note" data-testid="void-blocked"><bba-reason text="sales.page.voidAbono" /></div>
+              }
             }
             @if (s.quote; as quote) {
               <!-- 15a (UC-SAL-003 A13): the quote the sale converted. -->
@@ -211,10 +259,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       />
                     </div>
                   }
-                } @else if (canVoid && !voidableNow() && s.voidableUntil) {
-                  <div class="note" data-testid="window-closed">
-                    <bba-reason text="sales.page.windowClosed" [params]="{ date: date(s.voidableUntil) }" />
-                  </div>
                 }
               }
             }
@@ -353,6 +397,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           <span class="text-secondary paid-word"> · {{ 'sales.paid' | translate }}</span>
                         }
                       </dd>
+                      @if (cutSources()) {
+                        <dd class="text-secondary text-caption" data-testid="balance-cuts">
+                          {{ 'sales.page.lowered' | translate: { sources: cutSources() } }}
+                        </dd>
+                      }
                     </div>
                     <div>
                       <dt class="text-caption">{{ 'sales.sale.dueDate' | translate }}</dt>
@@ -759,6 +808,7 @@ export class SalePage {
 
   private readonly api = inject(SalApi);
   private readonly confirm = inject(ConfirmDialogService);
+  private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
@@ -782,9 +832,6 @@ export class SalePage {
   private readonly canVoidTill = this.session.can('sale.void_till');
   /** Who is told why a sale to the consumer final takes no note and how it is corrected. */
   protected readonly explainsFinalConsumer = this.canNote || this.canVoid || this.canVoidTill;
-  protected readonly creditNoteOffered = creditNoteOffered;
-  protected readonly cashNoteOffered = cashNoteOffered;
-  protected readonly debitNoteOffered = debitNoteOffered;
   /** Slice 15d: the sale's fiscal notes (UC-SAL-035), read after the sale; a failure leaves the section out. */
   protected readonly notes = signal<readonly SaleNoteResponse[]>([]);
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -811,7 +858,41 @@ export class SalePage {
   /** 7b-2: "Pagada" (a live credit sale collected in full). */
   protected readonly paid = computed(() => {
     const s = this.sale();
-    return !!s && isPaid(s);
+    return !!s && paidByCollections(s);
+  });
+  /** What lowered the balance, in words ("cobros, notas de crédito"), or "" when nothing shows it. */
+  protected readonly cutSources = computed(() => {
+    const s = this.sale();
+    return s
+      ? balanceCuts(s, this.notes())
+          .map((cut) => this.t(`page.loweredBy.${cut}`))
+          .join(', ')
+      : '';
+  });
+  /** V344 N-110: the two note buttons, hidden, offered or disabled with a reason (`pageNoteOf`). */
+  protected readonly creditButton = computed(() => this.noteButton('NCV'));
+  protected readonly debitButton = computed(() => this.noteButton('NDV'));
+  protected readonly noteLines = computed(() => {
+    const s = this.sale();
+    if (!s) return [];
+    return pageNoteLines(this.creditButton(), this.debitButton()).map(({ what, reason }) => ({
+      testid: reason === 'LATE' ? 'note-late' : { credit: 'credit-note-blocked', debit: 'debit-note-blocked', both: 'notes-blocked' }[what],
+      text: `sales.page.noteReason.${reason}`,
+      params: { what: this.t(`page.noteWhat.${what}`), date: formatDate(noteDeadline(s.saleDate)) },
+      tone: reason === 'LATE' ? ('warning' as const) : ('default' as const)
+    }));
+  });
+  /** A cancellation waits for the certifier: said once for every action the person sees. */
+  protected readonly voiding = computed(
+    () =>
+      this.offer() === 'voiding' ||
+      [this.creditButton(), this.debitButton()].some((note) => note.state === 'blocked' && note.block === 'VOIDING')
+  );
+  protected readonly standingNotes = computed(() => standingNoteNumbers(this.notes()));
+  /** Past its term, whether a credit note is still the route (never advised on a sale that takes none). */
+  protected readonly creditRoute = computed(() => {
+    const s = this.sale();
+    return !!s && noteBlockOf(s, 'NCV') === null;
   });
   /** 7d: the session's page opens for `cash.read`, or for its own cashier (the sale's issuer) with `cash.operate`. */
   protected readonly canSession = computed(() => this.session.can('cash.read') || (this.session.can('cash.operate') && this.issuedByMe()));
@@ -824,7 +905,7 @@ export class SalePage {
     const s = this.sale();
     if (!s) return 'none';
     const voider = { all: this.canVoid, till: this.canVoidTill, userId: this.session.me()?.user.id ?? null };
-    return voidOffer(s, voider, todayInGuatemala());
+    return voidOffer(s, voider, todayInGuatemala(), this.standingNotes().length > 0);
   });
   protected readonly owing = computed(() => {
     const s = this.sale();
@@ -908,6 +989,11 @@ export class SalePage {
       { label: this.t('sale.project'), value: ref(s.project) },
       // Slice 21b (BR-BIL-012): the service contract the sale names, from batch billing or typed on "Nueva factura".
       ...(s.contract ? [{ label: this.t('sale.contract'), value: s.contract.reference, mono: true }] : []),
+      // UC-SAL-004 E23: what a voided or voiding sale's request said of the goods.
+      ...(s.goodsOutcome
+        ? [{ label: this.t('saleNote.goodsOutcome'), value: this.label(`goodsOutcome.${s.goodsOutcome}`, s.goodsOutcome) }]
+        : []),
+      ...(s.goodsReference ? [{ label: this.t('saleNote.goodsReference'), value: s.goodsReference, mono: true }] : []),
       {
         label: this.t('sale.vat'),
         value: s.vatExempt
@@ -1028,6 +1114,11 @@ export class SalePage {
     });
   }
 
+  private noteButton(type: SaleNoteResponse['type']) {
+    const s = this.sale();
+    return s ? pageNoteOf(s, type, this.canNote, todayInGuatemala()) : ({ state: 'hidden' } as const);
+  }
+
   protected isFinalConsumer(s: SaleResponse): boolean {
     return s.receiver.idKind === 'CF';
   }
@@ -1038,18 +1129,18 @@ export class SalePage {
 
   protected async reload(): Promise<void> {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
+    // Read with the sale, so no button shows before the notes that bar it; a failure leaves them out and the API decides.
+    const notes = firstValueFrom(this.api.listSaleNotes({ query: { saleId: this.id(), sort: 'noteDate', page: 1, size: 50 } })).then(
+      (answer) => answer.items,
+      () => []
+    );
     try {
-      this.load.set({ state: 'ready', sale: await firstValueFrom(this.api.getSale({ path: { id: this.id() } })) });
+      const sale = await firstValueFrom(this.api.getSale({ path: { id: this.id() } }));
+      this.notes.set(await notes);
+      this.load.set({ state: 'ready', sale });
       this.focusReturned();
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
-      return;
-    }
-    try {
-      const answer = await firstValueFrom(this.api.listSaleNotes({ query: { saleId: this.id(), sort: 'noteDate', page: 1, size: 50 } }));
-      this.notes.set(answer.items);
-    } catch {
-      this.notes.set([]);
     }
   }
 
@@ -1060,56 +1151,59 @@ export class SalePage {
   protected async voidSale(s: SaleResponse): Promise<void> {
     // UC-SAL-004 A7: what was collected on it is owed to the customer once it is voided.
     const owed = s.voidWouldOwe ?? 0;
+    const options: VoidSaleOptions = {
+      title: 'sales.page.confirm.title',
+      // The stock comes back for every PRODUCTO line, with or without a cost entry (a cost of 0 posts none, BR-SAL-015).
+      message: s.costEntry
+        ? 'sales.page.confirm.messageCost'
+        : s.assetSale
+          ? 'sales.page.confirm.messageAsset'
+          : (s.lines ?? []).some((line) => line.product?.kind === 'PRODUCTO')
+            ? 'sales.page.confirm.messageStock'
+            : 'sales.page.confirm.message',
+      warning: owed > 0 ? 'sales.page.confirm.warningOwed' : 'sales.page.confirm.warning',
+      params: {
+        amount: formatMoney(owed),
+        number: s.number,
+        dte: dteOf(s) ?? '—',
+        entry: s.entry.number,
+        cost: s.costEntry?.number ?? '',
+        until: s.voidableUntil ? formatDate(s.voidableUntil) : '—'
+      },
+      confirmLabel: 'sales.page.confirm.confirm',
+      icon: 'block',
+      reason: { label: 'sales.page.confirm.reason', maxLength: VOID_REASON_LENGTH },
+      // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
+      errorLink: reconciledVoidLink(this.session.can('bank.read')),
+      // E6 says why in `reason`; the same code without it (a debit note with a receipt) keeps its general text.
+      errorKey: (error) => (error.code === 'SAL_HAS_COLLECTIONS' && error.params['reason'] ? 'sales.page.hasCollectionsRefusal' : null),
+      errorParams: (error) => ({
+        ...error.params,
+        ...(typeof error.params['until'] === 'string' ? { until: formatDate(error.params['until'] as string) } : {})
+      }),
+      action: async (reason, goods) => {
+        try {
+          await firstValueFrom(
+            this.api.voidSale(
+              { path: { id: s.id }, header: { 'If-Match': `"${s.version}"`, 'Idempotency-Key': this.voidKey.current() } },
+              voidBody(reason, goods)
+            )
+          );
+        } catch (error) {
+          // A refused cancellation committed the void's first step under this key (E12): the key's stored answer is that step's
+          // (`ANULACION_PENDIENTE`, E11), so a second confirmation must be a new request, never its replay.
+          // write-lock-ignore: this refusal comes after the server stored the key with the first step (E12), so it is spent
+          if (toApiError(error).code === 'SAL_FEL_CANCEL_REFUSED') this.voidKey.renew();
+          throw error;
+        }
+      },
+      refresh: () => this.reload()
+    };
     const done = await firstValueFrom(
-      this.confirm.confirm({
-        title: 'sales.page.confirm.title',
-        // The stock comes back for every PRODUCTO line, with or without a cost entry (a cost of 0 posts none, BR-SAL-015).
-        message: s.costEntry
-          ? 'sales.page.confirm.messageCost'
-          : s.assetSale
-            ? 'sales.page.confirm.messageAsset'
-            : (s.lines ?? []).some((line) => line.product?.kind === 'PRODUCTO')
-              ? 'sales.page.confirm.messageStock'
-              : 'sales.page.confirm.message',
-        warning: owed > 0 ? 'sales.page.confirm.warningOwed' : 'sales.page.confirm.warning',
-        params: {
-          amount: formatMoney(owed),
-          number: s.number,
-          dte: dteOf(s) ?? '—',
-          entry: s.entry.number,
-          cost: s.costEntry?.number ?? '',
-          until: s.voidableUntil ? formatDate(s.voidableUntil) : '—'
-        },
-        tone: 'warn',
-        confirmLabel: 'sales.page.confirm.confirm',
-        icon: 'block',
-        reason: { label: 'sales.page.confirm.reason', maxLength: VOID_REASON_LENGTH },
-        // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
-        errorLink: reconciledVoidLink(this.session.can('bank.read')),
-        // E6 says why in `reason`; the same code without it (a debit note with a receipt) keeps its general text.
-        errorKey: (error) => (error.code === 'SAL_HAS_COLLECTIONS' && error.params['reason'] ? 'sales.page.hasCollectionsRefusal' : null),
-        errorParams: (error) => ({
-          ...error.params,
-          ...(typeof error.params['until'] === 'string' ? { until: formatDate(error.params['until'] as string) } : {})
-        }),
-        action: async (reason) => {
-          try {
-            await firstValueFrom(
-              this.api.voidSale(
-                { path: { id: s.id }, header: { 'If-Match': `"${s.version}"`, 'Idempotency-Key': this.voidKey.current() } },
-                { reason }
-              )
-            );
-          } catch (error) {
-            // A refused cancellation committed the void's first step under this key (E12): the key's stored answer is that step's
-            // (`ANULACION_PENDIENTE`, E11), so a second confirmation must be a new request, never its replay.
-            // write-lock-ignore: this refusal comes after the server stored the key with the first step (E12), so it is spent
-            if (toApiError(error).code === 'SAL_FEL_CANCEL_REFUSED') this.voidKey.renew();
-            throw error;
-          }
-        },
-        refresh: () => this.reload()
-      })
+      // V344:N-103b: a void that puts units back also asks what happened to them, in its own dialog.
+      s.voidReturnsGoods
+        ? this.openGoodsVoid(s, options)
+        : this.confirm.confirm({ ...options, tone: 'warn', action: (reason) => options.action(reason), refresh: options.refresh })
     );
     // A refusal was said in the dialog (a 412, a refused cancellation, a closed period): the page shows what is stored now, and the
     // notice follows the sale as it is now, not the answer, which may be a replay of the void's first step.
@@ -1119,6 +1213,18 @@ export class SalePage {
     if (!done || !now) return;
     if (now.felStatus === 'ANULADO') this.toast.success('sales.page.voidedToast', { number: now.number });
     else if (now.felStatus === 'ANULACION_PENDIENTE') this.toast.success('sales.page.voidPendingToast', { number: now.number });
+  }
+
+  private openGoodsVoid(sale: SaleResponse, options: VoidSaleOptions): Observable<boolean> {
+    // As the confirmation does: asked on a navy-workspace screen, the dialog wears the navy look (dialogs.md).
+    const look = this.document.querySelector('.navy-workspace, .navy-dialog') ? 'navy' : 'default';
+    return this.dialog
+      .open<VoidSaleDialogComponent, VoidSaleDialogData, boolean>(VoidSaleDialogComponent, {
+        ...dialogSize('md', { look }),
+        data: { sale, options }
+      })
+      .afterClosed()
+      .pipe(map((answer) => answer === true));
   }
 
   /** A label of the area, or the raw code when it has none. */

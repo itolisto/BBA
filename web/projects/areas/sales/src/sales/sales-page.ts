@@ -44,7 +44,7 @@ import {
   dteOf,
   felFilterOf,
   idFilterOf,
-  isPaid,
+  paidByCollections,
   openFilterOf,
   pageOf,
   saleListQuery,
@@ -442,7 +442,7 @@ export class SalesPage implements OnInit {
   }
 
   protected paid(sale: SaleResponse): boolean {
-    return isPaid(sale);
+    return paidByCollections(sale);
   }
 
   protected dte(sale: SaleResponse): string | null {

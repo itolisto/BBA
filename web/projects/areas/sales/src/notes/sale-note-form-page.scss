@@ -74,9 +74,6 @@
 .header .goods-question {
   flex: 1 1 100%;
 }
-.header .goods-reference {
-  flex: 0 1 26rem;
-}
 // A phone stacks the row (`.form-row` is a column there), where a flex basis would become a height.
 .header .form-row > * {
   @include bp.down(xs) {

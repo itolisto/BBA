@@ -305,7 +305,7 @@ internal class SaleFelRecorder(
                         "reason" to row.voidReason,
                         "reversals" to reversals.numbers,
                         "cancelledAt" to cancelledAt.toString(),
-                    ) + if (owed > 0) mapOf("owed" to owed) else emptyMap(),
+                    ) + goodsAudit(row.goodsOutcome, row.goodsReference) + if (owed > 0) mapOf("owed" to owed) else emptyMap(),
                 severity = AuditSeverity.CRITICAL,
             ),
         )
@@ -325,7 +325,7 @@ internal class SaleFelRecorder(
         update(
             row,
             "fel_status = 'CERTIFICADO', fel_cancel_refusal_code = :code, void_reason = NULL, void_requested_at = NULL, " +
-                "void_requested_by = NULL",
+                "void_requested_by = NULL, goods_outcome = NULL, goods_reference = NULL",
             mapOf("code" to code),
             actor,
             now,

@@ -248,7 +248,29 @@
       "notes": "Notas de la factura",
       "refundOwed": "Por devolver al cliente",
       "prepareRefund": "Preparar reembolso",
-      "saleRefunds": "Ver los reembolsos de la factura"
+      "saleRefunds": "Ver los reembolsos de la factura",
+      "windowClosedNoNote": "El plazo para anular el DTE venció el {{date}}.",
+      "voidUncertified": "Anular venta: la factura aún no está certificada.",
+      "voidNotes": "Anular venta: no se puede mientras la factura tenga notas vigentes ({{numbers}}).",
+      "voiding": "La anulación está pendiente del certificador: no se emiten notas ni se pide otra anulación.",
+      "noteWhat": {
+        "credit": "Nota de crédito",
+        "debit": "Nota de débito",
+        "both": "Notas de crédito y de débito"
+      },
+      "noteReason": {
+        "ASSET_SALE": "{{what}}: la factura es una venta de activos fijos.",
+        "ADVANCE": "{{what}}: la factura es un anticipo o aplica anticipos.",
+        "NOT_CERTIFIED": "{{what}}: la factura aún no está certificada.",
+        "NOTHING_LEFT": "{{what}}: no queda nada por acreditar.",
+        "LATE": "{{what}}: pasaron los 60 días de la factura; solo se puede fechar hasta el {{date}}."
+      },
+      "lowered": "Rebajado por {{sources}}.",
+      "loweredBy": {
+        "RECEIPTS": "cobros",
+        "CREDIT_NOTES": "notas de crédito",
+        "ABONOS": "notas de abono"
+      }
     },
     "form": {
       "title": "Nueva factura",
@@ -2842,6 +2864,12 @@
         "confirm": "Preparar"
       },
       "done": "Reembolso {{number}} preparado: queda pendiente de aprobación."
+    },
+    "voidDialog": {
+      "withCustomerNote": "La venta no se puede anular mientras el cliente tenga unidades. Si se queda con una parte, no anule: haga una nota de crédito con «Devolución de mercadería» solo por las cantidades que sí regresaron.",
+      "withCustomerNoNote": "Esta venta no admite nota de crédito: la mercadería debe regresar antes de anular la venta.",
+      "withCustomerBlock": "No se puede anular la venta por unidades que siguen con el cliente.",
+      "goodsReferenceTip": "La constancia de bodega: el número del recibo o acta con que la bodega confirma que recibió las unidades o que nunca salieron. De 3 a 80 caracteres. Puede dejarse vacío si la mercadería nunca salió, o al anular una venta al contado cobrada toda en efectivo en caja."
     }
   }
 }

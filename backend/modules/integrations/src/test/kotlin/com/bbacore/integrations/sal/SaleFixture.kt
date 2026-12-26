@@ -20,6 +20,14 @@ import java.util.UUID
 
 internal const val SALES = "/api/v1/sales"
 
+/** UC-SAL-004 E23: what a void of goods says in these tests, after `reason` in its body. */
+internal const val NEVER_LEFT = ",\"goodsOutcome\":\"NO_SALIO\""
+
+/** The same for a forged request (BR-SAL-039): `NO_SALIO` when the sale has a product line, else nothing. */
+internal const val GOODS_SAID =
+    "goods_outcome = (SELECT 'NO_SALIO' FROM sale_line l WHERE l.tenant_id = sale.tenant_id AND l.sale_id = sale.id " +
+        "AND l.product_kind = 'PRODUCTO' LIMIT 1), "
+
 /** The base price of [SalesCompany.service], cents. */
 internal const val SERVICE_PRICE = 520_000L
 internal const val SALE_READ = "sale.read"
@@ -490,7 +498,18 @@ internal class SalesCompany(
         version: Long = version(id),
         by: TestClient = finance,
         key: Map<String, String> = key(),
-    ): ResultActions = by.post("$SALES/$id/void", """{"reason":"$reason"}""", ifMatch(version) + key)
+    ): ResultActions = by.post("$SALES/$id/void", """{"reason":"$reason"${goodsSaid(id)}}""", ifMatch(version) + key)
+
+    /**
+     * UC-SAL-004 E23: the goods field a void of [id] needs, to follow `reason` in its body: the goods never left, which asks no
+     * receipt. Read from the lines, which never change, so a replay sends the same body.
+     */
+    fun goodsSaid(id: String): String =
+        if (query("SELECT 1 AS n FROM sale_line WHERE sale_id::text = ? AND product_kind = 'PRODUCTO' LIMIT 1", id).isEmpty()) {
+            ""
+        } else {
+            NEVER_LEFT
+        }
 
     fun balance(customer: UUID = credit): Long =
         (query("SELECT balance FROM customer_balance WHERE customer_id = ?", customer).singleOrNull()?.get("balance") as Long?) ?: 0
